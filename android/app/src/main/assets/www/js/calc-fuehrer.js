@@ -93,6 +93,18 @@
   }
   const natuerlich = (a, b) => String(a).localeCompare(String(b), 'de', { numeric: true, sensitivity: 'base' });
 
+  /* ---------- Titelbild aus einer ZIP-Datei (2.26.0) ---------- */
+  const BILD_RX = /\.(jpe?g|png|webp)$/i, BILD_MAX = 15 * 1024 * 1024;   // größere Bilder werden nicht gelesen (das Titelbild wird ohnehin auf ≈ 400 px verkleinert)
+  const istBild = n => BILD_RX.test(String(n || '')) && !/(^|\/)(__MACOSX|\.)/.test(String(n || ''));
+  /** Das Bild in einer Liste von Dateinamen (z. B. aus einer ZIP), das Titelbild wird: Namen mit „titel“, „cover“ oder „bild“ zuerst, dann das am wenigsten tief liegende, dann die natürliche Reihenfolge.
+      Null, wenn keins da ist. */
+  function bildWahl(namen) {
+    const l = (namen || []).filter(istBild); if (!l.length) return null;
+    const tief = n => String(n).split(/[\\/]/).length, wort = n => /(titel|cover|bild)/i.test(String(n).split(/[\\/]/).pop()) ? 0 : 1;
+    return l.slice().sort((a, b) => wort(a) - wort(b) || tief(a) - tief(b) || natuerlich(a, b))[0];
+  }
+  const bildTyp = n => /\.png$/i.test(n) ? 'image/png' : /\.webp$/i.test(n) ? 'image/webp' : 'image/jpeg';
+
   /* ---------- Abgleich ---------- */
   /** Streckenzug für schnelle Abstandsfragen: lokale Meter, Raster mit Zellen von 250 m. pts: [{lat, lon}]. */
   function vorbereiten(pts) {
@@ -276,7 +288,7 @@
     return out;
   }
 
-  const api = { VERSION, R_BUCH, ANTEIL_BUCH, R_TOUR, ANTEIL_TOUR, MAX_BUCH, MAX_TOUR, lies, titel, laenge, aufstieg, duenne, packe, entpacke, umrandung, buchtour, natuerlich, vorbereiten, nah, abdeckung,
+  const api = { VERSION, R_BUCH, ANTEIL_BUCH, R_TOUR, ANTEIL_TOUR, MAX_BUCH, MAX_TOUR, lies, titel, laenge, aufstieg, duenne, packe, entpacke, umrandung, buchtour, natuerlich, istBild, bildWahl, bildTyp, BILD_MAX, vorbereiten, nah, abdeckung,
     vergleiche, nahe, zaehlt, sig, leer, sauber, zeichen, setze, raeume, stand, rechne, fuerTour, prozent, ansicht };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fuehrer = api;
 })(typeof window !== 'undefined' ? window : globalThis);
