@@ -2200,4 +2200,23 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     const mit = pl('p9', 4000, bb, { note: 'Notiz', created: 9 });
     ok(D.gruppen([a, mit], {})[0].keep.id === 'p9', 'mehr Angaben = bleibt');
     ok(D.gruppen([a, b, pl('x1', 5000, bb, { status: 'done', timed: true, start: T0 })], {}).length === 1 && D.grund(a, b) === 'form' && D.grund(a, a) === null, 'grund()'); }
+  // 2.25.0: Ordner für geplante Touren (calc-ordner.js)
+  { const O = require(W + 'calc-ordner.js'), D = require(W + 'calc-doppelt.js');
+    ok(O.alle(['Zebra', 'alpen', ' Alpen  ', 'Ärger'], [{ folder: 'Harz' }, { folder: 'ZEBRA' }, {}]).join() === 'alpen,Ärger,Harz,Zebra', 'alphabetisch, Doppelte (Groß/Klein, Leerzeichen) zusammen: ' + O.alle(['Zebra', 'alpen', ' Alpen  ', 'Ärger'], [{ folder: 'Harz' }]));
+    ok(O.alle(null, [{ folder: 'Nur an Tour' }]).join() === 'Nur an Tour' && O.alle(undefined, []).length === 0, 'Ordner nur an der Tour (Sicherung ohne Liste) bleibt sichtbar');
+    ok(O.pruefeOrdner('  Alpen  Touren ', []).name === 'Alpen Touren', 'Name bereinigt');
+    ok(/leer/.test(O.pruefeOrdner('   ', []).fehler), 'leer abgelehnt');
+    ok(/zu lang/.test(O.pruefeOrdner('x'.repeat(61), []).fehler) && O.pruefeOrdner('x'.repeat(60), []).name, 'Länge 60');
+    ok(/gibt es schon/.test(O.pruefeOrdner('alpen', ['Alpen']).fehler), 'Duplikat ohne Rücksicht auf Schreibweise');
+    ok(O.pruefeOrdner('ALPEN', ['Alpen'], 'Alpen').name === 'ALPEN', 'sich selbst in anderer Schreibweise umbenennen ist erlaubt');
+    ok(/Ohne Ordner/.test(O.pruefeOrdner('ohne ordner', []).fehler), 'reservierter Name');
+    ok(O.pruefeTour(' a  b ').name === 'a b' && O.pruefeTour('').fehler && O.pruefeTour('x'.repeat(121)).fehler && O.pruefeTour('x'.repeat(120)).name, 'Tourname: nicht leer, höchstens 120');
+    const ts = [{ id: 1, folder: 'B' }, { id: 2 }, { id: 3, folder: 'a' }, { id: 4, folder: 'b' }];
+    const g = O.gruppen(['A', 'B', 'Leer'], ts);
+    ok(g.map(x => x.name).join('|') === 'A|B|Leer|' && g[0].touren.map(t => t.id).join() === '3' && g[1].touren.map(t => t.id).join() === '1,4' && g[2].touren.length === 0 && g[3].name === null && g[3].touren[0].id === 2, 'Gruppen: Ordner alphabetisch, leere dabei, „Ohne Ordner“ zuletzt');
+    ok(O.umbenannt(['Z', 'A'], 'a', 'Mitte').join() === 'Mitte,Z' && O.entfernt(['Z', 'A'], 'z').join() === 'A', 'umbenennen und entfernen in der Liste');
+    ok(O.vereinige(['A'], ['b', 'a']).join() === 'A,b' && O.vereinige(null, undefined).length === 0, 'Listen aus der Sicherung vereinigen');
+    const m = D.zusammen({ id: 'k', name: 'x' }, { id: 'd', name: 'x', folder: 'Alpen' }, {});
+    ok(m.folder === 'Alpen' && D.zusammen({ id: 'k', folder: 'A' }, { id: 'd', folder: 'B' }, {}).folder === 'A', 'Zusammenführen behält den Ordner (der bleibenden Tour zuerst)');
+    ok(D.gruppen([{ id: 'p1', name: 'X', status: 'planned', timed: false, start: 1, dist: 4000, bbox: [47, 11, 47.03, 11.02], created: 1, folder: 'A' }, { id: 'p2', name: 'Y', status: 'planned', timed: false, start: 1, dist: 4000, bbox: [47, 11, 47.03, 11.02], created: 2, folder: 'B' }], {}).length === 1, 'Ordner und Namen ändern die Doppelt-Erkennung nicht'); }
 })();

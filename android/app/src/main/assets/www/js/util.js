@@ -121,7 +121,7 @@ function frageGemachtGeplant(n) {
 function askText(title, label, value, okLabel) {
   return new Promise(res => {
     let done = false;
-    const inp = h('input', { type: 'text', value: value || '', placeholder: label });
+    const inp = h('input', { type: 'text', value: value || '', placeholder: label, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); done = true; s.close(); res(inp.value); } } });      // 2.25.0: Enter bestätigt
     const s = sheet(title, h('div', null, h('label', { class: 'fld' }, label, inp),
       h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => { done = true; s.close(); res(null); } }, 'Abbrechen'),
         h('button', { class: 'btn pri', onclick: () => { done = true; s.close(); res(inp.value); } }, okLabel || 'Speichern'))), { onclose: () => { if (!done) res(null); } });

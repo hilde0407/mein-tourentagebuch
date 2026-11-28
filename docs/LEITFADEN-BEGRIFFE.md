@@ -1,6 +1,6 @@
 # Leitfaden: Begriffe und Bedienlogik (Meine Touren und Mein Tourentagebuch)
 
-Stand 28.11.2026 (Tagebuch 2.24.3; Kopie des bestätigten Leitfadens, an die Fassung aus Meine Touren 3.70.1 angeglichen). Gilt für beide Apps, für alle sichtbaren Texte (Knöpfe, Überschriften, Hinweise, Meldungen, Tooltips, aria-label), das Handbuch und die Versionsnotizen. Von Volker entschieden sind die mit ★ markierten Punkte; der Rest folgt dem, was in den Apps heute überwiegt (Inventur vom 25.11.2026). Regeln 15 bis 17 und Abschnitt 4 gelten nur im Tourentagebuch.
+Stand 28.11.2026 (Tagebuch 2.25.0; Kopie des bestätigten Leitfadens, an die Fassung aus Meine Touren 3.70.1 angeglichen). Gilt für beide Apps, für alle sichtbaren Texte (Knöpfe, Überschriften, Hinweise, Meldungen, Tooltips, aria-label), das Handbuch und die Versionsnotizen. Von Volker entschieden sind die mit ★ markierten Punkte; der Rest folgt dem, was in den Apps heute überwiegt (Inventur vom 25.11.2026). Regeln 15 bis 17 und Abschnitt 4 gelten nur im Tourentagebuch.
 
 Interne Bezeichner (Dateinamen, Funktionen, Einstellungsschlüssel, API-Pfade, Element-IDs) bleiben unverändert. Begriffe fremder Dienste bleiben, wie der Dienst sie nennt (Strava „Aktivitäten“, Suunto „Workouts“ nur, wenn der Dienst genau so genannt wird).
 
@@ -89,3 +89,4 @@ Interne Bezeichner (Dateinamen, Funktionen, Einstellungsschlüssel, API-Pfade, E
   - Regel 10: Tippflächen mindestens 48 px (CSS-Variable `--tipp`, Chips 44 px sichtbar mit 48 px Trefferfläche); Zahlen mit Tausenderpunkt und Dezimalkomma (`F.km`, `F.m`), Koordinaten mit Komma und Himmelsrichtung (`F.koord`: „47,12300° N · 9,10000° O“), Tempo `F.kmh`.
   - Seitentitel: Start heißt für Hilfstechnik „Start“ (verborgene Überschrift über dem Aufmacher); die Statistik-Reiter sind echte Reiter (`UI.reiter`, role „tablist“/„tab“).
   - Die geschätzte Zeit einer geplanten Tour heißt „Geschätzte Gehzeit“ bzw. „Geschätzte Fahrzeit“ (`Planhilfe.zeitName`).
+- Ordner für geplante Touren (2.25.0): Das Wort heißt „Ordner“ (nicht „Gruppe“, „Mappe“). „Neuer Ordner …“ und „In Ordner verschieben …“ öffnen ein Fenster (Auslassung); „Aus Ordner entfernen“ fragt nicht nach (nur die Zuordnung endet, Regel 2); „Ordner löschen“ fragt nach, Titel „Ordner „Name“ löschen?“, und löscht nie Touren – sie kommen zurück nach „Ohne Ordner“. „Umbenennen“ heißt es für Ordner und Touren, im Fenster mit „Abbrechen“ und „Speichern“, Enter bestätigt. Fehler wie üblich „Ordner anlegen nicht möglich: Einen Ordner „X“ gibt es schon“. Rechenlogik: `js/calc-ordner.js`.

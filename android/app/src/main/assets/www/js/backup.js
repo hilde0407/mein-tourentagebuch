@@ -7,7 +7,7 @@
    Ältere Sicherungen ohne diese Angaben laden unverändert. */
 const Backup = {
   /** Nicht in die Sicherung: Zugangsdaten (auch die Sitzung bei „Meine Touren“, kv „mt“) und Zwischenspeicher. */
-  SKIP: ['komoot', 'strava', 'zepp', 'mt', 'smb', 'webdav', 'heroMap', 'tilebg', 'lastBackup', 'backupSnooze', 'calcVer', 'calcNote', 'posVer', 'skiVer', 'abgleich', 'guideMatch', 'mtOffen', 'recRoute', 'autoBackupDay', 'dupBasis', 'dupSpaeter', 'importSkip'],
+  SKIP: ['komoot', 'strava', 'zepp', 'mt', 'smb', 'webdav', 'heroMap', 'tilebg', 'lastBackup', 'backupSnooze', 'calcVer', 'calcNote', 'posVer', 'skiVer', 'abgleich', 'guideMatch', 'mtOffen', 'recRoute', 'autoBackupDay', 'dupBasis', 'dupSpaeter', 'importSkip', 'folderZu'],
   /** Diese Einträge werden beim Einspielen zurückgeholt, wenn es sie auf dem Gerät noch nicht gibt (Planung und Notizen einer Tour: die Sicherung gilt). */
   RESTORE_KEYS: ['goals', 'goals2', 'comments', 'places', 'tripHidden', 'tripNames', 'tripPeriod', 'tripRegion', 'tripSet', 'dupIgnore'],
   RESTORE_PREFIX: ['plan:', 'pn:'],
@@ -81,6 +81,9 @@ const Backup = {
         } else if (e.k === 'geloescht') {      // 2.24.1: Steine gelöschter Touren: beide Listen zusammen (neueste zuletzt) – eine gelöschte Tour kommt nach dem Einspielen nicht durch einen Import wieder
           const alt = (await DB.kvGet('geloescht', [])) || [], neu = (Array.isArray(e.v) ? e.v : []).filter(s => s && typeof s.n === 'string' && !alt.some(a => a.am === s.am && a.n === s.n));
           if (neu.length) { await DB.kvSet('geloescht', alt.concat(neu).sort((a, b) => (a.am || 0) - (b.am || 0)).slice(-ImportDup.MAX_STEINE)); Tours._steine = null; n++; }
+        } else if (e.k === 'folders') {      // 2.25.0: Ordner geplanter Touren: Listen vereinigen (die Zugehörigkeit steht an der Tour, Feld „folder“)
+          const alt = (await DB.kvGet('folders', [])) || [], neu = OrdnerCalc.vereinige(alt, e.v);
+          if (JSON.stringify(neu) !== JSON.stringify(alt)) { await DB.kvSet('folders', neu); n++; }
         } else if (e.k === 'goals' || e.k === 'goals2') {
           if (await Goals.mergeFrom(e.k, e.v)) n++;
         } else if (e.k === 'guides') { if (await Buecher.mergeFrom(e.v)) n++; }      // 2.4.0: Wanderführer: neue Bücher kommen dazu, vorhandene bleiben
@@ -104,6 +107,9 @@ const Backup = {
     } catch (e) { toastFehler('Wiederherstellen', e, 7000); }
   },
   async apply(data) {
+    /* 2.25.0: Sicherungen ohne Feld „folder“ (vor 2.25.0) überschreiben den Ordner einer vorhandenen Tour nicht */
+    const vor = new Map((await DB.all('tours')).filter(t => t.folder).map(t => [t.id, t.folder]));
+    for (const t of data.tours || []) if (t && !t.folder && vor.has(t.id)) t.folder = vor.get(t.id);
     await DB.putMany('tours', data.tours); await DB.putMany('tracks', data.tracks || []); await DB.putMany('photos', data.photos || []);
     await Backup.restoreKv(data.kv);
     Tours.invalidate();

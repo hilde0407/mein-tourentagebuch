@@ -723,3 +723,10 @@ body:has(.sheet-back.on) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 
 .chips:not(.wrap),.mapchips,.tabbar{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent)}
 
 .gp-z{flex-wrap:wrap}.gp-z a.tour{flex:1 1 0}.gp-chk{cursor:pointer}.gp-chk input{width:22px;height:22px;margin:0}.gp-badge{flex-basis:100%;margin:-6px 0 8px 60px;color:var(--muted)}.gp-bar{margin:8px 0}
+
+/* 2.25.0: Ordner auf der Seite „Geplante Touren“ */
+.gp-ordner{margin-top:6px}.gp-oh{display:flex;align-items:center;border-bottom:1px solid var(--line);background:var(--card)}
+.gp-ot{flex:1;min-width:0;min-height:var(--tipp);display:flex;align-items:center;gap:8px;padding:0 4px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.gp-ot b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gp-anz{flex:none;padding:0 6px}
+.gp-pfeil{display:inline-grid;transition:transform .15s}.gp-ot[aria-expanded=true] .gp-pfeil{transform:rotate(90deg)}
+.gp-leer{margin:8px 12px}.gp-bar{gap:6px}

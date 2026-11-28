@@ -250,6 +250,7 @@ Views['/rec'] = async root => {
       UI.section('Route mit Ansagen', routeBox),
       UI.section('Außerdem', UI.list([
         UI.row({ icon: 'route', title: 'Tour planen', sub: 'Route zeichnen und mit Ansagen nachgehen', href: '#/plan', id: 'goplan' }),
+        UI.row({ icon: 'list', title: 'Geplante Touren', sub: 'Alle geplanten Touren, in Ordnern ordnen und umbenennen', href: '#/geplant', id: 'go-geplant' }),
         UI.row({ icon: 'save', title: 'Gesicherte Aufzeichnungen', sub: 'Die letzten zehn Aufzeichnungen zurückholen', onclick: backups, id: 'baks' }),
         UI.row({ icon: 'battery', title: 'Akku-Einstellungen', sub: RecRescue.akkuZeile(), onclick: () => MTApp.openBatterySettings(), id: 'rec-akku' })]))));
   }

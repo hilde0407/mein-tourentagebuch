@@ -93,6 +93,7 @@
     if (tags.length) t.tags = tags;
     t.fav = !!(keep.fav || drop.fav);
     if (!t.plan && drop.plan) t.plan = drop.plan;
+    if (!t.folder && drop.folder) t.folder = drop.folder;      // 2.25.0: Ordner der geplanten Tour bleibt
     const alias = [...new Set([...(keep.alias || []), drop.srcId, ...(drop.alias || [])].filter(x => x && x !== keep.srcId))];
     if (alias.length) t.alias = alias;
     const abd = [...new Set([...(keep.abdruck || []), ...(drop.abdruck || [])])];      // 2.24.1: Strecken-Abdrücke beider (Doppelt-Prüfung beim Import)

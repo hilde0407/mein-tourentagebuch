@@ -211,7 +211,7 @@ Views['/tour'] = async (root, [id]) => {
     h('button', { class: 'ico', 'aria-label': 'Lieblingstour', 'aria-pressed': t.fav ? 'true' : 'false', onclick: async e => { t.fav = !t.fav; await Tours.save(t); fav.textContent = t.fav ? '★' : '☆'; e.currentTarget.setAttribute('aria-pressed', t.fav ? 'true' : 'false'); toast(t.fav ? 'Als Lieblingstour gemerkt' : 'Keine Lieblingstour mehr'); } }, h('span', { id: 'fav' }, t.fav ? '★' : '☆')),
     h('button', { class: 'ico', 'aria-label': 'Aktionen', onclick: actions }, '⋮')), mapEl, body);
   const fav = $('#fav');
-  async function rename() { const n = await askText('Name der Tour', 'Name', t.name, 'Speichern'); if (n && n.trim()) { t.name = n.trim(); await Tours.save(t); title.textContent = t.name; } }
+  async function rename() { const n = await askText('Name der Tour', 'Name', t.name, 'Speichern'); if (n == null || !n.trim()) return; const r = OrdnerCalc.pruefeTour(n); if (r.fehler) { toastFehler('Umbenennen', r.fehler); return; } t.name = r.name; await Tours.save(t); title.textContent = t.name; }      // 2.25.0: gleiche Prüfung wie auf der Seite „Geplante Touren“ (Länge)
 
   const map = MapKit.create(mapEl);
   const layer = MapKit.line(pts, MapKit.routeColor(t.sport, '#2e7d32'), 5).addTo(map);

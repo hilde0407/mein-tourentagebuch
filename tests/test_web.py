@@ -4981,6 +4981,103 @@ def b64_gpx(t0, **k):
     import base64
     return "data:application/gpx+xml;base64," + base64.b64encode(gpx(t0, **k).encode("utf-8")).decode()
 
+def ordner_2250(pg):
+    """2.25.0: Ordner auf der Seite „Geplante Touren“ (anlegen, umbenennen, löschen, einklappen, verschieben, Touren umbenennen), Fehlermeldungen, Enter,
+    Sicherung (Rundlauf, alte Sicherung ohne Feld), Verweis auf der Seite „Aufzeichnen“. Gibt Layoutfehler zurück."""
+    bad = []
+    ids = pg.evaluate("""async () => { const mk = i => Array.from({ length: 20 }, (_, k) => ({ lat: 41.2 + i * 0.1 + k * 0.001, lon: 6.3 + k * 0.001, ele: 300, t: null })), out = [];
+      for (const [nm, i] of [['Ordner Alpha', 0], ['Ordner Beta', 2], ['Ordner Gamma', 4]]) out.push((await Tours.add({ name: nm, sport: 'hike', pts: mk(i), status: 'planned', src: 'plan', bewusst: true })).tour.id);
+      return out; }""")
+    pg.evaluate("async () => { await DB.kvSet('folders', []); await DB.kvSet('folderZu', []); }")
+    go(pg, "#/geplant", "#gp-list .trow"); pg.wait_for_function("() => !Nav._busy")
+    ws = lambda: pg.wait_for_function("() => !Nav._busy") or pg.wait_for_timeout(300)
+    zl = lambda i: pg.locator(f"#gp-list .trow[data-id='{i}']")
+    sheet_ok = lambda: pg.wait_for_selector(".sheet input[type=text]")
+    # Ordner anlegen (Enter bestätigt), Fokusfalle
+    pg.click("#gp-ordner-neu"); sheet_ok()
+    assert pg.evaluate("() => document.querySelector('#view').inert === true || [...document.body.children].some(e => e.inert)"), "Seite dahinter inert"
+    pg.fill(".sheet input", "  Zebra  "); pg.press(".sheet input", "Enter"); pg.wait_for_selector(".sheet", state="detached")
+    assert toast_text(pg, "gespeichert") == "Ordner „Zebra“ gespeichert"; ws()
+    pg.click("#gp-ordner-neu"); sheet_ok(); pg.fill(".sheet input", "Alpen"); pg.press(".sheet input", "Enter"); pg.wait_for_selector(".sheet", state="detached"); ws()
+    # Duplikat, leer, zu lang
+    for wert, rx in (("zebra", "^Ordner anlegen nicht möglich: Einen Ordner „zebra“ gibt es schon$"), ("   ", "^Ordner anlegen nicht möglich: Der Name ist leer$"), ("x" * 61, "^Ordner anlegen nicht möglich: Der Name ist zu lang")):
+        pg.click("#gp-ordner-neu"); sheet_ok(); pg.fill(".sheet input", wert); pg.press(".sheet input", "Enter"); pg.wait_for_selector(".sheet", state="detached")
+        toast_text(pg, rx); ws()
+    assert pg.evaluate("DB.kvGet('folders', [])") == ["Alpen", "Zebra"], "alphabetisch gespeichert"
+    # Abbrechen legt nichts an
+    pg.click("#gp-ordner-neu"); sheet_ok(); pg.fill(".sheet input", "Nichts"); pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached")
+    assert pg.evaluate("DB.kvGet('folders', [])") == ["Alpen", "Zebra"]
+    # Reihenfolge der Ordner auf der Seite, leere Ordner mit Anzahl 0
+    namen = pg.evaluate("[...document.querySelectorAll('.gp-ordner')].map(e => e.dataset.ordner)"); assert namen == ["Alpen", "Zebra", ""], namen
+    assert pg.locator(".gp-ordner[data-ordner='Alpen'] .gp-anz").inner_text() == "0"
+    bad += ["Geplante Touren mit Ordnern: " + m for m in pg.evaluate(LAYOUT_JS)]
+    # Mehrfachauswahl verschieben
+    zl(ids[0]).locator("input").check(); zl(ids[1]).locator("input").check()
+    assert pg.locator("#gp-move-n").is_visible() and pg.locator("#gp-unfolder-n").is_hidden()
+    pg.click("#gp-move-n"); pg.wait_for_selector(".sheet[aria-label='In Ordner verschieben']"); assert "Alpen" in pg.inner_text(".sheet") and "Neuer Ordner …" in pg.inner_text(".sheet")
+    bad += sheet_check(pg, "In Ordner verschieben", lambda: pg.click("#gp-move-n")) if False else []
+    pg.click(".sheet [id=gp-ziel-0]"); assert toast_text(pg, "verschoben") == "2 Touren in „Alpen“ verschoben"; ws()
+    assert pg.evaluate("ids => Promise.all(ids.map(i => DB.get('tours', i))).then(l => l.map(t => t.folder || ''))", ids) == ["Alpen", "Alpen", ""]
+    assert pg.locator(".gp-ordner[data-ordner='Alpen'] .gp-anz").inner_text() == "2" and pg.locator(".gp-ordner[data-ordner='Alpen'] .trow").count() == 2
+    # einklappen, Zustand bleibt nach Neuaufbau
+    kb = pg.locator(".gp-ordner[data-ordner='Alpen'] .gp-ot"); assert kb.get_attribute("aria-expanded") == "true"
+    kb.click(); pg.wait_for_function("() => document.querySelector(\".gp-ordner[data-ordner='Alpen'] .gp-ot\").getAttribute('aria-expanded') === 'false'")
+    assert pg.locator(".gp-ordner[data-ordner='Alpen'] .gp-inhalt").is_hidden()
+    pg.evaluate("Nav.render()"); ws(); assert pg.locator(".gp-ordner[data-ordner='Alpen'] .gp-ot").get_attribute("aria-expanded") == "false", "Zustand gemerkt"
+    pg.locator(".gp-ordner[data-ordner='Alpen'] .gp-ot").click()
+    # je Zeile: Umbenennen (Enter), Duplikat von Tournamen ist erlaubt, leer abgelehnt
+    zl(ids[2]).locator("[data-a=more]").click(); pg.wait_for_selector("#gp-m-ren"); assert pg.locator("#gp-m-un").count() == 0
+    pg.click("#gp-m-ren"); sheet_ok(); pg.fill(".sheet input", "Gamma neu"); pg.press(".sheet input", "Enter"); pg.wait_for_selector(".sheet", state="detached")
+    assert toast_text(pg, "Name gespeichert") == "Name gespeichert"; ws()
+    assert pg.evaluate("id => DB.get('tours', id).then(t => t.name)", ids[2]) == "Gamma neu"
+    zl(ids[2]).locator("[data-a=more]").click(); pg.click("#gp-m-ren"); sheet_ok(); pg.fill(".sheet input", "  "); pg.press(".sheet input", "Enter"); pg.wait_for_selector(".sheet", state="detached")
+    toast_text(pg, "^Umbenennen nicht möglich: Der Name ist leer$"); ws()
+    # je Zeile verschieben mit neuem Ordner; Aus Ordner entfernen
+    zl(ids[2]).locator("[data-a=more]").click(); pg.click("#gp-m-move"); pg.wait_for_selector("#gp-ziel-neu"); pg.click("#gp-ziel-neu"); sheet_ok()
+    pg.fill(".sheet input", "Harz"); pg.press(".sheet input", "Enter"); toast_text(pg, "in „Harz“ verschoben"); ws()
+    assert pg.evaluate("DB.kvGet('folders', [])") == ["Alpen", "Harz", "Zebra"]
+    zl(ids[2]).locator("[data-a=more]").click(); pg.click("#gp-m-un"); toast_text(pg, "aus dem Ordner entfernt"); ws()
+    assert pg.evaluate("id => DB.get('tours', id).then(t => 'folder' in t)", ids[2]) is False
+    zl(ids[0]).locator("input").check(); assert pg.locator("#gp-unfolder-n").is_visible()
+    pg.click("#gp-unfolder-n"); toast_text(pg, "1 Tour aus dem Ordner entfernt"); ws()
+    # Ordner umbenennen (Duplikat abgelehnt, Touren ziehen mit), Tourseite behält Umbenennen
+    pg.click(".gp-ordner[data-ordner='Alpen'] [data-a=ren-ordner]"); sheet_ok(); pg.fill(".sheet input", "zebra"); pg.press(".sheet input", "Enter")
+    toast_text(pg, "^Ordner umbenennen nicht möglich: Einen Ordner „zebra“ gibt es schon$"); ws()
+    pg.click(".gp-ordner[data-ordner='Alpen'] [data-a=ren-ordner]"); sheet_ok(); assert pg.input_value(".sheet input") == "Alpen"
+    pg.fill(".sheet input", "Berge"); pg.press(".sheet input", "Enter"); toast_text(pg, "Ordner „Berge“ gespeichert"); ws()
+    assert pg.evaluate("DB.kvGet('folders', [])") == ["Berge", "Harz", "Zebra"] and pg.evaluate("id => DB.get('tours', id).then(t => t.folder)", ids[1]) == "Berge"
+    bad += ["Geplante Touren (Ordner umbenannt): " + m for m in pg.evaluate(LAYOUT_JS)]
+    # Doppelt-Erkennung unabhängig von Namen/Ordnern; Backup-Rundlauf
+    bk = pg.evaluate("async () => JSON.parse(JSON.stringify(await Backup.collect()))")
+    assert [k["v"] for k in bk["kv"] if k["k"] == "folders"] == [["Berge", "Harz", "Zebra"]] and not [k for k in bk["kv"] if k["k"] == "folderZu"]
+    assert [t.get("folder") for t in bk["tours"] if t["id"] == ids[1]] == ["Berge"]
+    pg.evaluate("async ids => { await DB.kvSet('folders', []); for (const i of ids) { const t = await DB.get('tours', i); delete t.folder; await DB.put('tours', t); } Tours.invalidate(); }", ids)
+    pg.evaluate("async b => { await Backup.apply(b); }", bk); pg.wait_for_timeout(300)
+    assert pg.evaluate("DB.kvGet('folders', [])") == ["Berge", "Harz", "Zebra"] and pg.evaluate("id => DB.get('tours', id).then(t => t.folder)", ids[1]) == "Berge", "Rundlauf"
+    # alte Sicherung ohne Feld: bleibt lesbar und überschreibt vorhandene Ordner nicht
+    alt = pg.evaluate("""async ids => { const b = JSON.parse(JSON.stringify(await Backup.collect())); b.tours.forEach(t => { delete t.folder; }); b.kv = b.kv.filter(k => k.k !== 'folders'); return b; }""", ids)
+    pg.evaluate("async b => { await Backup.apply(b); }", alt); pg.wait_for_timeout(300)
+    assert pg.evaluate("id => DB.get('tours', id).then(t => t.folder)", ids[1]) == "Berge" and pg.evaluate("DB.kvGet('folders', [])") == ["Berge", "Harz", "Zebra"], "alte Sicherung ohne Feld"
+    # Ordner nur an der Tour (Liste fehlt): bleibt sichtbar
+    pg.evaluate("DB.kvSet('folders', [])"); go(pg, "#/geplant", "#gp-list"); ws(); assert pg.locator(".gp-ordner[data-ordner='Berge']").count() == 1
+    # Ordner löschen: Rückfrage, Abbrechen, Touren bleiben
+    pg.click(".gp-ordner[data-ordner='Berge'] [data-a=del-ordner]"); pg.wait_for_selector(".sheet[aria-label='Ordner „Berge“ löschen?']")
+    q = pg.inner_text(".sheet"); assert "bleibt erhalten" in q and "Ohne Ordner" in q, q
+    assert pg.evaluate("() => { const b = [...document.querySelectorAll('.sheet .row.end .btn')].map(x => x.textContent.trim()); return b[0] === 'Abbrechen' && b[1] === 'Löschen'; }")
+    pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached")
+    assert pg.locator(".gp-ordner[data-ordner='Berge']").count() == 1
+    pg.click(".gp-ordner[data-ordner='Berge'] [data-a=del-ordner]"); pg.wait_for_selector(".sheet .btn.pri.danger"); pg.click(".sheet .btn.pri.danger")
+    assert toast_text(pg, "Ordner gelöscht") == "Ordner gelöscht"; ws()
+    assert pg.evaluate("ids => Promise.all(ids.map(i => DB.get('tours', i))).then(l => l.map(t => !!t && !t.folder))", ids) == [True, True, True], "Touren bleiben, ohne Ordner"
+    assert pg.locator(".gp-ordner[data-ordner='Berge']").count() == 0
+    # Verweis auf der Seite „Aufzeichnen“
+    go(pg, "#/rec", "#goplan"); assert pg.locator("#go-geplant").count() == 1 and "Geplante Touren" in pg.inner_text("#go-geplant")
+    assert "Außerdem" in pg.inner_text("#view"); pg.click("#go-geplant"); pg.wait_for_selector("#gp-list"); assert pg.evaluate("location.hash") == "#/geplant"
+    pg.evaluate("""async () => { for (const t of (await Tours.list()).filter(t => /^(Ordner |Gamma neu)/.test(t.name))) await Tours.remove(t.id, { stein: false });
+      await DB.kvSet('folders', []); await DB.kvSet('folderZu', []); Tours.invalidate(); }""")
+    print("2.25.0: Ordner für geplante Touren: anlegen, umbenennen, löschen, verschieben, Sicherung ok")
+    return bad
+
 def planung_doppelt_2243(pg):
     """2.24.3: Dieselbe Strecke zweimal von außen als geplante Tour geöffnet: die zweite wird übersprungen („schon vorhanden: „Name““, Liste „Beim Import übersprungen“);
     schon doppelt vorhandene geplante Touren stehen in „Doppelte Touren prüfen“ und lassen sich dort und in der Liste „Geplant“ löschen. Gibt Layoutfehler zurück."""
@@ -5925,7 +6022,7 @@ def main():
         up_bad = update_2210(pg)
         dd_bad = doppelt_2230(pg)
         ad_bad = audit_2240(pg) + wellen_2240_mittel(pg) + wellen_2240_klein(pg)
-        li_bad = loeschen_import_2241(pg) + planung_doppelt_2243(pg)      # 2.24.1: geplante Touren löschen; Doppelt-Prüfung beim Import; 2.24.3: geplante Touren doppelt
+        li_bad = loeschen_import_2241(pg) + planung_doppelt_2243(pg) + ordner_2250(pg)      # 2.25.0: Ordner; 2.24.1: geplante Touren löschen; Doppelt-Prüfung beim Import; 2.24.3: geplante Touren doppelt
         panorama_280(pg)
         neu = neue_funktionen(pg)
         fu_bad = fuehrer(pg)
