@@ -17,6 +17,8 @@ Berechtigungen: Standort (Aufzeichnung), Fotos und deren Aufnahmeort (Zuordnung 
 ## Bedienung
 Fünf Reiter: **Start** (letzte Tour, Aufzeichnen · Planen · Importieren, das laufende Jahr), **Touren** (Liste und Karte), **Aufzeichnen**, **Fotos**, **Mehr** (Tour planen, Karte, Reisen & Alben, Statistik, Jahresrückblick, Touren importieren, Foto-Quellen, Einstellungen). Was sich mit 2.0 geändert hat: [docs/versionen/2.0.0.md](docs/versionen/2.0.0.md). Aufstieg wie in „Meine Touren“ (2.0.1): [docs/versionen/2.0.1.md](docs/versionen/2.0.1.md).
 
+**Handbuch:** Eine ausführliche Anleitung für Anwenderinnen und Anwender (Installation, Aufzeichnen, Touren, Import, Wanderführer, Karte, Fotos, Statistik, Sicherung, Einstellungen, Datenschutz, Fehlerbehebung) mit Bildern steht in [docs/HANDBUCH.md](docs/HANDBUCH.md); als PDF: [docs/Handbuch-Mein-Tourentagebuch.pdf](docs/Handbuch-Mein-Tourentagebuch.pdf).
+
 **Begriffe und Bedienmuster:** Beide Apps (Tagebuch und „Meine Touren“) verwenden für dieselbe Sache dasselbe Wort und dasselbe Muster – verbindlich in [docs/LEITFADEN-BEGRIFFE.md](docs/LEITFADEN-BEGRIFFE.md) (z. B. GPS = *aufzeichnen*, „Schlagwörter & Alben“, „Bestwerte“, „Aufstieg“, „Touren holen“ vom Dienst, „importieren“ aus Dateien, „abgleichen“ nur mit Meine Touren/Komoot). Neue Texte richten sich danach; `tests/test_begriffe.js` schlägt an, wenn ein entfallenes Wort wieder auftaucht.
 
 ## Funktionen

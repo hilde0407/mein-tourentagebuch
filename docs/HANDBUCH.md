@@ -1,0 +1,1267 @@
+# Mein Tourentagebuch – Handbuch
+
+**Für Anwenderinnen und Anwender · Stand: Version 2.27.0**
+
+Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
+
+* Die Installation steht kurz auch in der [README](../README.md); verbindliche Namen und Bedienmuster in [LEITFADEN-BEGRIFFE.md](LEITFADEN-BEGRIFFE.md); was sich in welcher Version geändert hat, in [docs/versionen](versionen/).
+* Dieses Handbuch gibt es auch als **PDF**: [Handbuch-Mein-Tourentagebuch.pdf](Handbuch-Mein-Tourentagebuch.pdf).
+* Alle Bilder zeigen **erfundene Beispieldaten** (Tourennamen, Orte, Zahlen und Fotos sind ausgedacht). Die Texte auf den Knöpfen stehen so da, wie du sie in der App siehst.
+
+> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt.
+
+> **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Flug als Video, den Abgleich mit Meine Touren und die Wanderführer-Namen). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
+
+<a id="inhalt"></a>
+
+## Inhaltsverzeichnis
+
+1. [Einführung und Überblick](#k1)
+2. [Installation, Prüfsumme und Updates](#k2)
+3. [Erste Schritte und Navigation](#k3)
+4. [Die Startseite](#k4)
+5. [Aufzeichnen](#k5)
+6. [Touren und die Tourseite](#k6)
+7. [Tour planen und Geplante Touren](#k7)
+8. [Touren importieren](#k8)
+9. [Wanderführer](#k9)
+10. [Zusammenarbeit mit „Meine Touren“](#k10)
+11. [Karte, Offline-Karten und 3D-Flug](#k11)
+12. [Fotos und Videos](#k12)
+13. [Schlagwörter, Alben, Reisen und Mehrtagestouren](#k13)
+14. [Statistik und Auswertungen](#k14)
+15. [Teilen und Exportieren](#k15)
+16. [Sicherung und Wiederherstellung](#k16)
+17. [Einstellungen im Überblick](#k17)
+18. [Datenschutz und Berechtigungen](#k18)
+19. [Fehlerbehebung und häufige Fragen](#k19)
+20. [Glossar](#glossar)
+21. [Versionsübersicht](#k21)
+
+---
+
+<a id="k1"></a>
+
+## 1. Einführung und Überblick
+
+**Zweck:** Mein Tourentagebuch ist dein **privates Tourenbuch auf dem Android-Handy**. Wanderungen, Radtouren, Läufe, Skitouren und andere Touren liegen **nur auf deinem Handy** – mit Karte, Höhenprofil, Fotos, Statistik und Auswertungen. Es gibt kein Konto, keinen Server und keine Cloud, in der deine Daten liegen müssen.
+
+**Was die App kann (Auswahl):**
+
+* Touren per GPS **aufzeichnen** – im Hintergrund, mit Pause, Fotos, Videos, Pins und Panorama, mit **Sprachansagen** auf einer geplanten Route und mit Sicherung, falls die Aufzeichnung unterbrochen wird.
+* Touren **planen**: Wegpunkte setzen, auf Wegen routen, Höhenprofil und geschätzte Gehzeit; geplante Touren in **Ordnern** sammeln.
+* Touren **importieren**: aus Dateien (GPX, FIT, TCX, KML, ZIP), Komoot, Strava, Zepp/Amazfit, Bosch eBike Flow, per Teilen-Menü, über einen Link oder aus einem überwachten Ordner. Die App erkennt, was es schon gibt, und legt nichts doppelt an.
+* **Wanderführer** anlegen (Bücher mit GPX-Dateien) und sehen, welche Buchtouren du schon gewandert bist.
+* **Fotos und Videos** automatisch den Touren zuordnen, Diashow, Erzählung, Orte aus der Tour ergänzen, doppelte Fotos aufräumen.
+* **Karte** mit allen Touren, **Offline-Karten** für unterwegs ohne Netz, **3D-Flug** über die Tour.
+* **Statistik**, **Bestwerte**, **Jahresvergleich**, **Kalender**, **Ziele**, **Fitness-Einordnung** und der **Jahresrückblick**.
+* **Teilen und Exportieren**: Tour als PDF oder Bild, GPX, Komoot-Paket; Jahresrückblick als PDF oder Bild.
+* **Sicherung** der Touren (Datei `.mtl`) und der Fotos und Videos (ZIP), auf Wunsch automatisch.
+* Optional: Zusammenarbeit mit der Server-App **„Meine Touren“**.
+
+**Was die App bewusst nicht ist:** Sie ist keine Navigations-App mit Karten-Download für ganze Länder und kein soziales Netzwerk. Sie hat keine Werbung und keine Analyse- oder Absturzmeldedienste; die Oberfläche ist deutsch.
+
+![Überblick: Start, Tourenliste, Tour und Aufzeichnung](handbuch/bilder/ueberblick.png)
+
+**Begriffe:** Die App und dieses Handbuch benutzen für dieselbe Sache immer dasselbe Wort (verbindlich in [LEITFADEN-BEGRIFFE.md](LEITFADEN-BEGRIFFE.md)). Die wichtigsten:
+
+| Sache | So heißt es |
+| --- | --- |
+| Art der Tour (Wandern, Radtour, Skitour …) | **Sportart** |
+| Tour per GPS mitschreiben | **aufzeichnen** (Aufzeichnung) |
+| Foto oder Video machen | aufnehmen (Aufnahme) |
+| Stichwort an einer Tour | **Schlagwort** („Schlagwörter & Alben“) |
+| Messwerte | **Strecke**, **Aufstieg**, **Dauer**, **Bewegungszeit** (Dauer ohne Pausen) |
+| Beste Werte | **Bestwerte** |
+| Tour, die noch bevorsteht | **geplante Tour** (Funktion „Planung“, „Tour planen“) |
+| Daten vom Dienst oder von der Uhr abrufen | **holen** („Touren holen“) |
+| Daten aus einer Datei | **importieren** |
+| Vorhandenes vergleichen und angleichen | **abgleichen** (nur mit Meine Touren und Komoot) |
+| Datei erzeugen | **exportieren** |
+| Kopie aller Daten | **Sicherung** (sichern, wiederherstellen) |
+| Dieselbe Tour mehrfach | **mögliche doppelte Tour** |
+
+Ein ausführliches [Glossar](#glossar) steht am Ende.
+
+<a id="k2"></a>
+
+## 2. Installation, Prüfsumme und Updates
+
+### Installieren
+
+1. Öffne auf GitHub **Releases** des Projekts, wähle die neueste Version und lade **Tourentagebuch.apk** (daneben liegt **Tourentagebuch.apk.sha256**).
+2. Öffne die Datei. Android fragt einmal, ob der Browser oder der Dateimanager Apps installieren darf – erlaube das.
+3. **Google Play Protect** kann die App prüfen oder warnen, weil sie nicht aus dem Play Store kommt. Lass die Prüfung zu und fahre nach eigener Abwägung fort.
+4. Starte die App „Mein Tourentagebuch“.
+
+Die App braucht Android mit WebView (auf aktuellen Handys vorhanden). Einige Funktionen unterscheiden sich nach Android-Version: Videos in die Galerie kopieren und Bilder „In Galerie speichern“ gibt es ab Android 10; Benachrichtigungen (laufende Aufzeichnung) brauchen auf neueren Android-Versionen deine Erlaubnis.
+
+### Prüfsumme und Signatur (optional, empfohlen)
+
+* **Prüfsumme:** `sha256sum Tourentagebuch.apk` muss denselben Wert ergeben wie in der Versionsbeschreibung bzw. in der Datei `Tourentagebuch.apk.sha256` (`sha256sum -c Tourentagebuch.apk.sha256` im selben Ordner). Unter Windows: `certutil -hashfile Tourentagebuch.apk SHA256`.
+* **Signatur:** Veröffentlichte Versionen sind mit dem Schlüssel des Projekts signiert ([signieren.md](signieren.md)). Android installiert Updates nur über dieselbe Signatur. Selbst gebaute oder Test-APKs tragen eine andere Signatur und lassen sich nicht über eine veröffentlichte Version legen (zuerst die andere Version deinstallieren – vorher eine **Sicherung** machen, siehe [Kapitel 16](#k16)). Die Signatur zeigt `apksigner verify --print-certs Tourentagebuch.apk`. Selbst bauen und veröffentlichen: [SELBST-VERWALTEN.md](SELBST-VERWALTEN.md).
+
+### Updates
+
+Die App prüft beim Start **höchstens alle 12 Stunden** bei github.com (öffentliche Release-Seite des Projekts), ob es eine neue Version gibt. Übertragen wird nur diese Anfrage, ohne Anmeldung und ohne Daten von dir.
+
+* Gibt es eine neuere Version, erscheint auf **Start** ein ruhiger Hinweis: „Neue Version 2.28.0 verfügbar (installiert: 2.27.0)“ mit den Knöpfen **Herunterladen** (öffnet die Release-Seite im Browser; nichts wird von selbst geladen oder installiert) und **Später** (bis eine noch neuere Version erscheint).
+* Unter **Mehr → Einstellungen → Über die App → Updates** schaltest du die Prüfung mit **Auf neue Version prüfen** ab (Vorgabe: an) oder prüfst mit **Jetzt prüfen** von Hand; dort stehen auch die ersten Zeilen der Änderungsliste.
+* Offline, Fehler und Rate-Limit bleiben still.
+* Ein Update installierst du, indem du die neue **Tourentagebuch.apk** öffnest und die Frage „Aktualisieren?“ bestätigst. Deine Daten bleiben erhalten (sie liegen in der App). Mach trotzdem vor jedem Update eine Sicherung.
+
+### Berechtigungen
+
+Die App fragt erst, wenn die Funktion gebraucht wird:
+
+| Berechtigung | Wofür |
+| --- | --- |
+| **Standort** | Aufzeichnung (GPS), Mein Standort auf der Karte |
+| **Fotos** und deren Aufnahmeort | Fotos den Touren zuordnen, Position der Fotos |
+| **Benachrichtigungen** | laufende Aufzeichnung (Vordergrunddienst), Hintergrundarbeiten wie Offline-Karten oder Sicherungen |
+| Internet | Karten-Kacheln, Routing, Importe, Update-Prüfung (siehe [Kapitel 18](#k18)) |
+
+<a id="k3"></a>
+
+## 3. Erste Schritte und Navigation
+
+### Der erste Start
+
+Solange noch keine Tour im Tagebuch steht, zeigt **Start** ein Willkommen mit den drei Wegen zur ersten Tour: **Aufzeichnung starten**, **Touren importieren** und **Tour planen**.
+
+![Willkommen, solange noch keine Tour da ist](handbuch/bilder/start-leer.png)
+
+Beim ersten Start fragt die App außerdem ruhig: „Nutzt du auch „Meine Touren“ (eigener Server)?“ – **Nein, nur das Tagebuch** (Vorgabe) oder **Ja, mit Meine Touren**. Bei „Nein“ gibt es in der ganzen App keine Knöpfe, Hinweise und Texte zu Meine Touren und keinen einzigen Netzaufruf dorthin. Ändern kannst du das jederzeit unter **Mehr → Einstellungen → Zusammenarbeit** ([Kapitel 10](#k10)). Wer die Verbindung schon früher genutzt hat, wird beim Update automatisch auf „Ja“ gestellt.
+
+### Die fünf Reiter
+
+Unten steht die Leiste mit fünf Reitern; **Aufzeichnen** sitzt in der Mitte als gelbe Scheibe (sie wird **rot**, solange eine Aufzeichnung läuft oder pausiert ist).
+
+| Reiter | Was dort ist |
+| --- | --- |
+| **Start** | die letzte Tour groß, die Hauptaktionen, „Dieses Jahr“ mit Zielen, letzte Touren, „An diesem Tag“ ([Kapitel 4](#k4)) |
+| **Touren** | die Tourenliste mit Suche, Chips und Filter; oben rechts **Karte** und **＋** ([Kapitel 6](#k6), [11](#k11)) |
+| **Aufzeichnen** | GPS-Aufzeichnung starten und steuern ([Kapitel 5](#k5)) |
+| **Fotos** | alle Fotos und Videos, nach Tag, auch als Karte ([Kapitel 12](#k12)) |
+| **Mehr** | alles aus der zweiten Reihe ([unten](#mehr)) |
+
+Tippst du auf den schon offenen Reiter, rollt die Seite nach oben. Die **Zurück-Taste** von Android (oder die Wisch-Geste) führt von einer Unterseite eine Ebene zurück, von einem Reiter zur Startseite, und schließt zuerst offene Fenster, Vollbild und Diashow. In den **Einstellungen** führt sie genau eine Ebene hoch.
+
+<a id="mehr"></a>
+
+### Die Seite „Mehr“
+
+Hier liegt alles, was nicht in die Leiste passt – in drei Gruppen:
+
+![Mehr](handbuch/bilder/mehr.png)
+
+| Gruppe | Einträge |
+| --- | --- |
+| **Unterwegs** | **Tour planen**, **Geplante Touren**, **Karte**, **Offline-Karten**, **Wanderführer** |
+| **Rückblick** | **Reisen & Alben**, **Statistik**, **Jahresrückblick** |
+| **Daten** | **Touren importieren**, **Foto-Quellen**, **Einstellungen** |
+
+Unten steht, wie viele Touren und Fotos im Tagebuch sind – „alles nur auf diesem Handy“.
+
+### Gemeinsame Bedienmuster
+
+Die App benutzt überall dieselben Muster:
+
+* **Fenster von unten („Blätter“):** Menüs und Eingaben öffnen sich als Blatt. Es schließt mit ✕, mit einem Tipp daneben, mit der Zurück-Taste. Solange ein Blatt offen ist, bleibt die Seite dahinter unbedienbar.
+* **Knöpfe in Fenstern:** links **Abbrechen**, rechts die Hauptaktion mit ihrem Namen („Speichern“, „Löschen“, „Exportieren“, „Holen“). Ist die Hauptaktion **rot**, gehen dabei Daten verloren.
+* **Löschen** fragt immer nach: Der Titel nennt die Sache („Tour „…“ löschen?“), der Text sagt, was verloren geht und ob es sich zurückholen lässt. **Entfernen** (zum Beispiel eine Tour aus einem Ordner) beendet nur eine Zuordnung und fragt nicht nach.
+* **Rückmeldungen** kommen als kurze Meldung unten: „Name gespeichert“, „Tour gelöscht“, bei Fehlern „Sicherung speichern nicht möglich: …“.
+* **Menüpunkte, die ein weiteres Fenster öffnen,** enden auf „ …“ („Umbenennen …“).
+* **Hell und Dunkel** folgen automatisch der Einstellung deines Handys. Die App berücksichtigt die Schriftgröße von Android (bis 130 % ohne abgeschnittene Texte); Tippflächen sind mindestens 48 px groß.
+* **Zahlen und Einheiten:** Strecke in km, Aufstieg in m, Dauer als „2:30 Std.“ oder „45 Min.“, Datum als TT.MM.JJJJ, Zahlen mit Tausenderpunkt und Dezimalkomma.
+
+<a id="k4"></a>
+
+## 4. Die Startseite
+
+**Start** besteht aus Bausteinen von oben nach unten:
+
+![Start](handbuch/bilder/start.png)
+
+1. **Aufmacher:** die letzte Tour groß – mit einem Foto der Tour, sonst mit einem Kartenausschnitt, ohne Netz als Zeichnung aus Strecke und Höhenprofil. Ein Tipp öffnet die Tour.
+2. **Hauptaktionen:** **Aufzeichnung starten** (das gelbe Wegweiserschild), **Tour planen** und **Touren importieren**.
+3. **Hinweise** (nur, wenn etwas zu sagen ist; ruhig, nie als Dialog):
+   * **Sicherung fällig** („Noch keine Sicherung gemacht“ bzw. „Letzte Sicherung vor 20 Tagen“) mit **Jetzt sichern** und **Später** (7 Tage Ruhe); die Schwelle (7, 14, 30 Tage oder aus) stellst du unter **Einstellungen → Sicherung** ein.
+   * **Aufzeichnung unterbrochen** mit **Fortsetzen**, **Als Tour speichern**, **Verwerfen** ([Kapitel 5](#k5)).
+   * **Mögliche doppelte Touren** nach einem Import mit **Prüfen** und **Später** ([Kapitel 8](#k8)).
+   * **Neue Version verfügbar** ([Kapitel 2](#k2)).
+   * **Gelöschte Touren / Abgleich fortsetzen** und die Frage zu Meine Touren, wo sie zutreffen.
+4. **Dieses Jahr:** Strecke, Touren und Aufstieg des laufenden Jahres, die Monate als Säulen, darunter deine **Ziele** mit Balken. Die Chips darüber (Sportarten) filtern Zahlen und Ziele; ein Vergleich nennt, wie das Jahr gegen das Vorjahr zum gleichen Tag steht („50 % mehr Strecke als 2025 um diese Zeit“).
+5. **Wochen-Serie** und **Fitness-Einordnung** (beide standardmäßig aus, einschaltbar).
+6. **Letzte Touren:** die nächsten vier nach der letzten; **Alle 12** führt zur Liste.
+7. **An diesem Tag:** Touren vom gleichen Kalendertag früherer Jahre (nur wenn es welche gibt).
+8. **Wanderführer:** eine ruhige Zeile „Wanderführer: 4 von 11 gewandert“, sobald es ein Buch gibt.
+9. **Jahresrückblick:** im Dezember und Januar groß, sonst als Eintrag.
+
+![Start, weiter unten](handbuch/bilder/start-unten.png)
+
+**Startseite einrichten:** Unter **Mehr → Einstellungen → Persönliches und Startseite → Startseite** schaltest du jeden Baustein ein oder aus: Dieses Jahr und Ziele, Wochen-Serie, Fitness-Einordnung, Letzte Touren, Jahresrückblick, Wanderführer, An diesem Tag. Die Reihenfolge ist fest.
+
+<a id="k5"></a>
+
+## 5. Aufzeichnen
+
+Die Aufzeichnung läuft in einem **Vordergrunddienst**: Sie schreibt auch bei ausgeschaltetem Bildschirm und mit der App im Hintergrund weiter (in der Benachrichtigungsleiste steht eine Meldung dazu). Dafür braucht die App die **Standort**-Berechtigung; ohne sie steht oben ein Hinweis „Für die Aufzeichnung braucht die App den Standort“ mit **Standort erlauben**, bei ausgeschaltetem GPS „GPS ist ausgeschaltet. Bitte im Android-Schnellmenü einschalten.“ Im Browser (ohne Android-Hülle) ist die Aufzeichnung nicht verfügbar.
+
+### Vorbereiten und starten
+
+![Aufzeichnen: Sportart, Name, Start](handbuch/bilder/aufzeichnen.png)
+
+1. **Sportart:** Die **Favoriten-Sportarten** stehen als Knöpfe (Voreinstellung Wandern, Laufen, Radtour, Skitour, Mountainbike); **Mehr …** öffnet alle Sportarten nach Kategorien. Die zuletzt benutzte Sportart ist vorgewählt. Welche Favoriten-Sportarten es gibt, stellst du unter **Einstellungen → Sportarten → Favoriten-Sportarten** ein (höchstens 12).
+2. **Name der Tour (optional):** Ohne Namen vergibt die App einen („Wandern am Morgen · 22.11.“); später lässt sich die Tour umbenennen.
+3. **Aufzeichnung starten** antippen (das gelbe Schild).
+
+![Alle Sportarten nach Kategorien](handbuch/bilder/aufzeichnen-sportarten.png)
+
+Weiter unten stehen **Route mit Ansagen** und **Außerdem**:
+
+![Aufzeichnen, weiter unten](handbuch/bilder/aufzeichnen-unten.png)
+
+### Route mit Ansagen
+
+Mit einer **Route** sagt die App Abbiegungen an und warnt, wenn du vom Weg abkommst – ohne dass du aufs Handy schauen musst. Eine Route wählst du auf drei Wegen:
+
+* **Geplante Tour wählen …** (Auswahlfeld) – eine Tour, die du geplant oder importiert hast.
+* **GPX-Datei vom Handy wählen** – die Datei wird direkt als Route benutzt, ohne sie zu importieren.
+* Auf der Tourseite einer geplanten Tour: **Mit Ansagen starten**; bei jeder Tour im Menü **Als Route nachgehen (mit Ansagen)**; in der Planung **Speichern & starten**.
+
+![Route gewählt: Wege ansagen, Ansage testen](handbuch/bilder/aufzeichnen-route.png)
+
+Ist eine Route gewählt, siehst du ihren Namen, den Schalter **Wege ansagen** (Vorgabe an), **Ansage testen** und **Entfernen** (die geplante Tour oder Datei selbst bleibt erhalten). Die gewählte Route **bleibt gemerkt**, auch nach einem Neustart der App, bis die damit gestartete Aufzeichnung gespeichert oder verworfen ist oder du sie entfernst. Wurde die Tour inzwischen gelöscht, steht ein Hinweis „Route nicht mehr vorhanden“.
+
+**Was die App ansagt** (Sprachausgabe von Android; sie braucht eine installierte deutsche Sprachausgabe):
+
+| Situation | Ansage (sinngemäß) |
+| --- | --- |
+| Du erreichst die Route | „Du bist auf der Route. Sie ist 12,3 Kilometer lang.“ |
+| Du bist noch weit weg | „Die Route ist 400 Meter entfernt. Geh zur Route, dann beginnt die Führung.“ |
+| Abbiegung voraus | „In 150 Metern rechts abbiegen.“ – kurz davor: „Jetzt rechts abbiegen.“ Folgt gleich eine zweite Abbiegung, wird sie mit „danach …“ genannt. Scharfe Kehren: „scharf rechts“, „Kehre nach links“; leichte Biegungen: „leicht links halten“ |
+| Du kommst vom Weg ab (mehr als etwa 40 m, mindestens zwei Messungen hintereinander) | „Du bist vom Weg abgekommen. Bis zur Route sind es 80 Meter.“ – danach alle 90 Sekunden „Noch nicht auf der Route, … entfernt.“ |
+| Zurück auf der Route | „Wieder auf dem Weg.“ |
+| Noch ein Kilometer (ab 2,5 km Streckenlänge) | „Noch ein Kilometer bis zum Ziel.“ |
+| Am Ziel | „Du hast das Ziel erreicht.“ |
+
+Die Ansage kommt zu Fuß rund 50 m vor der Abbiegung, mit dem Rad entsprechend früher (nach Tempo, 45 bis 200 m). **Ansage testen** spricht einen Probesatz, damit du Lautstärke und Sprachausgabe vor dem Start prüfen kannst. Unterwegs lässt sich **Wege ansagen** ausschalten, ohne die Route zu verlieren.
+
+### Während der Aufzeichnung
+
+Der Seitentitel sagt, was gerade läuft: **Aufzeichnung läuft** oder **Pause**.
+
+![Aufzeichnung läuft](handbuch/bilder/aufzeichnen-laeuft.png)
+
+* Oben die **Karte** mit deiner Strecke (orange), deinem Standort (blauer Punkt), Fotos und Pins; bei gewählter Route zusätzlich die Route (blau mit weißem Rand) und die Zeile „Route: …“ mit **Ganze Route**, die alles wieder einpasst. Ohne Netz und ohne Offline-Karte für den Ort steht „Keine Karte offline – Aufzeichnung läuft trotzdem“.
+* In sehr großen Ziffern die **Dauer**, darunter **Strecke**, **Höhe**, **Aufstieg** und **Abstieg**; eine kleine Zeile nennt Tempo und GPS-Qualität („GPS-Signal gut, auf 6 m genau“ bzw. „GPS-Signal wird gesucht …“).
+* **Pause:** Taste **gedrückt halten** (etwa 0,6 Sekunden, oben füllt sich ein Balken, am Ende ruckelt das Handy kurz). Kurzes Antippen tut bewusst nichts – so löst sich nichts in der Hosentasche aus. Während der Pause heißt die Taste **Weiter**; dann genügt ein Tipp. Mit Tastatur oder Bildschirmleser öffnet Enter bzw. Doppeltippen eine Rückfrage „Aufzeichnung pausieren?“.
+* **Foto** und **Video** öffnen die Kamera; die Aufnahmen werden der Tour zugeordnet. Die längste Video-Aufnahme stellst du unter **Einstellungen → Aufzeichnung, Fotos und Videos → Videos** ein.
+* **Pin setzen** merkt den Ort mit einem Kommentar; **Foto mit Text** nimmt dazu ein Foto auf, der Kommentar wird die Notiz des Fotos. Pins erscheinen später auf der Tourseite unter „Pins“.
+* **Panorama** öffnet die Kamera-App (den Modus „Panorama“ wählst du dort selbst); beim Zurückkommen fragt die App „Panorama übernehmen?“ mit Fotoauswahl. Breite Bilder kannst du später im Vollbild seitlich schieben.
+
+![Weiter unten: Pin, Foto mit Text, Panorama, Beenden](handbuch/bilder/aufzeichnen-laeuft-unten.png)
+
+![Pause](handbuch/bilder/aufzeichnen-pause.png)
+
+### Beenden und speichern
+
+Unten steht die Leiste **Zum Beenden schieben**: Den roten Griff mit dem Finger nach rechts ziehen. Ab etwa 80 % des Wegs löst Loslassen das Beenden aus (das Handy ruckelt kurz); wer vorher loslässt, sieht den Griff zurückfedern, und nichts passiert. Mit Tastatur oder Bildschirmleser öffnet Enter bzw. Doppeltippen die Rückfrage „Aufzeichnung beenden?“.
+
+Danach speichert die App die Aufzeichnung als Tour („Tour gespeichert“), ordnet passende Fotos zu und öffnet die Tourseite. Ist dieselbe Spur schon gespeichert, meldet sie „Diese Tour war schon gespeichert“. Wurde die Aufzeichnung aus einer Planung gestartet, ist die Tour mit ihr verknüpft und zeigt **Planung und Ergebnis** ([Kapitel 7](#k7)).
+
+### Wenn etwas dazwischenkommt
+
+* **Gesichert wird laufend:** Jeder Punkt wird sofort in eine Datei auf dem Handy geschrieben. Wird die App von Android beendet, der Akku leer oder das Handy neu gestartet, gehen höchstens die letzten Punkte verloren.
+* **Aufzeichnung unterbrochen:** Beim nächsten Öffnen steht auf **Start** und unter **Aufzeichnen** „Aufzeichnung vom … wurde unterbrochen“ (mit Punktzahl und Strecke) und drei Knöpfe: **Fortsetzen** (bis 12 Stunden nach dem letzten Punkt; die Lücke wird als neuer Abschnitt markiert und zählt nicht zur Strecke), **Als Tour speichern** und **Verwerfen** (mit Rückfrage; eine Sicherungskopie bleibt).
+
+![Aufzeichnung unterbrochen](handbuch/bilder/aufzeichnen-unterbrochen.png)
+
+* **Gesicherte Aufzeichnungen** (Aufzeichnen → Außerdem): die letzten zehn beendeten Aufzeichnungen als Sicherungskopie; antippen und **Wiederherstellen** holt eine als neue Tour zurück.
+* **Akku-Einstellungen** (Aufzeichnen → Außerdem oder Einstellungen): Manche Handys beenden Apps im Hintergrund, um Akku zu sparen – dann bricht eine lange Aufzeichnung ab. Öffne die Akku-Einstellungen, suche „Tourentagebuch“ und wähle „Nicht eingeschränkt“ (je nach Handy auch „Nicht optimieren“; bei Xiaomi/HyperOS „Autostart“ und „Keine Einschränkungen“). Die App kann das nicht selbst einstellen; sie zeigt nur den Stand.
+* **Noch nicht gespeicherte Aufzeichnung:** Eine beendete, aber nicht gespeicherte Aufzeichnung wird beim Öffnen angeboten (**Als Tour speichern** / **Verwerfen**). Läuft eine Aufzeichnung, springt die App beim Öffnen zu **Aufzeichnen**.
+
+<a id="k6"></a>
+
+## 6. Touren und die Tourseite
+
+### Die Tourenliste
+
+**Touren** zeigt alle Touren des Tagebuchs, nach Monaten gegliedert, die neueste zuerst. Jede Zeile hat links ein Bild (Foto der Tour, sonst eine Zeichnung der Strecke in der Farbe der Sportart), den Namen, Datum, Sportart und Sterne, darunter Strecke, Aufstieg, Dauer, Puls und – wenn es welche gibt – die Zahl der Fotos. Über dem Monat steht, wie viele Touren und wie viele Kilometer er hat.
+
+![Tourenliste](handbuch/bilder/touren.png)
+
+* **Suche:** „Touren suchen …“ sucht im Namen (und in Schlagwörtern).
+* **Chips:** **Lieblingstouren**, **Geplant** und die **Sportarten** (nach Kategorien: Zu Fuß, Rad, Winter …). „Alle Sportarten“ hebt den Filter auf. Darunter steht die Summe: „12 Touren · 245 km · ↑ 6.248 m“.
+* **Filter:** Hinter dem Knopf **Filter** liegen die selten gebrauchten Auswahlen **Jahr** („Gesamte Zeit“), **Bewertung** („ab 3 Sternen“ …) und – sobald Touren in mindestens zwei Gebieten liegen – **Region**. **Zurücksetzen** stellt alles zurück, **Fertig** schließt das Blatt.
+* **Karte:** oben rechts öffnet die Karte mit allen Touren ([Kapitel 11](#k11)).
+* **＋:** öffnet das Blatt **Neue Tour** mit den Wegen **Tour planen**, **Touren importieren** und **Aufzeichnung starten**.
+
+![Filter und Neue Tour](handbuch/bilder/touren-filter.png)
+
+![Neue Tour](handbuch/bilder/touren-neu.png)
+
+Mit **Lieblingstour** (Stern oben auf der Tourseite) markierst du Touren, die du schnell wiederfinden willst; der Chip **Lieblingstouren** zeigt nur diese.
+
+### Die Tourseite
+
+Ein Tipp auf eine Tour öffnet die **Tourseite**. Oben liegt die **Karte** mit der Strecke (Start „S“ grün, Ziel „Z“ rot, Fotos als runde Bilder); darauf **＋ −** zum Zoomen. In der Kopfzeile stehen **Zurück**, der **Stern** (Lieblingstour) und das Menü **⋮ Aktionen**.
+
+![Tourseite oben](handbuch/bilder/tour.png)
+
+Von oben nach unten:
+
+1. **Name, Datum, Uhrzeit, Sportart und Herkunft** („Aufzeichnung“, „Datei“, „Komoot“ …). Darunter die **Schlagwörter** der Tour als Chips (siehe [Kapitel 13](#k13)).
+2. **Sterne:** Du bewertest die Tour selbst mit 1 bis 5 Sternen („4 von 5“). Ein erneuter Tipp auf denselben Stern nimmt die Bewertung zurück.
+3. **Kennzahlen:** **Strecke**, **Aufstieg**, **Dauer**; darunter **Abstieg**, **Bewegungszeit** (Dauer ohne Pausen), **Ø Tempo**, **Höchster Punkt**, **Tiefster Punkt**, **Ø Puls** und **Höchster Puls** – was nicht vorhanden ist, bleibt weg.
+4. **Höhenprofil:** Wenn du das Profil mit dem Finger berührst, wandert ein Punkt auf der Karte mit. Bei Touren mit Puls liegt die Pulskurve in Rot darüber.
+5. **Puls:** Durchschnitt, Höchst- und Mindestwert und die Zeit je **Pulszone** (Zone 1 ruhig bis Zone 5). Der Schalter **Strecke nach Puls einfärben** färbt die Strecke auf der Karte nach der Zone. Die Zonen richten sich nach deinem **Maximalpuls** ([Kapitel 17](#k17)).
+6. **Fotos:** die Fotos der Tour als Streifen; **Diashow** und **＋ Fotos** ([Kapitel 12](#k12)).
+7. **Pins:** die beim Aufzeichnen gesetzten Orte mit Uhrzeit und Kommentar.
+8. **Notiz:** Freitext zur Tour. Er wird beim Verlassen des Feldes gespeichert.
+9. Je nach Tour weitere Abschnitte:
+   * **Wie ist es gelaufen?** – bei gemachten Touren, sobald du mindestens 5 Touren derselben Art aus den 12 Monaten davor hast: Dauer, Strecke, Aufstieg und Tempo gegen den Mittelwert („kürzer als üblich“, „ähnlich wie üblich“, „schneller als üblich“). Unter 80 % gilt als weniger, über 125 % als mehr.
+   * **Planung und Ergebnis** – wenn die Tour aus einer Planung entstand oder du sie über **Mit Planung vergleichen …** verknüpft hast: geplante gegen gelaufene Strecke, Aufstieg und Dauer, mit den Knöpfen **Zur Planung „…“** und **Verknüpfung lösen**.
+   * **Aus dem Buch** – eine ruhige Zeile „Aus dem Buch: Tour 1 · … (Wanderführer …)“, wenn die Tour einer Buchtour folgt ([Kapitel 9](#k9)).
+
+![Kennzahlen, Höhenprofil, Puls](handbuch/bilder/tour-mitte.png)
+
+![Pulszonen, Fotos, Notiz](handbuch/bilder/tour-unten.png)
+
+### Das Menü „Aktionen“ (⋮)
+
+Das Menü öffnet sich als Blatt mit Gruppen; Punkte, die ein weiteres Fenster öffnen, enden auf „ …“.
+
+![Menü der Tourseite](handbuch/bilder/tour-menue.png)
+
+| Gruppe | Eintrag | Wirkung |
+| --- | --- | --- |
+| **Bearbeiten** | **Umbenennen …** | neuer Name (nicht leer, höchstens 120 Zeichen) |
+| | **Namensvorschläge …** | bis zu sechs Vorschläge aus Start, Ziel, weitestem Punkt und einem Gipfel in der Nähe des höchsten Punkts (braucht Internet); bei einer Buchtour steht der Buchtitel ganz oben |
+| | **Sportart ändern …** | ändert die Sportart der Tour |
+| | **Schlagwörter & Alben …** | Schlagwörter setzen; daraus entstehen **Alben** ([Kapitel 13](#k13)) |
+| | **Mit Planung vergleichen …** | verknüpft die Tour mit einer geplanten Tour derselben Sportart |
+| | **Orte der Fotos aus der Tour ergänzen …** | gibt Fotos ohne Ort einen Ort aus der Aufnahmezeit ([Kapitel 12](#k12)) |
+| | **Doppelte Fotos prüfen** | sucht gleiche Fotos dieser Tour (erscheint, wenn die Tour Fotos hat) |
+| | **Fotos aus der Galerie suchen** | findet Fotos der Galerie, die zur Zeit der Tour passen |
+| **Strecke und Höhen** | **Höhe korrigieren** (aus dem Geländemodell) | ersetzt die GPS-Höhen durch Höhen aus einem Geländemodell (Internet nötig) |
+| | **Höhe korrigieren** (aus der Uhr (Zepp)) | übernimmt die Höhe der Uhr, wenn sie mit Luftdrucksensor gemessen hat (nur bei verbundenem Zepp-Konto) |
+| | **GPS-Track korrigieren** | zeigt Ausreißer und für die Sportart zu schnelle Abschnitte (zum Beispiel Auto oder Seilbahn); du kannst sie entfernen oder ausschließen; **Original wiederherstellen** macht alles rückgängig |
+| | **Kennzahlen neu berechnen** | rechnet Aufstieg und Abstieg neu (nach einer Änderung an der Spur) |
+| **Ansehen** | **3D-Flug über die Tour** | ([Kapitel 11](#k11)) |
+| | **Erzählung** | die Tour als Zeitleiste ([Kapitel 12](#k12)) |
+| | **Als Route nachgehen (mit Ansagen)** | startet die Aufzeichnung mit dieser Tour als Route ([Kapitel 5](#k5)) |
+| **Teilen** | **Als Bild teilen …** | Bildkarte im Hoch- oder Quadratformat ([Kapitel 15](#k15)) |
+| | **Zusammenfassung teilen** | Name, Datum, Strecke, Aufstieg und Dauer als Text |
+| **Exportieren** | **Als PDF exportieren** | A4-Seite mit Karte, Profil, Notiz und Fotos |
+| | **Als GPX exportieren** | GPX-Datei der Strecke |
+| | **Komoot-Paket …** | ZIP zum Selbst-Hochladen bei Komoot |
+| | **Tour löschen …** | rot, mit Rückfrage |
+
+Bei einer Tour aus einem Wanderführer kommt **Name aus Wanderführer übernehmen …** hinzu, nach dem Angleichen auch **Alten Namen wiederherstellen** ([Kapitel 9](#k9)). Mit eingeschalteter Zusammenarbeit gibt es zusätzlich **An Meine Touren senden** und, bei verbundenen Touren, **Mit Meine Touren abgleichen …** ([Kapitel 10](#k10)).
+
+![Weitere Einträge im Menü](handbuch/bilder/tour-menue2.png)
+
+**Tour löschen** fragt nach („Tour „…“ löschen?“). Zurückholen lässt sich eine gelöschte Tour nur aus einer **Sicherung**. Bei Touren aus Komoot, Strava, Zepp oder Meine Touren merkt sich die App die Löschung: Beim nächsten **Touren holen** kommt die Tour nicht wieder.
+
+<a id="k7"></a>
+
+## 7. Tour planen und Geplante Touren
+
+### Tour planen
+
+**Mehr → Tour planen** (oder **Tour planen** auf Start). Die Planung zeichnet eine Route auf der Karte, rechnet sie nach und speichert sie als **geplante Tour**.
+
+![Tour planen](handbuch/bilder/plan.png)
+
+1. Tippe auf die Karte: Der erste Punkt wird der **Start** („S“), jeder weitere ein Wegpunkt; der letzte Punkt ist das **Ziel** („Z“). Punkte lassen sich verschieben; langes Drücken löscht einen Punkt. Die Taste **Rückgängig** (Pfeil oben rechts) nimmt den letzten Schritt zurück; die Zielscheibe springt zu deinem Standort.
+2. Wähle die **Sportart** (Wandern, Laufen, Radtour, Skitour, Mountainbike oder **Mehr …**).
+3. Mit **Wegen folgen** (Vorgabe an) legt die App die Route zwischen den Punkten auf vorhandene Wege (Routing-Server BRouter, Einstellung unter **Karte und Planung → Routing**, Internet nötig). Ohne den Schalter verbindet sie die Punkte mit geraden Linien.
+4. Unter der Karte stehen **Strecke**, **Aufstieg**, **Abstieg** und die **Geschätzte Gehzeit** (bei Rad: **Geschätzte Fahrzeit**) mit dem **Höhenprofil**.
+5. **Rundtour** schließt die Route zum Start, **Umkehren** dreht die Richtung um, **Leeren** löscht alle Punkte, **Als GPX exportieren** schreibt die Route als Datei.
+6. **Tour speichern** legt die geplante Tour an. **Speichern & starten** speichert und beginnt sofort die Aufzeichnung mit Ansagen ([Kapitel 5](#k5)).
+
+![Planung, weiter unten](handbuch/bilder/plan-unten.png)
+
+Bei einer bereits gespeicherten Planung heißt der Knopf **Änderungen speichern**; darunter steht der rote Knopf **Tour löschen …**. Verlässt du die Planung mit nicht gespeicherten Änderungen, fragt die App „Planung verwerfen?“.
+
+### Die Seite einer geplanten Tour
+
+Die Tourseite einer geplanten Tour zeigt oben den Kasten **Geplante Tour** mit **Im Planer öffnen** und **Mit Ansagen starten**. Darunter stehen die Kennzahlen (ohne Dauer), das **Höhenprofil** und die beiden Hilfen aus „Meine Touren“, die in der App ohne Netz auskommen:
+
+![Geplante Tour](handbuch/bilder/tour-geplant.png)
+
+* **Passt die Tour zu mir?** – **Form**: Strecke, Aufstieg und Dauer gegen deine eigenen Touren derselben Art der letzten 12 Monate (sobald mindestens 5 vorhanden sind, sonst steht dort, wie viele fehlen). **Tageslicht**: Du gibst **Datum**, **Start** und **Puffer in %** an; die App sagt, ob du vor Sonnenuntergang zurück bist („Rückkehr vor Sonnenuntergang mit 4:34 Std. Reserve“), und nennt Sonnenaufgang und Sonnenuntergang für den Startpunkt in der Zeitzone des Handys. Das ist eine Orientierung, keine Sicherheitsgarantie.
+* **Notizen & Quellen** – eine Notiz zur Planung („Zustieg, Einkehr, Alternativen …“), die **Herkunft** (zum Beispiel Wanderführer) und bis zu 20 **Links** (Wetter, Lawinenbericht, Hütte …). Links werden nie automatisch geladen, sondern öffnen erst auf deinen Tipp, im Browser des Handys; erlaubt sind nur Adressen mit `http://` oder `https://`.
+
+![Passt die Tour zu mir?](handbuch/bilder/tour-geplant-unten.png)
+
+### Geplante Touren (Ordner, Umbenennen, doppelte)
+
+**Mehr → Geplante Touren** (auch unter **Aufzeichnen → Außerdem**) sammelt alle geplanten Touren, auch die aus Komoot, aus Dateien oder aus einem Wanderführer. Oben rechts steht **Tour planen**.
+
+![Geplante Touren](handbuch/bilder/geplant.png)
+
+* **Ordner:** **Neuer Ordner …** legt einen Ordner an (Name nicht leer, höchstens 60 Zeichen, ohne Rücksicht auf Groß- und Kleinschreibung nur einmal; „Ohne Ordner“ ist reserviert). Jeder Ordner lässt sich ein- und ausklappen (die Zahl der Touren steht daneben), umbenennen (Stift) und löschen (Papierkorb). Beim Löschen eines Ordners werden die Touren darin **nie** gelöscht; sie kommen zurück nach „Ohne Ordner“. Die Ordner sind alphabetisch sortiert.
+* **Einzelne Tour:** Das Menü **⋯ Weitere Aktionen** je Zeile bietet **Umbenennen …**, **In Ordner verschieben …** und **Aus Ordner entfernen**; der Papierkorb löscht die geplante Tour (mit Rückfrage).
+* **Mehrere Touren:** Hake Touren an (oder **Alle** / **Keine**). Dann erscheinen **In Ordner verschieben …**, **Aus Ordner entfernen** und **n Touren löschen …** (rot).
+* **Doppelte:** Gibt es mögliche doppelte Touren, steht oben ein Satz dazu; er führt zu **Mehr → Touren importieren → Doppelte Touren prüfen** ([Kapitel 8](#k8)).
+
+![Ordner](handbuch/bilder/geplant-ordner.png)
+
+![Mehrere Touren ausgewählt](handbuch/bilder/geplant-auswahl.png)
+
+![Weitere Aktionen einer geplanten Tour](handbuch/bilder/geplant-menue.png)
+
+![In Ordner verschieben](handbuch/bilder/geplant-verschieben.png)
+
+Die Ordner liegen in deiner Sicherung; die Ordner einer Sicherung und die vorhandenen werden beim Einspielen vereinigt. Ob ein Ordner eingeklappt ist, merkt sich die App nur auf diesem Handy.
+
+<a id="k8"></a>
+
+## 8. Touren importieren
+
+**Mehr → Touren importieren** (oder **Touren importieren** auf Start). Importierte Touren werden auf dem Handy gespeichert. **Doppelte Touren werden erkannt und übersprungen – du kannst jeden Import beliebig oft wiederholen.**
+
+![Touren importieren](handbuch/bilder/import.png)
+
+![Weitere Wege und Aufräumen](handbuch/bilder/import-unten.png)
+
+Bei eingeschalteter Zusammenarbeit mit Meine Touren steht oben der große Knopf **Touren holen** (holt aus allen verbundenen Quellen nacheinander) und der Schalter **Beim Öffnen automatisch Touren holen** ([Kapitel 10](#k10)).
+
+### Dateien (GPX, FIT, TCX, ZIP)
+
+Der Eintrag **Dateien (GPX, FIT, TCX, ZIP)** öffnet die Dateiauswahl des Handys. Du kannst mehrere Dateien auf einmal wählen. Gelesen werden **GPX**, **FIT**, **TCX**, **KML** und **ZIP**; aus einer ZIP-Datei – auch einem ganzen Datenexport von Strava, Garmin, Suunto, Polar oder Wahoo – werden alle Touren übernommen. Dateien ohne Zeitstempel (Routen, Planungen) werden als **geplante Touren** angelegt. Das Ergebnis steht am Ende in einer Meldung („3 neu, 1 übersprungen“).
+
+### Teilen und „Öffnen mit“
+
+Andere Apps (Garmin Connect, Suunto, Polar Flow, Wahoo, Coros, Outdooractive, Gipfelbuch …) übergeben eine Tour an das Tagebuch:
+
+* **Teilen:** Wähle in der anderen App die Tour als GPX- oder FIT-Datei zum Teilen und dann **Mein Tourentagebuch**.
+* **Öffnen mit:** Tippe im Dateimanager auf eine GPX- oder TCX-Datei und wähle **Mein Tourentagebuch**.
+* Nach dem Übernehmen fragt die App bei einer Strecke, ob sie **gemacht oder geplant** ist.
+
+### Komoot
+
+**Komoot** holt deine **aufgezeichneten** Touren aus deinem Konto, auf Wunsch auch die **geplanten** (Schalter **Auch geplante Touren holen**). Du gibst E-Mail und Passwort ein; das **Passwort wird nicht gespeichert**, die App merkt sich nur einen Zugriffsschlüssel auf diesem Handy. Namen, Strecke, Zeiten und Puls kommen mit.
+
+![Komoot](handbuch/bilder/import-komoot.png)
+
+Das **Komoot-Paket** (Tourseite → ⋮ → **Komoot-Paket …**) geht den umgekehrten Weg: Es ist eine ZIP-Datei zum Selbst-Hochladen bei Komoot mit Strecke, Pins, Notiz, einer Anleitung und – nur wenn du sie ankreuzt – Fotos. Es wird nichts an Komoot gesendet ([Kapitel 15](#k15)).
+
+### Strava, Zepp / Amazfit, Bosch eBike Flow
+
+* **Strava** holt Aktivitäten über die Strava-Schnittstelle.
+* **Zepp / Amazfit** holt Aktivitäten mit GPS direkt aus der Zepp-Cloud. Zur Anmeldung wählst du **Mit Token** (für Konten mit Google-, Apple- oder Mi-Anmeldung: Die App öffnet die Zepp-Seite, du meldest dich an, und die App übernimmt das Zugangs-Token selbst; die Anleitung für das Token von Hand steht im Fenster) oder **E-Mail / Passwort**.
+* **Bosch eBike Flow** holt Fahrten aus der Flow-App.
+
+![Zepp / Amazfit](handbuch/bilder/import-zepp.png)
+
+### Weitere Dienste
+
+**Garmin, Suunto, Polar, Wahoo, Coros …** hat keinen eigenen Zugang; das Fenster **Weitere Dienste** erklärt die Wege: **Teilen-Menü**, **Datenexport** (vollständige ZIP-Exporte über „Dateien“) und **überwachter Ordner**: Du wählst einen Ordner, in den zum Beispiel Syncthing, ein Cloud-Dienst oder die Garmin-Sync-App neue Dateien legt; mit **Jetzt importieren** übernimmt die App neue GPX-, FIT- und TCX-Dateien.
+
+![Weitere Dienste](handbuch/bilder/import-weitere.png)
+
+**Link auf eine GPX-Datei** lädt eine Strecke von einer Internet-Adresse (zum Beispiel von Outdooractive, Wikiloc, RideWithGPS oder aus einem Gipfelbuch).
+
+### Doppelt-Prüfung
+
+Jede Tour wird vor dem Anlegen an **einer** Stelle geprüft. Die App überspringt eine Tour, wenn
+
+1. sie dieselbe **Quell-Kennung** hat (zum Beispiel dieselbe Komoot-Nummer),
+2. ihre Strecke denselben **Abdruck** hat (Punktzahl, Anfang, Ende, zehn Zwischenpunkte, Startzeit) – dieselbe Datei wird also auch unter anderem Namen oder auf anderem Weg erkannt,
+3. sie fast gleichzeitig beginnt (bis 5 Minuten Unterschied), etwa gleich lang ist (± 10 %) **und** am selben Ort startet (höchstens 5 km auseinander),
+4. sie bei Zeitzonen-Versatz (bis 3 Stunden) sonst gleich ist, oder
+5. bei Planungen ohne Zeit die Form (± 100 m) und Strecke (± 2 %) übereinstimmen.
+
+Ausgeblendete Touren zählen als vorhanden. Der Name spielt nie eine Rolle.
+
+![Meldung nach einem Import](handbuch/bilder/import-meldung.png)
+
+### Beim Import übersprungen
+
+**Beim Import übersprungen** (unter **Aufräumen**) zeigt die letzten 100 Touren, die die App nicht angelegt hat, mit dem Grund: „schon vorhanden als „…“ (gleiche Startzeit)“ oder „früher gelöscht“. **Liste leeren** räumt die Liste auf.
+
+![Beim Import übersprungen](handbuch/bilder/import-uebersprungen.png)
+
+### Mögliche doppelte Touren
+
+Was die automatische Prüfung nicht sicher erkennt, meldet die App danach als **mögliche doppelte Tour**. Auf **Start** erscheint der Hinweis „3 mögliche doppelte Touren unter den neuen Touren – Von allein wird nichts zusammengeführt“ mit **Prüfen** und **Später**.
+
+![Hinweis auf Start](handbuch/bilder/start-doppelt.png)
+
+**Mehr → Touren importieren → Aufräumen → Doppelte Touren prüfen** zeigt jede Gruppe mit dem Grund („gleiche Startzeit“) und beiden Touren nebeneinander. Die App schlägt vor, welche **bleibt** (mehr Daten, sonst die früher angelegte) und welche **gelöscht wird**; Namen, Puls, Fotos und Schlagwörter der gelöschten Tour gehen auf die bleibende über, wo dort nichts steht. Du entscheidest:
+
+* **Zusammenführen** – fragt einmal nach und führt zusammen (die Kennungen der gelöschten Tour bleiben als Alias erhalten, sodass sie nicht wieder importiert wird).
+* **Andere behalten** – du tauschst, welche Tour bleibt.
+* **Keine Doppelten** – die Touren sind verschieden; die App fragt für diese Gruppe nicht wieder.
+
+![Doppelte Touren prüfen](handbuch/bilder/doppelt.png)
+
+Dieselbe Tour dreimal (Uhr, Komoot, Strava) ist **eine** Karte „Dieselbe Tour liegt 3 Mal vor“. Der Eintrag **Doppelte Touren prüfen** unter **Aufräumen** nennt den Stand („1 mögliche doppelte Tour“ oder „Keine doppelten Touren“).
+
+![Aufräumen](handbuch/bilder/import-aufraeumen.png)
+
+<a id="k9"></a>
+
+## 9. Wanderführer
+
+**Mehr → Wanderführer.** Du legst deine Wanderführer als **Bücher** an und siehst, **welche Buchtouren du schon gewandert bist**. Das Tagebuch gleicht dafür deine Touren mit den Strecken aus dem Buch ab.
+
+![Wanderführer](handbuch/bilder/fuehrer.png)
+
+### Ein Buch anlegen
+
+1. Tippe oben auf **＋ Buch**.
+2. Gib den **Namen** ein, zum Beispiel „Rother Wanderführer Gran Canaria“.
+3. Wähle die **GPX-Dateien** des Buches – mehrere auf einmal, oder eine **ZIP-Datei** mit GPX-Dateien (bei vielen Verlagen liegen sie im Download-Bereich zum Buch). Jede GPX-Datei ist eine **Buchtour**. Die Reihenfolge richtet sich nach den Dateinamen („Tour 2“ vor „Tour 10“). Dateien, die sich nicht lesen lassen, werden gemeldet und übersprungen. Liegt in der ZIP-Datei ein Bild, wird es das **Titelbild**.
+
+Später ergänzt du Dateien über **Aktionen … → GPX-Dateien hinzufügen …**; was schon im Buch steht, wird nicht doppelt angelegt.
+
+### Was die Seite zeigt
+
+Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und einem **Ring** mit dem Anteil in Prozent. Ein Tipp klappt die Buchtouren auf.
+
+![Aufgeklapptes Buch](handbuch/bilder/fuehrer-buch.png)
+
+* **Gewanderte Buchtouren** tragen einen Haken und zeigen „gewandert am 22.11.2026“; ein Tipp führt zu deiner Tour. Gibt es mehrere, zählt die jüngste („+1 weitere“).
+* **Offene Buchtouren** („offen · 5,0 km · ↑ 189 m“) zeigen auf Tipp die **Strecke auf einer Karte** mit dem Knopf **Als Planung übernehmen**; daraus wird eine geplante Tour (Herkunft „Wanderführer“).
+* **Filter** **Alle**, **Offen**, **Gewandert**, die **Suche** über Buch- und Tourtitel und die Reihenfolge **Buchreihenfolge** oder **Nach Strecke**.
+* **Titelbild ändern** wählt ein Bild aus der Galerie oder aus einer Datei. Die App lädt keine Titelbilder aus dem Netz (Rechte der Verlage); das Bild wird auf etwa 400 Pixel verkleinert.
+* **Aktionen …** bietet **Umbenennen …**, **Titelbild ändern …**, **Titelbild entfernen**, **GPX-Dateien hinzufügen …** und **Buch löschen …** (rot; deine Touren bleiben).
+
+![Buchtouren und Strecke](handbuch/bilder/fuehrer-buch2.png)
+
+![Strecke einer offenen Buchtour](handbuch/bilder/fuehrer-buchtour.png)
+
+![Aktionen eines Buches](handbuch/bilder/fuehrer-verwalten.png)
+
+### Wann gilt eine Buchtour als gewandert?
+
+Wenn eine deiner Touren (nicht geplant, nicht ausgeblendet) der Buchstrecke folgt:
+
+* mindestens **70 %** der Buchstrecke liegen höchstens **120 m** neben deiner Tour, **und**
+* mindestens **40 %** deiner Tour liegen höchstens **80 m** neben der Buchstrecke.
+
+Die **Richtung spielt keine Rolle**. Eine kleine Abkürzung oder ein Abstecher schadet nicht; ein Teilstück reicht nicht. Der Abgleich läuft im Hintergrund in kleinen Schritten („Abgleich läuft … 40 %“); gerechnet wird nur, was neu oder geändert ist.
+
+Auf **Start** steht eine ruhige Zeile „Wanderführer: 4 von 11 gewandert“ (abschaltbar unter **Einstellungen → Persönliches und Startseite**).
+
+### Tournamen angleichen
+
+Heißen deine gemachten Touren anders als ihre Buchtouren, meldet die Seite: „4 Touren heißen anders als ihre Buchtour“. **Tournamen angleichen …** öffnet eine Vorschau mit „Alt: …“ und „Neu: …“ je Tour; **nichts ist vorgewählt**. Wähle mit **Alle** oder **Keine** und einzelnen Haken, dann **Umbenennen** (erst dann ändert sich etwas).
+
+![Hinweis und Knopf](handbuch/bilder/fuehrer-namen.png)
+
+![Vorschau mit Auswahl](handbuch/bilder/fuehrer-namen-alle.png)
+
+* **Einzeln:** unter einer gewanderten Buchtour **Name aus Wanderführer übernehmen**, oder an der Tour **Aktionen → Name aus Wanderführer übernehmen …**.
+* **Rückgängig:** Die Meldung „Name gespeichert“ bzw. „n Touren umbenannt“ trägt acht Sekunden lang den Knopf **Rückgängig**. Später: an der Tour **Alten Namen wiederherstellen** oder auf der Seite **Alte Namen wiederherstellen …** (alle, mit Rückfrage).
+* **Regeln:** Vorgeschlagen wird nur, wenn die Tour **genau einer** Buchtour folgt; Titel über 120 Zeichen, geplante und ausgeblendete Touren werden ausgelassen. Ein angeglichener Name wird später nicht von Komoot oder Meine Touren überschrieben. Wiederherstellen geht nur, solange die Tour noch genau den Buchnamen trägt.
+
+![Nach dem Angleichen](handbuch/bilder/fuehrer-namen-fertig.png)
+
+![Tour mit Buchnamen](handbuch/bilder/tour-buch.png)
+
+![Menü einer Buchtour](handbuch/bilder/tour-menue-buch.png)
+
+### Austausch
+
+Im Abschnitt **Übertragen** sicherst du Bücher als Datei oder holst sie auf ein anderes Gerät:
+
+* **Wanderführer exportieren** schreibt alle Bücher mit Buchtouren und Strecken als Datei (Download-Ordner); Titelbilder nur auf Wunsch (Schalter, Vorgabe aus). Keine Spuren deiner Touren, keine Fotos, keine Zugangsdaten.
+* **Wanderführer importieren** wählt eine solche Datei. Die App zeigt vorher, was passiert („1 neues Buch · 3 neue Buchtouren in vorhandenen Büchern · 2 Buchtouren sind schon da“) und die Unterschiede. **Nichts wird überschrieben**: Es kommen nur neue Bücher und neue Buchtouren dazu.
+* **Aus Meine Touren holen** (nur mit eingeschalteter Zusammenarbeit): holt Bücher aus dem Server ([Kapitel 10](#k10)).
+
+![Übertragen](handbuch/bilder/fuehrer-uebertragen.png)
+
+Bücher, Buchstrecken und Titelbilder sind in der **Sicherung** enthalten. Beim Einspielen kommen Bücher zurück, die es noch nicht gibt; vorhandene bleiben unverändert.
+
+<a id="k10"></a>
+
+## 10. Zusammenarbeit mit „Meine Touren“
+
+„Meine Touren“ ist ein **eigener Server** des Projekts. **Nur wenn du ihn nutzt**, brauchst du diesen Abschnitt. Ohne die Zusammenarbeit bleibt das Tagebuch ganz für sich: Es gibt dann keine Knöpfe, Hinweise und Texte zu Meine Touren und **keinen einzigen Netzaufruf** dorthin.
+
+### Ein- und ausschalten
+
+**Mehr → Einstellungen → Zusammenarbeit → Mit Meine Touren zusammenarbeiten.** Das Umschalten wirkt sofort. Beim Ausschalten wird nichts gelöscht: Touren, die von dort stammen, bleiben normale Touren, und gemerkte Werte bleiben gespeichert. Beim ersten Start fragt Start ruhig „Nutzt du auch „Meine Touren“ (eigener Server)?“ ([Kapitel 3](#k3)).
+
+![Einstellungen mit eingeschalteter Zusammenarbeit](handbuch/bilder/einstellungen-mt-an.png)
+
+![Zusammenarbeit](handbuch/bilder/einstellungen-zusammenarbeit.png)
+
+### Verbinden und holen
+
+Unter **Touren importieren** erscheint die Karte **Meine Touren**. Im Fenster **Meine Touren** trägst du Adresse und Zugang ein; danach steht „Verbunden mit … als … (nur ansehen)“ bzw. mit Schreibrechten. Ein Konto zum **Ansehen** kann Touren **holen**, aber nicht senden; zum Senden braucht es ein Konto mit Schreibrechten.
+
+![Import mit Meine Touren](handbuch/bilder/import-mt.png)
+
+![Fenster Meine Touren](handbuch/bilder/import-mt-sheet.png)
+
+* **Touren holen** holt Touren, Namen und Zahlen vom Server. Der Schalter **Zahlen aus Meine Touren übernehmen (Aufstieg, Strecke)** sorgt dafür, dass beide Apps für dieselbe Tour dieselben Zahlen zeigen; korrigierst du eine Strecke in der App, gilt dort deine Rechnung bis zum nächsten Holen.
+* **Verbindung trennen** löscht die gespeicherte Anmeldung.
+* Auf **Start** und unter **Touren importieren** steht, wenn zuvor Touren gelöscht wurden, der Hinweis zum **Abgleich fortsetzen**.
+
+### Senden
+
+Touren gehen **nur auf deinen ausdrücklichen Wunsch** an den Server (Menü **An Meine Touren senden** an der Tour, **Touren senden …** beim Import, auf Wunsch automatisch nach einer Aufzeichnung). Dafür braucht das Konto Schreibrechte.
+
+### Notizen und Fotos abgleichen
+
+Für Touren, die mit Meine Touren verbunden sind, gleicht die App auf Wunsch **Notizen** und **Fotos** ab: an der Tour **Mit Meine Touren abgleichen …** oder bei allen verbundenen Touren **Notizen und Fotos abgleichen …**. Abgeglichen wird **nie von selbst**: erst eine Vorschau („was ist neu“), dann deine Auswahl, dann **Abgleichen** und eine Rückfrage.
+
+* **Notizen:** Die Vorschau sagt, wo die Notiz steht (nur hier, nur in Meine Touren, hier geändert, dort geändert, beide verschieden). Mit **Senden**, **Holen** oder **Beides** geht nichts verloren: Haben sich beide Fassungen geändert, werden sie mit einer Trennzeile („——— Aus Mein Tourentagebuch, TT.MM.JJJJ hh:mm ———“) zusammengefügt. Ein leerer Text löscht nie etwas; höchstens 20.000 Zeichen.
+* **Fotos:** „N neue Fotos dort · M neu hier · K schon vorhanden“. Geholt werden Fotos verkleinert (1600 Pixel) mit Aufnahmezeit und Ort; schon vorhandene werden übersprungen.
+
+Der Abgleich läuft auch bei gesperrtem Bildschirm weiter.
+
+### Wanderführer aus Meine Touren
+
+**Wanderführer → Aus Meine Touren holen** holt Bücher und Buchtouren aus dem Server (nur mit eingeschalteter Zusammenarbeit).
+
+![Wanderführer mit Meine Touren](handbuch/bilder/fuehrer-mt.png)
+
+![Mehr mit Meine Touren](handbuch/bilder/mehr-mt.png)
+
+> **Was geprüft ist:** Der Abgleich mit Meine Touren ist im Browser-Test mit einem **nachgestellten Server** und mit Java-Prüfungen getestet, nicht gegen den echten Server und nicht auf einem Handy. Probiere ihn zuerst mit einer **Test-Tour** aus.
+
+<a id="k11"></a>
+
+## 11. Karte, Offline-Karten und 3D-Flug
+
+### Die Karte mit allen Touren
+
+**Touren → Karte** (oder **Mehr → Karte**) zeigt alle Touren gemeinsam auf einer Karte, jede Strecke in der Farbe ihrer Sportart (oder in der festen **Streckenfarbe**, die du unter **Einstellungen → Karte und Planung** wählst). Ein Tipp auf eine Strecke öffnet die Tour.
+
+![Karte mit allen Touren](handbuch/bilder/karte.png)
+
+* **Jahr:** „Gesamte Zeit“ oder ein einzelnes Jahr.
+* **Fotos zeigen:** blendet Fotos als runde Bilder an ihrem Ort ein; nahe Fotos werden gestapelt.
+* **⬇ Offline-Karte:** übergibt den sichtbaren Ausschnitt an die Offline-Karten (siehe unten).
+* **Chips** mit den Sportarten filtern die Strecken.
+* **Alle Touren** passt den Ausschnitt so an, dass alle Strecken zu sehen sind; das Fadenkreuz **Mein Standort** zeigt dich auf der Karte; **＋ −** zoomen. Unten links steht die Zahl der gezeigten Touren, unten rechts die Quellenangabe der Karte.
+* **Liste** wechselt zurück zur Tourenliste.
+
+![Karte mit Fotos](handbuch/bilder/karte-fotos.png)
+
+**Kartenquellen** (Einstellungen → Karte und Planung → **Kartenquelle**): **Straßenkarte (OpenStreetMap)**, **Wanderkarte (OpenTopoMap)** oder **Eigener Kartenserver** (Kachel-Adresse mit `{z}/{x}/{y}`, bei Bedarf mit Schlüssel). Die öffentlichen OpenStreetMap-Server sind für leichte, private Nutzung gedacht; bei intensivem Einsatz trage bitte einen eigenen Anbieter ein.
+
+### Offline-Karten
+
+Ohne Netz bleibt eine Karte normalerweise leer. Mit **Offline-Karten** lädst du vor der Tour einen Kartenausschnitt auf das Handy. Danach zeigen **Karte**, **Aufzeichnung** und **Tourseite** die Karte auch ohne Netz.
+
+**Wo?** **Mehr → Offline-Karten**, **Einstellungen → Karte und Planung → Offline-Karten** oder auf der Karte **⬇ Offline-Karte**.
+
+![Offline-Karten](handbuch/bilder/offline.png)
+
+1. Oben steht, wie viel Platz die Offline-Karten belegen („Belegt: 15 MB von 400 MB“).
+2. Wähle bei **Neuer Ausschnitt** zwischen **Kartenausschnitt** (du stellst auf der kleinen Karte den Ausschnitt ein) und **Um eine Tour** (du wählst eine Tour; geladen wird die Strecke mit etwa 2 km Rand, Rahmen und Strecke sind zu sehen).
+3. Wähle das **Detail**: **Grob (bis 13)**, **Normal (bis 15)** – reicht für das Wandern und ist vorgewählt – oder **Fein (bis 16)**. Darunter steht die Schätzung „≈ 669 Kacheln, ≈ 16 MB“. Ist der Ausschnitt zu groß, steht dort der Grund und **Herunterladen** ist gesperrt.
+4. Gib einen **Namen** an und lass **Nur über WLAN laden** eingeschaltet (Vorgabe), wenn du mobile Daten schonen willst.
+5. **Herunterladen** fragt noch einmal nach (Umfang, Quelle, Zoomstufen). Das Laden läuft im Hintergrund mit einer Benachrichtigung („N von M Kacheln“); mit **Abbrechen** hörst du auf, schon geladene Kacheln bleiben.
+
+![Ausschnitt um eine Tour](handbuch/bilder/offline-tour.png)
+
+![Meine Offline-Karten](handbuch/bilder/offline-unten.png)
+
+**Meine Offline-Karten** listet jeden Ausschnitt mit Namen, Zoomstufen, Kachelzahl, Größe und Datum; unvollständige sind markiert. **Aktualisieren** lädt fehlende und älter als eine Woche gespeicherte Kacheln nach, **Löschen** entfernt den Ausschnitt (Kacheln, die ein anderer Ausschnitt braucht, bleiben).
+
+**Gesehene Kacheln:** Was du dir mit Netz ansiehst, merkt sich die App von selbst (Schalter **Gesehene Kacheln merken**, höchstens 7.500 Kacheln, etwa 150 MB; die ältesten fallen heraus; **Leeren** räumt auf). Das gilt auch für die Straßenkarte.
+
+Gut zu wissen:
+
+* **Offline gibt es nur die Wanderkarte (OpenTopoMap).** Die OpenStreetMap-Straßenkarte darf nach den Regeln ihres Betreibers nicht vorgeladen werden. Ohne Netz zeigt die Karte deshalb die gespeicherte Wanderkarte, wenn es eine für den Ort gibt.
+* **Grenzen:** höchstens 2.000 Kacheln je Ausschnitt, Zoom bis 16, alle Offline-Karten zusammen höchstens 400 MB. Für einen eigenen Kartenserver gibt es kein Offline-Laden.
+* Die App lädt schonend (höchstens 2 Anfragen gleichzeitig, mit Pausen).
+* Startest du ohne Netz eine Aufzeichnung an einem Ort ohne Offline-Karte, steht unter der Karte „Keine Karte offline – Aufzeichnung läuft trotzdem“; die Aufzeichnung selbst braucht kein Netz.
+* **Offline-Karten gehören nicht zur Sicherung**; du kannst sie jederzeit neu laden.
+* Liegt der ganze Ausschnitt eines Tour-PDFs in einer Offline-Karte, entsteht die Karte im PDF auch ohne Netz.
+
+### 3D-Flug
+
+**Tour → ⋮ → 3D-Flug über die Tour:** Die Kamera fliegt die Strecke über das Gelände ab (3D-Höhendaten; Straßen-, Wander- oder Satellitenkarte). Du stellst Tempo (0,5 bis 8-fach), Flughöhe und Neigung ein, springst mit dem Schieber an eine Stelle und kannst mit **Kamera frei** selbst drehen, kippen und zoomen. Oben stehen Strecke, Höhe, Aufstieg und Puls; Fotos tauchen auf, wenn du an ihnen vorbeifliegst. Die Bedienelemente blenden sich beim Abspielen aus; ein Tipp auf die Karte bringt sie zurück. Der 3D-Flug braucht Internet und ein Handy mit WebGL.
+
+* **Darstellung:** Unter **Einstellungen → Karte und Planung → 3D-Flug** wählst du **Flüssig (empfohlen)** (weniger Bildpunkte, einfacheres Gelände), **Normal** oder **Schön** (schärfer, mit Geländeschatten; braucht ein starkes Handy). Ruckelt der Flug, schaltet die App selbst eine Stufe herunter.
+* **Video erzeugen:** Im 3D-Flug erzeugt **Video erzeugen** ein ruckelfreies Video, Bild für Bild gerechnet. Du wählst Auflösung (720p bis 4K), Format (quer, hoch, quadratisch), Dauer, Bilder je Sekunde, Darstellung und Einblendungen; vor dem Start stehen geschätzte Dateigröße und Rechenzeit. Das Erzeugen dauert länger als das Video selbst; es läuft mit Benachrichtigung und lässt sich abbrechen. Das Ergebnis liegt als `Flug_<Tourname>_<Datum>.mp4` in Movies/Tourentagebuch (Galerie, ab Android 10). **Schnellaufnahme** filmt den Flug in Echtzeit mit (schnell, kann ruckeln). Ton gibt es keinen.
+* **Reiseflug:** Auf der Seite einer Reise oder eines Albums ([Kapitel 13](#k13)) fliegt die Kamera nacheinander über alle Touren.
+
+> **Hinweis:** Laut den Versionsnotizen sind **Video erzeugen** und die Darstellung des 3D-Flugs auf dem Handy nur zum Teil geprüft, weil der Videokodierer vom Gerät abhängt. Probiere zuerst eine kurze Tour mit 1080p.
+
+<a id="k12"></a>
+
+## 12. Fotos und Videos
+
+Die App verbindet Fotos und Videos über die **Aufnahmezeit** mit den Touren. Fotos werden **verkleinert** (längste Seite höchstens 2.400 Pixel) in den privaten Speicher der App kopiert; deine **Originale bleiben unverändert**. Eine Tour, zu der Fotos gehören, zeigt in der Liste und auf Start eines davon als Bild (bevorzugt ohne erkannte Gesichter).
+
+### Der Reiter „Fotos“
+
+**Fotos** zeigt alle Fotos und Videos nach Tag gegliedert, mit den Reitern **Alle**, **Ohne Tour** und **Karte**. Oben stehen ▶ (**Diashow**, gemischt) und **＋** (**Fotos hinzufügen**). Ein Tipp öffnet das Vollbild.
+
+![Fotos](handbuch/bilder/fotos.png)
+
+* **Ohne Tour:** Fotos, die zu keiner Tour passen. Dort ordnest du sie von Hand zu (im Vollbild ⓘ → **Tour wählen**).
+* **Karte:** alle Fotos mit Ort auf einer Karte.
+
+![Fotos auf der Karte](handbuch/bilder/fotos-karte.png)
+
+### Fotos hinzufügen
+
+Auf **＋** (Reiter Fotos, auf der Tourseite oder unter **Mehr → Foto-Quellen → Fotos hinzufügen**) wählst du den Weg:
+
+![Fotos hinzufügen](handbuch/bilder/fotoquellen-hinzu.png)
+
+| Weg | Was passiert |
+| --- | --- |
+| **Aus der Galerie wählen** | du wählst einzelne Fotos aus |
+| **Passende Fotos zu allen Touren finden** (an einer Tour: **Passende Fotos automatisch finden**) | die App durchsucht die Galerie nach Fotos, deren Aufnahmezeit zu einer Tour passt |
+| **Ordner auf dem Handy** | ein Ordner (zum Beispiel Kamera-Ordner, Syncthing, Cloud-Ordner); die App merkt sich den Ordner, **Gemerkte Ordner jetzt importieren** holt später Neues |
+| **Vom Rechner im WLAN** | das Handy zeigt eine Adresse (`http://192.168.…`); du öffnest sie im Browser von Mac oder PC im selben WLAN und ziehst Fotos auf die Seite. Der Empfang läuft nur, solange das Fenster offen ist; die Adresse enthält ein zufälliges Kennwort; die Übertragung ist nicht verschlüsselt – nur im eigenen WLAN nutzen; bis 120 MB je Datei |
+| **Netzwerkfreigabe (SMB)** | NAS, Fritz!Box, Windows-Freigabe |
+| **Nextcloud / WebDAV** | Fotos von deinem Server |
+
+Der Schalter **Schon vorhandene Fotos überspringen** (Vorgabe an) verhindert doppelte Fotos: Als vorhanden gilt ein Foto bei gleicher Kennung, gleichem **Abdruck** (dasselbe Original, auch wenn ein Rechner es verkleinert hat) oder gleichem Namen mit gleicher Aufnahmezeit und Größe. Die Meldung nennt, wie viele übersprungen wurden.
+
+Fotos auf dem Handy, die du mit der Kamera-App aufgenommen hast, braucht die App nur zu **lesen**; sie fragt dafür einmal nach der Berechtigung für Fotos und deren Aufnahmeort ([Kapitel 18](#k18)).
+
+![Foto-Quellen](handbuch/bilder/fotoquellen.png)
+
+### Zuordnung zu Touren und Orte
+
+* Ein Foto kommt zur Tour, in deren Zeitraum seine Aufnahmezeit liegt; das **Zeitfenster um die Tour** (Einstellungen → Aufzeichnung, Fotos und Videos → **Fotos**) legt fest, wie viele Minuten davor und danach noch zählen. **Alle Fotos neu zuordnen** wendet es auf alle Fotos an.
+* Der **Ort** eines Fotos kommt aus dem Foto selbst oder wird aus der Aufnahmezeit und der Spur berechnet („aus der Tour berechnet“).
+* **Orte der Fotos aus der Tour ergänzen …** (Tour → ⋮): Für Fotos ohne eigenen Ort berechnet die App den Ort aus der Aufnahmezeit. Ging die Kamera-Uhr falsch, gleichst du sie mit der **Uhrzeit-Verschiebung** aus („− 1 Stunde“, „+ 1 Stunde“ oder Stunden und Minuten). Eine **Vorschau** zeigt am Beispielfoto, wo es liegen würde („Foto 1 liegt dann bei km 3,2 (09:41 Uhr)“). Übernommen wird erst nach einer Rückfrage; **Rückgängig** stellt den alten Zustand her.
+
+### Vollbild, Details und Diashow
+
+Im Vollbild blätterst du durch Wischen. Oben stehen die Nummer („1 / 17“), ▶ **Diashow**, ⓘ **Details** und ✕. ⓘ zeigt Name, Datum und Uhrzeit, den Ort (mit dem Zusatz „aus der Tour berechnet“, falls er berechnet wurde), die Tour (antippbar) und Aktionen: **Auf Karte**, **Tour wählen** (zuordnen) und **Löschen** (mit Rückfrage; die Originale in der Galerie bleiben).
+
+![Vollbild](handbuch/bilder/foto-vollbild.png)
+
+**Diashow:** Die Fotos laufen im Vollbild mit weicher Überblendung und langsamem Zoom, unten stehen Tour und Zeit. Wischen oder links/rechts tippen blättert; ein Tipp in die Mitte zeigt Pause, Tempo (3, 6, 10, 15 Sekunden) und Schließen. Du startest sie im Reiter Fotos, in einer Tour und in Reisen und Alben.
+
+**Kommentare und Notizen zu Fotos** erscheinen in der **Erzählung** (siehe unten). **Panoramafotos** tragen ein kleines Panorama-Zeichen; breite Bilder lassen sich im Vollbild seitlich schieben.
+
+### Doppelte Fotos aufräumen
+
+**Mehr → Foto-Quellen → Doppelte Fotos prüfen** (oder **Mehr → Touren importieren → Aufräumen**, oder an der Tour **⋮ → Doppelte Fotos prüfen**) sucht gleiche Fotos und Videos. Je Gruppe stehen die Fotos nebeneinander (Vorschaubild, Zeit, Tour, Größe, Pixel, Quelle, „mit Ort / mit Notiz / Titelfoto“). Es sind drei Arten: **Gleiche Datei**, **Gleicher Name, gleiche Zeit und Größe** und **Gleiche Zeit, fast gleiches Bild – bitte vergleichen**. Vorgewählt zum Löschen ist das jeweils schwächere Foto; du kannst die Auswahl je Foto ändern, eines je Gruppe bleibt immer. **Gelöscht wird nur nach Rückfrage**; vorher gehen Ort, Tour, Notiz, Kommentare und Titelfoto-Wahl auf das behaltene Foto über. Originale in Galerie und Ordnern bleiben unberührt. Nicht erkannt werden bearbeitete, gedrehte oder zugeschnittene Fotos.
+
+### Videos
+
+* Videos stehen zwischen den Fotos (Vorschaubild mit Abspiel-Symbol und Dauer). Ein Tipp öffnet den **Vollbild-Player** der App; **Zurück** oder ✕ schließt ihn. Kann er ein Video nicht abspielen, steht der Grund da, und die App bietet **In Video-App öffnen** und bei HEVC **Jetzt umwandeln** an.
+* In **ⓘ Details** eines Videos stehen **Abspielen**, **In Video-App öffnen**, **Umwandeln (HEVC → H.264)**, **Zuschneiden** und **Löschen**.
+* **Zuschneiden** ändert die Bild- und Tonspur nicht (ohne Neu-Kodierung): Du stellst Anfang und Ende ein; weil ein Video nur an einem Schlüsselbild beginnen kann, nimmt die App das letzte davor und sagt es („Schnitt bei 0:02,0 (nächstes Schlüsselbild davor)“). Du speicherst **als neues Video** (Vorgabe) oder ersetzt das Original (mit Rückfrage).
+* **Aufgenommene Videos auch in der Galerie speichern** (Einstellungen → Aufzeichnung, Fotos und Videos → Videos, ab Android 10): legt eine Kopie in Movies/Tourentagebuch ab. **Vorhandene Videos in die Galerie kopieren** holt Älteres nach.
+* **HEVC-Videos beim Aufnehmen automatisch umwandeln** und **Vorhandene Videos umwandeln** (unter Foto-Quellen): Manche Handys nehmen in HEVC auf, das nicht jeder Player abspielt; in H.264 spielt es überall.
+
+### Panorama
+
+Beim Aufzeichnen öffnet **Panorama** die Kamera-App; den Modus „Panorama“ wählst du dort selbst. Zurück in der App fragt sie „Panorama übernehmen?“ (**Foto auswählen**, **Später**, **Nein**). Das gewählte Foto wird der Tour zugeordnet.
+
+### Erzählung
+
+**Tour → ⋮ → Erzählung** zeigt die Tour als **Zeitleiste**: Start, die Fotogruppen mit Uhrzeit und Abstand („09:55 · +10 Min.“) und das Ziel, dazu die Ortsnamen und eine Karte mit den Fotostandorten. Tippst du dort auf ein Foto, kannst du einen **Kommentar** („Kommentar schreiben …“) zum Foto schreiben (bis zu 200 je Foto).
+
+![Erzählung](handbuch/bilder/erzaehlung.png)
+
+<a id="k13"></a>
+
+## 13. Schlagwörter, Alben, Reisen und Mehrtagestouren
+
+**Mehr → Reisen & Alben** hat zwei Reiter.
+
+### Reisen
+
+Als **Reise** gelten Touren, die **mehr als 60 km von deinem Zuhause** entfernt liegen, an **mindestens 4 Tagen**; bis 7 Tage Pause im gleichen Gebiet gehören dazu. Dein Zuhause erkennt die App aus deinen Touren, oder du trägst den **Heimatort** unter **Einstellungen → Persönliches und Startseite** ein. Reisen heißen nach ihren Regionen und der Jahreszeit („La Gomera Herbst 2026“); du kannst den Namen ändern (Stift auf der Reiseseite).
+
+![Reisen](handbuch/bilder/reisen.png)
+
+**Mehrtagestouren** erkennt die App an Namen wie „… Tag 3“ oder „… Etappe 2“. Mit **Erkennung anpassen** stellst du die Mindestzahl Tage einer Reise ein; **Standard wiederherstellen** setzt zurück.
+
+Die **Reiseseite** zeigt Karte, Zeitraum und Zahlen (Touren, Tage, Strecke, Aufstieg, Dauer, Fotos), **Reiseflug**, **Diashow** (wenn es Fotos gibt) und die Touren der Reise. Mit **Zeitraum ändern …** korrigierst du Anfang und Ende, **Ausblenden** blendet die Reise aus (unter „Ausgeblendete Reisen“ holst du sie zurück), **Als Album speichern …** macht aus ihr ein Album mit einem Schlagwort.
+
+![Reiseseite](handbuch/bilder/reise.png)
+
+![Reiseseite, weiter unten](handbuch/bilder/reise-unten.png)
+
+### Schlagwörter und Alben
+
+Ein **Schlagwort** ist ein Stichwort an einer Tour. **Tour → ⋮ → Schlagwörter & Alben …** setzt und entfernt Schlagwörter (zum Beispiel „Urlaub Südtirol 2026“). **Alle Touren mit demselben Schlagwort bilden ein Album.** Der Reiter **Alben** listet sie mit Titelbild, Zahl der Touren, Strecke und Zeitraum; ein Album hat wie eine Reise eine Seite mit Karte, Zahlen, **Reiseflug** und **Diashow**. Die Schlagwörter stehen auch als Chips auf der Tourseite.
+
+![Alben](handbuch/bilder/alben.png)
+
+<a id="k14"></a>
+
+## 14. Statistik und Auswertungen
+
+**Mehr → Statistik.** Oben wählst du das **Jahr** („Gesamte Zeit“ oder ein Jahr) und die **Sportart** (Chips). Die Reiter wechseln die Sicht: **Übersicht**, **Bestwerte**, **Vergleich**, **Kalender**, **Auswertung**, **Ziele**, **Fitness**.
+
+![Statistik: Übersicht](handbuch/bilder/statistik.png)
+
+### Übersicht
+
+Strecke, Aufstieg, Zahl der Touren, Dauer, **aktive Tage** und die mittlere Strecke je Tour; **Strecke je Monat** als Säulen; **Sportarten** als Balken. Gibt es Pulsdaten, stehen darunter **Puls**, **Zonen** und die Touren mit dem höchsten Durchschnittspuls.
+
+![Statistik, weiter unten](handbuch/bilder/statistik-unten.png)
+
+### Bestwerte
+
+Bestwerte (**Längste Strecke**, **Größter Aufstieg**, **Längste Dauer**, **Höchster Punkt**, **Stärkster Monat**); die Wahl **Beste** / **Beste drei** zeigt auch Platz 2 und 3. Dazu die **Wochen-Serie** (aktuelle Serie, Bestwert, Wochen mit Tour – eine Woche zählt, wenn sie mindestens eine Tour enthält), **Zeiträume** (bester Tag, beste Woche, meiste Touren in einem Jahr, stärkstes Jahr, längste Serie in Tagen) und **Bestwerte je Sportart**. Das Tempo zählt nur aus der Bewegungszeit.
+
+![Bestwerte](handbuch/bilder/statistik-bestwerte.png)
+
+![Bestwerte je Sportart](handbuch/bilder/statistik-bestwerte2.png)
+
+### Vergleich
+
+Vergleicht zwei Jahre („2026 gegen 2025“, beide wählbar) nach **Strecke**, **Aufstieg**, **Dauer** oder **Touren**: eine große Differenz („+50 % Strecke“), die Summen und ein Liniendiagramm je Monat, aufsummiert (gewähltes Jahr durchgezogen, Vergleichsjahr gestrichelt). Ist eines der Jahre das laufende, wird das andere bis zum gleichen Kalendertag gezählt.
+
+![Vergleich](handbuch/bilder/statistik-vergleich.png)
+
+### Kalender
+
+Ein Jahreskalender: Jeder Tag mit Tour ist eingefärbt – je dunkler, desto weiter. Ein Tipp auf einen Tag zeigt die Touren.
+
+![Kalender](handbuch/bilder/statistik-kalender.png)
+
+### Auswertung
+
+* **Statistik nach Sportart:** Touren, Kilometer, Aufstieg, mittlere Strecke und Bewegungszeit je Sportart.
+* **Leistung über die Jahre:** für Sportarten mit mindestens 2 Touren je Jahr das mittlere Tempo und den Aufstieg je Stunde.
+* **Neuland:** der Anteil der Strecke, der auf keiner früheren Tour lag (Raster von rund 200 m); **Berechnen** startet die Rechnung.
+* **Wetter:** Temperatur und Niederschlag am Tourtag (aus Open-Meteo, braucht Internet; wird einmal geladen, Knopf **Wetter holen**).
+
+![Auswertung](handbuch/bilder/statistik-auswertung.png)
+
+![Auswertung, weiter unten](handbuch/bilder/statistik-auswertung2.png)
+
+### Ziele
+
+Unter **Ziele** legst du mit **Ziel hinzufügen** **Jahresziele** und **Wochenziele** fest: Messgröße (Strecke, Meter Aufstieg, Stunden oder Touren), Zielwert, Zeitraum und Sportart (oder „Alle Sportarten“). Der Balken zeigt den Stand, ein Strich zeigt, wo du heute stehen müsstest („Im Soll“, „Knapp“, „Ziel erreicht“); die Prognose zum Jahresende gibt es ab dem 14. Tag des Jahres. Ein Ziel gilt für die gewählte Sportart – nicht für ähnliche. Die Ziele erscheinen auch auf **Start**.
+
+![Ziele](handbuch/bilder/statistik-ziele.png)
+
+### Fitness
+
+Die **Fitness-Einordnung** vergleicht deine letzten 12 Wochen mit dem, was für dein Alter üblich und empfohlen ist (**Umfang**, **Regelmäßigkeit**, **Intensität**, zusammen „51 von 100“, mit Trend). Dafür braucht die App dein **Geburtsjahr** (nur das Jahr; es bleibt auf dem Handy und kommt in keine Diashow und keinen Export) und für die Intensität deinen **Maximalpuls**. **So wird gerechnet** klappt die Erklärung auf. Es ist eine Orientierung, **keine medizinische Aussage**. Auf Start erscheint sie nur, wenn du sie unter **Persönliches und Startseite** einschaltest.
+
+![Fitness](handbuch/bilder/statistik-fitness.png)
+
+### Statistik-Gruppen und Favoriten-Sportarten
+
+Jede Sportart steht in der Statistik für sich. Unter **Einstellungen → Sportarten → Statistik-Gruppen** fasst du Sportarten selbst zusammen (zum Beispiel „Wandern (gesamt)“ aus Wandern, Bergsteigen und Schneeschuhwandern); die Touren behalten ihre Sportart ([Kapitel 17](#k17)).
+
+### Jahresrückblick
+
+**Mehr → Jahresrückblick** (im Dezember und Januar auch groß auf Start) zeigt dein Tourenjahr: Strecke, Touren, Aufstieg, Dauer und aktive Tage, den Vergleich **Gegenüber** dem Vorjahr, den Anteil je Sportart, **Höhepunkte** (längste Tour, höchster Punkt, längste Serie, aktivster Monat, schönste Tour nach deinen Sternen), **Monate im Vergleich** und die Fotos des Jahres. Oben wählst du das Jahr. Unten kannst du das Jahr **Als Bild teilen** (ohne Tournamen und Orte) oder **Als PDF exportieren** ([Kapitel 15](#k15)).
+
+![Jahresrückblick](handbuch/bilder/jahr.png)
+
+![Höhepunkte und Monate](handbuch/bilder/jahr2.png)
+
+![Fotos und Teilen](handbuch/bilder/jahr3.png)
+
+<a id="k15"></a>
+
+## 15. Teilen und Exportieren
+
+Alle Wege, Daten aus der App herauszubringen, sind **ausdrücklich** und **ohne Konto**: Es wird nichts automatisch irgendwohin gesendet.
+
+| Was | Wo | Ergebnis |
+| --- | --- | --- |
+| **Tour als PDF** | Tour → ⋮ → **Als PDF exportieren** | A4-Seite mit Titel, Kennzahlen, Karte, Höhenprofil, Notiz, Sternen und bis zu 9 Fotos (bei viel Text oder vielen Fotos zwei Seiten); gespeichert in Download/Tourentagebuch, dann **Teilen …** oder **Fertig** |
+| **Tour als Bild** | Tour → ⋮ → **Als Bild teilen …** | Bildkarte mit Karte, Profil und bis zu drei Fotos; **Hochformat** (1080 × 1350) oder **Quadrat** (1080 × 1080), **Fotos einbeziehen**; **Teilen …** und – ab Android 10 – **In Galerie speichern** (Pictures/Tourentagebuch) |
+| **Zusammenfassung** | Tour → ⋮ → **Zusammenfassung teilen** | Name, Datum, Strecke, Aufstieg und Dauer als Text |
+| **GPX-Datei** | Tour → ⋮ → **Als GPX exportieren** (auch in der Planung) | Strecke als GPX-Datei |
+| **Komoot-Paket** | Tour → ⋮ → **Komoot-Paket …** | ZIP-Datei zum Selbst-Hochladen bei Komoot (Strecke mit Pins, auf Wunsch **Notiz** und ausgewählte **Fotos**, Anleitung); „Alle ohne Gesicht wählen“, **Ort im Foto behalten** (Vorgabe aus), höchstens 60 Fotos. Es wird nichts an Komoot gesendet. Zu den Rechten: Nimm nur Fotos, die du selbst gemacht hast |
+| **Jahr als Bild** | Jahresrückblick → **Als Bild teilen** | Karte mit den wichtigsten Zahlen, ohne Tournamen und Orte |
+| **Jahr als PDF** | Jahresrückblick → **Als PDF exportieren** | Deckblatt mit den Zahlen, dann eine Zeile je Tour; mit **Mit Foto je Tour** (Vorgabe aus) ein kleines Bild je Tour |
+| **Wanderführer** | Wanderführer → **Wanderführer exportieren** | Datei mit Büchern und Buchtouren ([Kapitel 9](#k9)) |
+| **3D-Flug als Video** | 3D-Flug → **Video erzeugen** | MP4 in Movies/Tourentagebuch ([Kapitel 11](#k11)) |
+| **Sicherung** | Einstellungen → Sicherung | ([Kapitel 16](#k16)) |
+
+![Tour als Bild teilen](handbuch/bilder/tour-bild.png)
+
+![PDF exportiert](handbuch/bilder/tour-pdf.png)
+
+![Komoot-Paket](handbuch/bilder/komoot-paket.png)
+
+Die **Karte im PDF und im Bild** kommt zuerst aus gespeicherten Offline-Kacheln, sonst von OpenStreetMap (mit Quellenangabe im Bild). Ohne Netz steht die Strecke auf ruhigem Grund. Der Schalter **Karte im PDF (braucht Internet)** unter **Einstellungen → Karte und Planung** schaltet das ab; dann steht eine Streckenskizze im PDF.
+
+Für **Kartenausschnitte** gilt wie überall die Quellenangabe: © OpenStreetMap-Mitwirkende; Wanderkarte: © OpenStreetMap-Mitwirkende, SRTM | © OpenTopoMap (CC-BY-SA).
+
+<a id="k16"></a>
+
+## 16. Sicherung und Wiederherstellung
+
+Alle deine Daten liegen **nur auf dem Handy**. Geht es verloren oder wird die App deinstalliert, sind sie weg – wenn du keine **Sicherung** hast. Es gibt zwei getrennte Sicherungen:
+
+| Sicherung | Inhalt | Datei |
+| --- | --- | --- |
+| **Touren und Einstellungen** | Touren, Strecken, Einträge der Fotos und Videos (Zeit, Ort, Tour, Kommentare), Notizen, Pins, Ziele, Planungen mit Notizen und Links, Ordner, Wanderführer (Bücher, Strecken, Titelbilder), Statistik-Gruppen, Favoriten-Sportarten, Namen von Reisen und Einstellungen wie Geburtsjahr und Startseite | eine Datei `.mtl` |
+| **Fotos und Videos** | die Foto- und Videodateien selbst mit Vorschaubildern | eine oder mehrere ZIP-Dateien |
+
+**Nicht** in der Sicherung sind: Zugangsdaten und Anmeldungen (Komoot, Strava, Zepp, Meine Touren, SMB, WebDAV), **Offline-Karten**, Zwischenspeicher und Einstellungen, die zu diesem Handy gehören (automatische Sicherung, Zusammenarbeit mit Meine Touren, Darstellung des 3D-Flugs).
+
+**Wo?** **Mehr → Einstellungen → Sicherung.**
+
+![Einstellungen: Sicherung](handbuch/bilder/einstellungen-sicherung.png)
+
+### Touren und Einstellungen sichern
+
+1. **Sicherung speichern:** Die App schreibt die `.mtl`-Datei in den Ordner **Download/Tourentagebuch** (die Meldung nennt den Speicherort). Kopiere sie anschließend **außerhalb des Handys** (Computer, Speicherkarte, Cloud deiner Wahl).
+2. **Erinnerung:** Unter „Erinnern, wenn die letzte Sicherung älter ist als“ stellst du **7 Tage**, **14 Tage** (Vorgabe), **30 Tage** oder **Aus** ein. Der Hinweis auf **Start** („Sicherung fällig“, „Letzte Sicherung vor 20 Tagen“) kommt ruhig, ohne Benachrichtigung, und zeigt höchstens eine Zeile; **Später** gibt sieben Tage Ruhe.
+3. **Automatisch in Ordner sichern** (Schalter, Vorgabe aus): Beim Öffnen der App legt sie höchstens einmal am Tag eine neue `.mtl` im gewählten Sicherungsordner ab. Die letzten 5 bleiben, ältere automatische Sicherungen löscht die App; andere Dateien im Ordner fasst sie nicht an. Fotos und Videos werden nie automatisch gesichert.
+
+### Sicherung einspielen
+
+**Sicherung einspielen** wählt eine `.mtl`-Datei. Die App nennt vorher, wie viele Touren und Foto-Einträge hinzukommen („Sicherung einspielen?“), und fügt sie **hinzu**: **Vorhandene Daten bleiben erhalten.** Ältere Sicherungen aus früheren Versionen lassen sich weiter einspielen. Danach prüft die App, ob dabei mögliche doppelte Touren entstanden sind.
+
+### Fotos und Videos sichern
+
+![Fotos und Videos sichern](handbuch/bilder/einstellungen-sicherung2.png)
+
+1. Beim ersten **Sichern** wählst du einmal einen **Ordner** (am besten Speicherkarte, USB-Stick oder einen Ordner, den du danach auf den Computer kopierst). Die App merkt sich das; neue Berechtigungen braucht sie nicht. **Ordner ändern** wählt einen anderen.
+2. Die App schreibt eine normale **ZIP-Datei** „Medien_<Datum>.zip“. Jeder Entpacker öffnet sie.
+3. **Nur Neues:** Beim nächsten Mal kommt nur, was neu oder geändert ist, in eine **weitere** Datei („Medien_<Datum>.zip“). **Bewahre alle Dateien auf.**
+4. Wird eine Sicherung größer als 1,5 GB, teilt die App sie in Teile („…_Teil1.zip“, „…_Teil2.zip“); jeder Teil ist für sich vollständig.
+5. Ein Fenster zeigt den Fortschritt („Teil 1 von 2 · 300 MB von 1,2 GB · 25 %“); die Arbeit läuft mit einer Benachrichtigung im Hintergrund und lässt sich **abbrechen** (fertige Teile bleiben gültig).
+
+Darüber steht, wie viele Dateien es gibt und wie viele neu sind („15 Dateien · 38 MB · 4 neue Dateien seit der letzten Medien-Sicherung“), und wann zuletzt gesichert wurde.
+
+### Auf einem neuen Handy
+
+1. App installieren ([Kapitel 2](#k2)).
+2. **Sicherung einspielen** (die `.mtl`-Datei).
+3. **Wiederherstellen** bei „Fotos und Videos sichern“: eine oder **mehrere** Medien-Dateien wählen. Fotos und Videos, die es schon gibt, bleiben unverändert; fehlende Vorschaubilder entstehen neu. (Die umgekehrte Reihenfolge geht auch.)
+4. Anmeldungen (Komoot, Zepp, Meine Touren …) richtest du neu ein, die **Offline-Karten** lädst du neu.
+
+> **Tipp:** Sichere vor jedem **Update** und bevor du die App deinstallierst. Beim Deinstallieren gehen alle Daten der App verloren.
+
+> **Was geprüft ist:** Die Sicherung der Fotos und Videos in ZIP-Dateien (Teilung, Abbruch, Wiederherstellen) ist laut Versionsnotizen im Test mit echten Dateien und im Browser-Test geprüft, aber bisher **nicht auf jedem Handy**. Wie gut ein Cloud-Ordner als Sicherungsordner funktioniert, hängt vom Anbieter ab; am sichersten sind interner Speicher, Speicherkarte oder USB-Stick.
+
+### Alle Daten löschen
+
+**Einstellungen → Über die App → Alle Daten löschen** entfernt Touren, Strecken und Foto-Einträge unwiderruflich von diesem Handy. Mach vorher eine Sicherung.
+
+<a id="k17"></a>
+
+## 17. Einstellungen im Überblick
+
+**Mehr → Einstellungen** hat sieben Bereiche. Die Zurück-Taste führt immer genau eine Ebene hoch.
+
+![Einstellungen](handbuch/bilder/einstellungen.png)
+
+| Bereich | Inhalt |
+| --- | --- |
+| **Zusammenarbeit** | Schalter **Mit Meine Touren zusammenarbeiten** ([Kapitel 10](#k10)) |
+| **Sportarten** | **Katalog**, **Favoriten-Sportarten**, **Statistik-Gruppen** |
+| **Karte und Planung** | Streckenfarbe, Kartenquelle, Offline-Karten, Karte im Tour-PDF, 3D-Flug, Routing |
+| **Aufzeichnung, Fotos und Videos** | Akku, Foto-Zeitfenster, Videos |
+| **Persönliches und Startseite** | Heimatort, Puls und Fitness, Bausteine der Startseite |
+| **Sicherung** | ([Kapitel 16](#k16)) |
+| **Über die App** | Updates, Version und Lizenzen, Protokoll, Alle Daten löschen |
+
+### Sportarten
+
+Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, Outdoor und Sonstige), jede mit Symbol und Kartenfarbe. Jede Tour hat genau eine Sportart.
+
+![Katalog](handbuch/bilder/einstellungen-katalog.png)
+
+* **Favoriten-Sportarten:** Welche Sportarten bei **Aufzeichnen** als Knöpfe stehen, in welcher Reihenfolge (höchstens 12). Mit den Pfeilen verschiebst du, mit ✕ nimmst du heraus; **Sportarten auswählen** fügt hinzu; **Standard wiederherstellen** setzt zurück (Wandern, Laufen, Radtour, Skitour, Mountainbike).
+* **Statistik-Gruppen:** Jede Sportart steht in der Statistik für sich. Hier fasst du Sportarten zu einer Gruppe zusammen (**Statistik-Gruppe hinzufügen**) oder nimmst einen Vorschlag („Wandern (gesamt)“, „Alle Rad-Arten“, „Alle Ski-Arten“). Die Touren behalten ihre Sportart; nur die Statistik, die Ziele und die Chips zeigen die Gruppe.
+
+![Favoriten-Sportarten](handbuch/bilder/einstellungen-favoriten.png)
+
+![Statistik-Gruppen](handbuch/bilder/einstellungen-gruppen.png)
+
+### Karte und Planung
+
+* **Streckenfarbe:** **Nach Sportart** (Vorgabe) oder eine feste Farbe (Rot, Orange, Gelb, Grün, Blau, Violett, Pink, Schwarz).
+* **Kartenquelle:** Straßenkarte (OpenStreetMap), Wanderkarte (OpenTopoMap) oder **Eigener Kartenserver** (Kachel-Adresse und, falls nötig, Schlüssel).
+* **Offline-Karten** ([Kapitel 11](#k11)).
+* **Karte im Tour-PDF:** Schalter **Karte im PDF (braucht Internet)**.
+* **3D-Flug → Darstellung:** **Flüssig (empfohlen)**, **Normal**, **Schön (braucht ein starkes Handy)**.
+* **Routing:** **Routing-Server (BRouter)** (Vorgabe `https://brouter.de/brouter`) und **Profil überschreiben (optional)** für „Wegen folgen“ in der Planung.
+
+![Karte](handbuch/bilder/einstellungen-karte.png)
+
+![Karte im PDF, 3D-Flug, Routing](handbuch/bilder/einstellungen-karte2.png)
+
+### Aufzeichnung, Fotos und Videos
+
+* **Aufzeichnung:** Erklärung zur Akku-Einschränkung und **Akku-Einstellungen öffnen** ([Kapitel 5](#k5)).
+* **Fotos:** **Zeitfenster um die Tour** (wie weit Fotos vor und nach einer Tour noch dazugehören) und **Alle Fotos neu zuordnen**.
+* **Videos:** **Längste Video-Aufnahme** (zum Beispiel 2 Minuten), **Aufgenommene Videos auch in der Galerie speichern**, **Vorhandene Videos in die Galerie kopieren**, **HEVC-Videos beim Aufnehmen automatisch umwandeln**.
+
+![Aufzeichnung, Fotos und Videos](handbuch/bilder/einstellungen-aufzeichnung.png)
+
+![Fotos und Videos](handbuch/bilder/einstellungen-aufzeichnung2.png)
+
+### Persönliches und Startseite
+
+* **Heimatort:** Gib einen Ort ein und tippe **Suchen** (Internet nötig); er dient als Kartenmitte der Planung, für Wetter und Vorschläge und als Zuhause für die Erkennung von Reisen. ✕ entfernt ihn.
+* **Puls und Fitness:** **Maximalpuls (bpm)** – danach richten sich die fünf Pulszonen; ohne Angabe rechnet die App mit 190 bpm, und Pulswerte aus den importierten Dateien oder von Zepp gelten selbst. **Geburtsjahr** für die Fitness-Einordnung (nur das Jahr). Beides bleibt auf dem Handy und kommt in keine Diashow und keinen Export.
+* **Startseite:** Schalter für **Dieses Jahr und Ziele**, **Wochen-Serie**, **Fitness-Einordnung**, **Letzte Touren**, **Jahresrückblick**, **Wanderführer**, **An diesem Tag** ([Kapitel 4](#k4)).
+
+![Persönliches](handbuch/bilder/einstellungen-persoenlich.png)
+
+![Startseite](handbuch/bilder/einstellungen-persoenlich2.png)
+
+### Über die App
+
+* **Updates:** Schalter **Auf neue Version prüfen** und **Jetzt prüfen** ([Kapitel 2](#k2)).
+* **Version und Lizenzen:** Versionsnummer und die verwendeten Bibliotheken (Leaflet, fflate, OkHttp, smbj, MapLibre GL). **Protokoll** zeigt das Fehlerprotokoll der App; es bleibt auf dem Handy.
+* **Alle Daten löschen** ([Kapitel 16](#k16)).
+
+![Über die App](handbuch/bilder/einstellungen-app.png)
+
+<a id="k18"></a>
+
+## 18. Datenschutz und Berechtigungen
+
+**Deine Daten gehören dir und bleiben auf deinem Handy.** Die App hat keine Werbung, keine Analyse- und keine Absturzmeldedienste, kein Konto und keinen eigenen Server, an den Daten gehen. Auch die automatische Sicherung durch Android (in die Google-Cloud) ist für die App ausgeschaltet.
+
+### Berechtigungen
+
+| Berechtigung | Wofür | Wann gefragt |
+| --- | --- | --- |
+| **Standort** (genau und ungefähr) | Aufzeichnung, „Mein Standort“ auf der Karte | beim ersten Aufzeichnen |
+| **Vordergrunddienst** (Standort und Datenabgleich), **Wach halten** | die Aufzeichnung bei ausgeschaltetem Bildschirm; Hintergrundarbeiten wie Sicherung der Fotos, Offline-Karten, 3D-Flug-Video | ohne Nachfrage (Teil der Funktion) |
+| **Benachrichtigungen** | die Meldung „Aufzeichnung läuft“ und Fortschritt langer Arbeiten | auf neueren Android-Versionen bei der ersten Aufzeichnung |
+| **Fotos** und **Aufnahmeort der Fotos** | Fotos aus der Galerie lesen und Touren zuordnen, Ort aus dem Foto | beim ersten Foto-Import |
+| **Internet**, **Netzwerkstatus**, **WLAN-Status** | Karten, Routing, Importe, Update-Prüfung; „Nur über WLAN laden“ | – |
+
+Ordner (Sicherungsordner, überwachter Ordner, Foto-Ordner) wählst du über die Ordnerauswahl von Android; die App bekommt nur Zugriff auf den gewählten Ordner. Die Kamera-App für Fotos und Videos beim Aufzeichnen ist die Kamera deines Handys.
+
+### Wohin etwas geht – und wann
+
+Die App nimmt nur Kontakt auf, wenn du eine Funktion benutzt, die ihn braucht:
+
+| Dienst | Wann | Was übertragen wird |
+| --- | --- | --- |
+| OpenStreetMap-Kartenserver (`tile.openstreetmap.org`) | Karte, Vorschaubilder, 3D-Flug, PDF und Bild mit Karte | Kachelnummern, also ungefähr der Ort, den du ansiehst |
+| OpenTopoMap (`tile.opentopomap.org`) | Wanderkarte, Offline-Karten | dasselbe |
+| Esri und Geländekacheln (Amazon S3) | 3D-Flug (Satellitenkarte, Gelände); **Höhe korrigieren** (Geländemodell) | Kachelnummern |
+| BRouter (`brouter.de`, einstellbar) | **Wegen folgen** in der Planung | die Punkte deiner Route |
+| Overpass (OpenStreetMap) | Wegkreuzungen für die Ansagen; Namensvorschläge (Gipfel) | ein Ausschnitt um die Route bzw. den Punkt |
+| Nominatim (OpenStreetMap) | **Suchen** des Heimatorts; Orts- und Regionsnamen in Reisen und Erzählung | Suchtext bzw. Koordinaten |
+| Open-Meteo | **Wetter holen** in der Auswertung | gerundeter Ort und Datum der Tour |
+| GitHub (`github.com`, `api.github.com`) | Prüfung auf neue Version, höchstens alle 12 Stunden | nur die Anfrage; keine Daten von dir |
+| Komoot, Strava, Zepp/Amazfit, Bosch, Meine Touren | nur, wenn du sie verbindest und **Touren holen** wählst (Meine Touren auch beim Senden) | deine Zugangsdaten an den jeweiligen Dienst und die geholten Touren; das Komoot-Passwort wird nicht gespeichert |
+| deine Server (SMB, Nextcloud/WebDAV) | beim Foto-Import | Zugriff auf deine Freigabe |
+| Rechner im WLAN | **Vom Rechner im WLAN** | im eigenen WLAN, unverschlüsselt |
+
+Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht** Teil der Sicherung. Ohne Zusammenarbeit mit Meine Touren geht kein Netzaufruf dorthin.
+
+### Auf dem Handy
+
+* **Touren, Strecken, Foto-Einträge und Einstellungen** liegen in der App-Datenbank, **Fotos, Videos und Vorschaubilder** im privaten Speicher der App; deine Originale in Galerie und Ordnern bleiben unverändert.
+* **Gesicherte Aufzeichnungen** (die letzten zehn) und das **Protokoll** liegen ebenfalls im privaten Speicher der App.
+* **Puls, Maximalpuls und Geburtsjahr** bleiben auf dem Handy und kommen in keine Diashow und keinen Export. Das **Jahres-Bild** nennt keine Tournamen und Orte.
+* **Fotos in Komoot-Paketen:** Standardmäßig wird der **Ort aus dem Foto entfernt** (Schalter „Ort im Foto behalten“). Rechte an Fotos: Nimm nur Fotos, die du selbst gemacht hast; sind Personen erkennbar, brauchst du für eine Veröffentlichung in der Regel ihre Einwilligung.
+* **Alle Daten löschen** (Über die App) und das Deinstallieren der App entfernen alle Daten.
+
+<a id="k19"></a>
+
+## 19. Fehlerbehebung und häufige Fragen
+
+### Aufzeichnen
+
+**Die Aufzeichnung startet nicht, oben steht „Für die Aufzeichnung braucht die App den Standort“.** Tippe auf **Standort erlauben** und erlaube den Standort („Genau“, am besten „Beim Verwenden der App“ oder „Immer“). Steht dort „GPS ist ausgeschaltet“, schalte GPS im Android-Schnellmenü ein.
+
+**Die Aufzeichnung ist unterwegs abgebrochen oder hat Lücken.** Manche Handys beenden Apps im Hintergrund, um Akku zu sparen. Stelle die Akkunutzung der App auf **Nicht eingeschränkt** (Aufzeichnen → Außerdem → **Akku-Einstellungen**; [Kapitel 5](#k5)). Beim nächsten Öffnen bietet die App **Fortsetzen**, **Als Tour speichern** und **Verwerfen** an; bis zu den letzten Punkten ist alles gesichert.
+
+**Ich habe versehentlich verworfen.** Unter **Aufzeichnen → Außerdem → Gesicherte Aufzeichnungen** liegen die letzten zehn Aufzeichnungen; **Wiederherstellen** holt eine zurück.
+
+**Die Sprachansagen sind stumm.** Prüfe mit **Ansage testen**, ob Android eine **deutsche Sprachausgabe** installiert hat und die Lautstärke an ist; **Wege ansagen** muss eingeschaltet sein. Die Ansagen kommen nur mit gewählter **Route**.
+
+**Pause oder Beenden lösen nicht aus.** Beides ist absichtlich nicht mit einem Tipp zu erreichen: Pause **gedrückt halten** (der Balken füllt sich), Beenden den Griff bis fast ans Ende **schieben**.
+
+### Touren und Import
+
+**Die Tour wurde beim Import übersprungen.** Sieh unter **Touren importieren → Aufräumen → Beim Import übersprungen** nach: Dort steht der Grund („schon vorhanden als …“ oder „früher gelöscht“). Eine Tour, die du gelöscht hast, holt die App aus Komoot, Strava, Zepp und Meine Touren nicht wieder; sie lässt sich nur aus einer Sicherung zurückholen oder als **Datei** importieren.
+
+**Eine Tour liegt doppelt vor.** **Mehr → Touren importieren → Aufräumen → Doppelte Touren prüfen** ([Kapitel 8](#k8)).
+
+**Der Aufstieg ist anders als bei Komoot oder auf der Uhr.** Die App rechnet den Aufstieg selbst. **Tour → ⋮ → Höhe korrigieren** (Geländemodell oder Uhr) oder **Kennzahlen neu berechnen** helfen; bei Zusammenarbeit mit Meine Touren hält der Schalter **Zahlen aus Meine Touren übernehmen** beide Apps gleich.
+
+**Die Karte zeigt nichts.** Ohne Netz zeigt die App nur gespeicherte Kacheln. Lade vor der Tour eine **Offline-Karte** ([Kapitel 11](#k11)); die Straßenkarte gibt es offline nur als gemerkte, angesehene Kacheln.
+
+**Die Zepp-Anmeldung klappt nicht.** Nimm **Mit Token** und folge der Anleitung im Fenster (Token von Hand holen). Bei Konten mit Google-, Apple- oder Mi-Anmeldung gibt es kein Passwort.
+
+**Das Tour-PDF hat keine Karte.** Prüfe **Karte im PDF (braucht Internet)** unter Karte und Planung und ob Netz da ist; sonst steht eine Streckenskizze im PDF.
+
+### Fotos und Videos
+
+**Ein Foto wurde keiner Tour zugeordnet.** Es liegt unter **Fotos → Ohne Tour**. Ordne es dort zu, vergrößere das **Zeitfenster um die Tour** (Einstellungen) oder nutze **Orte der Fotos aus der Tour ergänzen …** mit **Uhrzeit-Verschiebung**, wenn die Kamera-Uhr falsch ging.
+
+**Ein Video lässt sich nicht abspielen.** Es ist vermutlich HEVC. Wähle **In Video-App öffnen** oder **Umwandeln (HEVC → H.264)**.
+
+**Fotos sind doppelt.** **Mehr → Foto-Quellen → Doppelte Fotos prüfen** ([Kapitel 12](#k12)).
+
+### Sicherung und Updates
+
+**Die Installation eines Updates scheitert.** Eine selbst gebaute oder Test-APK hat eine andere Signatur als die veröffentlichte Version; Android erlaubt kein Überinstallieren. Sichere deine Daten, deinstalliere die andere Version und installiere neu ([Kapitel 2](#k2)).
+
+**Wo ist meine Sicherung?** Im Ordner **Download/Tourentagebuch** auf dem Handy (die Meldung nennt den Speicherort) oder in dem Ordner, den du für die automatische Sicherung gewählt hast.
+
+### Häufige Fragen
+
+**Brauche ich ein Konto?** Nein.
+
+**Funktioniert die App ohne Netz?** Ja: Aufzeichnen, Ansehen, Statistik, Sicherung. Karten brauchen gespeicherte Kacheln; Routing, Importe und Update-Prüfung brauchen Netz.
+
+**Gibt es die App im Play Store, auf iPhone oder im Web?** Nein; sie wird als APK über GitHub verteilt und läuft nur auf Android.
+
+**Warum steht auf den Reitern „Fotos“ und nicht „Karte“?** Die Karte aller Touren erreichst du über **Touren → Karte** und **Mehr → Karte**.
+
+**Kann ich Touren auf mehrere Handys verteilen?** Es gibt keinen automatischen Abgleich zwischen Handys. Mit einer **Sicherung** (und der Sicherung der Fotos) ziehst du auf ein anderes Handy um; mit **Meine Touren** kannst du Touren über deinen eigenen Server austauschen.
+
+**Wer sieht meine Daten?** Niemand außer dir; siehe [Kapitel 18](#k18).
+
+<a id="glossar"></a>
+
+## 20. Glossar
+
+| Begriff | Bedeutung |
+| --- | --- |
+| **Abdruck** | Kennzeichen einer Strecke oder Datei (Punktzahl, Anfang, Ende, Zwischenpunkte, Startzeit bzw. Größe und Prüfwerte); damit erkennt die App dieselbe Tour oder dasselbe Foto auf anderen Wegen |
+| **Abgleichen** | Vorhandenes vergleichen und angleichen; nur mit Meine Touren und Komoot |
+| **Album** | alle Touren mit demselben Schlagwort |
+| **Aktive Tage** | Tage, an denen mindestens eine Tour stattfand |
+| **Aufstieg**, **Abstieg** | Summe der Meter bergauf bzw. bergab |
+| **Aufzeichnen** | eine Tour per GPS mitschreiben (nicht „aufnehmen“) |
+| **Bestwerte** | die besten Werte, zum Beispiel längste Strecke |
+| **Bewegungszeit** | Dauer ohne Pausen |
+| **Blatt** | Fenster, das von unten hochfährt (Menü oder Eingabe) |
+| **Buchtour** | eine GPX-Datei eines Wanderführer-Buches |
+| **Dauer** | Zeit von Start bis Ziel |
+| **Exportieren** | eine Datei erzeugen (PDF, GPX, Wanderführer, Komoot-Paket) |
+| **Favoriten-Sportarten** | die Sportarten, die bei Aufzeichnen als Knöpfe stehen |
+| **Geplante Tour** | Tour, die noch bevorsteht (Planung, Route aus Komoot, Datei ohne Zeit, Buchtour als Planung) |
+| **Gesehene Kacheln** | Kartenteile, die du angesehen hast und die die App merkt |
+| **Holen** | Daten vom Dienst oder von der Uhr abrufen („Touren holen“) |
+| **Importieren** | Touren aus einer Datei oder einem Dienst übernehmen |
+| **Lieblingstour** | mit dem Stern markierte Tour |
+| **Mögliche doppelte Tour** | dieselbe Tour mehrfach, von der App nicht sicher als gleich erkannt; du entscheidest |
+| **MTL** | Dateiendung der Sicherung (`.mtl`) |
+| **Neuland** | Anteil der Strecke, der auf keiner früheren Tour lag |
+| **Offline-Karte** | vor der Tour geladener Kartenausschnitt |
+| **Pin** | beim Aufzeichnen gesetzter Ort mit Kommentar |
+| **Planung** | Funktion „Tour planen“ und die daraus entstandene geplante Tour |
+| **Pulszonen** | fünf Bereiche des Pulses (ruhig bis maximal), berechnet aus dem Maximalpuls |
+| **Reise** | Touren mehr als 60 km von Zuhause an mindestens vier Tagen |
+| **Route** | Strecke, der du mit Ansagen folgst |
+| **Schlagwort** | Stichwort an einer Tour („Schlagwörter & Alben“) |
+| **Sicherung** | Kopie aller Daten (sichern, wiederherstellen) |
+| **Sportart** | Art der Tour (Wandern, Radtour, Skitour …) |
+| **Statistik-Gruppe** | Zusammenfassung mehrerer Sportarten in der Statistik |
+| **Strecke** | zurückgelegte Entfernung einer Tour |
+| **Tourseite** | die Seite einer einzelnen Tour |
+| **Wanderführer** | Buch mit GPX-Touren, zum Abhaken |
+| **Wochen-Serie** | Wochen in Folge mit mindestens einer Tour |
+| **Zusammenarbeit** | optionale Verbindung zur Server-App „Meine Touren“ |
+
+<a id="k21"></a>
+
+## 21. Versionsübersicht
+
+Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrlichkeitshinweisen („auf dem Gerät noch nicht geprüft“) stehen in [docs/versionen](versionen/) (eine Datei je Version).
+
+| Version | Neu |
+| --- | --- |
+| **1.3.0** | Puls |
+| **1.3.1** | Zepp / Amazfit mit Token |
+| **1.3.2** | Zepp-Anmeldung direkt in der App |
+| **1.3.3** | Puls auch bei schon importierten Zepp-Touren |
+| **1.3.4** | Puls auch bei Komoot- und Datei-Touren |
+| **1.3.5** | Lesbarkeit |
+| **1.4.0** | Aufstieg wie bei Komoot |
+| **1.4.1** | Neue Startseite |
+| **1.5.0** | Reisen und Alben |
+| **1.6.0** | Tour verbessern |
+| **1.6.1** | Reisen bleiben zusammen und haben aussagekräftige Namen |
+| **1.6.2** | Namensvorschläge für Touren |
+| **1.7.0** | Diashow und Streckenfarbe |
+| **1.7.1** | 3D-Flug |
+| **1.7.2** | Mehrtagestouren in „Reisen & Alben“ |
+| **1.7.3** | Mehrtagestouren: Tag und Etappe |
+| **1.7.4** | Etappen-Kennzeichnung auch in der Tourenliste |
+| **1.7.5** | Reisen in der unteren Leiste |
+| **1.7.6** | Fotos vom Rechner im WLAN empfangen |
+| **1.7.7** | Neuer, geheimer Signierschlüssel |
+| **1.7.8** | Reisen wie in „Meine Touren“ erkannt (Heimatgebiet, 60-km-Regel) |
+| **1.7.9** | Reisen heißen nach Regionen und Jahreszeit |
+| **1.7.10** | 3D-Flug: Foto unter der Titelleiste |
+| **1.8.0** | Reiseflug; Video-Aufnahme im 3D-Flug |
+| **1.8.1** | 3D-Flug-Video: Kacheln vorladen (nicht ausgeliefert, in 1.8.3 enthalten) |
+| **1.8.2** | nicht ausgeliefert, in 1.8.3 enthalten |
+| **1.8.3** | 3D-Flug-Video verbessert, Kartenfehler behoben |
+| **1.8.4** | Anzeige „Karte wird geladen“ im Video |
+| **1.8.5** | Version unter „Über“ korrekt (nicht ausgeliefert) |
+| **1.8.6** | Version unter „Über“ korrekt |
+| **1.8.8** | Doppelte Aufzeichnung verhindert, gesicherte Aufzeichnungen, Pins |
+| **1.8.9** | 3D-Flug: Bedienelemente blenden sich aus |
+| **1.8.10** | 3D-Flug: Foto verdeckt die Anzeige nicht mehr |
+| **1.8.11** | Aufräumen; doppelte Startseite behoben |
+| **1.8.12** | Empfang vom Rechner im WLAN: Fehler behoben |
+| **1.8.13** | WLAN-Empfang zuverlässiger, Ordner-Upload, auch bei ausgeschaltetem Bildschirm |
+| **1.8.14** | WLAN-Empfang: Fotos werden vor dem Senden verkleinert |
+| **1.8.15** | Diashow im Vollbild, Tourenkacheln, Karte, Fotozuordnung, Jahresziele |
+| **1.8.16** | Höhe aus der Uhr (Zepp) übernehmen |
+| **1.8.17** | Höhe für alle Touren aus der Uhr abgleichen |
+| **1.8.18** | Diashow: Vollbild wieder zuverlässig |
+| **2.0.0** | Neue Oberfläche, neue Funktionen |
+| **2.0.1** | Aufstieg wie in „Meine Touren“ |
+| **2.0.2** | FIT-Dateien westlich von Greenwich |
+| **2.0.3** | Zurück an dieselbe Stelle |
+| **2.0.4** | Namen von Komoot |
+| **2.1.0** | Aus „Meine Touren“ holen, Uhr-Höhen automatisch, doppelte Touren finden |
+| **2.2.0** | Wintersportarten, eigene Sterne, „Alles abgleichen“ |
+| **2.3.0** | Jahresrückblick |
+| **2.3.1** | Fehler behoben: Fotos fehlten manchmal in den Tourenkacheln |
+| **2.4.0** | Wanderführer |
+| **2.5.0** | Als PDF und an Meine Touren senden |
+| **2.5.1** | PDF per WhatsApp teilen |
+| **2.6.0** | Karte im Tour-PDF |
+| **2.6.1** | Ziele auf der Startseite passen zur Sportart |
+| **2.6.2** | Von außen geöffnete Strecke: gemacht oder geplant? |
+| **2.6.3** | Ziele nennen ihre Sportart |
+| **2.6.4** | Video in der Tour: Rückfall auf die Video-App |
+| **2.7.0** | Aufzeichnen: Beenden durch Schieben, Pause durch Halten, Abstieg, Route bleibt gemerkt |
+| **2.7.1** | Videos: HEVC wird in H.264 umgewandelt |
+| **2.7.2** | Video-Fehlersuche: technische Angaben |
+| **2.7.3** | Video spielt in der Tour ab (Rückfall über die ganze Datei) |
+| **2.8.0** | Panoramafotos während der Aufzeichnung |
+| **2.8.1** | Die Karte zeigt alle Touren, auch auf der Weltkarte |
+| **2.9.0** | Videos: eigener Player, bessere Vorschau, Video-Aufnahme einstellbar |
+| **2.9.1** | Video-Player: Hochformat und Vollbild |
+| **2.10.0** | Fotos und Videos sichern, Erinnerung, automatische Sicherung |
+| **2.11.0** | Offline-Karten |
+| **2.12.0** | Aufzeichnung absichern, Orte für Fotos, Videos zuschneiden |
+| **2.13.0** | Tour als Bild, Jahresvergleich, Wanderführer als Datei |
+| **2.14.0** | Doppelte Fotos |
+| **2.15.0** | Mein Tourentagebuch auch ganz ohne Meine Touren |
+| **2.16.0** | 3D-Flug flüssiger, Notizen ganz sichtbar |
+| **2.17.0** | 3D-Flug als Video (Bild für Bild, hohe Auflösung) |
+| **2.18.0** | Notizen und Fotos mit Meine Touren abgleichen, Komoot-Paket |
+| **2.18.1** | Abgleich mit Meine Touren läuft bei gesperrtem Bildschirm weiter |
+| **2.19.0** | Jede Sportart für sich: Sportarten-Katalog, eigene Statistik-Gruppen, Favoriten-Sportarten |
+| **2.19.1** | Statistik-Gruppen eindeutig, Sportart-Chips auf der Karte, Begriff „Sportart“ |
+| **2.20.0** | Pflegedurchgang: einheitliche Begriffe und Bedienlogik |
+| **2.20.1** | Statistik-Gruppen nur mit Namen, Zahl und Einheit nie getrennt |
+| **2.20.2** | Statistik-Gruppen mit kurzem Namen |
+| **2.21.0** | Hinweis auf neue Version |
+| **2.21.1** | Update-Prüfung funktioniert auf dem Handy |
+| **2.22.0** | Einstellungen aufgeräumt: Übersicht und Unterseiten |
+| **2.23.0** | Hinweis auf mögliche doppelte Touren nach Importen, Gruppen, Stand unter „Aufräumen“ |
+| **2.24.0** | Prüfdurchgang: Fehler behoben, Bedienung vereinheitlicht |
+| **2.24.1** | Geplante Touren löschen, doppelte Importe verhindern |
+| **2.24.2** | Karten sicher abbauen (sporadischer Seitenfehler) |
+| **2.24.3** | Geplante Touren: doppelter Import und Löschen |
+| **2.25.0** | Geplante Touren: Ordner und Umbenennen |
+| **2.26.0** | Wanderführer: Bild in der ZIP-Datei wird das Titelbild |
+| **2.27.0** | Tournamen an den Wanderführer angleichen |

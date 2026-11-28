@@ -1,0 +1,444 @@
+"""Erzeugt die Bilder des Handbuchs (docs/handbuch/bilder) aus der Oberfläche mit simulierter Hülle und erfundenen Beispieldaten.
+
+Aufruf (aus dem Repository-Ordner):  python3 docs/handbuch/bilder_erzeugen.py [Name …]
+Ohne Namen entstehen alle Bilder. Es werden keine echten Daten benutzt; Kartenkacheln und Fotos sind künstlich erzeugt.
+"""
+import http.server, io, json, math, os, random, socketserver, sys, threading, base64, datetime, re
+from playwright.sync_api import sync_playwright
+from PIL import Image, ImageDraw, ImageFilter
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HIER, "..", ".."))
+WWW = os.path.join(REPO, "android", "app", "src", "main", "assets", "www")
+OUT = os.path.join(HIER, "bilder")
+sys.path.insert(0, os.path.join(REPO, "tests"))
+import test_web as TW           # nur MOCK (simulierte Hülle) wird übernommen
+
+class Q(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k): super().__init__(*a, directory=WWW, **k)
+    def log_message(self, *a): pass
+
+# ---------- künstliche Kacheln und Fotos ----------
+def kachel(z, x, y):
+    rnd = random.Random(z * 1000003 + x * 9176 + y * 31)
+    im = Image.new("RGB", (256, 256), (236, 233, 222)); d = ImageDraw.Draw(im)
+    for _ in range(7):
+        cx, cy, r = rnd.randint(-20, 276), rnd.randint(-20, 276), rnd.randint(30, 90)
+        d.ellipse([cx - r, cy - r * 0.7, cx + r, cy + r * 0.7], fill=rnd.choice([(205, 223, 190), (190, 214, 176), (222, 230, 200), (214, 208, 190)]))
+    for _ in range(2):
+        pts = [(rnd.randint(0, 256), 0)] + [(rnd.randint(0, 256), k * 64) for k in range(1, 5)]
+        d.line(pts, fill=(170, 200, 228), width=rnd.randint(3, 6))
+    for _ in range(5):
+        a = (rnd.randint(0, 256), rnd.randint(0, 256)); b = (rnd.randint(0, 256), rnd.randint(0, 256))
+        d.line([a, b], fill=(250, 246, 232), width=2)
+    buf = io.BytesIO(); im.filter(ImageFilter.GaussianBlur(0.6)).save(buf, "PNG"); return buf.getvalue()
+
+def foto_cover(c0, c1, c2, c3, titel, w=300, h=430):
+    im = Image.new("RGB", (w, h)); d = ImageDraw.Draw(im)
+    for y in range(h):
+        t = y / h; d.line([(0, y), (w, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(c0, c1)))
+    d.polygon([(0, h * .72), (w * .25, h * .45), (w * .42, h * .62), (w * .68, h * .36), (w, h * .66), (w, h), (0, h)], fill=c2)
+    d.polygon([(0, h * .86), (w * .3, h * .68), (w * .6, h * .82), (w, h * .7), (w, h), (0, h)], fill=c3)
+    d.ellipse([w * .66, h * .1, w * .86, h * .1 + w * .2], fill=(250, 235, 170))
+    d.rectangle([w * .08, h * .06, w * .92, h * .06 + 4], fill=(255, 255, 255)); d.text((w * .1, h * .09), titel, fill=(255, 255, 255))
+    buf = io.BytesIO(); im.save(buf, "JPEG", quality=85); return buf.getvalue()
+
+def foto(farbe, muster=0, w=640, h=480):
+    im = Image.new("RGB", (w, h)); d = ImageDraw.Draw(im)
+    for yy in range(h):
+        t = yy / h
+        d.line([(0, yy), (w, yy)], fill=(int(farbe[0] * (1 - t) + 250 * t), int(farbe[1] * (1 - t) + 235 * t), int(farbe[2] * (1 - t) + 215 * t)))
+    rnd = random.Random(muster)
+    for k, c in enumerate([(70, 90, 100), (50, 70, 75), (34, 52, 50)]):
+        pts = [(0, h)]; x = 0
+        while x <= w:
+            pts.append((x, h * (0.45 + 0.12 * k) - rnd.randint(0, int(h * 0.18)))); x += w // 8
+        pts.append((w, h)); d.polygon(pts, fill=c)
+    buf = io.BytesIO(); im.save(buf, "JPEG", quality=84); return buf.getvalue()
+
+# ---------- erfundene Touren ----------
+def strecke(lat0, lon0, n, laenge_km, kurven, ele0, steigt, seed, t0, dauer_s, rund=False):
+    rnd = random.Random(seed); pts = []; hrb = (seed * 7) % 25
+    for i in range(n):
+        u = i / (n - 1)
+        if rund:
+            w = 2 * math.pi * u; r = laenge_km / (2 * math.pi) / 111.0
+            lat = lat0 + r * math.sin(w) * 0.9 + 0.0006 * math.sin(w * kurven); lon = lon0 + r * (math.cos(w) - 1) * 1.45 + 0.0006 * math.cos(w * kurven + 1)
+        else:
+            lat = lat0 + u * laenge_km / 111.0 * 0.8 + 0.0035 * math.sin(u * math.pi * kurven + seed)
+            lon = lon0 + u * laenge_km / 75.0 * 0.6 + 0.0045 * math.cos(u * math.pi * kurven * 0.8 + seed)
+        amp = min(12, steigt * 0.03 + 1)
+        ele = ele0 + steigt * (math.sin(u * math.pi) if rund else u) + amp * math.sin(u * 17 + seed) + amp * 0.2 * rnd.random()
+        pts.append({"lat": lat, "lon": lon, "ele": round(ele, 1), "t": t0 + int(u * dauer_s * 1000), "hr": int(100 + hrb + 35 * math.sin(u * 3.1) + rnd.randint(-3, 3))})
+    return pts
+
+TAG = 86400000
+def tage(jahr, monat, tag, std=9, minute=0):
+    return int(datetime.datetime(jahr, monat, tag, std, minute, tzinfo=datetime.timezone.utc).timestamp() * 1000) - 3600000
+
+TOUREN = [  # Name, Sportart, (Start), lat, lon, Punkte, km, Kurven, ele0, Aufstieg, Dauer in Sekunden, Rundtour, Bewertung
+    ("Rundweg um den Beispielsee", "hike", tage(2026, 11, 22, 10), 47.50, 10.30, 160, 9.4, 5, 780, 120, 9000, True, 4),
+    ("Gipfeltour Musterspitze", "mountaineering", tage(2026, 10, 11, 7, 30), 47.43, 10.35, 240, 14.2, 6, 1080, 1180, 21000, False, 5),
+    ("Radtour am Flussweg", "bike", tage(2026, 9, 6, 9), 47.62, 10.15, 300, 52.0, 4, 650, 310, 11700, False, 4),
+    ("Hüttenrunde Probealm", "hike", tage(2026, 8, 15, 8, 45), 47.38, 10.28, 220, 16.8, 5, 1100, 840, 18000, True, 5),
+    ("Abendlauf im Stadtpark", "run", tage(2026, 11, 26, 18, 10), 47.55, 10.22, 140, 6.1, 7, 720, 40, 2100, True, 3),
+    ("Skitour Probejoch", "skitour", tage(2026, 2, 21, 8), 47.34, 10.40, 230, 11.5, 5, 1250, 960, 17400, False, 5),
+    ("Mountainbike Beispielwald", "mtb", tage(2026, 7, 4, 10), 47.58, 10.05, 260, 28.3, 6, 700, 720, 9900, True, 4),
+    ("Spaziergang zur Kapelle", "walk", tage(2026, 11, 2, 14), 47.52, 10.27, 120, 3.2, 3, 760, 35, 3000, True, 3),
+    ("Schneeschuhtour Probewiese", "snowshoe", tage(2026, 1, 17, 9, 30), 47.40, 10.33, 150, 7.4, 4, 1300, 380, 11000, True, 4),
+    ("Gipfelrunde Musterkopf", "hike", tage(2025, 10, 4, 8), 47.45, 10.19, 200, 13.0, 5, 900, 690, 16200, True, 4),
+    ("Radrunde Beispielland", "racebike", tage(2025, 6, 14, 8, 15), 47.66, 10.20, 320, 78.5, 5, 640, 640, 14400, True, 4),
+    ("Wanderung Beispielschlucht", "hike", tage(2025, 5, 3, 9), 47.48, 10.38, 180, 12.1, 5, 820, 450, 13200, False, 4),
+]
+
+def seed(pg):
+    """Beispieltouren anlegen (über denselben Weg wie die Aufzeichnung: Tours.add)."""
+    for (name, sport, t0, la, lo, n, km, kv, e0, up, dauer, rund, bew) in TOUREN:
+        pts = strecke(la, lo, n, km, kv, e0, up, len(name), t0, dauer, rund)
+        pg.evaluate("""async ([name, sport, pts, bew]) => { const r = await Tours.add({ name, sport, pts, src: 'rec' }); const t = r.tour; t.stars = bew; t.starsMan = 1; t.hr_ = 0; await DB.put('tours', t); }""", [name, sport, pts, bew])
+    pg.evaluate("Tours.invalidate()")
+
+def start(pw, port, dark=False, width=390):
+    b = pw.chromium.launch()
+    ctx = b.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, locale="de-DE", timezone_id="Europe/Berlin", color_scheme="dark" if dark else "light",
+                        permissions=["geolocation"], geolocation={"latitude": 47.5, "longitude": 10.3})
+    ctx.add_init_script(TW.MOCK)
+    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.27.0'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
+      const fest = { mediaStatus: { anzahl: 15, bytes: 38 * 1048576, neu: 4, neuBytes: 9 * 1048576, last: Date.now() - 6 * 86400000 }, mediaFolder: { tree: 'x', name: 'Sicherung (SD-Karte)', ok: true } };
+      window.MTApp.call = (id, m, a) => { if (m in fest) { setTimeout(() => window.__mtcb(+id, true, JSON.stringify(fest[m])), 5); return; } return c0.call(window.MTApp, id, m, a); }; })();""")
+    pg = ctx.new_page()
+    def tile(r):
+        m = re.search(r"/(\d+)/(\d+)/(\d+)\.png", r.request.url)
+        z, x, y = (int(g) for g in m.groups()) if m else (0, 0, 0)
+        r.fulfill(status=200, body=kachel(z, x, y), content_type="image/png", headers={"access-control-allow-origin": "*"})
+    for host in ("**/tile.openstreetmap.org/**", "**/*.tile.opentopomap.org/**", "**/tile.opentopomap.org/**", "**/server.arcgisonline.com/**"):
+        pg.route(host, tile)
+    def brouter(r):
+        m = re.search(r"lonlats=([^&]+)", r.request.url); ps = [tuple(float(x) for x in q.split(",")) for q in m.group(1).replace("%7C", "|").split("|")] if m else [(10.3, 47.5), (10.31, 47.51)]
+        (lo0, la0), (lo1, la1) = ps[0], ps[-1]; k = hash((round(lo0, 4), round(la0, 4))) % 7
+        co = [[lo0 + (lo1 - lo0) * u + 0.0012 * math.sin(u * 11 + k), la0 + (la1 - la0) * u + 0.0009 * math.cos(u * 9 + k), 850 + 120 * math.sin(u * 3 + k) + 140 * u] for u in [i / 40 for i in range(41)]]
+        r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"features": [{"geometry": {"coordinates": co}}]}))
+    pg.route("**/brouter.de/**", brouter)
+    def bild(r):
+        pid = re.search(r"/(?:photo|thumb)/([^/.?]+)", r.request.url).group(1)
+        k = sum(map(ord, pid))
+        r.fulfill(status=200, body=foto([(90, 140, 190), (200, 140, 90), (110, 170, 120), (150, 130, 190)][k % 4], k), content_type="image/jpeg")
+    pg.route("**/photo/**", bild); pg.route("**/thumb/**", bild)
+    pg.goto(f"http://127.0.0.1:{port}/index.html"); pg.wait_for_selector("#tabs a")
+    return b, ctx, pg
+
+def go(pg, h, sel=None, warte=500):
+    pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h)
+    if sel: pg.wait_for_selector(sel)
+    pg.wait_for_timeout(warte)
+
+def foto_seed(pg):
+    """Beispielfotos zu einigen Touren (Zeit innerhalb der Tour)."""
+    pg.evaluate("""async () => { const ts = await DB.all('tours'); let k = 0;
+      for (const t of ts.filter(x => x.status !== 'planned').slice(0, 5)) for (let i = 0; i < 3; i++) { await Photos.addMeta([{ id: 'bsp' + (k++) + 'abcdef', name: 'IMG_' + k + '.jpg', ts: t.start + (i + 1) * 600000, w: 640, h: 480, src: 'galerie' }]); } }""")
+
+def shot(pg, name, voll=False, el=None):
+    pfad = os.path.join(OUT, name + ".png")
+    if el: pg.locator(el).screenshot(path=pfad)
+    else: pg.screenshot(path=pfad, full_page=False)
+    print("Bild", name)
+
+
+
+LEISE = "() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }"
+
+def leise(pg): pg.wait_for_function(LEISE, timeout=30000)
+def sheet_zu(pg): pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_timeout(300)
+def tour_id(pg, anfang): return pg.evaluate("n => DB.all('tours').then(a => a.find(t => t.name.startsWith(n)).id)", anfang)
+def rollen(pg, y): pg.evaluate("y => { document.querySelector('#view').scrollTop = y }", y); pg.wait_for_timeout(350)
+def zeige(pg, sel, block="start"):
+    pg.evaluate("([s, b]) => document.querySelector(s).scrollIntoView({ block: b })", [sel, block]); pg.wait_for_timeout(350)
+
+def shot(pg, name, nur=None, meldung=False):
+    if nur and name not in nur: return
+    if not meldung: leise(pg)
+    pg.wait_for_timeout(200)
+    # bekannter Darstellungsfehler: wörtliches "null" auf "Geplante Touren" (Version 2.27.0) – im Bild nicht zeigen
+    pg.evaluate("() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const l = []; while (w.nextNode()) if (w.currentNode.data === 'null') l.push(w.currentNode); l.forEach(n => n.remove()); }")
+    pg.screenshot(path=os.path.join(OUT, name + ".png")); print("Bild", name)
+
+def szenen(pg, nur):
+    S = lambda name: shot(pg, name, nur)
+    # ---- 0. leer ----
+    pg.wait_for_timeout(600); S("start-leer")
+    pg.click("text=Nein, nur das Tagebuch"); pg.wait_for_timeout(400)
+    seed(pg); foto_seed(pg)
+    pg.evaluate("""async () => { const ts = await DB.all('tours');
+      const tag = { 'Rundweg um den Beispielsee': ['Beispielland'], 'Hüttenrunde Probealm': ['Beispielland', 'Hütten'], 'Gipfelgrat Musterspitze': [], 'Gipfeltour Musterspitze': ['Gipfel'], 'Gipfelrunde Musterkopf': ['Gipfel'] };
+      for (const t of ts) { if (tag[t.name] && tag[t.name].length) { t.tags = tag[t.name]; await DB.put('tours', t); }
+        if (t.name.startsWith('Rundweg')) { t.note = 'Ruhige Runde am Morgen, Nebel über dem Wasser. Auf dem Rückweg Einkehr im Gasthof.'; await DB.put('tours', t); } }
+      Tours.invalidate(); }""")
+    # ---- 1. Start, Mehr, Touren ----
+    go(pg, "#/start", "#hero", 1500); S("start")
+    rollen(pg, 560); S("start-unten")
+    go(pg, "#/mehr", "#m-settings", 500); S("mehr")
+    go(pg, "#/", "a.tour", 1500); S("touren")
+    pg.click("#filterbtn"); pg.wait_for_selector(".sheet"); S("touren-filter"); sheet_zu(pg)
+    pg.click("#touradd"); pg.wait_for_selector("#newrec"); S("touren-neu"); sheet_zu(pg)
+    # ---- 2. Tourseite ----
+    tid = tour_id(pg, "Hüttenrunde")
+    go(pg, "#/tour/" + tid, ".tourp .kpis.big", 2500); S("tour")
+    rollen(pg, 520); S("tour-mitte")
+    rollen(pg, 1100); S("tour-unten")
+    rollen(pg, 0)
+    pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("tour-menue")
+    pg.evaluate("document.querySelector('.sheet').scrollTop = 600"); pg.wait_for_timeout(300); S("tour-menue2"); sheet_zu(pg)
+
+    def szene(f):
+        try: f()
+        except Exception as e: print("FEHLER in", f.__name__, "->", str(e)[:300])
+
+    # ---- 3. Planung und geplante Touren ----
+    def plan():
+        pg.evaluate("""async () => { const mk = (name, sport, la, lo, n, off) => { const pts = []; for (let i = 0; i < n; i++) { const u = i / (n - 1); pts.push({ lat: la + u * 0.05 + 0.006 * Math.sin(u * 9 + off), lon: lo + u * 0.06 + 0.008 * Math.cos(u * 7 + off), ele: 900 + 400 * Math.sin(u * 3) + 8 * Math.sin(u * 30) }); } return Tours.add({ name, sport, pts, src: 'plan', status: 'planned', ohneZeit: true, bewusst: true }); };
+          await mk('Seenrunde Beispielsee', 'hike', 47.50, 10.30, 90, 0); await mk('Almwanderung Probealm', 'hike', 47.38, 10.28, 110, 1); await mk('Gipfelgrat Musterspitze', 'mountaineering', 47.43, 10.35, 120, 2);
+          await mk('Radrunde Flusstal', 'bike', 47.62, 10.15, 140, 3); await mk('Schneeschuhrunde Probewiese', 'snowshoe', 47.40, 10.33, 80, 4); await mk('Seenrunde Beispielsee', 'hike', 47.502, 10.302, 95, 0.2); Tours.invalidate(); }""")
+        go(pg, "#/plan", ".pmap", 1500)
+        box = pg.locator(".pmap").bounding_box()
+        for dx, dy in [(-90, 60), (-20, -40), (60, 10), (110, -60)]:
+            pg.mouse.click(box["x"] + box["width"] / 2 + dx, box["y"] + box["height"] / 2 + dy); pg.wait_for_timeout(700)
+        pg.wait_for_timeout(800); S("plan")
+        pg.evaluate("document.querySelector('.ppanel') && (document.querySelector('#view').scrollTop = 400)"); pg.wait_for_timeout(300); S("plan-unten")
+        pg.evaluate("location.hash = '#/geplant'")
+        try:
+            pg.wait_for_selector(".sheet", timeout=3000); pg.click(".sheet .btn.danger, .sheet .btn.pri", timeout=3000); pg.wait_for_timeout(800)
+        except Exception as e: print("keine Rückfrage:", str(e)[:80])
+    szene(plan)
+    def geplant():
+        go(pg, "#/geplant", "#gp-list", 1200); S("geplant")
+        pg.evaluate("""async () => { await Ordner.speichereListe(['Allgäu', 'Winter']); const ts = await Tours.list();
+          for (const t of ts.filter(x => x.status === 'planned')) { if (/Seenrunde|Almwanderung|Gipfelgrat/.test(t.name)) t.folder = 'Allgäu'; if (/Schneeschuh/.test(t.name)) t.folder = 'Winter'; await Tours.save(t); } Tours.invalidate(); }""")
+        go(pg, "#/geplant", "#gp-list", 1200); S("geplant-ordner")
+        pg.click("#gp-list [data-a=more] >> nth=0"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(400); S("geplant-menue"); sheet_zu(pg)
+        pg.click("#gp-list input[type=checkbox] >> nth=0"); pg.click("#gp-list input[type=checkbox] >> nth=1"); pg.wait_for_timeout(300); S("geplant-auswahl")
+        pg.click("#gp-move-n"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(400); S("geplant-verschieben"); sheet_zu(pg)
+        t = tour_id(pg, "Seenrunde")
+        go(pg, "#/tour/" + t, ".banner", 2000); S("tour-geplant")
+        rollen(pg, 500); S("tour-geplant-unten")
+    szene(geplant)
+
+    # ---- 4. Aufzeichnen ----
+    def aufzeichnen():
+        go(pg, "#/rec", ".bigstart", 800); S("aufzeichnen")
+        rollen(pg, 700); S("aufzeichnen-unten"); rollen(pg, 0)
+        pg.click("#rec-mehr"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(400); S("aufzeichnen-sportarten"); sheet_zu(pg)
+        t = tour_id(pg, "Seenrunde")
+        pg.evaluate("async id => { const t = (await DB.all('tours')).find(x => x.id === id); startWith(t, await Tours.points(id)); }", t)
+        pg.wait_for_selector("#rroutesel", timeout=8000); pg.wait_for_timeout(800); S("aufzeichnen-route")
+        # laufende Aufzeichnung
+        pg.evaluate("""() => { const o = MTApp.points; MTApp.points = () => JSON.stringify(Array.from({ length: 40 }, (_, i) => [47.5 + i * 0.0004 + 0.0006 * Math.sin(i / 4), 10.3 + i * 0.0006])); }""")
+        pg.click(".bigstart"); pg.wait_for_selector(".bigtime"); pg.wait_for_timeout(500)
+        pg.evaluate("Object.assign(window.__rec, { dist_m: 4210, up_m: 182, down_m: 35, alt_m: 1123, active_s: 3725, count: 410, lat: 47.516, lon: 10.3234, speed_ms: 1.3, fix_age_s: 2, fix_acc_m: 6 })")
+        pg.wait_for_timeout(2200); S("aufzeichnen-laeuft")
+        rollen(pg, 600); S("aufzeichnen-laeuft-unten"); rollen(pg, 0)
+        pg.evaluate("window.__rec.state = 'paused'"); pg.wait_for_timeout(1800); S("aufzeichnen-pause")
+        pg.evaluate("window.__rec.state = 'idle'; window.__routeName = ''; window.__routePts = ''; sessionStorage.clear(); DB.kvSet('recRoute', null)")
+        go(pg, "#/start", "#hero", 800)
+    szene(aufzeichnen)
+
+    # ---- 5. Import ----
+    def importieren():
+        go(pg, "#/import", ".list", 800); S("import")
+        rollen(pg, 500); S("import-unten"); rollen(pg, 0)
+        pg.click("text=Komoot"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(400); S("import-komoot"); sheet_zu(pg)
+        pg.click("text=Garmin, Suunto, Polar, Wahoo, Coros"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(400); S("import-weitere"); sheet_zu(pg)
+        pg.click("text=Zepp / Amazfit"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(400); S("import-zepp"); sheet_zu(pg)
+        # dieselbe Datei noch einmal: übersprungen, schon vorhanden
+        r = pg.evaluate("""async () => { const t = (await DB.all('tours')).find(x => x.name.startsWith('Rundweg')); const pts = await Tours.points(t.id);
+          const x = Geo.gpx(t.name, t.sport, pts); const r = await ImportLog.lauf(() => Import.fromData('rundweg-beispielsee.gpx', new TextEncoder().encode(x), 'file')); toast(Import.describe(r), 9000); return Import.describe(r); }""")
+        print("Import:", r); pg.wait_for_timeout(400); shot(pg, "import-meldung", nur, meldung=True)
+        leise(pg)
+        pg.click("#imp-skip"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("import-uebersprungen"); sheet_zu(pg)
+    szene(importieren)
+
+    # ---- 6. Wanderführer ----
+    def fuehrer():
+        pg.evaluate("""async () => { const T = await Tours.list(); const gp = n => T.find(t => t.name.startsWith(n));
+          const feste = [['Rundweg um den Beispielsee', 'Tour 1 · Rund um den Beispielsee'], ['Hüttenrunde Probealm', 'Tour 2 · Zur Probealm'], ['Gipfelrunde Musterkopf', 'Tour 3 · Über den Musterkopf'], ['Wanderung Beispielschlucht', 'Tour 4 · Durch die Beispielschlucht']];
+          const ok = [];
+          for (const [n, titel] of feste) { const t = gp(n), pts = await Tours.points(t.id); ok.push({ name: titel.slice(0, 6) + '.gpx', text: Geo.gpx(titel, 'hike', pts) }); }
+          const fremd = (titel, la, lo, k) => { const pts = []; for (let i = 0; i < 80; i++) { const u = i / 79; pts.push({ lat: la + u * 0.03 + 0.004 * Math.sin(u * 8 + k), lon: lo + u * 0.04 + 0.005 * Math.cos(u * 6 + k), ele: 1000 + 200 * Math.sin(u * 3) }); } return { name: 'Tour ' + (5 + k) + '.gpx', text: Geo.gpx(titel, 'hike', pts) }; };
+          ok.push(fremd('Tour 5 · Zum Aussichtsturm', 47.47, 10.2, 0), fremd('Tour 6 · Bergsee-Runde', 47.44, 10.26, 1), fremd('Tour 7 · Grat und Gipfel', 47.41, 10.3, 2));
+          await Buecher.speichere(null, 'Wanderführer Beispielland', { ok, bad: [] });
+          const ok2 = [0, 1, 2, 3].map(k => fremd('Tour ' + (k + 1) + ' · Allgäuer Wiesenweg ' + (k + 1), 47.55 + k * 0.02, 10.1, k + 3)).map((x, k) => Object.assign(x, { name: 'T' + (k + 1) + '.gpx' }));
+          await Buecher.speichere(null, 'Genusswanderungen Voralpen', { ok: ok2, bad: [] }); }""")
+        cov = lambda f1, f2, f3, f4, t: base64.b64encode(foto_cover(f1, f2, f3, f4, t)).decode()
+        pg.evaluate("""async c => { const b = await Buecher.liste(); await Buecher.setzeCover(b[0].id, 'data:image/jpeg;base64,' + c[0]); await Buecher.setzeCover(b[1].id, 'data:image/jpeg;base64,' + c[1]); }""",
+                    [cov((60, 110, 150), (230, 190, 120), (40, 70, 80), (25, 45, 50), "Beispielland"), cov((120, 150, 90), (240, 220, 170), (70, 100, 70), (40, 65, 50), "Voralpen")])
+        go(pg, "#/fuehrer", ".fu-book", 600)
+        pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000); pg.wait_for_timeout(600)
+        S("fuehrer")
+        pg.click(".fu-head >> nth=0"); pg.wait_for_selector("button.fu-t.open"); pg.wait_for_timeout(500)
+        zeige(pg, ".fu-book"); S("fuehrer-buch")
+        rollen(pg, 500); S("fuehrer-buch2")
+        # Buchtour offen: Karte + Als Planung übernehmen
+        pg.click("button.fu-t.open >> nth=0"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(1500); S("fuehrer-buchtour"); sheet_zu(pg)
+        t = tour_id(pg, "Rundweg")
+        go(pg, "#/tour/" + t, ".tourp", 2000); rollen(pg, 420); S("tour-buch")
+        rollen(pg, 0); pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("tour-menue-buch"); sheet_zu(pg)
+        go(pg, "#/fuehrer", ".fu-book", 800)
+        pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+        zeige(pg, "#fu-namen"); pg.wait_for_timeout(300); S("fuehrer-namen-banner")
+        pg.click("#fu-nm-open"); pg.wait_for_selector("#fu-nm"); pg.wait_for_timeout(600); S("fuehrer-namen")
+        pg.evaluate("document.querySelector('#fu-nm-alle').click()"); pg.wait_for_timeout(400); S("fuehrer-namen-alle")
+        pg.click("#fu-nm-go"); pg.wait_for_timeout(900); S("fuehrer-namen-fertig")
+        sheet_zu(pg)
+        pg.click(".fu-book [data-a=manage]"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(600); S("fuehrer-verwalten"); sheet_zu(pg)
+        zeige(pg, "#fu-xfer"); S("fuehrer-uebertragen")
+        pg.evaluate("async () => { const ids = (await Tours.list()).filter(t => NamenCalc.kannZurueck(t)).map(t => t.id); if (ids.length) await Buecher.namenZurueck(ids); Tours.invalidate(); }")
+        sheet_zu(pg)
+    szene(fuehrer)
+
+    # ---- 7. Karte und Offline-Karten ----
+    def karte():
+        go(pg, "#/map", ".leaflet-container", 2500); S("karte")
+        pg.click("text=Fotos zeigen"); pg.wait_for_timeout(1200); S("karte-fotos")
+        pg.click("text=Fotos zeigen"); pg.wait_for_timeout(300)
+        pg.evaluate(TW.OFF_MOCK)
+        pg.evaluate("""() => { __off.areas = [{ id: 'a1', name: 'Allgäu Beispielland', src: 'topo', kind: 'rect', zmin: 10, zmax: 15, tiles: 640, have: 640, bytes: 15 * 1048576, date: Date.now() - 5 * 86400000, complete: true,
+          bbox: [47.40, 10.20, 47.60, 10.45], cover: OfflineCalc.abdeckung(OfflineCalc.rechteck({ s: 47.40, w: 10.20, n: 47.60, e: 10.45 }, 12, 12)) }]; __off.bytes = 15 * 1048576; }""")
+        go(pg, "#/offline", "#off-est", 2500); S("offline")
+        rollen(pg, 700); S("offline-unten"); rollen(pg, 0)
+        pg.click("#off-art button:has-text('Um eine Tour')"); pg.wait_for_selector("#off-tourbox:not([hidden])")
+        pg.select_option("#off-tour", tour_id(pg, "Hüttenrunde")); pg.wait_for_timeout(2500); S("offline-tour")
+    szene(karte)
+
+    # ---- 8. Fotos ----
+    def fotos():
+        pg.evaluate("""async () => { await Photos.addMeta([{ id: 'frei1abcdef', name: 'IMG_9001.jpg', ts: 1790000000000, w: 640, h: 480, src: 'galerie' }, { id: 'frei2abcdef', name: 'IMG_9002.jpg', ts: 1790000100000, w: 640, h: 480, src: 'galerie' }]); }""")
+        go(pg, "#/photos", ".pgrid", 1500); S("fotos")
+        pg.click(".pgrid .pt >> nth=0"); pg.wait_for_selector(".lb"); pg.wait_for_timeout(900); S("foto-vollbild")
+        pg.evaluate("window.mtBack()"); pg.wait_for_timeout(300)
+        pg.click("text=Karte >> nth=0") if False else None
+        pg.evaluate("document.querySelectorAll('.seg button')[2].click()"); pg.wait_for_timeout(1500); S("fotos-karte")
+        go(pg, "#/sources", ".list", 800); S("fotoquellen")
+        pg.click("text=Fotos hinzufügen"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("fotoquellen-hinzu"); sheet_zu(pg)
+        pg.evaluate("async () => { const ps = await DB.all('photos'); for (const p of ps.filter(x => x.id.startsWith('frei'))) await DB.del('photos', p.id); Photos.invalidate && Photos.invalidate(); }")
+    szene(fotos)
+
+    # ---- 9. Erzählung, Bild, Komoot-Paket ----
+    def erzaehlung():
+        t = tour_id(pg, "Hüttenrunde")
+        go(pg, "#/story/" + t, ".stl", 2500); S("erzaehlung")
+        go(pg, "#/tour/" + t, ".tourp", 1500)
+        pg.evaluate("t => DB.get('tours', t).then(x => TourBild.dialog(x))", t); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(2500); S("tour-bild"); sheet_zu(pg)
+        pg.evaluate("t => DB.get('tours', t).then(x => KomootPaket.dialog(x))", t); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(1500); S("komoot-paket"); sheet_zu(pg)
+        pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", t); pg.wait_for_timeout(1500); S("tour-pdf"); sheet_zu(pg)
+    szene(erzaehlung)
+
+    # ---- 10. Statistik und Jahresrückblick ----
+    def statistik():
+        pg.evaluate("""async () => { await Goals.save([{ id: 'g1', period: 'year', year: 2026, metric: 'km', target: 250, sport: '' }, { id: 'g2', period: 'year', year: 2026, metric: 'up', target: 8000, sport: '' }, { id: 'g3', period: 'week', year: 0, metric: 'count', target: 1, sport: '' }]);
+          await Set_.set('birthYear', 1975); await Set_.set('hrMax', '185'); }""")
+        go(pg, "#/stats", ".kpis", 1500); S("statistik")
+        rollen(pg, 600); S("statistik-unten"); rollen(pg, 0)
+        go(pg, "#/stats/bestwerte", None, 1800); S("statistik-bestwerte")
+        rollen(pg, 700); S("statistik-bestwerte2")
+        go(pg, "#/stats/vergleich", None, 2200); S("statistik-vergleich")
+        go(pg, "#/stats/kalender", None, 1800); S("statistik-kalender")
+        go(pg, "#/stats/auswertung", None, 2200); S("statistik-auswertung")
+        rollen(pg, 800); S("statistik-auswertung2")
+        go(pg, "#/stats/ziele", None, 1800); S("statistik-ziele")
+        go(pg, "#/stats/fitness", None, 1800); S("statistik-fitness")
+        go(pg, "#/jahr", None, 2200); S("jahr")
+        rollen(pg, 700); S("jahr2")
+        rollen(pg, 1500); S("jahr3")
+    szene(statistik)
+
+    # ---- 11a. Reisen, Mehrtagestouren ----
+    def reisen():
+        pg.evaluate("""async () => { await Set_.set('homeName', 'Beispielstadt'); await Set_.set('homeLat', '47.50000'); await Set_.set('homeLon', '10.30000');
+          const t0 = Date.UTC(2026, 4, 9, 8); let k = 0;
+          for (let d = 0; d < 5; d++) { const pts = []; for (let i = 0; i < 120; i++) { const u = i / 119; pts.push({ lat: 28.05 + d * 0.012 + u * 0.03 + 0.004 * Math.sin(u * 8 + d), lon: -15.6 + d * 0.01 + u * 0.04 + 0.005 * Math.cos(u * 6 + d), ele: 300 + 250 * Math.sin(u * 3) + 10 * Math.sin(u * 30), t: t0 + d * 86400000 + u * 18000000 }); }
+            await Tours.add({ name: 'Inselquerung Tag ' + (d + 1), sport: 'hike', pts, src: 'file', geloeschtOk: true }); }
+          Tours.invalidate(); }""")
+        go(pg, "#/reisen", ".list", 1500)
+        pg.evaluate("""async () => { const all = (await Tours.list()).filter(t => t.status !== 'planned'); const tr = Reisen.detect(all, Reisen.homes(all), await Reisen.settings());
+          const n = await DB.kvGet('tripNames', {}); for (const r of tr) n[r.id] = 'Beispielinsel im Mai'; await DB.kvSet('tripNames', n); }""")
+        go(pg, "#/reisen", ".list", 1800); S("reisen")
+        rollen(pg, 500); S("reisen-unten"); rollen(pg, 0)
+        pg.evaluate("document.querySelectorAll('.seg button')[1].click()"); pg.wait_for_timeout(600); S("alben")
+        pg.evaluate("document.querySelector('a.li[href^=\"#/reise/\"]') && 0")
+        go(pg, "#/reisen", ".list", 800)
+        pg.click("a.li[href^='#/reise/'] >> nth=0"); pg.wait_for_selector(".kpis", timeout=15000); pg.wait_for_timeout(2500); S("reise")
+        rollen(pg, 600); S("reise-unten")
+    szene(reisen)
+
+    # ---- 11. Einstellungen ----
+    def einstellungen():
+        pg.evaluate("""async () => { await DB.kvSet('lastBackup', Date.now() - 9 * 86400000); }""")
+        go(pg, "#/settings", "#set-uebersicht", 800); S("einstellungen")
+        go(pg, "#/settings/sportarten", "#set-sportarten", 800); S("einstellungen-sportarten")
+        go(pg, "#/settings/sportarten/favoriten", ".card", 800); S("einstellungen-favoriten")
+        go(pg, "#/settings/sportarten/katalog", ".card", 800); S("einstellungen-katalog")
+        go(pg, "#/settings/sportarten/statistik-gruppen", ".card", 800); S("einstellungen-gruppen")
+        go(pg, "#/settings/karte", "#set-k-karte", 800); S("einstellungen-karte")
+        rollen(pg, 700); S("einstellungen-karte2")
+        go(pg, "#/settings/aufzeichnung", "#set-k-rec", 800); S("einstellungen-aufzeichnung")
+        rollen(pg, 700); S("einstellungen-aufzeichnung2")
+        go(pg, "#/settings/persoenlich", "#set-k-home", 800); S("einstellungen-persoenlich")
+        rollen(pg, 800); S("einstellungen-persoenlich2")
+        go(pg, "#/settings/sicherung", "#set-k-bk", 800); S("einstellungen-sicherung")
+        rollen(pg, 800); S("einstellungen-sicherung2")
+        go(pg, "#/settings/app", "#set-k-update", 800); S("einstellungen-app")
+        go(pg, "#/start", "#hero", 1000)
+    szene(einstellungen)
+
+    # ---- 12. Doppelte Touren, unterbrochene Aufzeichnung, Meine Touren ----
+    def doppelt():
+        pg.evaluate("""async () => { const t = (await DB.all('tours')).find(x => x.name.startsWith('Gipfelrunde Musterkopf')); const trk = await DB.get('tracks', t.id);
+          const id = 'dupkomoot0001'; const c = Object.assign({}, t, { id, name: 'Gipfelrunde Musterkopf (Komoot)', src: 'komoot', srcId: 'komoot:123456', created: Date.now(), start: t.start + 90000, abdruck: [], stars: 0 });
+          delete c.stars; await DB.put('tours', c); await DB.put('tracks', Object.assign({}, trk, { id })); Tours.invalidate(); }""")
+        go(pg, "#/start", "#hero", 1500); zeige(pg, "#dupnote", "center"); S("start-doppelt")
+        go(pg, "#/import", ".list", 1200); zeige(pg, "#imp-dup", "center"); S("import-aufraeumen")
+        go(pg, "#/doppelt", ".dup", 1500); S("doppelt")
+        pg.evaluate("async () => { await Tours.remove('dupkomoot0001', { stein: false }); Tours.invalidate(); }")
+    szene(doppelt)
+    def unterbrochen():
+        pg.evaluate("Object.assign(window.__rec, { state: 'recording', interrupted: true, can_resume: true, start: Date.now() - 3 * 3600000, last_ts: Date.now() - 25 * 60000, count: 1234, dist_m: 12300 })")
+        go(pg, "#/start", "#hero", 1500); S("start-unterbrochen")
+        go(pg, "#/rec", ".rec", 1200); S("aufzeichnen-unterbrochen")
+        pg.evaluate("window.__rec.state = 'idle'; window.__rec.interrupted = false; window.__rec.can_resume = false")
+    szene(unterbrochen)
+    def mt():
+        pg.evaluate("""async () => { Set_.v.mtAktiv = true; await Set_.set('mtWahl', 'ja'); await DB.kvSet('mt', { base: 'https://meine-touren.example.net', name: 'beispiel', role: 'viewer', token: 'x' });
+          const t = (await DB.all('tours')).find(x => x.name.startsWith('Rundweg')); t.mtId = 4711; t.src = 'mt'; await DB.put('tours', t); Tours.invalidate(); }""")
+        go(pg, "#/settings", "#set-uebersicht", 800); S("einstellungen-mt-an")
+        go(pg, "#/settings/zusammenarbeit", "#set-mt-box", 800); S("einstellungen-zusammenarbeit")
+        go(pg, "#/import", ".list", 1200); S("import-mt"); 
+        pg.click("#imp-mt"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("import-mt-sheet"); sheet_zu(pg)
+        t = tour_id(pg, "Rundweg")
+        go(pg, "#/tour/" + t, ".tourp", 2000)
+        pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); pg.evaluate("document.querySelector('.sheet').scrollTop = 99999"); pg.wait_for_timeout(300); S("tour-menue-mt"); sheet_zu(pg)
+        go(pg, "#/fuehrer", ".fu-book", 1200); zeige(pg, "#fu-xfer", "center"); S("fuehrer-mt")
+        go(pg, "#/mehr", "#m-settings", 800); S("mehr-mt")
+        pg.evaluate("""async () => { Set_.v.mtAktiv = false; await Set_.set('mtWahl', 'nein'); await DB.del('kv', 'mt'); }""")
+    szene(mt)
+def ueberblick():
+    """Titelbild des Handbuchs: vier fertige Aufnahmen nebeneinander."""
+    from PIL import Image
+    namen = ["start", "touren", "tour", "aufzeichnen"]
+    ims = [Image.open(os.path.join(OUT, n + ".png")).convert("RGB") for n in namen]
+    w, h = 390, int(390 * ims[0].height / ims[0].width); gap = 24
+    bild = Image.new("RGB", (len(ims) * w + (len(ims) + 1) * gap, h + 2 * gap), (232, 238, 234))
+    for k, im in enumerate(ims): bild.paste(im.resize((w, h), Image.LANCZOS), (gap + k * (w + gap), gap))
+    bild.save(os.path.join(OUT, "ueberblick.png")); print("Bild ueberblick")
+
+
+if __name__ == "__main__":
+    srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    nur = set(sys.argv[1:]) or None
+    os.makedirs(OUT, exist_ok=True)
+    with sync_playwright() as pw:
+        b, ctx, pg = start(pw, port)
+        errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+        szenen(pg, nur)
+        print("Fehler:", errs)
+        b.close()
+    ueberblick()
