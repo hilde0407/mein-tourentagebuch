@@ -39,11 +39,13 @@ const F = {
   size: b => b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + '\u00a0MB' : Math.round(b / 1024) + '\u00a0KB',
 };
 
-function toast(msg, ms) {
+/** Meldung. aktion = { text, fn } (2.26.0): ein Knopf in der Meldung, z. B. „Rückgängig“; die Meldung bleibt dann länger (Vorgabe 8 s) und ist antippbar. */
+function toast(msg, ms, aktion) {
   let t = $('#toast');
   if (!t) { t = h('div', { id: 'toast', role: 'status' }); document.body.append(t); }
-  t.textContent = msg; t.classList.add('on');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms || 3200);
+  t.textContent = msg; t.classList.add('on'); t.classList.toggle('mit', !!aktion);
+  if (aktion) t.append(h('button', { class: 'toast-a', id: 'toast-a', onclick: () => { clearTimeout(toast._t); t.classList.remove('on', 'mit'); aktion.fn(); } }, aktion.text));
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on', 'mit'), ms || (aktion ? 8000 : 3200));
 }
 
 /** 2.24.0: Fehlermeldung nach Leitfaden Regel 5: „<Vorgang> nicht möglich: <Grund>“ – nie die rohe Systemmeldung allein. e = Error oder Text. */

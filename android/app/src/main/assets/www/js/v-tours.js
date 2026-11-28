@@ -211,6 +211,7 @@ Views['/tour'] = async (root, [id]) => {
     h('button', { class: 'ico', 'aria-label': 'Lieblingstour', 'aria-pressed': t.fav ? 'true' : 'false', onclick: async e => { t.fav = !t.fav; await Tours.save(t); fav.textContent = t.fav ? '★' : '☆'; e.currentTarget.setAttribute('aria-pressed', t.fav ? 'true' : 'false'); toast(t.fav ? 'Als Lieblingstour gemerkt' : 'Keine Lieblingstour mehr'); } }, h('span', { id: 'fav' }, t.fav ? '★' : '☆')),
     h('button', { class: 'ico', 'aria-label': 'Aktionen', onclick: actions }, '⋮')), mapEl, body);
   const fav = $('#fav');
+  let buchTreffer = [];      // 2.27.0: Buchtouren, denen diese Tour folgt (höchstens zwei)
   async function rename() { const n = await askText('Name der Tour', 'Name', t.name, 'Speichern'); if (n == null || !n.trim()) return; const r = OrdnerCalc.pruefeTour(n); if (r.fehler) { toastFehler('Umbenennen', r.fehler); return; } t.name = r.name; await Tours.save(t); title.textContent = t.name; }      // 2.25.0: gleiche Prüfung wie auf der Seite „Geplante Touren“ (Länge)
 
   const map = MapKit.create(mapEl);
@@ -286,7 +287,8 @@ Views['/tour'] = async (root, [id]) => {
   // Hilfen aus „Meine Touren“: gelaufene Tour → Rückblick bzw. Plan und Ergebnis; geplante Tour → Passt die Tour zu mir?, Notizen & Quellen
   const done = (await Tours.list()).filter(x => x.status !== 'planned' && !x.hidden), planned = t.status === 'planned';
   const ranBy = planned ? done.filter(x => x.plan === t.id).sort((a, b) => b.start - a.start)[0] : null;
-  const imBuch = planned ? null : await Buecher.zeile(t, pts).catch(() => null);      // 2.4.0: „Aus dem Buch: Titel (Buch)“
+  buchTreffer = planned ? [] : await Buecher.fuerTour(t, pts).catch(() => []);      // 2.27.0: einmal rechnen für die Zeile und „Name aus Wanderführer übernehmen …“
+  const imBuch = planned ? null : await Buecher.zeile(t, pts, buchTreffer).catch(() => null);      // 2.4.0: „Aus dem Buch: Titel (Buch)“
   const helpDone = planned ? null : ((t.plan && await TourHelp.ergebnis(t)) || TourHelp.rueckblick(Object.assign({}, t, { plan: null }), done));
   const pmeta = planned ? await PlanMeta.get(t.id) : null;
   const helpPlan = planned ? [await TourHelp.passt(t, done, pmeta), TourHelp.notizen(t, pmeta)] : [];
@@ -343,6 +345,8 @@ Views['/tour'] = async (root, [id]) => {
       grp('Bearbeiten', [
         it('pencil', 'Umbenennen …', rename),
         it('bulb', 'Namensvorschläge …', suggestNames),
+        buchTreffer.some(m => NamenCalc.bereinige(m.title) !== NamenCalc.bereinige(t.name)) ? it('book', 'Name aus Wanderführer übernehmen …', () => Buecher.namenEinzeln(t, buchTreffer, () => Nav.render()), null, 'fu-menu-name') : null,
+        NamenCalc.kannZurueck(t) ? it('undo', 'Alten Namen wiederherstellen', async () => { try { const n = await Buecher.namenZurueck([t.id]); toast(n ? 'Name wiederhergestellt' : 'Der Name wurde inzwischen geändert'); Nav.render(); } catch (e) { toastFehler('Wiederherstellen', e); } }, t.nameAlt ? '„' + t.nameAlt + '“' : null, 'fu-menu-undo') : null,
         it('tag', 'Sportart ändern …', changeSport),
         it('bag', 'Schlagwörter & Alben …', () => Reisen.editTags(t, () => Nav.render())),
         t.status !== 'planned' && !t.plan ? it('route', 'Mit Planung vergleichen …', () => TourHelp.linkSheet(t)) : null,

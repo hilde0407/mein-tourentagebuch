@@ -2219,4 +2219,34 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     const m = D.zusammen({ id: 'k', name: 'x' }, { id: 'd', name: 'x', folder: 'Alpen' }, {});
     ok(m.folder === 'Alpen' && D.zusammen({ id: 'k', folder: 'A' }, { id: 'd', folder: 'B' }, {}).folder === 'A', 'Zusammenführen behält den Ordner (der bleibenden Tour zuerst)');
     ok(D.gruppen([{ id: 'p1', name: 'X', status: 'planned', timed: false, start: 1, dist: 4000, bbox: [47, 11, 47.03, 11.02], created: 1, folder: 'A' }, { id: 'p2', name: 'Y', status: 'planned', timed: false, start: 1, dist: 4000, bbox: [47, 11, 47.03, 11.02], created: 2, folder: 'B' }], {}).length === 1, 'Ordner und Namen ändern die Doppelt-Erkennung nicht'); }
+  // 2.27.0: Tournamen an den Wanderführer angleichen (calc-namen.js)
+  { const N = require(W + 'calc-namen.js'), D = require(W + 'calc-doppelt.js');
+    const bb = [{ id: 'b1', name: 'Buch A', touren: [{ id: 't0', title: 'Tour 1 · Roque' }, { id: 't1', title: 'Tour 2 · Barranco' }, { id: 't2', title: 'x'.repeat(121) }, { id: 't3', title: '  Tour 4 ·   Gipfel ' }] }, { id: 'b2', name: 'Buch B', touren: [{ id: 'u0', title: 'Gleiche Strecke anders' }] }];
+    const ts = [{ id: 'a', name: 'Runde', start: 100 }, { id: 'b', name: 'Tour 2 · Barranco', start: 200 }, { id: 'c', name: 'Lang', start: 300 }, { id: 'd', name: 'Doppelt', start: 400 }, { id: 'e', name: 'Alt vier', start: 500 }, { id: 'f', name: 'Zweimal', start: 50 }];
+    const st = { fehlendePaare: 0, buecher: { b1: { touren: { t0: ['a', 'f'], t1: ['b'], t2: ['c'], t3: ['e'] } }, b2: { touren: { u0: ['d'] } } } };
+    st.buecher.b1.touren.t1.push('d');      // d folgt zwei Buchtouren (t1 in Buch A, u0 in Buch B): mehrdeutig
+    const p = N.plane(bb, st, ts);
+    ok(p.eintraege.map(e => e.tourId).join() === 'e,a,f', 'Vorschlag: nur eindeutige, geänderte Namen, neueste zuerst: ' + p.eintraege.map(e => e.tourId));
+    ok(p.gleich === 1 && p.zuLang === 1 && p.mehrdeutig === 1 && !p.unvollstaendig, 'gezählt: gleich, zu lang, mehrdeutig ' + JSON.stringify([p.gleich, p.zuLang, p.mehrdeutig]));
+    ok(p.eintraege[0].neu === 'Tour 4 · Gipfel' && p.eintraege[0].alt === 'Alt vier' && p.eintraege[0].buch === 'Buch A', 'Neuer Name bereinigt (Leerzeichen), alter Name und Buch dabei');
+    ok(p.eintraege.filter(e => e.neu === 'Tour 1 · Roque').length === 2, 'zweimal gewanderte Buchtour: beide Touren bekommen den Titel');
+    ok(N.plane(bb, Object.assign({}, st, { fehlendePaare: 3 }), ts).unvollstaendig === true && N.plane(bb, Object.assign({}, st, { fehlendePaare: 3 }), ts).eintraege.length === 0, 'noch nicht fertig verglichen: kein Vorschlag');
+    ok(N.plane(null, st, ts).eintraege.length === 0 && N.plane(bb, null, ts).eintraege.length === 0 && N.plane(bb, st, []).eintraege.length === 0, 'leere Eingaben');
+    ok(N.plane(bb, { fehlendePaare: 0, buecher: { b1: { touren: { t0: ['gibtsnicht'] } } } }, ts).eintraege.length === 0, 'unbekannte Tour (gelöscht): nichts');
+    ok(N.pruefe('  a  b ').name === 'a b' && N.pruefe('').fehler && /zu lang/.test(N.pruefe('x'.repeat(121)).fehler) && N.pruefe('x'.repeat(120)).name, 'Länge wie bei jedem Tournamen (120)');
+    const t = { id: 'a', name: 'Runde', mtId: '5', srcId: 'mt:5' };
+    ok(N.anwende(t, 'Tour 1 · Roque') === true && t.name === 'Tour 1 · Roque' && t.nameAlt === 'Runde' && t.nameBuch === 'Tour 1 · Roque', 'anwenden: alter Name gemerkt');
+    ok(t.mtId === '5' && t.srcId === 'mt:5', 'Kennungen bleiben unberührt (Abgleich mit Meine Touren)');
+    ok(N.anwende(t, 'Tour 1 · Roque') === false && t.nameAlt === 'Runde', 'gleicher Name: nichts');
+    ok(N.anwende(t, 'Tour 1 · Roque (neu)') === true && t.nameAlt === 'Runde', 'zweites Angleichen verliert den ersten alten Namen nicht');
+    ok(N.kannZurueck(t) && N.zaehleZurueck([t, { name: 'x' }]) === 1, 'zurück möglich');
+    ok(N.zurueck(t) === true && t.name === 'Runde' && !('nameAlt' in t) && !('nameBuch' in t) && !N.kannZurueck(t), 'zurück: alter Name, Merkfelder weg');
+    const u = { name: 'Runde' }; N.anwende(u, 'Buchname'); u.name = 'Von Hand'; 
+    ok(!N.kannZurueck(u) && N.zurueck(u) === false && u.name === 'Von Hand', 'von Hand geänderter Name wird nicht überschrieben');
+    const leer = { name: '' }; N.anwende(leer, 'Titel'); ok(leer.nameAlt === '' && N.zurueck(leer) && leer.name === '', 'leerer alter Name wird gemerkt');
+    ok(N.anwende({ name: 'a' }, '   ') === false && N.anwende(null, 'x') === false && N.anwende({ name: 'a' }, 'x'.repeat(121)) === false, 'ungültig: nichts');
+    // Namen sind keine Grundlage der Doppelt-Erkennung
+    const mk = (id, name, extra) => Object.assign({ id, name, status: 'done', timed: true, start: 1700000000000, dist: 8000, bbox: [47, 11, 47.03, 11.02], created: 1, src: 'file', srcId: 'f:' + id }, extra);
+    const a1 = mk('x1', 'Runde'), a2 = mk('x2', 'Anderer Name'); N.anwende(a1, 'Tour 1 · Roque');
+    ok(D.gruppen([a1, a2], {}).length === D.gruppen([mk('x1', 'Runde'), mk('x2', 'Anderer Name')], {}).length && D.gruppen([a1, mk('x3', 'Roque', { start: 1750000000000 })], {}).length === 0, 'Umbenennen ändert die Doppelt-Gruppen nicht'); }
 })();

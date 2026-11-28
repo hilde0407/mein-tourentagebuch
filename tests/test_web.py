@@ -5078,6 +5078,93 @@ def ordner_2250(pg):
     print("2.25.0: Ordner für geplante Touren: anlegen, umbenennen, löschen, verschieben, Sicherung ok")
     return bad
 
+def namen_2260(pg):
+    """2.27.0: Tournamen an den Wanderführer angleichen: Hinweis und Vorschau (Alt/Neu, nichts vorgewählt, Alle/Keine, Abbrechen), Umbenennen mit Rückgängig,
+    „Name aus Wanderführer übernehmen“ an der Buchtour und an der Tour, Wiederherstellen, Meine Touren überschreibt den Namen nicht, Sicherung, Bedienbarkeit."""
+    bad = []
+    vor = pg.evaluate("async () => ({ g: await DB.kvGet('guides', null), m: await DB.kvGet('guideMatch', null) })")
+    pg.evaluate("async () => { await DB.kvSet('guides', []); await DB.del('kv', 'guideMatch'); }")
+    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    K = [fu_kurve(36.5 + 0.06 * k, -5.4, 160, 6000 + k * 900, amp=0.1, ph=k * 0.7, seed=70 + k) for k in range(3)]
+    titel = ["Namen 1 · Sierra Fantasia", "Namen 2 · Tal der Erfindung", "Namen 3 · Pass Beispiel"]
+    fu_pick(pg, [])
+    pg.evaluate("""async ([k, t]) => { const mk = ts => ({ ok: ts.map(([n, text]) => ({ name: n, text })), bad: [] }); await Buecher.speichere(null, 'Namen-Buch Fantasia', mk(t)); }""",
+               [None, [[f"N{i + 1}.gpx", fu_gpx(titel[i], K[i])] for i in range(3)]])
+    bid = pg.evaluate("Buecher.liste().then(l => { Buecher.ui.offen.add(l[0].id); return l[0].id; })")
+    ids = pg.evaluate("""async ([ks, nm]) => { const o = {}, t0 = 1740000000000;
+      for (let i = 0; i < 3; i++) o['t' + i] = (await Tours.add({ name: nm[i], sport: 'hike', src: 'file', pts: ks[i].map((p, j) => ({ lat: p[0], lon: p[1], ele: p[2], t: t0 + i * 86400000 + j * 20000 })) })).tour.id;
+      const c = await DB.get('tours', o.t2); c.mtId = '4711'; c.nameMt = 'Dritte Runde'; await DB.put('tours', c); Tours.invalidate(); return o; }""",
+        [[[list(p) for p in k] for k in K], ["Meine Runde", titel[1], "Dritte Runde"]])
+    nm = lambda i: pg.evaluate("id => DB.get('tours', id).then(t => [t.name, t.nameAlt, t.nameBuch])", ids["t%d" % i])
+    go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_selector("#fu-nm-text")
+    assert pg.inner_text("#fu-nm-text").replace(" ", " ") == "2 Touren heißen anders als ihre Buchtour.", pg.inner_text("#fu-nm-banner")
+    assert pg.locator("#fu-nm-zt").count() == 0 and pg.locator(".fu-trow [data-a=name]").count() == 2, "Knopf an den zwei Buchtouren, die anders heißen, nicht an der gleichnamigen"
+    assert "Name aus Wanderführer übernehmen" in pg.inner_text(".fu-trow [data-a=name]")
+    bad += ["Wanderführer mit Namenshinweis: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
+    # Vorschau: nichts vorgewählt, Alle/Keine, Abbrechen ändert nichts
+    pg.click("#fu-nm-open"); pg.wait_for_selector(".sheet[aria-label='Tournamen angleichen']")
+    assert pg.locator(".fu-nrow").count() == 2 and pg.locator(".fu-nrow input:checked").count() == 0 and pg.inner_text("#fu-nm-sum") == "0 von 2 ausgewählt" and pg.locator("#fu-nm-go").is_disabled()
+    tx = pg.inner_text(".fu-nlist"); assert "Alt: Meine Runde" in tx and "Neu: " + titel[0] in tx and "Alt: Dritte Runde" in tx and "Neu: " + titel[2] in tx and titel[1] not in tx, tx
+    assert pg.evaluate("() => document.querySelector('#view').inert === true || [...document.body.children].some(e => e.inert)"), "Fokusfalle: Seite dahinter inert"
+    bad += sheet_check_open(pg, "Tournamen angleichen")
+    for sel in ("#fu-nm-alle", "#fu-nm-keine", "#fu-nm-go", ".fu-nrow"):
+        hh = pg.locator(sel).first.bounding_box()["height"]; assert hh >= 47.5, (sel, hh)
+    pg.click("#fu-nm-alle"); assert pg.inner_text("#fu-nm-sum") == "2 von 2 ausgewählt" and pg.locator("#fu-nm-go").is_enabled()
+    pg.click("#fu-nm-keine"); assert pg.inner_text("#fu-nm-sum") == "0 von 2 ausgewählt"
+    pg.click("#fu-nm-alle"); pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached")
+    assert [nm(i)[0] for i in range(3)] == ["Meine Runde", titel[1], "Dritte Runde"], "Abbrechen ändert nichts"
+    # Einzelauswahl + Enter, Meldung mit Rückgängig
+    pg.click("#fu-nm-open"); pg.wait_for_selector(".fu-nrow"); pg.locator(".fu-nrow").first.locator("input").check(); assert pg.inner_text("#fu-nm-sum") == "1 von 2 ausgewählt"
+    leise = lambda: pg.wait_for_function(LEISE, timeout=30000); leise()
+    pg.locator(".fu-nrow").first.locator("input").press("Enter"); pg.wait_for_selector(".sheet", state="detached")
+    assert toast_text(pg, "Name gespeichert").startswith("Name gespeichert") and pg.locator("#toast-a").inner_text() == "Rückgängig"
+    assert pg.locator("#toast-a").bounding_box()["height"] >= 47.5
+    # die Reihenfolge der Vorschau ist neueste zuerst: die Tour 3 (jüngste) steht oben
+    n = [nm(i) for i in range(3)]; assert sum(1 for x in n if x[1] is not None) == 1, n
+    pg.click("#toast-a"); toast_text(pg, "^Name wiederhergestellt$")
+    assert [nm(i) for i in range(3)] == [["Meine Runde", None, None], [titel[1], None, None], ["Dritte Runde", None, None]], "Rückgängig: alles wie vorher, Merkfelder weg"
+    # alle: zwei Touren
+    pg.wait_for_selector("#fu-nm-open"); pg.click("#fu-nm-open"); pg.wait_for_selector(".fu-nrow"); pg.click("#fu-nm-alle"); leise(); pg.click("#fu-nm-go"); pg.wait_for_selector(".sheet", state="detached")
+    assert toast_text(pg, "umbenannt").startswith("2 Touren umbenannt")
+    assert nm(0) == [titel[0], "Meine Runde", titel[0]] and nm(1)[0] == titel[1] and nm(1)[1] is None and nm(2) == [titel[2], "Dritte Runde", titel[2]]
+    pg.wait_for_selector("#fu-nm-zt"); assert pg.locator("#fu-nm-text").count() == 0 and pg.inner_text("#fu-nm-zt").replace(" ", " ") == "2 Touren tragen einen Namen aus dem Wanderführer."
+    assert pg.locator(".fu-trow [data-a=name]").count() == 0, "keine Knöpfe mehr: Namen sind gleich"
+    # Meine Touren: der Name wird weder überschrieben noch als Änderung gezählt; Kennungen bleiben; Doppelt-Gruppen unverändert
+    r = pg.evaluate("""async id => { const e = await DB.get('tours', id), r = Import.MT.take(e, { id: 4711, name: 'Neuer Servername', start_ts: e.start / 1000, dist_m: e.dist, sport: '' }, { zahlen: false });
+      return { name: r.name, ch: r.ch, n: e.name, mt: e.mtId, alt: e.nameAlt, nameMt: e.nameMt, auto: Import.Komoot.autoNamed(e), tk: Import.MT.takeName(e, 'Wieder anders') }; }""", ids["t2"])
+    assert r["name"] is False and r["n"] == titel[2] and r["mt"] == "4711" and r["alt"] == "Dritte Runde" and r["nameMt"] == "Dritte Runde" and r["tk"] is False, r      # r.name = „Name geändert“ fließt in die Zählung der Abschlussmeldung (namesMt)
+    # Sicherung: Felder reisen mit, Rundlauf
+    bk = pg.evaluate("async () => JSON.parse(JSON.stringify(await Backup.collect()))")
+    assert [(t["nameAlt"], t["nameBuch"]) for t in bk["tours"] if t["id"] == ids["t0"]] == [("Meine Runde", titel[0])]
+    pg.evaluate("async id => { const t = await DB.get('tours', id); delete t.nameAlt; delete t.nameBuch; t.name = 'x'; await DB.put('tours', t); Tours.invalidate(); }", ids["t0"])
+    pg.evaluate("async b => { await Backup.apply(b); }", bk); pg.wait_for_timeout(300)
+    assert nm(0) == [titel[0], "Meine Runde", titel[0]], "nach dem Einspielen sind Name und alter Name da"
+    # Tourseite: Wiederherstellen, dann „Name aus Wanderführer übernehmen …“ einzeln
+    go(pg, "#/tour/" + ids["t0"], "header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#imbuch")
+    pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#fu-menu-undo"); assert pg.locator("#fu-menu-name").count() == 0 and "Meine Runde" in pg.inner_text("#fu-menu-undo")
+    pg.click("#fu-menu-undo"); toast_text(pg, "^Name wiederhergestellt$"); pg.wait_for_selector("h1:has-text('Meine Runde')")
+    assert nm(0) == ["Meine Runde", None, None]
+    pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#fu-menu-name"); assert pg.locator("#fu-menu-undo").count() == 0
+    pg.click("#fu-menu-name"); pg.wait_for_selector(".sheet[aria-label='Name aus Wanderführer übernehmen']")
+    assert pg.locator(".fu-nrow input:checked").count() == 1 and pg.inner_text("#fu-nm-sum") == "1 von 1 ausgewählt" and "Alt: Meine Runde" in pg.inner_text(".fu-nlist"), "einzeln: vorgewählt, aber erst mit „Umbenennen“"
+    bad += sheet_check_open(pg, "Name aus Wanderführer übernehmen")
+    assert nm(0)[0] == "Meine Runde"; leise()
+    pg.press("#fu-nm .fu-nrow input", "Enter"); pg.wait_for_selector(".sheet", state="detached"); toast_text(pg, "^Name gespeichert")
+    pg.wait_for_selector(f"h1:has-text('{titel[0]}')"); assert nm(0) == [titel[0], "Meine Runde", titel[0]]
+    # von Hand weiter umbenannt: kein Wiederherstellen mehr, kein Überschreiben
+    pg.evaluate("async id => { const t = await DB.get('tours', id); t.name = 'Von Hand'; await DB.put('tours', t); Tours.invalidate(); }", ids["t0"])
+    assert pg.evaluate("id => DB.get('tours', id).then(t => NamenCalc.kannZurueck(t))", ids["t0"]) is False
+    # Wiederherstellen für alle (Rückfrage) von der Wanderführer-Seite: nur die Tour mit unverändertem Buchnamen
+    go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_selector("#fu-nm-undo"); assert pg.inner_text("#fu-nm-zt").replace(" ", " ") == "1 Tour trägt einen Namen aus dem Wanderführer."
+    pg.click("#fu-nm-undo"); pg.wait_for_selector(".sheet[aria-label='Alte Namen wiederherstellen?']")
+    assert pg.evaluate("() => { const b = [...document.querySelectorAll('.sheet .row.end .btn')].map(x => x.textContent.trim()); return b[0] === 'Abbrechen' && b[1] === 'Wiederherstellen'; }")
+    pg.click(".sheet .btn.pri"); toast_text(pg, "^Name wiederhergestellt$")
+    assert [nm(i)[0] for i in range(3)] == ["Von Hand", titel[1], "Dritte Runde"] and pg.locator("#fu-nm-zt").count() == 0
+    # Bücher löschen: kein Namenshinweis ohne Buch; aufräumen
+    pg.evaluate("async ([bid, ids, v]) => { await Buecher.entferne(bid); for (const i of ids) await Tours.remove(i, { stein: false }); if (v.g == null) await DB.del('kv', 'guides'); else await DB.kvSet('guides', v.g); if (v.m == null) await DB.del('kv', 'guideMatch'); else await DB.kvSet('guideMatch', v.m); Tours.invalidate(); }", [bid, list(ids.values()), vor])
+    print("2.27.0: Tournamen an den Wanderführer angleichen: Vorschau, Umbenennen, Rückgängig, Wiederherstellen, Meine Touren, Sicherung ok")
+    return bad
+
 def planung_doppelt_2243(pg):
     """2.24.3: Dieselbe Strecke zweimal von außen als geplante Tour geöffnet: die zweite wird übersprungen („schon vorhanden: „Name““, Liste „Beim Import übersprungen“);
     schon doppelt vorhandene geplante Touren stehen in „Doppelte Touren prüfen“ und lassen sich dort und in der Liste „Geplant“ löschen. Gibt Layoutfehler zurück."""
@@ -6025,7 +6112,7 @@ def main():
         li_bad = loeschen_import_2241(pg) + planung_doppelt_2243(pg) + ordner_2250(pg)      # 2.25.0: Ordner; 2.24.1: geplante Touren löschen; Doppelt-Prüfung beim Import; 2.24.3: geplante Touren doppelt
         panorama_280(pg)
         neu = neue_funktionen(pg)
-        fu_bad = fuehrer(pg)
+        fu_bad = fuehrer(pg) + namen_2260(pg)      # 2.27.0: Tournamen an den Wanderführer angleichen
 
         # Kachelfoto: auch bei lauter Personenfotos und bei einer früher gemerkten Zeichnung kommt ein Foto (2.3.1)
         k = pg.evaluate("""async () => {

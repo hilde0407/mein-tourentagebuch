@@ -1,0 +1,70 @@
+'use strict';
+/* Tournamen an den Wanderführer angleichen (2.26.0), Rechenlogik ohne Oberfläche.
+   Aus dem Abgleich „Buchtour ↔ eigene Tour“ (Fuehrer.stand) wird ein Vorschlag: Die gemachte Tour bekommt den Namen der Buchtour.
+   Nur eindeutige Zuordnungen: Die Tour folgt genau einer Buchtour (über alle Bücher); Touren, die schon so heißen, entfallen; Titel über 120 Zeichen
+   (Grenze wie bei jedem Tournamen, OrdnerCalc.MAX_TOUR) werden nicht gekürzt, sondern ausgelassen und gezählt.
+   Gemerkt wird am Tour-Eintrag: nameAlt = der Name davor, nameBuch = der übernommene Buchtitel. „Rückgängig“ ist nur möglich, solange die Tour noch
+   genau diesen Namen trägt (wer sie danach von Hand umbenennt, behält seinen Namen).
+   Namen sind nie Grundlage der Doppelt-Prüfung (ImportDup, Doppelt-Gruppen). Beim Abgleich mit Meine Touren (Import.MT.takeName) gilt ein so geänderter Name als
+   von Hand vergeben: Er bleibt, wird nicht zurückgeschrieben und nicht als Änderung gemeldet.
+   Läuft im Browser (globales `NamenCalc`) und in Node. */
+(function (root) {
+  const MAX = 120;
+  const bereinige = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+
+  /** Vorschlag für alle Touren. buecher: [{id, name, touren: [{id, title}]}]; st: Fuehrer.stand(…); touren: Liste der Touren (Karte id → Tour wird innen gebaut).
+      Gibt { eintraege: [{tourId, alt, neu, buchId, buch, btId, start}], gleich, zuLang, mehrdeutig, unvollstaendig } zurück.
+      unvollstaendig = der Abgleich ist noch nicht fertig (dann ist die Eindeutigkeit nicht sicher; es gibt keinen Vorschlag). */
+  function plane(buecher, st, touren) {
+    const out = { eintraege: [], gleich: 0, zuLang: 0, mehrdeutig: 0, unvollstaendig: false };
+    if (!st || !Array.isArray(buecher)) return out;
+    if (st.fehlendePaare) { out.unvollstaendig = true; return out; }
+    const tm = new Map((touren || []).filter(Boolean).map(t => [t.id, t])), treffer = new Map();      // Tour → [{buch, bt}]
+    for (const b of buecher) {
+      const sb = st.buecher && st.buecher[b.id]; if (!sb) continue;
+      for (const bt of b.touren || []) for (const tid of sb.touren[bt.id] || []) { let l = treffer.get(tid); if (!l) treffer.set(tid, l = []); l.push({ b, bt }); }
+    }
+    for (const [tid, l] of treffer) {
+      const t = tm.get(tid); if (!t) continue;
+      if (l.length > 1) { out.mehrdeutig++; continue; }
+      const { b, bt } = l[0], neu = bereinige(bt.title);
+      if (!neu) continue;
+      if (neu.length > MAX) { out.zuLang++; continue; }
+      if (bereinige(t.name) === neu) { out.gleich++; continue; }
+      out.eintraege.push({ tourId: tid, alt: t.name || '', neu, buchId: b.id, buch: b.name, btId: bt.id, start: t.start || 0 });
+    }
+    out.eintraege.sort((a, c) => (c.start - a.start) || (a.neu < c.neu ? -1 : a.neu > c.neu ? 1 : 0));
+    return out;
+  }
+
+  /** Neuen Namen prüfen: { name } oder { fehler }. */
+  function pruefe(name) {
+    const n = bereinige(name);
+    if (!n) return { fehler: 'Der Name ist leer' };
+    if (n.length > MAX) return { fehler: 'Der Name ist zu lang (höchstens ' + MAX + ' Zeichen)' };
+    return { name: n };
+  }
+
+  /** Name der Tour auf `neu` setzen und den alten merken. Wer schon einen übernommenen Buchnamen trägt, behält den ersten alten Namen (kein Kettenverlust).
+      Gibt true zurück, wenn etwas geändert wurde (false: gleicher Name oder ungültig). */
+  function anwende(t, neu) {
+    const p = pruefe(neu); if (!t || p.fehler || bereinige(t.name) === p.name) return false;
+    const ketten = t.nameBuch != null && t.nameAlt != null && t.name === t.nameBuch;
+    t.nameAlt = ketten ? t.nameAlt : (t.name || '');
+    t.name = p.name; t.nameBuch = p.name;
+    return true;
+  }
+  /** Lässt sich der alte Name zurückholen? Nur wenn die Tour noch genau den übernommenen Buchnamen trägt. */
+  const kannZurueck = t => !!t && t.nameAlt != null && t.nameBuch != null && t.name === t.nameBuch;
+  /** Alten Namen zurückholen; die Merkfelder verschwinden. Gibt true zurück, wenn der Name gewechselt hat. */
+  function zurueck(t) {
+    if (!kannZurueck(t)) return false;
+    t.name = t.nameAlt; delete t.nameAlt; delete t.nameBuch;
+    return true;
+  }
+  /** Wie viele Touren tragen einen übernommenen Buchnamen (und lassen sich zurücksetzen)? */
+  const zaehleZurueck = touren => (touren || []).filter(kannZurueck).length;
+
+  const api = { MAX, bereinige, plane, pruefe, anwende, kannZurueck, zurueck, zaehleZurueck };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.NamenCalc = api;
+})(typeof window !== 'undefined' ? window : globalThis);

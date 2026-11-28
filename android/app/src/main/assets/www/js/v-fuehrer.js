@@ -170,8 +170,8 @@ const Buecher = {
     return Fuehrer.fuerTour(t, pts, l, id => Buecher.punkte(id), 2);
   },
   /** Ruhige Zeile auf der Tourseite: „Aus dem Buch: Titel (Buch)“. */
-  async zeile(t, pts) {
-    const m = await Buecher.fuerTour(t, pts); if (!m.length) return null;
+  async zeile(t, pts, treffer) {
+    const m = treffer || await Buecher.fuerTour(t, pts); if (!m.length) return null;
     return h('p', { class: 'muted small', id: 'imbuch' }, 'Aus dem Buch: ' + m.map(x => x.title + ' (' + x.buch + ')').join(' · '));
   },
 
@@ -354,6 +354,90 @@ const Buecher = {
       setTimeout(() => { try { if (map && map.getContainer().isConnected) { map.invalidateSize(); map.fitBounds(layer.getBounds(), { padding: [24, 24] }); } } catch (e) { /* Blatt schon zu */ } }, 300);
     } catch (e) { mapEl.append(h('p', { class: 'muted' }, 'Die Karte lässt sich nicht zeigen.')); }
   },
+
+  /* ---------- 2.27.0: Tournamen an den Wanderführer angleichen (Rechnung in js/calc-namen.js) ----------
+     Eine gemachte Tour, die genau einer Buchtour folgt, kann deren Titel als Namen bekommen. Immer mit Vorschau und Bestätigung; der alte Name bleibt in der Tour
+     (nameAlt) und lässt sich zurückholen. Der Abgleich mit Meine Touren überschreibt den Namen danach nicht (er gilt als von Hand vergeben). */
+  /** Namen setzen. eintraege: [{tourId, neu, alt}] – eine Tour, deren Name sich inzwischen geändert hat (alt stimmt nicht mehr), bleibt unberührt. Gibt {geaendert: [Kennungen], ausgelassen} zurück. */
+  async namenSetzen(eintraege) {
+    const geaendert = []; let aus = 0;
+    for (const e of eintraege) {
+      const t = await DB.get('tours', e.tourId);
+      if (!t || t.status === 'planned' || (e.alt != null && NamenCalc.bereinige(t.name) !== NamenCalc.bereinige(e.alt))) { aus++; continue; }
+      if (NamenCalc.anwende(t, e.neu)) { await DB.put('tours', t); geaendert.push(t.id); }
+    }
+    Tours.invalidate();
+    return { geaendert, ausgelassen: aus };
+  },
+  /** Alte Namen zurückholen (nur wo die Tour noch den übernommenen Buchnamen trägt). ids leer = alle Touren. Gibt die Zahl zurück. */
+  async namenZurueck(ids) {
+    const alle = await Tours.list(), l = alle.filter(t => (!ids || ids.includes(t.id)) && NamenCalc.kannZurueck(t));
+    let n = 0;
+    for (const t of l) { const c = await DB.get('tours', t.id); if (c && NamenCalc.zurueck(c)) { await DB.put('tours', c); n++; } }
+    Tours.invalidate();
+    return n;
+  },
+  /** Meldung nach dem Umbenennen, mit „Rückgängig“. */
+  namenMelde(r, nachher) {
+    const n = r.geaendert.length;
+    if (!n) { toast('Nichts umbenannt' + (r.ausgelassen ? ': ' + r.ausgelassen + (r.ausgelassen === 1 ? ' Tour hat' : ' Touren haben') + ' jetzt einen anderen Namen' : '')); return; }
+    toast((n === 1 ? 'Name gespeichert' : n + ' Touren umbenannt') + (r.ausgelassen ? ' · ' + r.ausgelassen + ' ausgelassen' : ''), 8000, { text: 'Rückgängig', fn: async () => {
+      try { const k = await Buecher.namenZurueck(r.geaendert); toast(k === 1 ? 'Name wiederhergestellt' : k + ' Namen wiederhergestellt'); if (nachher) nachher(); }
+      catch (e) { toastFehler('Wiederherstellen', e); }
+    } });
+    if (nachher) nachher();
+  },
+  /** Vorschau „Alt → Neu“ mit Einzelauswahl. eintraege: [{tourId, alt, neu, buch, start}]; o: {titel, vorgewaehlt (alle angehakt), eine (genau eine wählen), nachher}.
+      Nichts passiert ohne „Umbenennen“. */
+  namenBlatt(eintraege, o) {
+    o = o || {}; const wahl = new Set(o.vorgewaehlt ? eintraege.map((e, i) => i) : []), cbs = [];
+    const sum = h('p', { class: 'muted small', id: 'fu-nm-sum', role: 'status', 'aria-live': 'polite' });
+    const go = h('button', { class: 'btn pri', id: 'fu-nm-go', onclick: async () => {
+      if (!wahl.size) return;
+      go.disabled = true;
+      try { const r = await Buecher.namenSetzen([...wahl].sort((a, b) => a - b).map(i => eintraege[i])); s.close(); Buecher.namenMelde(r, o.nachher); }
+      catch (e) { go.disabled = false; toastFehler('Umbenennen', e, 6000); }
+    } }, 'Umbenennen');
+    const zeige = () => {
+      cbs.forEach((c, i) => { c.checked = wahl.has(i); });
+      sum.textContent = o.eine ? (wahl.size ? 'Gewählt' : 'Noch nichts gewählt') : wahl.size + ' von ' + eintraege.length + ' ausgewählt';
+      go.disabled = !wahl.size;
+    };
+    const zeilen = eintraege.map((e, i) => {
+      const cb = h('input', { type: o.eine ? 'radio' : 'checkbox', name: 'fu-nm-w', 'aria-label': 'Tour „' + (e.alt || 'ohne Namen') + '“ in „' + e.neu + '“ umbenennen',
+        onchange: () => { if (o.eine) wahl.clear(); if (cb.checked) wahl.add(i); else wahl.delete(i); zeige(); } });
+      cbs.push(cb);
+      return h('label', { class: 'fu-nrow', 'data-i': i },
+        cb, h('span', { class: 'fu-ntx' }, h('small', null, 'Alt: ' + (e.alt || '(ohne Namen)')), h('b', null, 'Neu: ' + e.neu), h('small', null, [e.start ? Buecher.datum(e.start) : null, e.buch].filter(Boolean).join(' · '))));
+    });
+    const wahlLeiste = o.eine ? null : h('div', { class: 'row wrap fu-nall' },
+      h('button', { class: 'btn sm', id: 'fu-nm-alle', onclick: () => { eintraege.forEach((e, i) => wahl.add(i)); zeige(); } }, 'Alle'),
+      h('button', { class: 'btn sm', id: 'fu-nm-keine', onclick: () => { wahl.clear(); zeige(); } }, 'Keine'));
+    const box = h('div', { id: 'fu-nm', onkeydown: e => { if (e.key === 'Enter' && e.target && e.target.matches && e.target.matches('input') && !go.disabled) { e.preventDefault(); go.click(); } } },
+      h('p', null, o.hinweis || 'Die Touren bekommen den Namen ihrer Buchtour. Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.'),
+      wahlLeiste, sum, h('div', { class: 'fu-nlist' }, zeilen),
+      h('div', { class: 'row end fu-nbar' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Abbrechen'), go));
+    const s = sheet(o.titel || 'Tournamen angleichen', box);
+    zeige();
+    return s;
+  },
+  /** Eine Tour: den Namen aus dem Wanderführer übernehmen. treffer: Buecher.fuerTour (höchstens zwei). Zwei Buchtouren: eine wählen. */
+  namenEinzeln(t, treffer, nachher) {
+    const l = (treffer || []).map(m => ({ tourId: t.id, alt: t.name || '', neu: NamenCalc.bereinige(m.title), buch: m.buch, start: t.start || 0 }))
+      .filter(e => e.neu && e.neu !== NamenCalc.bereinige(t.name));
+    if (!l.length) { toast((treffer || []).length ? 'Der Name stimmt schon mit dem Wanderführer überein' : 'Keine Buchtour gefunden, der diese Tour folgt'); return null; }
+    const ok = l.filter(e => e.neu.length <= NamenCalc.MAX);
+    if (!ok.length) { toastFehler('Name übernehmen', 'Der Titel ist zu lang (höchstens ' + NamenCalc.MAX + ' Zeichen)'); return null; }
+    return Buecher.namenBlatt(ok, { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: ok.length === 1, eine: ok.length > 1, nachher,
+      hinweis: ok.length > 1 ? 'Die Tour folgt zwei Buchtouren. Wähle den Namen; der alte wird in der Tour gemerkt.' : 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' });
+  },
+  /** Alle übernommenen Namen zurückholen (mit Rückfrage). */
+  async namenZurueckFrage(nachher) {
+    const n = NamenCalc.zaehleZurueck(await Tours.list()); if (!n) { toast('Keine Namen zum Wiederherstellen'); return; }
+    if (!await confirmBox('Alte Namen wiederherstellen?', (n === 1 ? 'Eine Tour bekommt' : n + ' Touren bekommen') + ' den Namen zurück, den sie vor dem Angleichen an den Wanderführer hatte' + (n === 1 ? '' : 'n') + '. Von Hand geänderte Namen bleiben.', 'Wiederherstellen')) return;
+    try { const k = await Buecher.namenZurueck(); toast(k === 1 ? 'Name wiederhergestellt' : k + ' Namen wiederhergestellt'); if (nachher) nachher(); }
+    catch (e) { toastFehler('Wiederherstellen', e); }
+  },
 };
 
 /* ---------- Seite „Wanderführer“ ---------- */
@@ -362,7 +446,8 @@ Views['/fuehrer'] = async root => {
   let gone = false, buecher = await Buecher.liste(), st = await Buecher.stand(buecher), prog = null, tmap = {}, tmSrc = null;
   root.append(topbar('Wanderführer', { back: true, actions: h('button', { class: 'btn sm hbtn', id: 'fu-add', html: Ico.svg('plus') + '<span>Buch</span>', onclick: () => Buecher.anlegen(null, reload) }) }), body);
   const sum = h('p', { class: 'muted', id: 'fu-sum' }), sync = h('div', { class: 'fu-sync', id: 'fu-sync', role: 'status', 'aria-live': 'polite', hidden: true }), list = h('div', { id: 'fu-list' });
-  const ctl = h('div', { id: 'fu-ctl' });
+  const ctl = h('div', { id: 'fu-ctl' }), nm = h('div', { id: 'fu-namen' });
+  let np = new Map();      // 2.27.0: Vorschlag „Name angleichen“ je Tour (nur eindeutige Zuordnungen)
 
   async function reload() { buecher = await Buecher.liste(); st = await Buecher.stand(buecher); if (gone) return; drawAll(); start(); }
   const tourMap = () => { if (Tours.cache && tmSrc !== Tours.cache) { tmSrc = Tours.cache; tmap = Object.fromEntries(tmSrc.map(t => [t.id, t])); } return tmap; };      // folgt dem Tourenspeicher (der sich bei Änderungen erneuert)
@@ -376,6 +461,7 @@ Views['/fuehrer'] = async root => {
       UI.seg([['buch', 'Buchreihenfolge'], ['laenge', 'Nach Strecke']], U.sort, k => { U.sort = k; drawCtl(); drawList(); }, { label: 'Reihenfolge der Touren im Buch' }));
   }
   function drawSum() {
+    drawNamen();
     const tot = buecher.length;
     sum.textContent = tot ? tot + (tot === 1 ? ' Buch' : ' Bücher') + ' · ' + st.fertig + ' von ' + st.gesamt + ' Buchtouren gewandert' : '';
     sum.hidden = !tot;
@@ -385,13 +471,31 @@ Views['/fuehrer'] = async root => {
     if (prog == null) return;
     sync.append(h('span', null, 'Buchtouren werden mit deinen Touren verglichen … ' + Math.round(prog * 100) + ' %'), h('div', { class: 'prog' }, h('i', { style: { width: Math.round(prog * 100) + '%' } })));
   }
+  /** 2.27.0: ruhiger Hinweis über der Liste: Touren, die anders heißen als ihre Buchtour (Vorschau erst nach „Tournamen angleichen …“), und übernommene Namen zum Wiederherstellen. */
+  function drawNamen() {
+    nm.innerHTML = ''; np = new Map();
+    if (!buecher.length) return;
+    const ts = Object.values(tourMap()), p = NamenCalc.plane(buecher, st, ts), nz = NamenCalc.zaehleZurueck(ts), n = p.eintraege.length, teile = [], acts = [];
+    p.eintraege.forEach(e => np.set(e.tourId, e));
+    if (n) {
+      teile.push(h('p', { id: 'fu-nm-text' }, n + '\u00a0' + (n === 1 ? 'Tour heißt' : 'Touren heißen') + ' anders als ihre Buchtour.'));
+      acts.push(h('button', { class: 'btn pri sm', id: 'fu-nm-open', onclick: () => Buecher.namenBlatt(p.eintraege, { titel: 'Tournamen angleichen', nachher: reload }) }, 'Tournamen angleichen …'));
+    }
+    if (nz) {
+      teile.push(h('p', { id: 'fu-nm-zt' }, nz + '\u00a0' + (nz === 1 ? 'Tour trägt' : 'Touren tragen') + ' einen Namen aus dem Wanderführer.'));
+      acts.push(h('button', { class: 'btn sm', id: 'fu-nm-undo', onclick: () => Buecher.namenZurueckFrage(reload) }, 'Alte Namen wiederherstellen …'));
+    }
+    if (teile.length) nm.append(UI.banner(teile, acts, { id: 'fu-nm-banner' }));
+  }
   function row(b, bt) {
     const tm = tourMap(), hit = ((st.buecher[b.id] || { touren: {} }).touren[bt.id] || []).map(id => tm[id]).filter(Boolean).sort((x, y) => (y.start || 0) - (x.start || 0));
     if (hit.length) {
-      const t = hit[0];
-      return h('a', { class: 'li fu-t done', href: '#/tour/' + t.id, 'data-bt': bt.id },
+      const t = hit[0], e = np.get(t.id);
+      const a = h('a', { class: 'li fu-t done', href: '#/tour/' + t.id, 'data-bt': bt.id },
         h('span', { class: 'li-i fu-ok', html: Ico.svg('check', 22) }),
         h('span', { class: 'li-t' }, h('b', null, bt.title), h('small', null, 'gewandert am ' + Buecher.datum(t.start) + ' · ' + Buecher.zahlen(bt) + (hit.length > 1 ? ' · +' + (hit.length - 1) + ' weitere' : ''))));
+      if (!e || e.btId !== bt.id || e.buchId !== b.id) return a;      // 2.27.0: heißt die Tour anders (und folgt nur dieser Buchtour), steht darunter „Name aus Wanderführer übernehmen“
+      return h('div', { class: 'fu-trow', 'data-bt': bt.id }, a, h('button', { class: 'btn sm fu-nm', 'data-a': 'name', onclick: () => Buecher.namenBlatt([e], { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: true, nachher: reload, hinweis: 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' }) }, 'Name aus Wanderführer übernehmen'));
     }
     return h('button', { class: 'li fu-t open', 'data-bt': bt.id, onclick: () => Buecher.karte(b, bt) },
       h('span', { class: 'li-i' }, h('span', { class: 'fu-circ', 'aria-hidden': 'true' })),
@@ -448,7 +552,7 @@ Views['/fuehrer'] = async root => {
     h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'fu-export', onclick: () => Buecher.exportBlatt() }, 'Wanderführer exportieren'),
       h('button', { class: 'btn', id: 'fu-import', onclick: () => Buecher.importieren(reload) }, 'Wanderführer importieren'),
       mtKonto ? h('button', { class: 'btn', id: 'fu-mt', onclick: () => Buecher.ausMt(reload) }, 'Aus Meine Touren holen') : null)], { id: 'fu-xfer' });
-  body.append(sum, sync, ctl, list, xfer);
+  body.append(sum, sync, nm, ctl, list, xfer);
   drawAll(); start();
   return () => { gone = true; Buecher._hoerer.delete(hoerer); };
 };
