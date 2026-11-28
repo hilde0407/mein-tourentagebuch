@@ -56,9 +56,9 @@ const Ausw = {
     const d1 = best(days, g => g.dist), w1 = best(weeks, g => g.dist), m1 = best(months, g => g.dist), y1 = best(yrs, g => g.n), y2 = best(yrs, g => g.dist);
     body.append(...Ausw.sec('Zeiträume'), h('div', { class: 'list' },
       row('trophy', 'Bester Tag', F.km(d1.dist), d1.n + (d1.n === 1 ? ' Tour' : ' Touren') + ' am ' + F.date(d1.first)),
-      row('trophy', 'Beste Woche', F.km(w1.dist), 'ab ' + F.date(w1.k) + ' · ' + w1.n + ' Touren · ' + F.m(w1.up) + ' Aufstieg'),
+      row('trophy', 'Beste Woche', F.km(w1.dist), 'ab ' + F.date(w1.k) + ' · ' + anz(w1.n, 'Tour', 'Touren') + ' · ' + F.m(w1.up) + ' Aufstieg'),
             row('trophy', 'Meiste Touren in einem Jahr', y1.n, y1.k + ' · ' + F.km(y1.dist)),
-      row('trophy', 'Stärkstes Jahr', F.km(y2.dist), y2.k + ' · ' + y2.n + ' Touren · ' + F.m(y2.up) + ' Aufstieg'),
+      row('trophy', 'Stärkstes Jahr', F.km(y2.dist), y2.k + ' · ' + anz(y2.n, 'Tour', 'Touren') + ' · ' + F.m(y2.up) + ' Aufstieg'),
       row('flame', 'Längste Serie', bestRun + (bestRun === 1 ? ' Tag' : ' Tage') + ' in Folge', 'bis ' + F.date(runEnd * 86400000))));
     body.append(Ausw.jeSportart(real));
   },
@@ -84,7 +84,7 @@ const Ausw = {
         return h('a', { class: 'li', href: '#/tour/' + b.id, 'data-m': k }, h('span', { class: 'li-i', html: Ico.svg('trophy', 22) }),
           h('span', { class: 'li-t' }, h('b', null, lab + ': ' + fm(b)), h('small', null, b.name + ' · ' + F.dshort(b.start)), mehr ? h('small', { class: 'bw-mehr' }, mehr) : null));
       });
-      kids.push(h('h3', { class: 'sub', 'data-sport': g.sport, title: StatGruppen.titel(g.sport, gr) || null }, StatGruppen.icon(g.sport, gr) + ' ' + StatGruppen.beschriftung(g.sport, gr) + ' · ' + g.n + ' Touren'), h('div', { class: 'list' }, rows));      // 2.19.0: Gruppe = eine Zeile mit ihrem Namen
+      kids.push(h('h3', { class: 'sub', 'data-sport': g.sport, title: StatGruppen.titel(g.sport, gr) || null }, StatGruppen.icon(g.sport, gr) + ' ' + StatGruppen.beschriftung(g.sport, gr) + ' · ' + anz(g.n, 'Tour', 'Touren')), h('div', { class: 'list' }, rows));      // 2.19.0: Gruppe = eine Zeile mit ihrem Namen
     });
     box.append(...Ausw.sec('Bestwerte je Sportart', n === 3 ? 'Je Sportart der Bestwert, darunter Platz 2 und 3. Tempo aus der Bewegungszeit.' : 'Je Sportart der Bestwert (oben „Beste drei“ zeigt auch Platz 2 und 3). Tempo aus der Bewegungszeit.'), ...kids);
     return box;
@@ -272,14 +272,14 @@ const Ausw = {
       const have = Ausw.wxRows(ctx.all), todo = ctx.all.filter(t => t.wxT == null && t.start && t.lat != null && !t.wxFail);
       const btn = h('button', { class: 'btn' + (have.length ? '' : ' pri'), onclick: async () => {
         btn.disabled = true; const batch = todo.slice(0, 150);
-        try { const r = await Ausw.wetterLaden(batch, (i, n) => { btn.textContent = 'Lade ' + i + '/' + n + ' …'; }); toast(r.ok + ' Touren mit Wetter' + (r.fail ? ' · ' + r.fail + ' ohne Daten' : '')); } catch (e) { toastFehler('Wetter holen', e, 6000); }
+        try { const r = await Ausw.wetterLaden(batch, (i, n) => { btn.textContent = 'Lade ' + i + '/' + n + ' …'; }); toast(anz(r.ok, 'Tour', 'Touren') + ' mit Wetter' + (r.fail ? ' · ' + r.fail + ' ohne Daten' : '')); } catch (e) { toastFehler('Wetter holen', e, 6000); }
         const all2 = (await Tours.list()).filter(t => t.status !== 'planned' && !t.hidden); ctx.all.splice(0, ctx.all.length, ...all2); draw(); } }, todo.length ? (have.length ? 'Weitere holen (' + Math.min(150, todo.length) + ' von ' + todo.length + ')' : 'Wetter holen') : 'Alles geholt');
       if (!todo.length) btn.disabled = true;
       if (!have.length) { el.append(btn); return; }
       const buckets = [['unter 0 °', t => t.wxT < 0], ['0 – 10 °', t => t.wxT >= 0 && t.wxT < 10], ['10 – 20 °', t => t.wxT >= 10 && t.wxT < 20], ['20 – 30 °', t => t.wxT >= 20 && t.wxT < 30], ['über 30 °', t => t.wxT >= 30]];
       const counts = buckets.map(([l, f]) => [l, have.filter(f).length]), mx = Math.max(...counts.map(c => c[1]), 1);
       const rain = have.filter(t => t.wxP >= 1).length;
-      el.append(h('p', { class: 'muted small' }, have.length + ' Touren mit Wetterdaten'), h('p', { class: 'muted small' }, 'Bei welcher Tagesmitteltemperatur bist du unterwegs?'),
+      el.append(h('p', { class: 'muted small' }, anz(have.length, 'Tour', 'Touren') + ' mit Wetterdaten'), h('p', { class: 'muted small' }, 'Bei welcher Tagesmitteltemperatur bist du unterwegs?'),
         h('div', { class: 'hbars' }, counts.map(([l, c]) => h('div', { class: 'hb' }, h('span', null, l), h('div', null, h('i', { style: { width: (c / mx * 100) + '%' } })), h('b', null, String(c))))),
         h('div', { class: 'kpis' }, Ausw.kpi(Math.round(rain / have.length * 100) + ' %', 'an Regentagen (≥ 1 mm)'), Ausw.kpi(Math.min(...have.map(t => t.wxT)).toFixed(0) + ' °', 'kältester Tag'), Ausw.kpi(Math.max(...have.map(t => t.wxMax != null ? t.wxMax : t.wxT)).toFixed(0) + ' °', 'wärmster Tag')));
       const kalt = have.slice().sort((a, b) => a.wxT - b.wxT)[0], nass = have.slice().sort((a, b) => b.wxP - a.wxP)[0];

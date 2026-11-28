@@ -497,7 +497,7 @@ Views['/settings'] = async (root, args) => {
         h('div', { id: 'homeset' }, Home.blocks.filter(b => b.meta).map(b => h('div', { class: 'hs-row' }, UI.toggle(b.meta.label, Home.shown(b), async on => {
           const m = Object.assign({}, Set_.get('homeShow') || {}); m[b.id] = !!on; await Set_.set('homeShow', m);
         }, { id: 'hs-' + b.id }), b.meta.sub ? hint(b.meta.sub) : null))))], 'home'),
-    bereich('sicherung', 'set-g-sich', 'Sicherung', `${nT} Touren · ${nP} Fotos. Alle Daten liegen nur auf diesem Handy. Mach regelmäßig eine Sicherung und speichere sie außerhalb des Handys.`, () => [
+    bereich('sicherung', 'set-g-sich', 'Sicherung', `${anz(nT, 'Tour', 'Touren')} · ${anz(nP, 'Foto', 'Fotos')}. Alle Daten liegen nur auf diesem Handy. Mach regelmäßig eine Sicherung und speichere sie außerhalb des Handys.`, () => [
       karte('set-k-bk', 'bk-h', 'Touren und Einstellungen sichern', null,
         h('p', { class: 'muted small', id: 'lastbk' }, 'Letzte Sicherung: noch nie'),
         h('p', { class: 'muted small', id: 'bk-media' }, 'Die Foto- und Videodateien sind in dieser Sicherung nicht enthalten, nur ihre Einträge (Zeit, Ort, Tour). Die Dateien sicherst du getrennt unter „Fotos und Videos sichern“. Offline-Karten sind auch nicht enthalten – sie lassen sich jederzeit neu laden.'),

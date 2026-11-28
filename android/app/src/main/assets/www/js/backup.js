@@ -100,7 +100,7 @@ const Backup = {
       const f = await Native.json('pickFiles'); if (!f.length) return;
       const data = Backup.parse(await Import.fetchBuf(f[0].url));
       const nb = ((data.kv || []).find(k => k && k.k === 'guides') || { v: [] }).v.length;
-      if (!await confirmBox('Sicherung einspielen?', `${data.tours.length} Touren und ${data.photos.length} Foto-Einträge${nb ? ' sowie ' + nb + (nb === 1 ? ' Wanderführer (Buch)' : ' Wanderführer (Bücher)') : ''} werden hinzugefügt. Vorhandene Daten bleiben erhalten. (Die Foto- und Videodateien selbst sind nicht Teil dieser Sicherung – sie kommen über „Fotos und Videos wiederherstellen“ zurück.)`, 'Einspielen')) return;
+      if (!await confirmBox('Sicherung einspielen?', `${anz(data.tours.length, 'Tour', 'Touren')} und ${anz(data.photos.length, 'Foto-Eintrag', 'Foto-Einträge')}${nb ? ' sowie ' + nb + (nb === 1 ? ' Wanderführer (Buch)' : ' Wanderführer (Bücher)') : ''} werden hinzugefügt. Vorhandene Daten bleiben erhalten. (Die Foto- und Videodateien selbst sind nicht Teil dieser Sicherung – sie kommen über „Fotos und Videos wiederherstellen“ zurück.)`, 'Einspielen')) return;
       await Backup.apply(data);
       const dp = await Dup.stand().catch(() => null);      // 2.24.1: eine eingespielte Sicherung fügt hinzu; liegt dieselbe Tour dann zweimal vor, steht es hier
       toast('Sicherung eingespielt' + (dp && dp.n ? ' · ' + dp.text + ' – prüfen unter Mehr → Import → Aufräumen' : ''), dp && dp.n ? 6000 : undefined); Nav.render();

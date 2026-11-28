@@ -92,7 +92,7 @@ Views['/jahr'] = async (root, [param]) => {
   if (d.regionen.length) {
     const nb = d.regionen.reduce((a, r) => a + r.n, 0), alle = d.regionen.length >= 5 ? null : nb;
     body.append(UI.section('Orte und Regionen', UI.list(d.regionen.slice(0, 5).map(r => UI.row({ icon: 'pin', title: r.name, sub: r.dist ? F.km(r.dist) : null, trail: JahrUI.touren(r.n) })), { id: 'jahr-regionen' }),
-      { id: 'jahr-orte', sub: 'Die häufigsten Regionen, soweit sie bestimmt sind (Touren → Filter → Region).' + (alle != null && alle < d.n ? ' Für ' + alle + ' von ' + d.n + ' Touren ist die Region bekannt.' : '') }));
+      { id: 'jahr-orte', sub: 'Die häufigsten Regionen, soweit sie bestimmt sind (Touren → Filter → Region).' + (alle != null && alle < d.n ? ' Für ' + alle + ' von ' + anz(d.n, 'Tour', 'Touren') + ' ist die Region bekannt.' : '') }));
   }
 
   // Fotos: Anzahl und bis zu drei als Collage – nur, wenn es sie auf dem Gerät gibt

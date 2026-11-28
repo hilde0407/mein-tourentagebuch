@@ -73,11 +73,11 @@ Ausw.fitness = async function (body, ts, ctx) {
       const rows = [], val = (x) => (x && x.wert != null ? h('b', null, x.wert) : 'keine Daten');
       const u = r.umfang, g = r.regel, i = r.intensitaet;
       rows.push([UI.row({ title: 'Umfang', trail: val(u), sub: u.wert != null ? Goals.nf(u.min_woche, 0) + ' Min. pro Woche · empfohlen sind ' + u.who_min + ' bis ' + u.who_max + ' Min.' + (u.ohne_dauer ? ' · ' + u.ohne_dauer + (u.ohne_dauer === 1 ? ' Tour' : ' Touren') + ' ohne Dauer nicht gezählt' : '') : 'Die Touren haben keine Dauer.' }), u.wert != null ? UI.bar(u.wert / 100) : null]);
-      rows.push([UI.row({ title: 'Regelmäßigkeit', trail: val(g), sub: g.wert != null ? g.wochen_aktiv + ' von ' + g.wochen + ' Wochen mit mindestens einer Tour · ' + g.touren + (g.touren === 1 ? ' Tour' : ' Touren') : '' }), g.wert != null ? UI.bar(g.wert / 100) : null]);
+      rows.push([UI.row({ title: 'Regelmäßigkeit', trail: val(g), sub: g.wert != null ? g.wochen_aktiv + ' von ' + g.wochen + ' Wochen mit mindestens einer Tour · ' + anz(g.touren, 'Tour', 'Touren') : '' }), g.wert != null ? UI.bar(g.wert / 100) : null]);
       rows.push([UI.row({ title: 'Intensität', trail: val(i), sub: i.wert == null ? 'Weder Puls noch Aufstieg mit mindestens einer Stunde Dauer vorhanden.' : i.quelle === 'puls'
         ? 'Mit Puls: ' + i.zone_pct + ' % der Zeit bei 60 bis 90 % von HFmax ' + i.hfmax + ' · Ø Puls ' + i.mittel_bpm + ' (' + i.mittel_pct + ' %)' : 'Ohne Puls: ' + i.m_h + ' m Aufstieg pro Stunde · Richtwert für dein Alter ' + i.ref_m_h + ' m/h' }), i.wert != null ? UI.bar(i.wert / 100) : null]);
       sec.push(h('div', { class: 'fit-parts' }, rows.map(r2 => h('div', { class: 'fit-part' }, r2))));
-      sec.push(h('p', { class: 'muted small' }, 'Grundlage: ' + r.touren + (r.touren === 1 ? ' Tour' : ' Touren') + ' aus den letzten 12 Wochen (' + per + '), Alter ' + r.alter + ' Jahre.'));
+      sec.push(h('p', { class: 'muted small' }, 'Grundlage: ' + anz(r.touren, 'Tour', 'Touren') + ' aus den letzten 12 Wochen (' + per + '), Alter ' + r.alter + ' Jahre.'));
     }
     sec.push(h('details', { id: 'fit-how' }, h('summary', null, 'So wird gerechnet'), h('div', { class: 'how' },
       h('p', null, h('b', null, 'Umfang: '), 'Durchschnittliche Dauer deiner Touren pro Woche gegen die Empfehlung der Weltgesundheitsorganisation für Erwachsene: 150 bis 300 Minuten Bewegung mit mittlerer Intensität pro Woche (WHO-Leitlinien zu körperlicher Aktivität und sitzendem Verhalten, 2020; gilt auch ab 65 Jahren). 0 Minuten sind 0 Punkte, 150 Minuten 70, 300 Minuten und mehr 100.'),

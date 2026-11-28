@@ -16,6 +16,14 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
 }
+/* 2.27.1: Das eingebaute append/prepend/replaceChildren schreibt null, undefined und false als Text („null“). Wie h() lassen sie diese Werte jetzt weg und lösen verschachtelte Listen auf. */
+(function () {
+  const rein = k => k.flat(Infinity).filter(c => c != null && c !== false);
+  for (const T of [Element, DocumentFragment]) for (const m of ['append', 'prepend', 'replaceChildren']) {
+    const orig = T.prototype[m];
+    if (orig) T.prototype[m] = function (...k) { return orig.apply(this, rein(k)); };
+  }
+})();
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const sleep = ms => new Promise(r => setTimeout(r, ms));

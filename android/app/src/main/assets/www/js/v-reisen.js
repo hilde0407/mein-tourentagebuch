@@ -212,11 +212,11 @@ Views['/reisen'] = async root => {
       if (!trips.length) body.append(UI.empty({ icon: 'bag', title: 'Noch keine Reise erkannt', text: 'Eine Reise entsteht von selbst, sobald Touren weit weg von zu Hause an mehreren Tagen im Tagebuch stehen.' }));
       body.append(h('div', { class: 'list' }, trips.map(r => h('a', { class: 'li', href: '#/reise/' + r.id },
         Reisen.icon(r, '🧳'), h('span', { class: 'li-t' }, h('b', null, Reisen.title(r, names, places)),
-          h('small', null, `${Reisen.range(r.first, r.last)} · ${r.tours.length} Touren an ${r.days} Tagen · ${F.km(r.km)} · ↑ ${F.m(r.up)}`))))));
+          h('small', null, `${Reisen.range(r.first, r.last)} · ${anz(r.tours.length, 'Tour', 'Touren')} an ${anz(r.days, 'Tag', 'Tagen')} · ${F.km(r.km)} · ↑ ${F.m(r.up)}`))))));
       if (gone.length) body.append(h('details', null, h('summary', null, 'Ausgeblendete Reisen (' + gone.length + ')'), h('div', { class: 'list' }, gone.map(r => h('a', { class: 'li', href: '#/reise/' + r.id }, h('span', { class: 'li-i' }, '🙈'), h('span', { class: 'li-t' }, h('b', null, Reisen.title(r, names, places)), h('small', null, Reisen.range(r.first, r.last))))))));
       if (multi.length) body.append(h('h3', null, 'Mehrtagestouren'), h('p', { class: 'muted small' }, 'Erkannt an Namen wie „… Tag 3“ oder „… Etappe 2“.'),
         h('div', { class: 'list' }, multi.map(r => h('a', { class: 'li', href: '#/reise/' + r.id }, Reisen.icon(r, '🥾'), h('span', { class: 'li-t' }, h('b', null, Reisen.title(r, names, places)),
-          h('small', null, `${r.tours.length} Etappen · ${Reisen.range(r.first, r.last)} · ${F.km(r.km)} · ↑ ${F.m(r.up)}`))))));
+          h('small', null, `${anz(r.tours.length, 'Etappe', 'Etappen')} · ${Reisen.range(r.first, r.last)} · ${F.km(r.km)} · ↑ ${F.m(r.up)}`))))));
       const num = (k, lab, min) => h('label', { class: 'fld' }, lab, h('input', { type: 'number', min, value: cfg[k], onchange: async e => { const v = Math.max(min, parseInt(e.target.value, 10) || Reisen.DEF[k]); cfg[k] = v; await DB.kvSet('tripSet', cfg); draw(); } }));
       body.append(h('details', null, h('summary', null, 'Erkennung anpassen'), num('days', 'Mindestzahl Tage einer Reise', 2)));
     } else {
@@ -224,7 +224,7 @@ Views['/reisen'] = async root => {
       body.append(h('p', { class: 'muted small' }, 'Alben entstehen aus Schlagwörtern, die du einer Tour gibst (Tour öffnen → ⋮ → „Schlagwörter & Alben …“).'));
       if (!list.length) body.append(UI.empty({ icon: 'tag', title: 'Noch keine Alben', text: 'Gib einer Tour ein Schlagwort – alle Touren mit demselben Schlagwort bilden ein Album.' }));
       body.append(h('div', { class: 'list' }, list.map(([g, r]) => h('a', { class: 'li', href: '#/album/' + encodeURIComponent(g) },
-        Reisen.icon(r, '🏷️'), h('span', { class: 'li-t' }, h('b', null, g), h('small', null, `${r.tours.length} Touren · ${F.km(r.km)} · ${Reisen.range(r.first, r.last)}`))))));
+        Reisen.icon(r, '🏷️'), h('span', { class: 'li-t' }, h('b', null, g), h('small', null, `${anz(r.tours.length, 'Tour', 'Touren')} · ${F.km(r.km)} · ${Reisen.range(r.first, r.last)}`))))));
     }
   };
   draw();
@@ -287,7 +287,7 @@ Views['/reise'] = async (root, [id]) => {
       r.multi ? null : h('button', { class: 'btn', onclick: async () => { if (ed.hidden[id]) delete ed.hidden[id]; else ed.hidden[id] = true; await DB.kvSet('tripHidden', ed.hidden); toast(ed.hidden[id] ? 'Reise ausgeblendet' : 'Reise wieder eingeblendet'); Nav.go('/reisen'); } }, ed.hidden[id] ? '👁 Wieder einblenden' : '🙈 Ausblenden'),
       h('button', { class: 'btn', onclick: async () => {
       const name = Reisen.title(r, names, places).trim();
-      if (!await confirmBox(`Als Album „${name}“ speichern?`, `Allen ${r.tours.length} Touren wird das Schlagwort „${name}“ gegeben.`, 'Speichern')) return;
+      if (!await confirmBox(`Als Album „${name}“ speichern?`, (r.tours.length === 1 ? 'Der einen Tour wird' : `Allen ${r.tours.length} Touren wird`) + ` das Schlagwort „${name}“ gegeben.`, 'Speichern')) return;
       for (const t of r.tours) { t.tags = [...new Set([...(t.tags || []), name])]; await Tours.save(t); }
       toast('Album „' + name + '“ gespeichert'); Nav.go('/album/' + encodeURIComponent(name));
     } }, '🏷️ Als Album speichern …')),

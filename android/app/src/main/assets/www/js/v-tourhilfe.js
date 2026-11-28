@@ -34,7 +34,7 @@ const TourHelp = {
       return UI.row({ title: w[0] + ': ' + w[1][x.einordnung], sub: w[2](x.wert) + ' gegen ' + w[2](x.median) + ' im Mittel (' + x.verhaeltnis_median_pct + ' %)' });
     });
     return UI.section('Wie ist es gelaufen?', [UI.list(rows),
-      h('p', { class: 'muted small' }, 'Verglichen mit deinen ' + r.n + ' Touren derselben Art aus den 12 Monaten davor. „Im Mittel“ ist der mittlere Wert (Median). Unter 80 % gilt als weniger, über 125 % als mehr.')], { id: 'rueckblick' });
+      h('p', { class: 'muted small' }, 'Verglichen mit ' + (r.n === 1 ? 'deiner 1 Tour' : 'deinen ' + r.n + ' Touren') + ' derselben Art aus den 12 Monaten davor. „Im Mittel“ ist der mittlere Wert (Median). Unter 80 % gilt als weniger, über 125 % als mehr.')], { id: 'rueckblick' });
   },
   /** „Plan und Ergebnis“: geplant gegen gelaufen. null, wenn die geplante Tour nicht mehr da ist. */
   async ergebnis(t) {

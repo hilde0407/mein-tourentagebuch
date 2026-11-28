@@ -1648,6 +1648,37 @@ def doppelte(pg):
     assert pg.evaluate("Tours.list().then(l => l.length)") == len(vorher)
 
 
+def kein_null_und_plural_2271(pg):
+    """2.27.1: (1) Auf keiner Hauptseite steht „null“ oder „undefined“ als Text (Element.append mit null/false/undefined; „Geplante Touren“ ohne mögliche Doppelte).
+    (2) Anzahl + Einzahl/Mehrzahl: „1 Tour“, „2 Touren“, „0 Touren“ (Alben, Reisen, Auswertung, anz())."""
+    bad = []
+    # Hilfsfunktion: null/undefined/false werden nie Text; Verschachtelung wird aufgelöst
+    r = pg.evaluate("""() => { const d = document.createElement('div'); d.append('a', null, undefined, false, ['b', null, ['c']], 0, document.createElement('i')); d.prepend(null, 'x');
+      return [d.textContent, [0, 1, 2].map(n => anz(n, 'Tour', 'Touren'))]; }""")
+    assert r[0] == "xabc0" and r[1] == ["0 Touren", "1 Tour", "2 Touren"], r
+    # Alben: ein Album mit 1 Tour, eines mit 2 Touren
+    ids = pg.evaluate("async () => (await Tours.list()).filter(t => t.status !== 'planned' && !t.hidden).slice(0, 2).map(t => t.id)")
+    assert len(ids) == 2, ids
+    pg.evaluate("""async ids => { for (const [i, id] of ids.entries()) { const t = await DB.get('tours', id); t.tags = i === 0 ? ['Z-Eins-2271', 'Z-Zwei-2271'] : ['Z-Zwei-2271']; await DB.put('tours', t); } Tours.invalidate(); }""", ids)
+    pg.evaluate("location.hash = '#/reisen'"); pg.wait_for_selector(".seg"); pg.click(".seg button:has-text('Alben')"); pg.wait_for_selector("a.li[href*='Z-Eins-2271']")
+    ein = pg.inner_text("a.li[href*='Z-Eins-2271'] small"); zwei = pg.inner_text("a.li[href*='Z-Zwei-2271'] small")
+    assert re.match(r"^1 Tour · ", ein) and re.match(r"^2 Touren · ", zwei), (ein, zwei)
+    pg.evaluate("""async ids => { for (const id of ids) { const t = await DB.get('tours', id); t.tags = (t.tags || []).filter(g => !/-2271$/.test(g)); if (!t.tags.length) delete t.tags; await DB.put('tours', t); } Tours.invalidate(); }""", ids)
+    # Texte aller Hauptseiten: kein „null“/„undefined“, keine „1 Touren“-Formen
+    routen = ["#/start", "#/", "#/map", "#/photos", "#/mehr", "#/stats", "#/stats/rekorde", "#/stats/kalender", "#/stats/auswertung", "#/stats/ziele", "#/stats/fitness",
+              "#/reisen", "#/geplant", "#/import", "#/doppelt", "#/settings", "#/sources", "#/plan", "#/fuehrer", "#/offline", "#/fotodoppelt"]
+    muster = re.compile(r"(?<![\w„“-])(null|undefined)(?![\w“-])|(?<![\w,.])1 (Touren|Fotos|Videos|Alben|Reisen|Orte|Tage|Etappen|Dateien|Gruppen|Ziele|Wochen)\b")
+    for ro in routen:
+        pg.evaluate("z => { location.hash = z }", ro); pg.wait_for_timeout(350)
+        try: pg.wait_for_selector("#view > *", timeout=4000)
+        except Exception: pass
+        t = pg.evaluate("document.querySelector('#view').textContent + ' ' + [...document.querySelectorAll('#view [aria-label],#view [title]')].map(e => (e.getAttribute('aria-label') || '') + ' ' + (e.title || '')).join(' ')")
+        for m in muster.finditer(t): bad.append(f"{ro}: „{t[max(0, m.start() - 25):m.end() + 15]}“")
+    # „Geplante Touren“ ohne mögliche Doppelte: kein „null“ im Kopf
+    pg.evaluate("location.hash = '#/geplant'"); pg.wait_for_selector("#view > *"); pg.wait_for_timeout(300)
+    assert pg.locator("#gp-dup").count() == 0 and not re.search(r"\bnull\b", pg.inner_text("#view")), pg.inner_text("#view")[:300]
+    assert not bad, "\n".join(bad)
+
 def sheet_check(pg, label, opener):
     """Ein Blatt bei 360 px mit 100 % und 130 % Schrift prüfen. opener() öffnet es."""
     bad = []
@@ -6132,6 +6163,7 @@ def main():
         pg.evaluate("document.querySelectorAll('.sheet-back').forEach(e => e.remove())")
         lt = pg.evaluate("Tours.list().then(l => l.filter(t => t.status !== 'planned' && !t.hidden)[0].id)")
         bad = layout_check(pg, ["#/start", "#/", "#/map", "#/rec", "#/photos", "#/mehr", "#/stats", "#/stats/rekorde", "#/stats/kalender", "#/stats/auswertung", "#/stats/ziele", "#/reisen", "#/import", "#/settings", "#/settings/zusammenarbeit", "#/settings/sportarten", "#/settings/sportarten/katalog", "#/settings/sportarten/favoriten", "#/settings/sportarten/statistik-gruppen", "#/settings/karte", "#/settings/aufzeichnung", "#/settings/persoenlich", "#/settings/sicherung", "#/settings/app", "#/sources", "#/plan", "#/offline", "#/tour/" + lt, "#/story/" + lt, "#/fix/" + lt])
+        kein_null_und_plural_2271(pg)
         bad += neue_layout(pg, neu)
         bad += layout_21(pg)
         bad += layout_22(pg)
