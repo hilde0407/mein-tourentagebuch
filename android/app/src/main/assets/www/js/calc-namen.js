@@ -1,5 +1,5 @@
 'use strict';
-/* Tournamen an den Wanderführer angleichen (2.26.0), Rechenlogik ohne Oberfläche.
+/* Tournamen an den Wanderführer angleichen (2.27.0), Rechenlogik ohne Oberfläche.
    Aus dem Abgleich „Buchtour ↔ eigene Tour“ (Fuehrer.stand) wird ein Vorschlag: Die gemachte Tour bekommt den Namen der Buchtour.
    Nur eindeutige Zuordnungen: Die Tour folgt genau einer Buchtour (über alle Bücher); Touren, die schon so heißen, entfallen; Titel über 120 Zeichen
    (Grenze wie bei jedem Tournamen, OrdnerCalc.MAX_TOUR) werden nicht gekürzt, sondern ausgelassen und gezählt.

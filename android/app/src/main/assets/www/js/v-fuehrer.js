@@ -62,22 +62,24 @@ const Buecher = {
       document.body.append(inp); inp.click();
     });
   },
-  /** Dateien lesen: GPX direkt, ZIP-Dateien werden ausgepackt (alle .gpx darin). → [{name, text}] und die nicht lesbaren Namen. */
+  /** Dateien lesen: GPX direkt, ZIP-Dateien werden ausgepackt (alle .gpx darin). → [{name, text}], die nicht lesbaren Namen und ein Bild fürs Titelbild (aus einer ZIP oder als einzelne Bilddatei), sonst null. */
   async lese(files, fort) {
-    const ok = [], bad = [];
+    const ok = [], bad = []; let bild = null;
     for (let i = 0; i < files.length; i++) {
       const f = files[i]; if (fort) fort(i + 1, files.length, f.name);
       try {
         const buf = await Import.fetchBuf(f.url), isZip = /\.zip$/i.test(f.name) || (buf[0] === 0x50 && buf[1] === 0x4b);
         if (isZip) {
           const z = fflate.unzipSync(buf); let n = 0;
+          const bn = bild ? null : Fuehrer.bildWahl(Object.keys(z)); if (bn && z[bn].length <= Fuehrer.BILD_MAX) bild = { name: bn, bytes: z[bn] };
           for (const k of Object.keys(z)) if (/\.gpx$/i.test(k) && !/(^|\/)(__MACOSX|\.)/.test(k)) { ok.push({ name: k, text: new TextDecoder('utf-8').decode(z[k]) }); n++; }
           if (!n) bad.push(f.name);
-        } else ok.push({ name: f.name, text: new TextDecoder('utf-8').decode(buf) });
+        } else if (Fuehrer.istBild(f.name)) { if (!bild && buf.length <= Fuehrer.BILD_MAX) bild = { name: f.name, bytes: buf }; }
+        else ok.push({ name: f.name, text: new TextDecoder('utf-8').decode(buf) });
       } catch (e) { bad.push(f.name); }
       if (i % 5 === 4) await sleep(0);
     }
-    return { ok, bad };
+    return { ok, bad, bild };
   },
   /** Buchtouren aus den gelesenen Dateien. Gibt {neu: [{meta, pts}], schon, bad: [Namen]} zurück; `vorhanden` = schon vorhandene Buchtouren (gleicher Titel und gleiche Länge zählen nicht doppelt). */
   baue(gelesen, vorhanden, ord0) {
@@ -97,7 +99,7 @@ const Buecher = {
   async speichere(id, name, gelesen) {
     const alt = id ? (await Buecher.liste()).find(b => b.id === id) : null;
     const bid = id || uid().slice(-9), b = Buecher.baue(gelesen, alt ? alt.touren : [], alt ? alt.next : 0);
-    if (!b.neu.length) return { buch: alt, anzahl: 0, schon: b.schon, bad: b.bad };
+    if (!b.neu.length) return { buch: alt, anzahl: 0, schon: b.schon, bad: b.bad, cover: alt && !alt.cover && gelesen.bild ? await Buecher.coverAusBild(alt.id, gelesen.bild) : null };
     const pts = alt ? await DB.kvGet('guidepts:' + bid, {}) : {};
     for (const t of b.neu) pts[t.meta.id] = Fuehrer.packe(t.pts);
     await DB.kvSet('guidepts:' + bid, pts);
@@ -109,10 +111,19 @@ const Buecher = {
       buch.next = Math.max(buch.next || 0, ...buch.touren.map(t => t.ord + 1));
       return l;
     });
-    return { buch, anzahl: b.neu.length, schon: b.schon, bad: b.bad };
+    // Ein Bild in der Datei wird das Titelbild – nur wenn das Buch noch keins hat (ein selbst gewähltes bleibt)
+    const cover = gelesen.bild && !(alt && alt.cover) ? await Buecher.coverAusBild(bid, gelesen.bild) : null;
+    return { buch, anzahl: b.neu.length, schon: b.schon, bad: b.bad, cover };
   },
 
   /* ---------- Titelbild ---------- */
+  /** Bild aus einer Datei ({name, bytes}) als Titelbild des Buchs setzen (verkleinert, das Original wird nie gespeichert). true bei Erfolg, false wenn das Bild nicht lesbar ist – das Buch bleibt dann ohne Titelbild. */
+  async coverAusBild(id, bild) {
+    let url = null;
+    try { url = URL.createObjectURL(new Blob([bild.bytes], { type: Fuehrer.bildTyp(bild.name) })); await Buecher.setzeCover(id, await Buecher.verkleinere(url, Buecher.COVER_PX)); return true; }
+    catch (e) { return false; }
+    finally { if (url) URL.revokeObjectURL(url); }
+  },
   /** Bild verkleinern (längste Kante höchstens px) und als kleines JPEG (Daten-Adresse) zurückgeben. Das Original wird nie gespeichert. */
   async verkleinere(url, px) {
     const blob = await (await fetch(url)).blob();
@@ -192,7 +203,7 @@ const Buecher = {
     const name = h('input', { type: 'text', id: 'fu-name', placeholder: 'z. B. Rother Wanderführer Gran Canaria', maxlength: 120, 'aria-label': 'Name des Buchs' }), err = h('p', { class: 'err', id: 'fu-err', role: 'alert' });
     const box = h('div');
     const s = sheet(id ? 'GPX-Dateien hinzufügen' : 'Buch anlegen', box);
-    const hinweis = h('p', { class: 'muted small' }, 'Wähle die GPX-Dateien des Buchs (bei Rother im Download-Bereich zum Buch). Du kannst mehrere auf einmal wählen; eine ZIP-Datei mit GPX-Dateien geht auch.');
+    const hinweis = h('p', { class: 'muted small' }, 'Wähle die GPX-Dateien des Buchs (bei Rother im Download-Bereich zum Buch). Du kannst mehrere auf einmal wählen; eine ZIP-Datei mit GPX-Dateien geht auch. Liegt ein Bild (JPG, PNG oder WebP) dabei, wird es das Titelbild des Buchs.');
     const go = h('button', { class: 'btn pri', id: 'fu-go', onclick: async () => {
       const nm = name.value.trim();
       if (!id && !nm) { err.textContent = 'Bitte einen Namen für das Buch eingeben.'; name.focus(); return; }
@@ -208,6 +219,7 @@ const Buecher = {
         s.close();
         const teile = [r.anzahl + (r.anzahl === 1 ? ' Buchtour' : ' Buchtouren') + (id ? ' hinzugefügt' : ' angelegt')];
         if (r.schon) teile.push(r.schon + ' schon vorhanden');
+        if (r.cover) teile.push('Titelbild übernommen'); else if (r.cover === false) teile.push('Titelbild nicht lesbar');
         if (r.bad.length) teile.push(r.bad.length + ' nicht lesbar (' + r.bad.slice(0, 2).join(', ') + (r.bad.length > 2 ? ' …' : '') + ')');
         toast(r.anzahl || id ? teile.join(' · ') : 'Keine Buchtour gefunden: ' + (r.bad.length ? r.bad.slice(0, 2).join(', ') + ' nicht lesbar' : 'die Dateien enthalten keine Strecke'), 6000);
         if (r.buch) Buecher.ui.offen.add(r.buch.id);

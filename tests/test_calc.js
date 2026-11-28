@@ -656,6 +656,21 @@ ok(F.berechne([], 1980, heute).status === 'keine_touren', 'ohne Touren');
   ok(FD.importText(3, 2) === '3 Fotos hinzugefügt · 2 schon vorhanden, übersprungen' && FD.importText(1, 0, 'empfangen') === '1 Foto empfangen', 'Importtext');
 })();
 
+/* ---------- Wanderführer 2.26.0: Titelbild aus der ZIP-Datei ---------- */
+(function () {
+  const F = require(W + 'calc-fuehrer.js');
+  ok(F.bildWahl(['01 - A/A.gpx', '01 - A/A.gpx.bak']) === null, 'Titelbild: ohne Bild keins');
+  ok(F.bildWahl(null) === null && F.bildWahl([]) === null, 'Titelbild: leere Liste');
+  ok(F.bildWahl(['a/x.gpx', 'foto.png', 'Titelbild.jpg']) === 'Titelbild.jpg', 'Titelbild: Name mit „titel“ gewinnt');
+  ok(F.bildWahl(['sub/b.jpg', 'a.jpeg']) === 'a.jpeg', 'Titelbild: sonst das am wenigsten tief liegende');
+  ok(F.bildWahl(['__MACOSX/._Titelbild.jpg', '.versteckt.png', 'x/y/cover.WEBP']) === 'x/y/cover.WEBP', 'Titelbild: __MACOSX und versteckte Dateien zählen nicht, Endung ohne Groß-/Kleinschreibung');
+  ok(F.bildWahl(['bild10.jpg', 'bild2.jpg']) === 'bild2.jpg', 'Titelbild: natürliche Reihenfolge');
+  ok(F.bildWahl(['karte.pdf', 'beschreibung.txt']) === null, 'Titelbild: PDF und Text sind keine Bilder');
+  ok(F.istBild('a.JPG') && F.istBild('a.png') && F.istBild('x/a.webp') && !F.istBild('a.gif') && !F.istBild('a.gpx') && !F.istBild(null), 'Titelbild: erlaubte Endungen');
+  ok(F.bildTyp('a.png') === 'image/png' && F.bildTyp('a.WEBP') === 'image/webp' && F.bildTyp('a.jpg') === 'image/jpeg', 'Titelbild: Bildtyp');
+  ok(F.BILD_MAX === 15 * 1024 * 1024, 'Titelbild: Größengrenze 15 MB');
+})();
+
 /* ---------- Wanderführer (2.4.0): Buchtouren lesen, Abgleich „folgt der Tour der Buchstrecke?“, Zwischenspeicher, Blöcke, Anzeige ---------- */
 const Fu = require(W + 'calc-fuehrer.js');
 let fseed = 11; const frnd = () => (fseed = (fseed * 1103515245 + 12345) % 2147483648) / 2147483648;

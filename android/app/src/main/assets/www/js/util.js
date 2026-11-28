@@ -39,7 +39,7 @@ const F = {
   size: b => b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + '\u00a0MB' : Math.round(b / 1024) + '\u00a0KB',
 };
 
-/** Meldung. aktion = { text, fn } (2.26.0): ein Knopf in der Meldung, z. B. „Rückgängig“; die Meldung bleibt dann länger (Vorgabe 8 s) und ist antippbar. */
+/** Meldung. aktion = { text, fn } (2.27.0): ein Knopf in der Meldung, z. B. „Rückgängig“; die Meldung bleibt dann länger (Vorgabe 8 s) und ist antippbar. */
 function toast(msg, ms, aktion) {
   let t = $('#toast');
   if (!t) { t = h('div', { id: 'toast', role: 'status' }); document.body.append(t); }
