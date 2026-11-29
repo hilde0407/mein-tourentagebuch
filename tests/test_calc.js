@@ -1377,6 +1377,149 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
 })();
 
 
+/* ---------- 2.30.0 Bücher inhaltlich zuordnen, doppelte Bücher finden und zusammenführen (calc-fuehrer-datei.js) ---------- */
+(() => {
+  const FD = require(W + 'calc-fuehrer-datei.js'), FuL = require(W + 'calc-fuehrer.js');
+  const TIT = ['Roque Nublo', 'Pico de las Nieves', 'Tejeda', 'Barranco de Guayadeque', 'Mogán', 'Cruz de Tejeda', 'Presa de las Niñas', 'Artenara', 'Ayacata', 'Tamadaba'];
+  const linie = (i, dx) => Array.from({ length: 14 }, (_, k) => ({ lat: 28.0 + i * 0.05 + k * 0.001 + (dx || 0), lon: -15.6 + i * 0.03 + k * 0.0012, ele: 500 + k * 10 }));
+  const km = i => 5 + i * 1.5;
+  const meta = (i, titel) => { const p = linie(i); return { id: 't' + i, ord: i, title: titel || TIT[i], km: km(i), up: 100, la: p[0].lat, lo: p[0].lon, bb: FuL.umrandung(p), n: p.length, f: '' }; };
+  const buch = (id, name, idx, extra) => Object.assign({ id, name, created: 1, next: Math.max(...idx) + 1, cover: 0, touren: idx.map(i => meta(i)) }, extra || {});
+  const ptsVon = (b) => Object.fromEntries(b.touren.map(t => [t.id, FuL.packe(linie(+t.id.slice(1)))]));
+  const dateiBuch = (id, name, idx, o) => Object.assign({ id, name, touren: idx.map(i => ({ title: (o && o.titel && o.titel(i)) || TIT[i], km: km(i) * ((o && o.faktor) || 1), up: 100, pts: FuL.packe(linie(i, o && o.dx)) })) }, o && o.extra || {});
+  const datei = (...bs) => FD.lies(JSON.stringify({ format: FD.FORMAT, version: 1, buecher: bs }));
+  const neueId = () => { let i = 0; return () => 'neu' + (i++); };
+  const alle = [0, 1, 2, 3, 4];
+  // Auswirkung eines Plans auf die Bücherliste (wie Buecher.zusammenfuehren), um zweimaliges Importieren zu prüfen
+  const anwenden = (lokal, pl) => {
+    const l = lokal.map(b => Object.assign({}, b, { touren: b.touren.slice() }));
+    for (const x of pl.neu) l.push(JSON.parse(JSON.stringify(x.buch)));
+    for (const e of pl.ergaenzen) { const b = l.find(y => y.id === e.id); for (const t of e.touren) b.touren.push(t); b.next = e.next; if (e.ordner && !b.ordner) b.ordner = e.ordner; }
+    return l;
+  };
+  const lp = (...bs) => Object.fromEntries(bs.map(b => [b.id, ptsVon(b)]));
+
+  // Ursache: gleicher Inhalt, anderer Buchname – bisher (nur Name) ein zweites Buch, jetzt „passt zu“
+  const A = buch('x1', 'Rother Gran Canaria', alle);
+  const f1 = datei(dateiBuch('Rother Wanderführer Gran Canaria', 'Rother Wanderführer Gran Canaria', alle));
+  const p1 = FD.plane([A], f1, {}, neueId(), { lokalPts: lp(A) });
+  ok(p1.nNeu === 0 && p1.nTouren === 0 && p1.ergaenzen.length === 0 && p1.schon === 5, 'anderer Buchname, gleiche Buchtouren: kein neues Buch ' + FD.zusammenfassung(p1));
+  ok(p1.zuordnung[0].art === 'inhalt' && p1.zuordnung[0].ziel.id === 'x1' && p1.zuordnung[0].kandidat.n === 5 && p1.zuordnung[0].kandidat.m === 5 && p1.zuordnung[0].kandidat.stufe === 'sicher' && p1.zuordnung[0].gewaehlt === 'zu', 'Zuordnung nach Inhalt (5 von 5)');
+  ok(FD.vonText(12, 14) === '12 von 14 Buchtouren schon da' && FD.vonText(1, 1) === '1 von 1 Buchtour schon da', 'Text „n von m“');
+  ok(/1 Buch gehört zu einem vorhandenen Buch/.test(FD.zusammenfassung(FD.plane([A], datei(dateiBuch('b', 'Anders', [0, 1, 2, 3, 4, 5])), {}, neueId(), {}))), 'Zusammenfassung nennt die inhaltliche Zuordnung');
+  // dein Buchname bleibt, nur Neues kommt dazu
+  const f2 = datei(dateiBuch('Gran Canaria (Rother)', 'Gran Canaria (Rother)', [0, 1, 2, 3, 4, 5, 6]));
+  const p2v = FD.plane([A], f2, {}, neueId(), { lokalPts: lp(A) });      // 5 von 7 = 71 %: Auswahl, Vorgabe neues Buch
+  ok(p2v.zuordnung[0].kandidat.stufe === 'unsicher' && p2v.zuordnung[0].gewaehlt === 'neu' && p2v.nNeu === 1, '5 von 7: Auswahl, Vorgabe neues Buch');
+  const p2 = FD.plane([A], f2, {}, neueId(), { lokalPts: lp(A), wahl: { 0: 'zu' } });
+  ok(p2.nNeu === 0 && p2.ergaenzen.length === 1 && p2.ergaenzen[0].id === 'x1' && p2.ergaenzen[0].name === 'Rother Gran Canaria' && p2.ergaenzen[0].touren.map(t => t.title).join() === 'Cruz de Tejeda,Presa de las Niñas' && p2.ergaenzen[0].touren[0].id === 't5' && p2.ergaenzen[0].next === 7, 'nur die neuen Buchtouren, Name bleibt: ' + JSON.stringify(p2.zuordnung[0]));
+  ok(p2.zuordnung[0].kandidat.n === 5 && p2.zuordnung[0].kandidat.m === 7, '5 von 7');
+  // Schreibweise: Groß/Klein, Leerzeichen, Bindestriche, Akzente; Länge ± 50 m bzw. ± 2 %
+  const f3 = datei(dateiBuch('Irgendein Name', 'Irgendein Name', alle, { titel: i => ['ROQUE  NUBLO', 'pico-de-las-nieves', ' Tejeda ', 'Barranco de Guayadeque.', 'Mogan'][i], faktor: 1.015 }));
+  const p3 = FD.plane([A], f3, {}, neueId(), {});
+  ok(p3.nNeu === 0 && p3.schon === 5 && p3.zuordnung[0].art === 'inhalt', 'Schreibweise und 1,5 % Längenunterschied: schon da (ohne Strecken)');
+  const f3b = datei(dateiBuch('Irgendein Name', 'Irgendein Name', alle, { faktor: 1.03 }));
+  ok(FD.plane([A], f3b, {}, neueId(), {}).nNeu === 1, '3 % Längenunterschied: nicht dieselbe Buchtour');
+  ok(FD.kmNah(10, 10.05) && FD.kmNah(0.2, 0.25) && FD.kmNah(20, 20.4) && !FD.kmNah(20, 20.5) && !FD.kmNah(10, 10.3), 'Länge: ± 0,05 km oder ± 2 %');
+  ok(FD.normT('Bad-Tölz  Rundweg') === 'bad tolz rundweg' && FD.normT('Straße') === 'strasse' && FD.normT('!!!') === '!!!'.toLocaleLowerCase('de'), 'Normalisieren');
+  // Strecken-Vergleich: anderer Titel, gleiche Strecke (leicht versetzt) – nur mit den gespeicherten Strecken
+  const f4 = datei(dateiBuch('Fremd', 'Fremdes Buch', alle, { titel: i => 'Tour ' + (i + 1), dx: 0.0002 }));
+  const p4 = FD.plane([A], f4, {}, neueId(), { lokalPts: lp(A) });
+  ok(p4.nNeu === 0 && p4.schon === 5 && p4.zuordnung[0].art === 'inhalt', 'andere Titel, gleiche Strecke: schon da');
+  ok(FD.plane([A], f4, {}, neueId(), {}).nNeu === 1, 'ohne Strecken im Gerät zählen nur Titel und Länge');
+  const f4b = datei(dateiBuch('Fremd', 'Fremdes Buch', alle, { titel: i => 'Tour ' + (i + 1), dx: 0.05 }));
+  ok(FD.plane([A], f4b, {}, neueId(), { lokalPts: lp(A) }).nNeu === 1, 'andere Strecke (5 km versetzt): nicht dieselbe Buchtour');
+  const pa = linie(2), pb = pa.slice().reverse();
+  ok(FD.gleicheStrecke(pa, pb) && FD.gleicheStrecke(pa, linie(2, 0.0003)) && !FD.gleicheStrecke(pa, linie(3)) && !FD.gleicheStrecke(pa, null), 'Streckenvergleich: auch rückwärts, nicht bei anderer Strecke');
+  // Schwellen: 8 von 10 = 80 % → hinzufügen; 7 von 10 = Auswahl (Vorgabe neues Buch); 5 von 10 = Auswahl; 4 von 10 = neues Buch ohne Frage
+  const L = buch('l10', 'Mein Buch', alle.concat([5, 6, 7, 8, 9]));
+  const mit = (n, ...mehr) => datei(dateiBuch('fremd', 'Ganz anderer Name', Array.from({ length: n }, (_, i) => i).concat(mehr), {}));
+  const fremde = (k, n) => datei({ id: 'fremd', name: 'Ganz anderer Name', touren: Array.from({ length: 10 }, (_, i) => i < k ? { title: TIT[i], km: km(i), up: 1, pts: FuL.packe(linie(i)) } : { title: 'Fremde Tour ' + i, km: 30 + i, up: 1, pts: FuL.packe(linie(20 + i)) }) });
+  const sw = k => FD.plane([L], fremde(k, 10), {}, neueId(), { lokalPts: lp(L) });
+  ok(sw(8).zuordnung[0].gewaehlt === 'zu' && sw(8).zuordnung[0].kandidat.stufe === 'sicher' && sw(8).nNeu === 0 && sw(8).nTouren === 2, '80 %: Vorgabe hinzufügen');
+  ok(sw(10).zuordnung[0].gewaehlt === 'zu' && sw(10).nTouren === 0, '100 %');
+  ok(sw(7).zuordnung[0].kandidat.stufe === 'unsicher' && sw(7).zuordnung[0].gewaehlt === 'neu' && sw(7).nNeu === 1, '70 %: Auswahl, Vorgabe neues Buch');
+  ok(sw(5).zuordnung[0].kandidat && sw(5).zuordnung[0].kandidat.stufe === 'unsicher' && sw(5).zuordnung[0].kandidat.n === 5, '50 %: noch Auswahl');
+  ok(sw(4).zuordnung[0].kandidat === null && sw(4).nNeu === 1 && sw(4).zuordnung[0].art === 'neu', '40 %: neues Buch, keine Frage');
+  const wz = FD.plane([L], fremde(7, 10), {}, neueId(), { lokalPts: lp(L), wahl: { 0: 'zu' } });
+  ok(wz.nNeu === 0 && wz.zuordnung[0].art === 'inhalt' && wz.zuordnung[0].gewaehlt === 'zu' && wz.ergaenzen[0].touren.length === 3, '70 % mit Wahl „hinzufügen“: 3 neue Buchtouren in „Mein Buch“');
+  const wn = FD.plane([L], fremde(10, 10), {}, neueId(), { lokalPts: lp(L), wahl: { 0: 'neu' } });
+  ok(wn.nNeu === 1 && wn.zuordnung[0].gewaehlt === 'neu' && wn.zuordnung[0].kandidat.stufe === 'sicher', 'Wahl „neues Buch“ gilt auch bei 100 %');
+  // Teilbuch: vorhandenes Buch steckt zu ≥ 80 % (mindestens 3 Buchtouren) in der Datei
+  const kl = buch('kl', 'Auswahl', [0, 1, 2, 3]);
+  const gross = datei(dateiBuch('gr', 'Das ganze Buch', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+  const pt = FD.plane([kl], gross, {}, neueId(), { lokalPts: lp(kl) });
+  ok(pt.zuordnung[0].kandidat && pt.zuordnung[0].kandidat.stufe === 'unsicher' && pt.zuordnung[0].kandidat.n === 4, 'Teilbuch: Auswahl');
+  // Kennung und Name gelten weiterhin (ohne Auswahl)
+  const pk = FD.plane([A], datei(dateiBuch('x1', 'ROTHER  Gran-Canaria', [0, 1, 2, 3, 4, 5])), {}, neueId(), {});
+  ok(pk.zuordnung[0].art === 'kennung' && pk.zuordnung[0].kandidat === null && pk.nTouren === 1, 'gleiche Kennung; Name nur anders geschrieben: kein Hinweis');
+  const pn = FD.plane([A], datei(dateiBuch('zz', 'rother gran canaria', [0, 1, 5])), {}, neueId(), {});
+  ok(pn.zuordnung[0].art === 'name' && pn.ergaenzen[0].touren.length === 1, 'gleicher Name, anders geschrieben');
+  // zweimal importieren ergibt nichts Neues (Inhalt, Name, neues Buch, Auswahl „neues Buch“)
+  const dat = datei(dateiBuch('Gran Canaria (Rother)', 'Gran Canaria (Rother)', [0, 1, 2, 3, 4, 5], { extra: { ordner: ' Kanaren ' } }), dateiBuch('neuesB', 'Ganz neues Buch', [7, 8, 9]));
+  const l0 = [A], q1 = FD.plane(l0, dat, {}, neueId(), { lokalPts: lp(A) });
+  ok(q1.nNeu === 1 && q1.nTouren === 4 && q1.ergaenzen[0].ordner === 'Kanaren' && q1.neu[0].buch.touren.length === 3, 'erster Import ' + FD.zusammenfassung(q1));
+  const l1 = anwenden(l0, q1), pts1 = Object.assign(lp(A), { x1: Object.assign(ptsVon(A), q1.ergaenzen[0].pts) }, { neuesB: q1.neu[0].pts });
+  const q2 = FD.plane(l1, dat, {}, neueId(), { lokalPts: pts1 });
+  ok(q2.nNeu === 0 && q2.nTouren === 0 && q2.ergaenzen.length === 0 && q2.cover.length === 0 && /9 Buchtouren sind schon da/.test(FD.zusammenfassung(q2)) && !/neue/.test(FD.zusammenfassung(q2)), 'zweiter Import: nichts Neues ' + FD.zusammenfassung(q2));
+  // Auswahl „neues Buch“ (Vorgabe bei 70 %), danach noch einmal importieren
+  const l1u = anwenden([L], FD.plane([L], fremde(7, 10), {}, neueId(), { lokalPts: lp(L) }));
+  const u2 = FD.plane(l1u, fremde(7, 10), {}, neueId(), { lokalPts: Object.assign(lp(L), { neu0: {} }) });
+  ok(l1u.length === 2 && u2.nNeu === 0 && u2.nTouren === 0, 'nach „neues Buch“ findet der nächste Import das Buch am Namen wieder');
+  // Ordner nur ergänzen, nie überschreiben; Konflikt „gleicher Titel, andere Länge“ bleibt
+  ok(FD.plane([buch('x1', 'Rother Gran Canaria', alle, { ordner: 'Eigener' })], dat, {}, neueId(), {}).ergaenzen[0].ordner === undefined, 'vorhandener Ordner bleibt');
+  ok(FD.exportiere([buch('o', 'Mit Ordner', [0], { ordner: 'Kanaren' })], { o: { t0: FuL.packe(linie(0)) } }, {}, null, {}).buecher[0].ordner === 'Kanaren', 'Ordner im Export');
+  const pkonf = FD.plane([A], datei(dateiBuch('x1', 'Rother Gran Canaria', [0, 1], { faktor: 1 }), { id: 'x1', name: 'Rother Gran Canaria', touren: [{ title: 'Tejeda', km: 40, up: 1, pts: FuL.packe(linie(2)) }] }), {}, neueId(), {});
+  ok(pkonf.konflikte.some(k => /Tejeda.*40,0 km.*7,9? ?km|Tejeda.*nicht übernommen/.test(k)), 'gleicher Titel, andere Länge: Unterschied, nicht übernommen ' + JSON.stringify(pkonf.konflikte));
+  // Titelbild: nur wo keins ist, auch bei inhaltlicher Zuordnung
+  const cv = 'data:image/jpeg;base64,AAAA';
+  ok(FD.plane([A], datei(dateiBuch('c', 'Cover Buch', alle, { extra: { cover: cv } })), {}, neueId(), {}).cover[0].id === 'x1', 'Titelbild geht an das vorhandene Buch');
+  ok(FD.plane([A], datei(dateiBuch('c', 'Cover Buch', alle, { extra: { cover: cv } })), { x1: true }, neueId(), {}).cover.length === 0, 'vorhandenes Titelbild bleibt');
+  // zwei Bücher der Datei mit demselben Inhalt: das zweite findet das erste
+  const zw = FD.plane([], datei(dateiBuch('a', 'Buch Eins', alle), dateiBuch('b', 'Buch Zwei', alle)), {}, neueId(), {});
+  ok(zw.nNeu === 1 && zw.zuordnung[1].art === 'inhalt' && zw.neu[0].buch.touren.length === 5 && zw.schon === 5, 'zwei gleiche Bücher in der Datei werden eins');
+
+  // ---------- Doppelte Bücher finden ----------
+  const B1 = buch('b1', 'Rother Gran Canaria', alle), B2 = buch('b2', 'Rother Wanderführer Gran Canaria', alle.concat([5]));
+  const B3 = buch('b3', 'Allgäu', [7, 8, 9]), B4 = buch('b4', 'rother  gran-canaria', []);
+  const pv = (b, t) => FuL.entpacke(ptsVon(b)[t.id]);
+  const dd = FD.doppelte([B1, B2, B3], pv);
+  ok(dd.anzahl === 2 && dd.gruppen.length === 1 && dd.gruppen[0].ids.join() === 'b2,b1' && dd.gruppen[0].paare[0].grund === 'inhalt' && dd.gruppen[0].paare[0].n === 5, 'zwei doppelte Bücher, größtes zuerst: ' + JSON.stringify(dd.gruppen));
+  const dd2 = FD.doppelte([B1, B2, B3, B4], pv);
+  ok(dd2.anzahl === 3 && dd2.gruppen[0].ids.length === 3, 'dritter mit gleichem Namen (leer) gehört in die Gruppe');
+  ok(FD.doppelte([B1, B3], pv).anzahl === 0 && FD.doppelte([], pv).anzahl === 0 && FD.doppelte([B1], pv).gruppen.length === 0, 'verschiedene Bücher: keine Gruppe');
+  ok(FD.doppelte([B1, buch('b5', 'Fünf von zehn', [0, 1, 7, 8, 9])], pv).anzahl === 0, 'wenig Gemeinsames (2 von 5): nicht doppelt');
+  ok(FD.doppelte([B1, B2], null).anzahl === 2, 'auch ohne Strecken (Titel und Länge)');
+  // Geschwindigkeit: 60 Bücher mit je 40 Buchtouren
+  const viele = Array.from({ length: 60 }, (_, b) => ({ id: 'v' + b, name: 'Buch ' + b, created: b, next: 40, cover: 0, touren: Array.from({ length: 40 }, (_, i) => { const p = linie(b * 3 + (i % 7)); return { id: 't' + i, ord: i, title: 'Tour ' + b + '-' + i, km: 4 + i * 0.37, up: 1, la: p[0].lat, lo: p[0].lon, bb: FuL.umrandung(p), n: 14, f: '' }; }) }));
+  const t0 = Date.now(), dv = FD.doppelte(viele, (b, t) => FuL.entpacke(FuL.packe(linie(+b.id.slice(1) * 3 + (+t.id.slice(1) % 7))))); ok(dv.anzahl === 0 && Date.now() - t0 < 4000, '60 Bücher × 40 Buchtouren in ' + (Date.now() - t0) + ' ms');
+
+  // ---------- Zusammenführen ----------
+  const Z = buch('z', 'Rother Wanderführer Gran Canaria', [0, 1, 2], { cover: 0, ordner: '' }), Q = buch('q', 'Rother Gran Canaria', [0, 1, 2, 3, 4], { cover: 1, ordner: 'Kanaren' });
+  const pz = FD.planeZusammen(Z, [Q], pv);
+  ok(pz.nVerschoben === 2 && pz.nDoppelt === 3 && pz.quellen[0].verschoben.map(x => x.neu).join() === 't3,t4' && pz.quellen[0].doppelt.map(x => x.title).join() === 'Roque Nublo,Pico de las Nieves,Tejeda' && pz.next === 5, 'Plan: 2 neue, 3 doppelte');
+  ok(pz.coverVon === 'q' && pz.ordner === 'Kanaren' && pz.zielName === 'Rother Wanderführer Gran Canaria' && FD.zusammenText(pz) === '2 neue Buchtouren, 3 doppelte entfallen', 'Titelbild und Ordner kommen vom Buch, das sie hat; Name des Ziels bleibt');
+  ok(pz.neueTouren.every(t => t.bb.length === 4 && t.km > 0) && pz.neueTouren[0].title === 'Barranco de Guayadeque', 'Kennzahlen der Buchtouren bleiben');
+  ok(FD.planeZusammen(buch('z2', 'Z', [0], { cover: 1, ordner: 'Eigener' }), [Q], pv).coverVon === null && FD.planeZusammen(buch('z2', 'Z', [0], { cover: 1, ordner: 'Eigener' }), [Q], pv).ordner === null, 'Titelbild und Ordner des Ziels bleiben');
+  // Titel verschieden, gleiche Strecke → doppelt; gleiche Titel, andere Strecke und Länge → bleibt
+  const Qs = buch('qs', 'Quelle', [0, 1], {}); Qs.touren[0].title = 'Ganz anderer Titel';
+  ok(FD.planeZusammen(Z, [Qs], pv).nDoppelt === 2, 'gleiche Strecke trotz anderem Titel: doppelt');
+  ok(FD.planeZusammen(Z, [Qs], null).nDoppelt === 1 && FD.planeZusammen(Z, [Qs], null).nVerschoben === 1, 'ohne Strecken: nur Titel und Länge');
+  // zwei Quellen: die zweite findet auch das, was die erste mitgebracht hat
+  const Q2 = buch('q2', 'Noch ein Buch', [3, 4, 5]);
+  const pz2 = FD.planeZusammen(Z, [Q, Q2], pv);
+  ok(pz2.nVerschoben === 3 && pz2.nDoppelt === 5 && pz2.next === 6 && pz2.quellen[1].verschoben.map(x => x.title).join() === 'Cruz de Tejeda', 'zwei Quellen nacheinander');
+  // belegte Kennungen im Ziel werden übersprungen
+  const Zb = buch('zb', 'Z', [0]); Zb.touren.push(Object.assign(meta(9), { id: 't3', ord: 9 })); Zb.next = 2;
+  ok(FD.planeZusammen(Zb, [Q], pv).neueTouren.every(t => !['t0', 't3'].includes(t.id) || t.title === TIT[0]) && new Set(FD.planeZusammen(Zb, [Q], pv).neueTouren.map(t => t.id)).size === FD.planeZusammen(Zb, [Q], pv).neueTouren.length, 'keine doppelten Kennungen im Ziel');
+  // Zwischenspeicher „gewandert“ wandert mit
+  const cache = { v: FuL.VERSION, t: { tour1: { s: 'sg', b: { q: '1-01-', z: '10-' } }, tour2: { s: 'sg2', b: { q: '--1-1' } } } };
+  const c2 = FD.uebertrageCache(JSON.parse(JSON.stringify(cache)), pz);
+  ok(c2.t.tour1.b.q === undefined && c2.t.tour1.b.z.slice(0, 3) === '10-', 'Einträge des gelöschten Buchs entfallen, die des Ziels bleiben');
+  ok(c2.t.tour1.b.z[3] === '1' && c2.t.tour2.b.z[3] === '-' && c2.t.tour2.b.z[4] === '1' && !c2.t.tour2.b.q, 'gewandert-Zeichen der verschobenen Buchtouren stehen an der neuen Stelle ' + JSON.stringify(c2.t));
+})();
+
+
 /* ---------- 2.16.0 3D-Flug (calc-flug.js): Stufen, pixelRatio, Ausdünnen, Hysterese der Anpassung, Kamera als reine Funktion ---------- */
 {
   const FC = require(W + 'calc-flug.js');

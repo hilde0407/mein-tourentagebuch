@@ -742,3 +742,16 @@ body:has(.sheet-back.on) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 
 .fu-nrow input{margin-top:2px;width:24px;height:24px}
 .fu-ntx{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}.fu-ntx small{color:var(--muted)}.fu-ntx b{font-weight:700}
 .fu-nbar{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+/* 2.30.0: Bücher zuordnen und zusammenführen */
+#fu-doppelt .banner p{margin:0}
+.fu-wahl{margin:10px 0;padding:0;border:0;min-width:0}
+.fu-wahl legend{padding:0;font-weight:700;overflow-wrap:anywhere}
+.fu-wahl-t{margin:4px 0 2px;overflow-wrap:anywhere}
+.fu-wahl input[type=radio],.fu-nrow input[type=radio]{flex:none;accent-color:var(--acc)}
+.fu-zgrp{margin:12px 0;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.fu-zkopf{border-bottom:0}
+.fu-zq{margin:8px 0}
+.fu-zq-t{margin:6px 0;font-weight:600;overflow-wrap:anywhere}
+.fu-zq p.small{margin:2px 0}
+.fu-zdet{margin:2px 0}
+.fu-zdet .fu-konf{margin:2px 0 6px}
