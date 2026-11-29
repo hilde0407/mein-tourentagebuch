@@ -155,7 +155,7 @@ Views['/'] = async root => {
       pv, h('span', { class: 'tb' },
         h('b', null, t.name),
         h('small', null, Strecken.mal(n) + ' gemacht · zuletzt ' + F.date(t.start) + ' · ' + Sports.label(t.sport)),
-        h('span', { class: 'met' }, h('span', null, F.km(t.dist)), t.up ? h('span', null, '↑ ' + F.m(t.up)) : null, t.dur ? h('span', null, F.dur(t.dur)) : null, StreckenUI.kennzeichen(n))),
+        h('span', { class: 'met' }, h('span', null, F.km(t.dist)), t.up ? h('span', null, '↑ ' + F.m(t.up)) : null, t.dur ? h('span', null, F.dur(t.dur)) : null, StreckenUI.kennzeichen(n, fehlen(t), t.name))),
       h('span', { class: 'bundle-chev', 'aria-hidden': 'true', html: Ico.svg('next', 20) }));
     const panel = h('div', { class: 'bundle-panel', id: pid, role: 'group', 'aria-label': 'Touren auf dieser Strecke', hidden: !TourUI.offen.has(key) });
     const fuelle = () => {
@@ -173,6 +173,9 @@ Views['/'] = async root => {
     };
     return h('div', { class: 'bundle', 'data-key': key }, kopf, panel);
   };
+  /** 2.32.0: Touren der Strecke von t, die in der gerade gefilterten Liste fehlen (Suche, Filter); leer, wenn alle sichtbar sind oder die Gruppen noch nicht berechnet sind. */
+  let sichtbar = new Set();
+  const fehlen = t => { const g = malG.get(t.id); return g ? Strecken.ausgeblendet(g, sichtbar) : []; };
   const mehrChip = () => UI.chip('Mehrfach gelaufen', F_.mehrfach, () => { F_.mehrfach = !F_.mehrfach; draw(); }, { id: 'f-mehrfach' });
   const draw = keep => {
     if (keep !== true) TourUI.zeilen = TourUI.SCHRITT;      // Suche, Filter oder Auswahl geändert: wieder von vorn
@@ -191,6 +194,7 @@ Views['/'] = async root => {
     const ql = F_.q.trim().toLowerCase();
     const ts = all.filter(t => (F_.planned ? t.status === 'planned' : t.status !== 'planned') && StatGruppen.passt(F_.sport, t.sport, grS) && (!F_.fav || t.fav) && (!F_.mehrfach || malN.has(t.id))
       && (!F_.year || String(new Date(t.start).getFullYear()) === String(F_.year)) && (!F_.region || Reisen.regionOf(t, cells) === F_.region) && (!F_.stars || Abgleich.sterne(t) >= +F_.stars) && (!ql || (t.name + ' ' + (t.note || '') + ' ' + Sports.label(t.sport)).toLowerCase().includes(ql)));
+    sichtbar = new Set(ts.map(t => t.id));      // 2.32.0
     list.innerHTML = '';
     if (F_.sort === 'haeufig' && malFertig) ts.sort((a, b) => {      // 2.29.0: meistgemachte Strecken zuerst; eine Strecke bleibt beisammen, darin neueste zuerst
       const na = malN.get(a.id) || 1, nb = malN.get(b.id) || 1; if (na !== nb) return nb - na;
@@ -232,7 +236,7 @@ Views['/'] = async root => {
         const { e, t, g, kopf } = items[gezeigt];
         if (kopf) { const mt = alleTouren(g.ts); list.append(h('h3', { class: 'month' }, g.mo, h('small', null, (mt.length === 1 ? '1 Tour' : mt.length + ' Touren') + ' · ' + F.km(mt.reduce((a, x) => a + x.dist, 0))))); }
         if (e.bundle) { list.append(buendelZeile(e.bundle)); continue; }
-        const zeile = UI.tourRow(t, { io, photos: pc[t.id], stage: stageOf[t.id], mal: malN.get(t.id) });
+        const zeile = UI.tourRow(t, { io, photos: pc[t.id], stage: stageOf[t.id], mal: malN.get(t.id), malHid: fehlen(t) });
         /* 2.24.3: geplante Touren lassen sich auch aus der Liste löschen (gleiche Rückfrage und Meldung wie auf der Tourseite) */
         if (t.status !== 'planned') list.append(zeile);
         else list.append(h('div', { class: 'trow', 'data-id': t.id }, zeile,
@@ -266,7 +270,7 @@ Views['/'] = async root => {
     if (au) au.byTour.forEach((g, id) => { malN.set(id, g.n); malG.set(id, g); });
     if (F_.mehrfach || F_.sort === 'haeufig') { draw(true); return; }
     if (TourUI.buendeln() && malG.size) { neuZeichnenMitHalt(); return; }      // 2.31.0: Bündel entstehen jetzt; die Stelle, an der gelesen wird, bleibt stehen
-    list.querySelectorAll('a.tour').forEach(a => { const n = malN.get(a.getAttribute('href').split('/').pop()), met = a.querySelector('.met'); if (n > 1 && met && !met.querySelector('.mal')) met.append(StreckenUI.kennzeichen(n)); });
+    list.querySelectorAll('a.tour').forEach(a => { const n = malN.get(a.getAttribute('href').split('/').pop()), met = a.querySelector('.met'); if (n > 1 && met && !met.querySelector('.mal')) { const t = all.find(x => x.id === a.getAttribute('href').split('/').pop()); met.append(StreckenUI.kennzeichen(n, t ? fehlen(t) : [], t && t.name)); } });
     if (malN.size && !chips.querySelector('#f-mehrfach') && chips.children[1]) chips.children[1].after(mehrChip());
   }).catch(() => { malFertig = true; });
   Reisen.resolveRegions(all, cells, () => { if (!gone) { fillRegions(); if (F_.region) draw(true); } }, () => gone);

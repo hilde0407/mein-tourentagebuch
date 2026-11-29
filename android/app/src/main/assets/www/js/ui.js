@@ -167,7 +167,7 @@ const UI = {
     img.onerror = () => { if (memo) { delete memo[t.id]; if (save) save(); } svg(); };      // Bild nicht ladbar: Zeichnung zeigen, beim nächsten Mal neu wählen
     pv.innerHTML = ''; pv.append(img);
   },
-  /** Zeile einer Tour: Miniatur, Titel, „Datum · Sportart“, Kennzahlen. opts: photos (Anzahl), stage (Etappentext), mal (Anzahl, wie oft die Strecke gemacht wurde; ab 2 mit Kennzeichen „3×“), year (Jahr im Datum zeigen), io (IntersectionObserver für die Miniatur). */
+  /** Zeile einer Tour: Miniatur, Titel, „Datum · Sportart“, Kennzahlen. opts: photos (Anzahl), stage (Etappentext), mal (Anzahl, wie oft die Strecke gemacht wurde; ab 2 mit Kennzeichen „3×“), malHid (2.32.0: Touren der Strecke, die nicht in der Liste stehen), year (Jahr im Datum zeigen), io (IntersectionObserver für die Miniatur). */
   tourRow(t, opts) {
     opts = opts || {};
     const pv = h('span', { class: 'tr-pv' }); pv.__t = t;
@@ -175,7 +175,7 @@ const UI = {
     const k = h('span', { class: 'met' }, h('span', null, F.km(t.dist)), t.up ? h('span', null, '↑ ' + F.m(t.up)) : null, t.dur ? h('span', null, F.dur(t.dur)) : null,
       t.hrAvg ? h('span', { class: 'hr', title: 'Ø Puls' }, h('span', { html: Ico.svg('heart', 13) }), t.hrAvg) : null,
       opts.photos ? h('span', { class: 'ph', title: 'Fotos' }, h('span', { html: Ico.svg('photo', 14) }), opts.photos) : null,
-      opts.mal > 1 ? StreckenUI.kennzeichen(opts.mal) : null);      // 2.29.0: „3×“ – Strecke mehrfach gemacht
+      opts.mal > 1 ? StreckenUI.kennzeichen(opts.mal, opts.malHid, t.name) : null);      // 2.29.0: „3×“ – Strecke mehrfach gemacht
     return h('a', { class: 'tour', href: '#/tour/' + t.id },
       pv, h('span', { class: 'tb' },
         h('b', null, t.name, t.fav ? h('span', { class: 'favm', title: 'Lieblingstour', html: Ico.svg('star', 15) }) : null),

@@ -753,6 +753,9 @@ body:has(.sheet-back.on) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 
 
 /* 2.29.0: Strecken – Kennzeichen „3×“ in der Tourenliste, Hinweis auf der Tourseite, Lieblingsstrecken in der Statistik */
 .met .mal{display:inline-flex;align-items:center;gap:3px;color:var(--acc);font-weight:600}.met .mal svg{vertical-align:0}
+/* 2.32.0: „(1 weitere nicht in der Liste)“, am Handy kurz „+1 ausgeblendet“ */
+.met .mal .mal-s{display:none}.met .mal .mal-l,.met .mal .mal-s{font-weight:500;color:var(--muted)}
+@media (max-width:600px){.met .mal .mal-l{display:none}.met .mal .mal-s{display:inline}}
 button.banner.mal{width:100%;border:0;font:inherit;font-weight:500;text-align:left;color:var(--ink);cursor:pointer;min-height:var(--tipp)}
 button.banner.mal .mal-t{flex:1 1 12rem;min-width:0}button.banner.mal .mal-c{flex:none;display:inline-grid;place-items:center;color:var(--muted)}
 button.li.lieb{width:100%;min-height:var(--tipp);border:0;background:transparent;font:inherit;text-align:left;color:inherit;cursor:pointer}

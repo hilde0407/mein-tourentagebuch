@@ -2594,6 +2594,21 @@ global.__st = (async () => {
   ok(au3.n === 3 && au3.schnellste.id === 'w2' && au3.langsamste.id === 'w3' && au3.name === 'Tour w3', 'schnellste und langsamste Dauer bei einer Sportart');
   const vgl = ST.vergleich(g, w[0]); ok(vgl.n === 3 && vgl.schnellste.id === 'w2' && vgl.langsamste.id === 'w3' && ST.vergleich(g, w[3]) === null, 'Vergleich nur unter Touren derselben Sportart');
   ok(ST.hinweisText(3) === 'Diese Strecke hast du 3-mal gemacht' && ST.kennzeichen(3) === '3×' && ST.kennzeichenTitel(3) === '3-mal gemacht', 'Wortlaut');
+  // 2.32.0: Touren der Strecke, die nicht in der Liste stehen
+  {
+    const T = (id, d, n) => ({ id, start: d, name: n }), run = (ids, tour) => ({ ids, tour });
+    const r = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => run([id], T(id, 7000 - i * 100, i === 1 ? 'Anders' : 'Gleich')));
+    r.push(run(['h1', 'h2'], T('h1', 100, 'Gleich')));      // ein Lauf aus zwei Touren (dieselbe Aufzeichnung zweimal)
+    const g = { runs: r }, fd = x => 'D' + x;
+    ok(ST.ausgeblendet(g, new Set(r.flatMap(x => x.ids))).length === 0, 'alle sichtbar: nichts ausgeblendet');
+    ok(ST.ausgeblendet(null, new Set()).length === 0 && ST.ausgeblendet({}, new Set()).length === 0, 'ohne Gruppe: leer');
+    const h = ST.ausgeblendet(g, new Set(['a', 'h2']));
+    ok(h.length === 6 && h[0].id === 'b' && !h.some(t => t.id === 'h1' || t.id === 'a'), 'ein Lauf mit einer sichtbaren Tour gilt als sichtbar; neueste zuerst');
+    const t6 = ST.ausgeblendetTitel(h, 'Gleich', fd);
+    ok(t6 === 'Weitere Touren dieser Strecke, nicht in der Liste: D6900 (Anders); D6800; D6700; D6600; D6500 und 1 weitere', 'Titel: höchstens fünf, Name nur bei Abweichung, „und n weitere“: ' + t6);
+    ok(ST.ausgeblendetTitel([r[1].tour], 'Gleich', fd) === 'Weitere Tour dieser Strecke, nicht in der Liste: D6900 (Anders)' && ST.ausgeblendetTitel([r[0].tour], 'Gleich', fd) === 'Weitere Tour dieser Strecke, nicht in der Liste: D7000' && ST.ausgeblendetTitel([], 'x', fd) === '', 'Titel: Einzahl, ohne Treffer leer');
+    ok(ST.zusatz(1) === '(1 weitere nicht in der Liste)' && ST.zusatz(3) === '(3 weitere nicht in der Liste)' && ST.zusatzKurz(2) === '+2 ausgeblendet', 'Zusatz lang und kurz');
+  }
   const jahr = [mk('j1', linie(ECK, 9, 4, 61), 1), mk('j2', linie(ECK, 9, 4, 62), 2), mk('j3', linie(ECK, 9, 4, 63), 400)];
   r = await ST.berechne(jahr, laden);
   ok(ST.auswerten(r.gruppen, jahr).gruppen[0].n === 3 && ST.auswerten(r.gruppen, jahr.slice(0, 2)).gruppen[0].n === 2 && ST.auswerten(r.gruppen, jahr.slice(0, 1)).gruppen.length === 0, 'Auswertung nur für die gewählten Touren (Zeitraum)');

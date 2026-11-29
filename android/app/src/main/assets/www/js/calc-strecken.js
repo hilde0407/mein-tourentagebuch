@@ -192,6 +192,21 @@
   const hinweisText = n => 'Diese Strecke hast du ' + mal(n) + ' gemacht';
   const kennzeichen = n => n + '×';
   const kennzeichenTitel = n => mal(n) + ' gemacht';
+  /** 2.32.0: Touren dieser Strecke, die nicht in der Liste stehen (Suche, Filter): g = Gruppe aus auswerten, sichtbar = Menge der Kennungen der gerade gefilterten Liste.
+      Gezählt werden Läufe wie bei „n-mal gemacht“ (dieselbe Aufzeichnung zweimal zählt einmal); ein Lauf mit einer sichtbaren Tour gilt als sichtbar. Ergebnis: stellvertretende Touren, neueste zuerst. */
+  function ausgeblendet(g, sichtbar) {
+    if (!g || !g.runs) return [];
+    return g.runs.filter(r => !r.ids.some(id => sichtbar.has(id))).map(r => r.tour);
+  }
+  const zusatz = k => '(' + k + ' weitere nicht in der Liste)';
+  const zusatzKurz = k => '+' + k + ' ausgeblendet';
+  /** Tooltip und Sprachausgabe: Daten der ausgeblendeten Touren (höchstens 5, dann „und n weitere“), der Name nur, wenn er vom Namen der Zeile `name` abweicht. fmt: Datumsformat. */
+  function ausgeblendetTitel(hid, name, fmt) {
+    const k = hid.length, fd = fmt || (x => String(x));
+    if (!k) return '';
+    const l = hid.slice(0, 5).map(t => fd(t.start) + (t.name && t.name !== name ? ' (' + t.name + ')' : '')), rest = k - l.length;
+    return (k === 1 ? 'Weitere Tour dieser Strecke, nicht in der Liste: ' : 'Weitere Touren dieser Strecke, nicht in der Liste: ') + l.join('; ') + (rest > 0 ? ' und ' + rest + ' weitere' : '');
+  }
   /** Vergleich auf der Tourseite: schnellste/langsamste Dauer der Läufe derselben Sportart wie `tour` (mindestens zwei Läufe mit Dauer), sonst null. */
   function vergleich(g, tour) {
     const r = g.runs.map(x => x.tour).filter(t => t.sport === tour.sport && t.dur > 0);
@@ -199,6 +214,6 @@
     return { schnellste: r.reduce((a, t) => (t.dur < a.dur ? t : a)), langsamste: r.reduce((a, t) => (t.dur > a.dur ? t : a)), n: r.length };
   }
 
-  const api = { SCHWELLE, zaehlt, signatur, fp, vorpruefung, stuetz, raster, deckt, gleich, berechne, laeufe, auswerten, lieblinge, hinweisText, kennzeichen, kennzeichenTitel, mal, vergleich };
+  const api = { SCHWELLE, zaehlt, signatur, fp, vorpruefung, stuetz, raster, deckt, gleich, berechne, laeufe, auswerten, lieblinge, hinweisText, kennzeichen, kennzeichenTitel, mal, vergleich, ausgeblendet, zusatz, zusatzKurz, ausgeblendetTitel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Strecken = api;
 })(typeof window !== 'undefined' ? window : globalThis);

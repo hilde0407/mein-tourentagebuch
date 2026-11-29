@@ -3,10 +3,14 @@
    Drei Stellen nutzen sie: Tourseite (ruhiger Hinweis „Diese Strecke hast du 3-mal gemacht“), Tourenliste (Kennzeichen „3×“, Filter „Mehrfach gelaufen“, Sortierung „Häufigkeit“)
    und Statistik → Bestwerte („Lieblingsstrecken“). Alles erscheint erst, wenn die Gruppen fertig sind (die Seiten stehen vorher); ohne Treffer bleibt alles unsichtbar. */
 const StreckenUI = {
-  /** Kleines Kennzeichen „3×“ für eine Tourzeile (Liniensymbol + Zahl; Sprachausgabe: „3-mal gemacht“). */
-  kennzeichen(n) {
-    return h('span', { class: 'mal', role: 'img', 'aria-label': Strecken.kennzeichenTitel(n), title: Strecken.kennzeichenTitel(n) },
-      h('span', { html: Ico.svg('loop', 14) }), h('span', { 'aria-hidden': 'true' }, Strecken.kennzeichen(n)));
+  /** Kleines Kennzeichen „3×“ für eine Tourzeile (Liniensymbol + Zahl; Sprachausgabe: „3-mal gemacht“).
+      2.32.0: Stehen nicht alle Touren der Strecke in der Liste, folgt „(1 weitere nicht in der Liste)“, am Handy kurz „+1 ausgeblendet“; Tooltip und Sprachausgabe nennen Daten (und abweichende Namen) der ausgeblendeten Touren.
+      hid: Touren der Strecke, die nicht in der Liste stehen (Strecken.ausgeblendet); name: Name der Zeile. */
+  kennzeichen(n, hid, name) {
+    const k = hid ? hid.length : 0, titel = Strecken.kennzeichenTitel(n) + (k ? '. ' + Strecken.ausgeblendetTitel(hid, name, F.date) : '');
+    return h('span', { class: 'mal' + (k ? ' malw' : ''), role: 'img', 'aria-label': titel, title: titel },
+      h('span', { html: Ico.svg('loop', 14) }), h('span', { 'aria-hidden': 'true' }, Strecken.kennzeichen(n)),
+      k ? h('span', { class: 'mal-l', 'aria-hidden': 'true' }, ' ' + Strecken.zusatz(k)) : null, k ? h('span', { class: 'mal-s', 'aria-hidden': 'true' }, ' ' + Strecken.zusatzKurz(k)) : null);
   },
   /** Blatt „Diese Strecke: 3-mal gemacht“: alle Läufe (neueste zuerst) mit Datum und Wochentag, Name, Dauer, Strecke. aktuell: Kennung der gerade gezeigten Tour (wird markiert, Tipp schließt das Blatt),
       jede andere Zeile öffnet ihre Tour. Darunter, wenn es mindestens zwei Touren derselben Sportart mit Dauer gibt, kürzeste und längste Dauer. */

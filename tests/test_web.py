@@ -5682,7 +5682,7 @@ def buendeln_2310(pg):
     pg.evaluate("TourUI.filter.fav = false; TourUI.filter.year = '2024'"); go(pg, "#/", "a.tour")
     pg.wait_for_function("() => document.querySelectorAll('a.tour .mal').length > 0")
     assert pg.locator(".bundle").count() == 0 and pg.locator("a.tour", has_text="Wispertrail").count() == 1, "nur eine sichtbar: normale Zeile"
-    assert pg.locator("a.tour", has_text="Wispertrail").locator(".mal").inner_text().strip() == "4×"
+    kz4 = pg.locator("a.tour", has_text="Wispertrail").locator(".mal"); assert kz4.inner_text().split() == ["4×", "+3", "ausgeblendet"] and "3 weitere nicht in der Liste" in kz4.text_content(), ("2.32.0: die drei anderen sind durch den Filter ausgeblendet (Handy: kurze Form)", kz4.inner_text())
     pg.evaluate("TourUI.filter.year = '2025'"); go(pg, "#/", ".bundle"); assert "3-mal gemacht" in pg.locator(".bundle-head").inner_text()
     pg.evaluate("TourUI.filter.q = 'einzeltour'"); go(pg, "#/", "a.tour"); assert pg.locator(".bundle").count() == 0 and pg.locator("a.tour").count() == 1, "Suche trifft kein Bündel"
     pg.evaluate(reset)
@@ -5721,6 +5721,81 @@ def buendeln_2310(pg):
     pg.evaluate("async ids => { for (const i of ids) await Tours.remove(i, { stein: false }); Tours.invalidate(); Tours._str = null; }", ids)
     pg.evaluate(reset)
     print("2.31.0: Wiederholungen bündeln: eine Zeile, aufklappen, Umschalter, Filter, Einzeltour, 360 px ok")
+    return bad
+
+
+def weitere_2320(pg):
+    """2.32.0: Stehen nicht alle Touren einer Strecke in der Liste (Suche, Filter), sagt es die Zeile: „4× (3 weitere nicht in der Liste)“, am Handy kurz „+3 ausgeblendet“; Tooltip und aria-label nennen die Daten
+    (und abweichende Namen) der ausgeblendeten Touren. Sind alle sichtbar, bleibt alles wie in 2.31.0. Geprüft: Bündel mit 2 von 4 sichtbar, Einzelzeile mit 1 von 4, Bündeln aus, alle sichtbar, Handy 360 px
+    (kurze Form), Tooltip mit Namen, reine Funktion (höchstens 5, „und n weitere“). Gibt Layoutfehler zurück."""
+    bad = []
+    add = """async ([g, n]) => { const r = await Import.fromData(n + '.gpx', new TextEncoder().encode(g), 'file'); Tours.invalidate(); return r.added; }"""
+    reset = "Object.assign(TourUI.filter, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' })"
+    NAME = "Wispertrail – Schwälbchen’s Flug"
+    d24, d25 = 1718000000000, 1750000000000
+    zeit = [d24, d25, d25 + 20 * 86400000, d25 + 40 * 86400000]
+    for i, t in enumerate(zeit):
+        assert pg.evaluate(add, [gpx(t, n=40, lat=45.2 + i * 0.00008, lon=8.6, name=NAME), "wb" + str(i)]) == 1
+    vier = pg.evaluate("Tours.list().then(l => l.filter(t => t.name === %r).sort((a, b) => a.start - b.start).map(t => t.id))" % NAME)
+    assert len(vier) == 4, vier
+    # die älteste Tour heißt anders (Tooltip nennt abweichende Namen), zwei bekommen einen Stern (Filter „Lieblingstouren“ trifft nur sie)
+    pg.evaluate("async ids => { let t = await DB.get('tours', ids[0]); t.name = 'Wispertrail alt'; await Tours.save(t); for (const i of [ids[1], ids[2]]) { t = await DB.get('tours', i); t.fav = true; await Tours.save(t); } Tours.invalidate(); }", vier)
+    pg.evaluate("Set_.set('tourBuendeln', true)"); pg.evaluate(reset)
+    d = lambda t: pg.evaluate("t => F.date(t)", t)
+    pg.set_viewport_size({"width": 800, "height": 900})      # breit: die lange Form; die kurze Form folgt unter 5.
+
+    # 1. Alle sichtbar: nichts Neues
+    go(pg, "#/", ".bundle"); assert pg.locator(".bundle-head .mal-l, .bundle-head .mal-s, .malw").count() == 0, "alle sichtbar: kein Zusatz"
+    assert "nicht in der Liste" not in pg.inner_text("#view") and "ausgeblendet" not in pg.inner_text("#view")
+    assert pg.locator(".bundle-head .mal").get_attribute("aria-label") == "4-mal gemacht"
+
+    # 2. Bündel, 2 von 4 sichtbar
+    pg.evaluate("TourUI.filter.fav = true"); go(pg, "#/", ".bundle .malw")
+    kz = pg.locator(".bundle-head .mal")
+    assert kz.inner_text().replace("\n", " ").split() == ["2×", "(2", "weitere", "nicht", "in", "der", "Liste)"], kz.inner_text()
+    assert pg.locator(".bundle-head .mal-l").is_visible() and not pg.locator(".bundle-head .mal-s").is_visible(), "breit: die lange Form"
+    al = kz.get_attribute("aria-label"); assert al.startswith("2-mal gemacht. Weitere Touren dieser Strecke, nicht in der Liste: "), al
+    assert d(zeit[3]) in al and d(zeit[0]) + " (Wispertrail alt)" in al, al      # Name nur, wo er abweicht
+    assert d(zeit[3]) + " (" not in al, "gleicher Name: nicht wiederholt"
+    assert kz.get_attribute("title") == al
+    assert pg.locator(".bundle-head").get_attribute("aria-expanded") == "false"
+    bad += ["Bündel mit Zusatz: " + m for m in pg.evaluate(LAYOUT_JS)]
+
+    # 3. Einzelzeile, 1 von 4 sichtbar: „4× (3 weitere nicht in der Liste)“
+    pg.evaluate("TourUI.filter.fav = false; TourUI.filter.year = '2024'"); go(pg, "#/", "a.tour")
+    pg.wait_for_function("() => document.querySelectorAll('a.tour .mal').length > 0")
+    z = pg.locator("a.tour", has_text="Wispertrail alt").locator(".mal"); assert pg.locator(".bundle").count() == 0
+    assert " ".join(z.inner_text().split()) == "4× (3 weitere nicht in der Liste)", z.inner_text()
+    al = z.get_attribute("aria-label"); assert al.startswith("4-mal gemacht. Weitere Touren dieser Strecke, nicht in der Liste: ") and d(zeit[1]) in al and d(zeit[3]) in al and "Wispertrail alt" not in al, al
+    # nur eine Tour ausgeblendet: Einzahl
+    pg.evaluate("TourUI.filter.year = '2025'"); go(pg, "#/", ".bundle .malw")
+    al = pg.locator(".bundle-head .mal").get_attribute("aria-label")
+    assert " ".join(pg.locator(".bundle-head .mal").inner_text().split()) == "3× (1 weitere nicht in der Liste)" and "Weitere Tour dieser Strecke, nicht in der Liste: " + d(zeit[0]) + " (Wispertrail alt)" in al, al
+
+    # 4. Bündeln aus: jede sichtbare Zeile trägt den Zusatz
+    pg.evaluate("TourUI.filter.year = ''; TourUI.filter.fav = true; Set_.set('tourBuendeln', false)"); go(pg, "#/", "a.tour")
+    pg.wait_for_function("() => document.querySelectorAll('a.tour .malw').length === 2")
+    assert pg.locator("a.tour .malw").count() == 2 and all(" ".join(x.split()) == "4× (2 weitere nicht in der Liste)" for x in pg.locator("a.tour .malw").all_inner_texts())
+    pg.evaluate("Set_.set('tourBuendeln', true)")
+
+    # 5. Handy 360 px: die kurze Form, kein Querrollen
+    go(pg, "#/", ".bundle .malw"); pg.evaluate("TourUI.offen.add(%r)" % vier[2])
+    bad += ["Zusatz 360 px: " + m for m in layout_check(pg, ["#/"], widths=((360, 100), (360, 130), (412, 100)))]
+    pg.evaluate("TourUI.offen.clear()")
+    pg.set_viewport_size({"width": 360, "height": 740}); pg.wait_for_timeout(200)
+    assert pg.locator(".bundle-head .mal-s").is_visible() and not pg.locator(".bundle-head .mal-l").is_visible(), "Handy: kurze Form"
+    assert " ".join(pg.locator(".bundle-head .mal-s").inner_text().split()) == "+2 ausgeblendet"
+    pg.set_viewport_size({"width": 390, "height": 800}); pg.evaluate(reset)
+
+    # 6. Reine Funktion: höchstens 5 Daten, dann „und n weitere“; ohne Treffer leer
+    r = pg.evaluate("""() => { const T = (id, s, n) => ({ id, start: s, name: n }), runs = ['a','b','c','d','e','f','g','h'].map((id, i) => ({ ids: [id], tour: T(id, 1718000000000 + (8 - i) * 86400000, i === 1 ? 'Anders' : 'Gleich') }));
+      const g = { runs }, vis = new Set(['a']), h = Strecken.ausgeblendet(g, vis);
+      return [h.length, Strecken.ausgeblendetTitel(h, 'Gleich', F.date), Strecken.ausgeblendet(g, new Set(runs.map(x => x.ids[0]))).length, Strecken.zusatz(1), Strecken.zusatzKurz(1)]; }""")
+    assert r[0] == 7 and r[1].count(";") == 4 and r[1].endswith(" und 2 weitere") and "(Anders)" in r[1] and r[1].count("(") == 1, r
+    assert r[2] == 0 and r[3] == "(1 weitere nicht in der Liste)" and r[4] == "+1 ausgeblendet", r
+    pg.evaluate("async ids => { for (const i of ids) { await Tours.remove(i, { stein: false }); } Tours.invalidate(); Tours._str = null; }", vier)
+    pg.evaluate(reset)
+    print("2.32.0: weitere nicht in der Liste: Bündel, Einzelzeile, Tooltip, Handy ok")
     return bad
 
 
@@ -6671,7 +6746,7 @@ def main():
         li_bad = loeschen_import_2241(pg) + planung_doppelt_2243(pg) + ordner_2250(pg)      # 2.25.0: Ordner; 2.24.1: geplante Touren löschen; Doppelt-Prüfung beim Import; 2.24.3: geplante Touren doppelt
         panorama_280(pg)
         neu = neue_funktionen(pg)
-        fu_bad = fuehrer(pg) + namen_2260(pg) + schon_gelaufen_2280(pg) + strecken_2290(pg) + buendeln_2310(pg)      # 2.27.0: Tournamen an den Wanderführer angleichen; 2.28.0: Schon gelaufen; 2.29.0: Strecken; 2.31.0: Wiederholungen bündeln
+        fu_bad = fuehrer(pg) + namen_2260(pg) + schon_gelaufen_2280(pg) + strecken_2290(pg) + buendeln_2310(pg) + weitere_2320(pg)      # 2.32.0: weitere nicht in der Liste; 2.27.0: Tournamen an den Wanderführer angleichen; 2.28.0: Schon gelaufen; 2.29.0: Strecken; 2.31.0: Wiederholungen bündeln
 
         # Kachelfoto: auch bei lauter Personenfotos und bei einer früher gemerkten Zeichnung kommt ein Foto (2.3.1)
         k = pg.evaluate("""async () => {
