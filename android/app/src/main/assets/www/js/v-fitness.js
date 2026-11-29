@@ -30,14 +30,25 @@ const FitUI = {
       2.20.0: opts.sofort (Einstellungen) – speichert wie der Maximalpuls darüber beim Verlassen des Felds, ohne eigene Knöpfe; leeres Feld = kein Geburtsjahr. */
   yearBox(done, opts) {
     const box = h('div', { id: 'fit-yearbox' });
+    let writing = Promise.resolve();      // Schreibvorgänge dieses Felds der Reihe nach (bleibt über draw() hinweg)
     const sofort = !!(opts && opts.sofort);
     const after = () => { if (done) done(); else draw(); };      // ohne eigene Fortsetzung (Einstellungen) zeichnet sich das Feld selbst neu
     const draw = () => {
       const err = h('p', { class: 'err small', role: 'alert' }), inp = h('input', { type: 'text', inputmode: 'numeric', maxlength: 4, id: 'fit-year', placeholder: 'z. B. 1975', value: FitUI.year() || '', 'aria-label': 'Geburtsjahr',
         onkeydown: e => { if (e.key === 'Enter') { if (sofort) inp.blur(); else save(); } }, onchange: () => { if (sofort) save(); } });
-      const save = async () => {
-        if (sofort && !inp.value.trim()) { if (FitUI.year()) { await Set_.set('birthYear', ''); toast('Geburtsjahr gelöscht'); } err.textContent = ''; return; }
-        try { await FitUI.setYear(inp.value); err.textContent = ''; toast('Geburtsjahr gespeichert'); if (!sofort) after(); } catch (e) { err.textContent = e.message; }
+      // 2.27.2: erst prüfen (sofort, unabhängig von laufenden Schreibvorgängen), dann das Schreiben der Reihe nach. Vorher löschte ein noch laufendes
+      // Speichern („leer = gelöscht“) hinterher die Fehlermeldung der nächsten, ungültigen Eingabe wieder – die Meldung blitzte nur kurz auf.
+      const save = () => {
+        const v = inp.value, leer = sofort && !v.trim();
+        if (!leer) { try { Fitness.pruefeJahr(v, new Date().getFullYear()); } catch (e) { err.textContent = e.message; return Promise.resolve(); } }
+        err.textContent = '';
+        writing = writing.then(async () => {
+          try {
+            if (leer) { if (FitUI.year()) { await Set_.set('birthYear', ''); toast('Geburtsjahr gelöscht'); } return; }
+            await FitUI.setYear(v); toast('Geburtsjahr gespeichert'); if (!sofort) after();
+          } catch (e) { err.textContent = e.message; }
+        });
+        return writing;
       };
       box.innerHTML = '';
       box.append(...[h('label', { class: 'fld' }, (opts && opts.label) || 'Geburtsjahr', inp), err,

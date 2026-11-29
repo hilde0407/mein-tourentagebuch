@@ -1288,9 +1288,25 @@ def neue_funktionen(pg):
     pg.click("#hs-serie"); pg.click("#hs-recent"); pg.wait_for_function("Set_.get('homeShow').serie === true && Set_.get('homeShow').recent === false")
     # Geburtsjahr auch hier – 2.20.0: wie der Maximalpuls darüber ohne eigene Knöpfe, gespeichert beim Verlassen des Felds; leer = gelöscht
     assert pg.input_value("#fit-year") == "1975" and pg.locator("#fit-save").count() == 0 and pg.locator("#fit-del").count() == 0
+    # 2.27.2: Jeder Schritt wartet auf sein Ende (Wert im Speicher UND in der Datenbank, Meldung steht), nicht nur auf den ersten sichtbaren Zwischenstand
+    def jahr_db(): return pg.evaluate("async () => { const s = await DB.kvGet('settings', {}); return s.birthYear; }")
     pg.fill("#fit-year", ""); pg.dispatch_event("#fit-year", "change"); pg.wait_for_function("Set_.get('birthYear') === ''")
-    pg.fill("#fit-year", "abcd"); pg.dispatch_event("#fit-year", "change"); pg.wait_for_selector("#fit-yearbox .err:not(:empty)"); assert pg.evaluate("Set_.get('birthYear')") == ""
+    pg.wait_for_function("async () => ((await DB.kvGet('settings', {})).birthYear) === ''")
+    pg.fill("#fit-year", "abcd"); pg.dispatch_event("#fit-year", "change")
+    pg.wait_for_function("(document.querySelector('#fit-yearbox .err') || {}).textContent")
+    pg.wait_for_timeout(300); assert pg.inner_text("#fit-yearbox .err").strip() != "", "Fehlermeldung bleibt stehen"
+    assert pg.evaluate("Set_.get('birthYear')") == "" and jahr_db() == "", "ungültiges Geburtsjahr wird nie gespeichert"
+    # Wettlauf (2.27.2): Schreiben künstlich langsam; „leer“ ist noch beim Speichern, wenn die ungültige Eingabe kommt – die Meldung darf nicht wieder verschwinden
+    pg.evaluate("() => { window.__set0 = Set_.set; Set_.set = async function (k, v) { await new Promise(r => setTimeout(r, 600)); return window.__set0.call(Set_, k, v); }; }")
+    pg.fill("#fit-year", "1975"); pg.dispatch_event("#fit-year", "change"); pg.wait_for_function("Set_.get('birthYear') === 1975")
+    pg.fill("#fit-year", ""); pg.dispatch_event("#fit-year", "change")      # Schreiben läuft (600 ms)
+    pg.fill("#fit-year", "abcd"); pg.dispatch_event("#fit-year", "change")
+    pg.wait_for_function("(document.querySelector('#fit-yearbox .err') || {}).textContent")
+    pg.wait_for_timeout(1500); assert pg.inner_text("#fit-yearbox .err").strip() != "", "Meldung bleibt, auch wenn ein früheres Speichern danach endet"
+    pg.evaluate("() => { Set_.set = window.__set0; }")
+    assert pg.evaluate("Set_.get('birthYear')") == "" and jahr_db() == ""
     pg.fill("#fit-year", "1975"); pg.dispatch_event("#fit-year", "change"); pg.wait_for_function("Set_.get('birthYear') === 1975"); assert "Geburtsjahr gespeichert" in toast_text(pg, "Geburtsjahr")
+    pg.wait_for_function("async () => ((await DB.kvGet('settings', {})).birthYear) === 1975"); assert pg.inner_text("#fit-yearbox .err").strip() == "", "gültige Eingabe löscht die Meldung"
     pg.evaluate("Nav.go('/start')"); pg.wait_for_selector("#hero"); pg.wait_for_timeout(400)
     assert pg.locator("#serie").count() == 1 and pg.locator("#recent").count() == 0 and pg.locator("#hero").count() == 1
     pg.evaluate("async () => { await Set_.set('homeShow', {}); }")
