@@ -5212,6 +5212,73 @@ def namen_2260(pg):
     print("2.27.0: Tournamen an den Wanderführer angleichen: Vorschau, Umbenennen, Rückgängig, Wiederherstellen, Meine Touren, Sicherung ok")
     return bad
 
+def schon_gelaufen_2280(pg):
+    """2.28.0: „Schon gelaufen“ für geplante Touren: Hinweis auf der Tourseite (mit „+ n weitere“), Kennzeichen und Filter „Noch nie gelaufen“ unter „Geplante Touren“,
+    Satz in der Meldung beim Import als „Geplant“ (blockiert nie). Gibt Layoutfehler zurück."""
+    bad = []
+    t_neu = 1747044000000      # 12.05.2025
+    t_alt = 1725184800000      # 01.09.2024
+    add = """async ([g, n]) => { const r = await Import.fromData(n + '.gpx', new TextEncoder().encode(g), 'file'); Tours.invalidate(); return r.added; }"""
+    assert pg.evaluate(add, [gpx(t_neu, n=40, lat=44.3, lon=8.5, name="Gelaufene Runde"), "sg1"]) == 1
+    assert pg.evaluate(add, [gpx(t_alt, n=40, lat=44.3002, lon=8.5, name="Frühere Runde"), "sg2"]) == 1
+    pg.evaluate("() => { window.__fb2 = Import.fetchBuf; window.__ts2 = MTApp.takeShared; }")
+    zaehler = [0]
+    def teilen(g, antwort="sh-geplant"):
+        zaehler[0] += 1
+        pg.evaluate("""([g, k]) => { window.__tn = 0; Import.fetchBuf = async () => new TextEncoder().encode(g);
+          MTApp.takeShared = () => { window.__tn++; return window.__tn === 1 ? JSON.stringify([{ name: 'WhatsApp Document ' + k + '.gpx', url: '/cache/imp/sg' + k + '_x.gpx', path: '/x/sg' + k }]) : '[]'; };
+          window.__shared = handleShared(); }""", [g, zaehler[0]])
+        pg.wait_for_selector(".sheet #sh-geplant"); pg.click(".sheet #" + antwort); pg.wait_for_selector(".sheet", state="detached")
+        pg.evaluate("window.__shared")
+    # Import als „Geplant“: bekannte Strecke → Satz in der Meldung, Tour wird trotzdem angelegt
+    teilen(gpx(t_neu + 5 * 86400000, n=40, lat=44.3, lon=8.5, name="WhatsApp Wunsch"))
+    tx = toast_text(pg, "1 Tour importiert"); assert "Diese Strecke bist du schon gelaufen (am " in tx and "12.05.2025)" in tx, tx
+    assert pg.evaluate("Tours.list().then(l => l.filter(t => t.name === 'WhatsApp Wunsch' && t.status === 'planned').length)") == 1, "Import wird nie blockiert"
+    # unbekannte Strecke → kein Satz
+    teilen(gpx(t_neu, n=40, lat=44.9, lon=8.5, name="WhatsApp Neu"))
+    tx = toast_text(pg, "1 Tour importiert"); pg.wait_for_timeout(300); tx = pg.inner_text("#toast"); assert "schon gelaufen" not in tx, tx
+    pg.evaluate("() => { Import.fetchBuf = window.__fb2; MTApp.takeShared = window.__ts2; }")
+    ids = pg.evaluate("Tours.list().then(l => Object.fromEntries(l.filter(t => ['WhatsApp Wunsch', 'WhatsApp Neu', 'Gelaufene Runde', 'Frühere Runde'].includes(t.name)).map(t => [t.name, t.id])))")
+    assert len(ids) == 4, ids
+    # Tourseite der geplanten Tour: Hinweis mit Link zur neuesten Tour und „+ 1 weitere“
+    go(pg, "#/tour/" + ids["WhatsApp Wunsch"], "#schon"); pg.wait_for_function("() => !Nav._busy")
+    box = pg.inner_text("#schon"); assert box.startswith("Schon gelaufen: ") and "12.05.2025 – Gelaufene Runde (ganz)" in box, box
+    assert pg.get_attribute("#schon-l", "href") == "#/tour/" + ids["Gelaufene Runde"]
+    assert "+ 1 weitere" in pg.inner_text("#schon-mehr")
+    for sel in ("#schon-l", "#schon-mehr"):
+        hh = pg.evaluate("sel => document.querySelector(sel).getBoundingClientRect().height", sel); assert hh >= 47.5, (sel, hh)
+    bad += ["Tourseite Schon gelaufen: " + m for m in pg.evaluate(LAYOUT_JS)]
+    pg.click("#schon-mehr"); pg.wait_for_selector(".sheet")
+    zt = pg.inner_text(".sheet"); assert "Gelaufene Runde" in zt and "Frühere Runde" in zt and "01.09.2024" in zt and "ganz" in zt, zt
+    assert pg.locator(".sheet #schon-z-" + ids["Frühere Runde"]).count() == 1
+    pg.click(".sheet #schon-z-" + ids["Frühere Runde"]); pg.wait_for_selector(".sheet", state="detached")
+    pg.wait_for_function("id => location.hash === '#/tour/' + id", arg=ids["Frühere Runde"]); pg.wait_for_selector(".tourp .kpis.big")
+    assert pg.locator("#schon").count() == 0, "gemachte Tour: kein Hinweis"
+    # unbekannte Strecke: kein Hinweis
+    go(pg, "#/tour/" + ids["WhatsApp Neu"], "#tourp, .tourp"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(700)
+    assert pg.locator("#schon").count() == 0, "unbekannte Strecke: kein Hinweis"
+    # „Geplante Touren“: Kennzeichen je Zeile und Filter „Noch nie gelaufen“
+    go(pg, "#/geplant", "#gp-list .trow"); pg.wait_for_selector("#gp-f-neu"); pg.wait_for_function("() => !Nav._busy")
+    z = pg.locator("#gp-list .trow", has_text="WhatsApp Wunsch"); assert z.count() == 1
+    assert "schon gelaufen: " in z.inner_text() and "12.05.2025" in z.inner_text() and z.locator("[data-a=schon]").count() == 1, z.inner_text()
+    assert pg.locator("#gp-list .trow", has_text="WhatsApp Neu").locator("[data-a=schon]").count() == 0
+    assert pg.get_attribute("#gp-f-neu", "aria-pressed") == "false"
+    assert pg.evaluate("document.querySelector('#gp-f-neu').getBoundingClientRect().height") >= 43.5
+    bad += ["Geplante Touren Schon gelaufen: " + m for m in pg.evaluate(LAYOUT_JS)]
+    pg.click("#gp-f-neu"); pg.wait_for_function("() => !document.querySelector('#gp-list .trow [data-a=schon]')")
+    assert pg.get_attribute("#gp-f-neu", "aria-pressed") == "true"
+    assert pg.locator("#gp-list .trow", has_text="WhatsApp Wunsch").count() == 0 and pg.locator("#gp-list .trow", has_text="WhatsApp Neu").count() == 1
+    pg.click("#gp-f-neu"); pg.wait_for_function("() => document.querySelectorAll('#gp-list .trow').length >= 2")
+    assert pg.locator("#gp-list .trow", has_text="WhatsApp Wunsch").count() == 1
+    # eine gemachte Tour ausblenden: zählt nicht mehr; beide ausgeblendet: Kennzeichen weg
+    pg.evaluate("async ids => { for (const k of ['Gelaufene Runde', 'Frühere Runde']) { const t = await DB.get('tours', ids[k]); t.hidden = true; await Tours.save(t); } }", ids)
+    go(pg, "#/geplant", "#gp-list .trow"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(800)
+    assert pg.locator("#gp-list [data-a=schon]").count() == 0 and pg.locator("#gp-f-neu").count() == 0, "ausgeblendete Touren zählen nicht"
+    pg.evaluate("async ids => { for (const k of Object.keys(ids)) await Tours.remove(ids[k], { stein: false }); Tours.invalidate(); }", ids)
+    print("2.28.0: Schon gelaufen: Tourseite, Geplante Touren (Kennzeichen, Filter), Import-Satz ok")
+    return bad
+
+
 def planung_doppelt_2243(pg):
     """2.24.3: Dieselbe Strecke zweimal von außen als geplante Tour geöffnet: die zweite wird übersprungen („schon vorhanden: „Name““, Liste „Beim Import übersprungen“);
     schon doppelt vorhandene geplante Touren stehen in „Doppelte Touren prüfen“ und lassen sich dort und in der Liste „Geplant“ löschen. Gibt Layoutfehler zurück."""
@@ -6159,7 +6226,7 @@ def main():
         li_bad = loeschen_import_2241(pg) + planung_doppelt_2243(pg) + ordner_2250(pg)      # 2.25.0: Ordner; 2.24.1: geplante Touren löschen; Doppelt-Prüfung beim Import; 2.24.3: geplante Touren doppelt
         panorama_280(pg)
         neu = neue_funktionen(pg)
-        fu_bad = fuehrer(pg) + namen_2260(pg)      # 2.27.0: Tournamen an den Wanderführer angleichen
+        fu_bad = fuehrer(pg) + namen_2260(pg) + schon_gelaufen_2280(pg)      # 2.27.0: Tournamen an den Wanderführer angleichen; 2.28.0: Schon gelaufen
 
         # Kachelfoto: auch bei lauter Personenfotos und bei einer früher gemerkten Zeichnung kommt ein Foto (2.3.1)
         k = pg.evaluate("""async () => {

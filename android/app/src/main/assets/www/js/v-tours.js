@@ -282,6 +282,15 @@ Views['/tour'] = async (root, [id]) => {
     const r = ms.find(x => x.tours.some(q => q.id === t.id));
     if (r) stageBox.append(h('a', { class: 'banner stagechip', id: 'stage', href: '#/reise/' + r.id }, Reisen.stage(r, t) + ' · Mehrtagestour ' + Reisen.range(r.first, r.last)));
   }).catch(() => {});
+  /** 2.28.0: Geplante Tour – bin ich diese Strecke schon gelaufen? Ruhiger Hinweis mit Link zur neuesten Tour, bei mehreren „+ n weitere“ (Liste). Leer = unsichtbar. */
+  const schonBox = h('div', { id: 'schon-box' });
+  if (t.status === 'planned') Tours.schonGelaufen(t, pts).then(tr => {
+    const hw = SchonGelaufen.hinweis(tr, F.date); if (!hw) return;
+    const liste = () => { const m = sheet('Schon gelaufen', UI.list(tr.map(x => UI.row({ icon: 'check', title: x.name, sub: F.date(x.start) + ' · ' + Sports.label(x.sport) + ' · ' + SchonGelaufen.gradText(x.grad), id: 'schon-z-' + x.id, onclick: () => { m.close(); Nav.go('/tour/' + x.id); } })), { cls: 'menu' })); };
+    schonBox.append(h('div', { class: 'banner schon', id: 'schon' }, h('span', { class: 'sg-i', html: Ico.svg('check', 20) }),
+      h('a', { class: 'sg-l', id: 'schon-l', href: '#/tour/' + hw.erste.id }, hw.haupt),
+      hw.weitere ? h('button', { class: 'btn sm', id: 'schon-mehr', onclick: liste }, '+ ' + hw.weitere + ' weitere') : null));
+  }).catch(() => {});
   const note = h('textarea', { rows: 3, 'aria-label': 'Notiz', placeholder: 'Was war besonders an dieser Tour?', onchange: async e => { t.note = e.target.value; await Tours.save(t); toast('Notiz gespeichert'); } }, t.note || '');
   const src = t.src && t.src !== 'file' ? (Tours.QUELLE[t.src] || t.src) : '';
   // Hilfen aus „Meine Touren“: gelaufene Tour → Rückblick bzw. Plan und Ergebnis; geplante Tour → Passt die Tour zu mir?, Notizen & Quellen
@@ -298,6 +307,7 @@ Views['/tour'] = async (root, [id]) => {
     stageBox,
     Fix.suspicious(t) && !t.elevFix && !t.elevSrc ? UI.banner('Der Aufstieg wirkt zu hoch (' + F.m(t.up) + ' auf ' + F.km(t.dist) + ').', [h('button', { class: 'btn pri sm', id: 'fixbanner', onclick: fixEle }, 'Höhe korrigieren')]) : null,
     t.status === 'planned' ? UI.banner('Geplante Tour', [h('a', { class: 'btn pri sm', href: '#/plan/' + t.id }, 'Im Planer öffnen'), h('button', { class: 'btn sm', onclick: () => startWith(t, pts) }, '● Mit Ansagen starten')]) : null,
+    schonBox,
     (t.tags || []).length ? h('div', { class: 'chips wrap' }, t.tags.map(g => h('a', { class: 'chip', href: '#/album/' + encodeURIComponent(g) }, g))) : null,
     t.status === 'planned' ? null : rateBox(), main, more, mtInfo(), imBuch,
     ranBy ? h('a', { class: 'banner', id: 'ranby', href: '#/tour/' + ranBy.id }, 'Gelaufen am ' + F.date(ranBy.start) + ': ' + ranBy.name) : null,
