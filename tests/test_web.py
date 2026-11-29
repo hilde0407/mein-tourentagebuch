@@ -5279,6 +5279,139 @@ def schon_gelaufen_2280(pg):
     return bad
 
 
+def strecken_2290(pg):
+    """2.29.0: „Wie oft habe ich diese Strecke gemacht?“: Hinweis auf der Tourseite mit Liste (Vergleich), Kennzeichen „3×“, Filter „Mehrfach gelaufen“ und Sortierung „Häufigkeit“
+    in der Tourenliste, Abschnitt „Lieblingsstrecken“ in der Statistik (Bestwerte), Leerzustand, ausgeblendete Touren, Zeit mit 2000 Touren. Gibt Layoutfehler zurück."""
+    bad = []
+    t0 = 1735722000000      # 01.01.2025
+    add = """async ([g, n]) => { const r = await Import.fromData(n + '.gpx', new TextEncoder().encode(g), 'file'); Tours.invalidate(); return r.added; }"""
+    namen = ["Seeumrundung A", "Seeumrundung B", "Seeumrundung C"]
+    for i, nm in enumerate(namen):      # dieselbe Strecke dreimal (11 bis 17 m versetzt), anderer Tag, andere Dauer
+        assert pg.evaluate(add, [gpx(t0 + i * 20 * 86400000, n=40, lat=44.6 + i * 0.00008, lon=8.2, name=nm), "sk" + str(i)]) == 1
+    assert pg.evaluate(add, [gpx(t0 + 3 * 86400000, n=40, lat=44.9, lon=8.2, name="Einmalige Runde"), "sk9"]) == 1
+    assert pg.evaluate(add, [gpx(t0 + 5 * 86400000, n=22, lat=44.6, lon=8.2, name="Nur ein Stück"), "sk8"]) == 1      # Teilstück der Strecke: zählt nicht
+    ids = pg.evaluate("Tours.list().then(l => Object.fromEntries(l.filter(t => ['Seeumrundung A', 'Seeumrundung B', 'Seeumrundung C', 'Einmalige Runde', 'Nur ein Stück'].includes(t.name)).map(t => [t.name, t.id])))")
+    assert len(ids) == 5, ids
+    pg.evaluate("async ids => { const d = { 'Seeumrundung A': 3600, 'Seeumrundung B': 4500, 'Seeumrundung C': 3000 }; for (const k of Object.keys(d)) { const t = await DB.get('tours', ids[k]); t.dur = d[k]; await DB.put('tours', t); } Tours.invalidate(); }", ids)
+    # Tourseite einer gemachten Tour: ruhiger Hinweis, Tipp öffnet die Liste
+    go(pg, "#/tour/" + ids["Seeumrundung B"], "#mal-box"); pg.wait_for_selector("#mal", timeout=30000)
+    assert pg.inner_text("#mal").strip() == "Diese Strecke hast du 3-mal gemacht", pg.inner_text("#mal")
+    assert pg.evaluate("document.querySelector('#mal').getBoundingClientRect().height") >= 47.5
+    bad += ["Tourseite Mehrfach: " + m for m in pg.evaluate(LAYOUT_JS)]
+    pg.click("#mal"); pg.wait_for_selector(".sheet #mal-liste")
+    zt = pg.inner_text(".sheet"); assert "Diese Strecke: 3-mal gemacht" in zt, zt
+    rows = pg.locator(".sheet #mal-liste .li"); assert rows.count() == 3
+    first = rows.nth(0).inner_text(); assert "Seeumrundung C" in first and re.search(r"\b\w{2}\.?, \d\d\.\d\d\.\d{4}", first), first      # neueste zuerst, Datum mit Wochentag
+    hier = pg.locator(".sheet #mal-z-" + ids["Seeumrundung B"]); assert "Diese Tour" in hier.inner_text() and "Seeumrundung B" in hier.inner_text() and "1:15 Std." in hier.inner_text() and "km" in hier.inner_text(), hier.inner_text()
+    for sel in ("#mal-z-" + ids["Seeumrundung A"], "#mal-z-" + ids["Seeumrundung C"], "#mal-schnell", "#mal-lang"):
+        hh = pg.evaluate("sel => document.querySelector('.sheet ' + sel).getBoundingClientRect().height", sel); assert hh >= 47.5, (sel, hh)
+    assert "Kürzeste Dauer: 50 Min." in pg.inner_text(".sheet #mal-schnell") and "Seeumrundung C" in pg.inner_text(".sheet #mal-schnell"), pg.inner_text(".sheet #mal-schnell")
+    assert "Längste Dauer: 1:15 Std." in pg.inner_text(".sheet #mal-lang") and "Seeumrundung B" in pg.inner_text(".sheet #mal-lang")
+    bad += sheet_check_open(pg, "Diese Strecke: 3-mal gemacht")
+    pg.click(".sheet #mal-z-" + ids["Seeumrundung B"]); pg.wait_for_selector(".sheet", state="detached"); assert pg.evaluate("location.hash") == "#/tour/" + ids["Seeumrundung B"], "die aktuelle Tour öffnet sich nicht erneut"
+    pg.click("#mal"); pg.wait_for_selector(".sheet #mal-liste"); pg.click(".sheet #mal-z-" + ids["Seeumrundung A"])
+    pg.wait_for_function("id => location.hash === '#/tour/' + id", arg=ids["Seeumrundung A"]); pg.wait_for_selector("#mal")
+    # Einzelne Tour, Teilstück: kein Hinweis
+    for k in ("Einmalige Runde", "Nur ein Stück"):
+        go(pg, "#/tour/" + ids[k], ".tourp .kpis.big"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(900)
+        assert pg.locator("#mal").count() == 0, k + ": kein Hinweis"
+    # Tourenliste: Kennzeichen „3×“, Chip „Mehrfach gelaufen“ (erscheint nach der Rechnung), Filter, Sortierung
+    pg.evaluate("Object.assign(TourUI.filter, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' })")
+    go(pg, "#/", "a.tour"); pg.wait_for_selector("#f-mehrfach", timeout=30000); pg.wait_for_selector("a.tour .mal")
+    z = pg.locator("a.tour", has_text="Seeumrundung B"); assert z.locator(".mal").count() == 1 and z.locator(".mal").inner_text().strip() == "3×", z.inner_text()
+    assert z.locator(".mal").get_attribute("aria-label") == "3-mal gemacht"
+    assert pg.locator("a.tour", has_text="Einmalige Runde").locator(".mal").count() == 0 and pg.locator("a.tour", has_text="Nur ein Stück").locator(".mal").count() == 0
+    assert pg.get_attribute("#f-mehrfach", "aria-pressed") == "false" and pg.inner_text("#f-mehrfach") == "Mehrfach gelaufen"
+    assert pg.evaluate("document.querySelector('#f-mehrfach').getBoundingClientRect().height") >= 43.5
+    bad += ["Tourenliste Kennzeichen: " + m for m in pg.evaluate(LAYOUT_JS)]
+    pg.click("#f-mehrfach"); pg.wait_for_function("() => document.querySelectorAll('a.tour').length === 3 || (document.querySelectorAll('a.tour').length > 0 && ![...document.querySelectorAll('a.tour')].some(a => !a.querySelector('.mal')))")
+    assert pg.get_attribute("#f-mehrfach", "aria-pressed") == "true"
+    assert pg.locator("a.tour").count() == 3 and pg.locator("a.tour .mal").count() == 3, pg.inner_text("#view")
+    assert "3 Touren" in pg.inner_text(".sumline"), pg.inner_text(".sumline")
+    bad += ["Tourenliste Mehrfach gelaufen: " + m for m in pg.evaluate(LAYOUT_JS)]
+    # Zustand bleibt beim Zurückkehren aus einer Tour (wie die übrigen Filter)
+    pg.locator("a.tour", has_text="Seeumrundung C").click(); pg.wait_for_selector(".tourp .kpis.big"); pg.evaluate("window.mtBack()"); pg.wait_for_selector("#f-mehrfach")
+    assert pg.get_attribute("#f-mehrfach", "aria-pressed") == "true" and pg.locator("a.tour").count() == 3
+    pg.click("#f-mehrfach"); pg.wait_for_function("() => document.querySelectorAll('a.tour').length > 3"); assert pg.get_attribute("#f-mehrfach", "aria-pressed") == "false"
+    # Sortierung „Häufigkeit“ im Filter: Überschrift „3-mal gemacht“ zuerst, dann „Nur einmal gemacht“
+    pg.click("#filterbtn"); pg.wait_for_selector(".sheet #filtersort"); assert pg.evaluate("document.querySelector('#filtersort').getBoundingClientRect().height") >= 43.5
+    pg.select_option("#filtersort", "haeufig"); pg.wait_for_selector("h3.month:has-text('3-mal gemacht')")
+    kopf = pg.locator("h3.month").all_inner_texts(); assert kopf[0].startswith("3-mal gemacht") and any(k.startswith("Nur einmal gemacht") for k in kopf), kopf
+    assert "Filter, 1 gesetzt" == pg.get_attribute("#filterbtn", "aria-label")
+    pg.click("#filterok"); pg.wait_for_selector(".sheet", state="detached")
+    erste = pg.locator("a.tour").first.inner_text(); assert "Seeumrundung C" in erste, erste      # innerhalb der Strecke neueste zuerst
+    bad += ["Tourenliste Häufigkeit: " + m for m in pg.evaluate(LAYOUT_JS)]
+    pg.click("#filterbtn"); pg.wait_for_selector(".sheet #filtersort"); pg.click(".sheet .btn:has-text('Zurücksetzen')"); pg.click("#filterok"); pg.wait_for_selector(".sheet", state="detached")
+    assert pg.evaluate("TourUI.filter.sort") == "" and not pg.locator("h3.month:has-text('3-mal gemacht')").count()
+    # Statistik → Bestwerte: Lieblingsstrecken
+    go(pg, "#/stats/rekorde", "#lieblinge"); pg.select_option("#st-year", "all"); pg.wait_for_selector("#lieblinge"); pg.wait_for_selector("#lieblinge-liste, #lieblinge-leer", timeout=30000)      # Standard ist das neueste Jahr; die Touren liegen in 2025
+    assert pg.locator("#lieblinge-liste").count() == 1, pg.inner_text("#lieblinge")
+    zl = pg.locator("#lieblinge .lieb", has_text="Seeumrundung C"); assert zl.count() == 1, pg.inner_text("#lieblinge")
+    tx = zl.inner_text(); assert "3-mal gemacht" in tx and "gesamt" in tx and "Erstes Mal" in tx and "Letztes Mal" in tx and "Kürzeste Dauer 50 Min." in tx and "3×" in tx, tx
+    assert pg.evaluate("document.querySelector('#lieblinge .lieb').getBoundingClientRect().height") >= 47.5 and pg.locator("#lieblinge .lieb").count() <= 10
+    bad += ["Statistik Lieblingsstrecken: " + m for m in pg.evaluate(LAYOUT_JS)]
+    zl.click(); pg.wait_for_selector(".sheet #mal-liste"); assert pg.locator(".sheet #mal-liste .li").count() == 3 and pg.locator(".sheet .li:has-text('Diese Tour')").count() == 0
+    zu(pg)
+    # Leerer Zustand (Zeitraum ohne mehrfach gemachte Strecke)
+    leer = pg.evaluate("""async () => { const b = document.createElement('div'); b.append(StreckenUI.lieblinge([])); document.body.append(b); const t0 = Date.now(); while (!b.querySelector('#lieblinge-leer') && Date.now() - t0 < 20000) await new Promise(r => setTimeout(r, 50)); const s = b.innerText; b.remove(); return s; }""")
+    assert "Lieblingsstrecken" in leer and "Noch keine Strecke mehrfach gemacht" in leer, leer
+    # ausgeblendete Touren zählen nicht: eine ausgeblendet → „2×“, zwei ausgeblendet → nichts
+    pg.evaluate("async id => { const t = await DB.get('tours', id); t.hidden = true; await Tours.save(t); }", ids["Seeumrundung A"])
+    go(pg, "#/", "a.tour"); pg.wait_for_selector("a.tour .mal"); z = pg.locator("a.tour", has_text="Seeumrundung B"); assert z.locator(".mal").inner_text().strip() == "2×", z.inner_text()
+    go(pg, "#/tour/" + ids["Seeumrundung B"], "#mal"); assert pg.inner_text("#mal").strip() == "Diese Strecke hast du 2-mal gemacht"
+    pg.evaluate("async id => { const t = await DB.get('tours', id); t.hidden = true; await Tours.save(t); }", ids["Seeumrundung C"])
+    go(pg, "#/tour/" + ids["Seeumrundung B"], ".tourp .kpis.big"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(900); assert pg.locator("#mal").count() == 0
+    go(pg, "#/", "a.tour"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(900)
+    assert pg.locator("a.tour", has_text="Seeumrundung B").locator(".mal").count() == 0
+    pg.evaluate("async ids => { for (const k of ['Seeumrundung A', 'Seeumrundung C']) { const t = await DB.get('tours', ids[k]); t.hidden = false; await Tours.save(t); } }", ids)
+    # Zwischenspeicher: nach dem Rechnen steht der Stand in der Datenbank; ein neuer Aufruf ohne Änderung rechnet nicht neu
+    pg.evaluate("Tours._str = null; Tours._strLauf = null"); r = pg.evaluate("""async () => { const t0 = performance.now(); const s = await Tours.strecken(); const a = performance.now() - t0; const kv = await DB.kvGet('streckenGruppen', null);
+      return { sig: s.sig === Strecken.signatur(await Tours.list()), kv: !!kv && kv.sig === s.sig && kv.gruppen.length >= 1, ms: a }; }""")
+    assert r["sig"] and r["kv"], r
+    # Zeit mit 2000 Touren (1200 einzeln, 200 Strecken mit 2 bis 9 Läufen), Tourenliste und Statistik bleiben bedienbar
+    r = pg.evaluate("""async () => {
+      let rs = 4242; const rnd = () => { rs = (rs + 0x6D2B79F5) | 0; let t = Math.imul(rs ^ (rs >>> 15), 1 | rs); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const LA = 44.0, LO = 7.0, kx = Math.cos(LA * Math.PI / 180) * 111195, plaetze = Array.from({ length: 25 }, () => [rnd() * 40000, rnd() * 40000]);
+      const route = () => { let [x, y] = plaetze[Math.floor(rnd() * plaetze.length)], a = rnd() * 6.28; const v = [[x, y]]; for (let i = 0, k = 4 + Math.floor(rnd() * 5); i < k; i++) { a += (rnd() - 0.5) * 2.2; const l = 500 + rnd() * 1200; x += Math.cos(a) * l; y += Math.sin(a) * l; v.push([x, y]); } return v; };
+      const linie = (xy, schritt, seed) => { let r = seed; const q = () => { r = (r + 0x6D2B79F5) | 0; let t = Math.imul(r ^ (r >>> 15), 1 | r); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 - 0.5; };
+        const o = [[xy[0][0], xy[0][1]]]; for (let i = 1; i < xy.length; i++) { const [x0, y0] = xy[i - 1], [x1, y1] = xy[i], n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / schritt)); for (let k = 1; k <= n; k++) o.push([x0 + (x1 - x0) * k / n + 8 * q(), y0 + (y1 - y0) * k / n + 8 * q()]); }
+        return o.map(([x, y]) => ({ lat: LA + y / 111195, lon: LO + x / kx })); };
+      const neu = [], mk = (xy, id, tag, rueck, seed) => { const pts = linie(rueck ? xy.slice().reverse() : xy, 6 + seed % 7, seed), bb = Geo.bbox(pts), st = Geo.stats(pts), s0 = 1500000000000 + tag * 86400000;
+        const t = { id, name: 'Mass ' + id, sport: 'hike', status: 'done', start: s0, end: s0 + 3600000, dur: 3600, moving: 3500, dist: st.dist, up: 0, down: 0, lat: pts[0].lat, lon: pts[0].lon, bbox: bb, src: 'file', srcId: '', note: '', fav: false, hidden: false, timed: true, created: s0, calcV: Tours.CALC };
+        neu.push([t, { id, lat: pts.map(p => p.lat), lon: pts.map(p => p.lon), ele: pts.map(() => 500), t: pts.map((p, i) => s0 + i * 5000), seg: pts.map(() => 0) }]); return id; };
+      const plan = []; let n = 0;
+      for (let i = 0; i < 1200; i++) mk(route(), 'mass-e' + i, i % 700, false, 1000 + i);
+      for (let i = 0; i < 200; i++) { const xy = route(), k = 2 + Math.floor(rnd() * 8), g = []; for (let j = 0; j < k && neu.length < 2000; j++) g.push(mk(xy, 'mass-s' + i + '-' + j, (i * 7 + j * 41) % 900, j % 3 === 1, 5000 + i * 10 + j)); if (g.length > 1) plan.push(g.sort().join('+')); }
+      for (const [t, k] of neu) { await DB.put('tours', t); await DB.put('tracks', k); }
+      Tours.invalidate(); Tours._str = null; Tours._strLauf = null; await DB.kvSet('streckenGruppen', null);
+      // Bedienbarkeit messen: größter Abstand zwischen zwei Takten eines 10-ms-Zeitgebers während der Rechnung
+      let last = performance.now(), max = 0; const iv = setInterval(() => { const n2 = performance.now(); max = Math.max(max, n2 - last); last = n2; }, 10);
+      const t0 = performance.now(); const info = await Tours.strecken(); const ms = performance.now() - t0; clearInterval(iv);
+      const gefunden = info.gruppen.filter(g => g.some(i => i.startsWith('mass-'))).map(g => g.slice().sort().join('+')).sort().join(' | ');
+      const t1 = performance.now(); const info2 = await Tours.strecken(); const ms2 = performance.now() - t1;
+      return { n: neu.length, ms: Math.round(ms), max: Math.round(max), gleich: gefunden === plan.sort().join(' | '), anz: info.gruppen.length, plan: plan.length, ms2: Math.round(ms2) }; }""")
+    print(f"2.29.0: Strecken im Browser: {r['n']} synthetische Touren, Gruppierung {r['ms']} ms, größter Takt-Abstand der Oberfläche {r['max']} ms, erneuter Aufruf {r['ms2']} ms")
+    assert r["gleich"] and r["ms2"] < 50, r
+    assert r["ms"] < 60000 and r["max"] < 250, r
+    # Liste mit 2000 Touren: erscheint sofort, Kennzeichen kommen nach; Filter erst nach der Rechnung
+    pg.evaluate("TourUI.filter.zeilen = 100; Object.assign(TourUI.filter, { mehrfach: false, sort: '' })")
+    for kalt in (True, False):      # kalt: nichts gespeichert (erster Aufruf nach einem Import); warm: Stand aus der Datenbank (Neustart der App)
+        pg.evaluate("async kalt => { Tours._str = null; Tours._strLauf = null; if (kalt) await DB.kvSet('streckenGruppen', null); }", kalt)
+        go(pg, "#/mehr", "#view"); pg.wait_for_function("() => !Nav._busy")
+        pg.evaluate("() => { window.__t0 = performance.now(); location.hash = '#/'; }"); pg.wait_for_selector("a.tour")
+        t_liste = pg.evaluate("() => performance.now() - window.__t0"); pg.wait_for_selector("a.tour .mal", timeout=60000); t_mal = pg.evaluate("() => performance.now() - window.__t0")
+        print(f"2.29.0: Tourenliste mit {r['n']}+ Touren ({'kalt, ohne gespeicherten Stand' if kalt else 'warm, Stand aus der Datenbank'}): Zeilen nach {t_liste:.0f} ms, Kennzeichen nach {t_mal:.0f} ms")
+        assert t_liste < 3000, t_liste
+    assert pg.locator("a.tour").count() <= 101 and pg.locator("#f-mehrfach").count() == 1
+    bad += ["Tourenliste mit vielen Touren: " + m for m in pg.evaluate(LAYOUT_JS)]
+    # aufräumen
+    pg.evaluate("async () => { const l = await DB.all('tours'); for (const t of l) if (t.id.startsWith('mass-')) { await DB.del('tours', t.id); await DB.del('tracks', t.id); } Tours.invalidate(); Tours._str = null; await DB.kvSet('streckenGruppen', null); }")
+    pg.evaluate("async ids => { for (const k of Object.keys(ids)) await Tours.remove(ids[k], { stein: false }); Tours.invalidate(); Tours._str = null; }", ids)
+    pg.evaluate("Object.assign(TourUI.filter, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' })")
+    print("2.29.0: Strecken: Tourseite (Hinweis, Liste, Vergleich), Tourenliste (Kennzeichen, Filter, Häufigkeit), Statistik (Lieblingsstrecken), ausgeblendete Touren, Zwischenspeicher ok")
+    return bad
+
+
 def planung_doppelt_2243(pg):
     """2.24.3: Dieselbe Strecke zweimal von außen als geplante Tour geöffnet: die zweite wird übersprungen („schon vorhanden: „Name““, Liste „Beim Import übersprungen“);
     schon doppelt vorhandene geplante Touren stehen in „Doppelte Touren prüfen“ und lassen sich dort und in der Liste „Geplant“ löschen. Gibt Layoutfehler zurück."""
@@ -6226,7 +6359,7 @@ def main():
         li_bad = loeschen_import_2241(pg) + planung_doppelt_2243(pg) + ordner_2250(pg)      # 2.25.0: Ordner; 2.24.1: geplante Touren löschen; Doppelt-Prüfung beim Import; 2.24.3: geplante Touren doppelt
         panorama_280(pg)
         neu = neue_funktionen(pg)
-        fu_bad = fuehrer(pg) + namen_2260(pg) + schon_gelaufen_2280(pg)      # 2.27.0: Tournamen an den Wanderführer angleichen; 2.28.0: Schon gelaufen
+        fu_bad = fuehrer(pg) + namen_2260(pg) + schon_gelaufen_2280(pg) + strecken_2290(pg)      # 2.27.0: Tournamen an den Wanderführer angleichen; 2.28.0: Schon gelaufen; 2.29.0: Strecken
 
         # Kachelfoto: auch bei lauter Personenfotos und bei einer früher gemerkten Zeichnung kommt ein Foto (2.3.1)
         k = pg.evaluate("""async () => {

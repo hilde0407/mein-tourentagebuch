@@ -742,3 +742,10 @@ body:has(.sheet-back.on) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 
 .fu-nrow input{margin-top:2px;width:24px;height:24px}
 .fu-ntx{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}.fu-ntx small{color:var(--muted)}.fu-ntx b{font-weight:700}
 .fu-nbar{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+
+/* 2.29.0: Strecken – Kennzeichen „3×“ in der Tourenliste, Hinweis auf der Tourseite, Lieblingsstrecken in der Statistik */
+.met .mal{display:inline-flex;align-items:center;gap:3px;color:var(--acc);font-weight:600}.met .mal svg{vertical-align:0}
+button.banner.mal{width:100%;border:0;font:inherit;font-weight:500;text-align:left;color:var(--ink);cursor:pointer;min-height:var(--tipp)}
+button.banner.mal .mal-t{flex:1 1 12rem;min-width:0}button.banner.mal .mal-c{flex:none;display:inline-grid;place-items:center;color:var(--muted)}
+button.li.lieb{width:100%;min-height:var(--tipp);border:0;background:transparent;font:inherit;text-align:left;color:inherit;cursor:pointer}
+#lieblinge .li-r{color:var(--acc);font-weight:700;font-variant-numeric:tabular-nums}

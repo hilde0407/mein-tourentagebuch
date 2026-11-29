@@ -102,6 +102,14 @@ def main():
             pg.evaluate("Set_.set('birthYear', '')"); go("#/stats/fitness", "#fit-year"); scan("Fitness ohne Geburtsjahr"); pg.evaluate("Set_.set('birthYear', 1975)")
             go("#/stats/ziele", "#goals .ygoal"); scan("Ziele"); pg.click("#goaladd"); pg.wait_for_selector("#goalsave"); pg.click("#goalsave"); pg.wait_for_timeout(250); scan("Ziele, Blatt"); pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_timeout(250)
             go("#/stats/rekorde", "#bestwerte .li"); pg.click("#bestwerte .seg button:has-text('Beste drei')"); pg.wait_for_timeout(300); scan("Bestwerte, beste drei"); pg.click("#bestwerte .seg button:text-is('Beste')"); pg.wait_for_timeout(200)
+            # 2.29.0: Strecke mehrfach gemacht: Kennzeichen „3×“ und Chip in der Tourenliste, Hinweis und Blatt auf der Tourseite, Lieblingsstrecken in der Statistik
+            mal = pg.evaluate("""async () => { const ids = []; for (let i = 0; i < 3; i++) { const pts = Array.from({ length: 40 }, (_, k) => ({ lat: 44.7 + k * 0.0005 + i * 0.00004, lon: 8.3 + k * 0.0004, ele: 600, t: Date.now() - (30 - i * 9) * 86400000 + k * 30000 }));
+              ids.push((await Tours.add({ name: 'Seerunde ' + i, sport: 'hike', pts, src: 'file' })).tour.id); } return ids; }""")
+            go("#/", "a.tour .mal"); pg.wait_for_selector("#f-mehrfach"); scan("Tourenliste, Kennzeichen und Chip Mehrfach gelaufen (2.29.0)")
+            pg.click("#f-mehrfach"); pg.wait_for_timeout(300); scan("Tourenliste, Mehrfach gelaufen gewählt (2.29.0)"); pg.click("#f-mehrfach")
+            go("#/tour/" + mal[1], "#mal"); scan("Tour, Hinweis Strecke mehrfach gemacht (2.29.0)")
+            pg.click("#mal"); pg.wait_for_selector("#mal-liste"); pg.wait_for_timeout(300); scan("Blatt, Diese Strecke (2.29.0)"); pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_timeout(250)
+            go("#/stats/rekorde", "#lieblinge-liste"); scan("Statistik, Lieblingsstrecken (2.29.0)")
             go("#/settings", "#set-uebersicht"); scan("Einstellungen, Übersicht (2.22.0)"); go("#/settings/persoenlich", "#homeset"); scan("Einstellungen, Startseite")
             go("#/settings/sportarten/katalog", "#akt-box"); pg.locator("#akt-katalog").scroll_into_view_if_needed(); scan("Einstellungen, Sportarten-Katalog (2.19.0)")
             go("#/settings/sportarten/statistik-gruppen", "#sg-vorschlag-berg"); pg.click("#sg-vorschlag-berg"); pg.wait_for_selector("#sg-grp-0"); pg.click("#sg-add"); pg.wait_for_timeout(250); scan("Einstellungen, Statistik-Gruppen und Favoriten (2.19.0)")      # gesperrte Sportarten, Hinweis einer unfertigen Gruppe

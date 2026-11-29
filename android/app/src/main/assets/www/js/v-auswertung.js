@@ -44,7 +44,7 @@ const Ausw = {
   rekorde(body, ts, ctx) {
     const real = ts.filter(t => t.dist > 0);
     if (!real.length) { body.append(Ausw.leerZeitraum()); return; }
-    body.append(Ausw.bestwerte(ts), Ausw.serie(((ctx && ctx.all) || ts).filter(t => !(ctx && ctx.sport) || Sports.passt(ctx.sport, t.sport))));
+    body.append(Ausw.bestwerte(ts), Ausw.serie(((ctx && ctx.all) || ts).filter(t => !(ctx && ctx.sport) || Sports.passt(ctx.sport, t.sport))), StreckenUI.lieblinge(ts));      // 2.29.0: Lieblingsstrecken
     const group = keyFn => { const m = new Map(); real.forEach(t => { const k = keyFn(t.start); const g = m.get(k) || { k, dist: 0, up: 0, n: 0, first: t.start }; g.dist += t.dist; g.up += t.up || 0; g.n++; g.first = Math.min(g.first, t.start); m.set(k, g); }); return [...m.values()]; };
     const best = (arr, f) => arr.slice().sort((a, b) => f(b) - f(a))[0];
     const days = group(Ausw.dkey), weeks = group(ms => Ausw.monday(ms).getTime()), months = group(ms => { const d = new Date(ms); return d.getFullYear() + '-' + d.getMonth(); }), yrs = group(ms => new Date(ms).getFullYear());

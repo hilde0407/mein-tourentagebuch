@@ -1,6 +1,6 @@
 'use strict';
 /* zeilen: wie viele Touren die Liste gerade zeigt (2.24.0: zuerst 100, dann „Weitere Touren anzeigen“; bleibt beim Zurückkehren aus einer Tour erhalten) */
-const TourUI = { filter: { q: '', sport: '', fav: false, planned: false, year: '', region: '', stars: '' }, zeilen: 100, SCHRITT: 100 };
+const TourUI = { filter: { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' }, zeilen: 100, SCHRITT: 100 };
 
 /** 2.24.1: Tour löschen – ein Weg für Tourseite und Planung, für gemachte und geplante Touren: dieselbe Rückfrage (Titel „Tour „…“ löschen?“, Hinweis auf die Sicherung),
     dieselbe Meldung. Gibt true zurück, wenn gelöscht wurde. Die App merkt sich das Löschen: Holen aus Komoot, Strava, Zepp oder Meine Touren und Importe legen die Tour nicht still wieder an. */
@@ -94,6 +94,8 @@ Views['/'] = async root => {
   const cells = await DB.kvGet('regionCells', {});
   const stageOf = {};      // Tour-ID → „Tag 2 · Etappe 2/5“ (kommt etwas später, weil die Zielpunkte erst gelesen werden)
   const list = h('div', { class: 'tours' }), sum = h('div', { class: 'sumline' });
+  const malN = new Map(), malG = new Map();      // 2.29.0: Tour-Kennung → wie oft die Strecke gemacht wurde / die Gruppe (kommt etwas später, nach der Rechnung im Hintergrund)
+  let malFertig = false;
   const chips = UI.chips([]);
   // Miniaturen: Foto, sonst die Strecke. Die Wahl je Tour wird gemerkt, damit die Liste beim nächsten Mal sofort steht.
   const tilebg = await DB.kvGet('tilebg', {});
@@ -110,6 +112,7 @@ Views['/'] = async root => {
   const regSel = h('select', { 'aria-label': 'Region', onchange: e => { F_.region = e.target.value; draw(); } });
   const regFld = h('label', { class: 'fld' }, 'Region', regSel);
   const starSel = h('select', { 'aria-label': 'Bewertung', id: 'filterstars', onchange: e => { F_.stars = e.target.value; draw(); } }, [['', 'Alle Bewertungen'], ['3', 'ab 3 Sternen'], ['4', 'ab 4 Sternen'], ['5', '5 Sterne']].map(([v, l]) => h('option', { value: v, selected: String(F_.stars) === v }, l)));
+  const sortSel = h('select', { 'aria-label': 'Sortierung', id: 'filtersort', onchange: e => { F_.sort = e.target.value; draw(); } }, [['', 'Neueste zuerst'], ['haeufig', 'Häufigkeit (meistgemachte Strecken zuerst)']].map(([v, l]) => h('option', { value: v, selected: F_.sort === v }, l)));
   const fbtn = h('button', { class: 'btn sm fbtn', id: 'filterbtn', onclick: filterSheet });
   const fillRegions = () => {
     const n = {}; all.forEach(t => { const r = Reisen.regionOf(t, cells); if (r) n[r] = (n[r] || 0) + 1; });
@@ -117,10 +120,10 @@ Views['/'] = async root => {
     regSel.hidden = regFld.hidden = Object.keys(n).length < 2;
   };
   function filterSheet() {
-    const s = sheet('Filter', h('div', null, h('label', { class: 'fld' }, 'Jahr', yearSel), regFld, h('label', { class: 'fld' }, 'Bewertung', starSel),
+    const s = sheet('Filter', h('div', null, h('label', { class: 'fld' }, 'Jahr', yearSel), regFld, h('label', { class: 'fld' }, 'Bewertung', starSel), h('label', { class: 'fld' }, 'Sortierung', sortSel),
       regSel.hidden ? h('p', { class: 'muted small' }, 'Regionen erscheinen hier, sobald Touren in mindestens zwei Gebieten liegen.') : null,
       h('div', { class: 'row end' },
-        h('button', { class: 'btn', onclick: () => { F_.year = ''; F_.region = ''; F_.stars = ''; yearSel.value = ''; regSel.value = ''; starSel.value = ''; draw(); } }, 'Zurücksetzen'),
+        h('button', { class: 'btn', onclick: () => { F_.year = ''; F_.region = ''; F_.stars = ''; F_.sort = ''; yearSel.value = ''; regSel.value = ''; starSel.value = ''; sortSel.value = ''; draw(); } }, 'Zurücksetzen'),
         h('button', { class: 'btn pri', id: 'filterok', onclick: () => s.close() }, 'Fertig'))));
   }
   function addMenu() {
@@ -130,35 +133,49 @@ Views['/'] = async root => {
       ['rec', 'Aufzeichnung starten', () => Nav.go('/rec'), 'Mit GPS mitschreiben', 'newrec']]);
   }
   const moreBtn = h('button', { class: 'btn', id: 'tours-mehr' });
+  const mehrChip = () => UI.chip('Mehrfach gelaufen', F_.mehrfach, () => { F_.mehrfach = !F_.mehrfach; draw(); }, { id: 'f-mehrfach' });
   const draw = keep => {
     if (keep !== true) TourUI.zeilen = TourUI.SCHRITT;      // Suche, Filter oder Auswahl geändert: wieder von vorn
     chips.innerHTML = '';
     const chip = (label, on, fn) => chips.append(UI.chip(label, on, fn));
     chip('★ Lieblingstouren', F_.fav, () => { F_.fav = !F_.fav; draw(); });      // 2.20.0: „Favoriten“ heißen nur noch die Favoriten-Sportarten
     chip('Geplant', F_.planned, () => { F_.planned = !F_.planned; draw(); });
+    if (malN.size || F_.mehrfach) chips.append(mehrChip());      // 2.29.0: erscheint, sobald es eine mehrfach gemachte Strecke gibt
     // 2.19.1: dieselbe Auswahl wie auf der Karte (StatGruppen.chipAuswahl): „Alle Sportarten“, Statistik-Gruppen, dann Sportarten mit Touren nach Kategorien, mit Farbpunkt
     const grS = StatGruppen.aktuell();
     if (F_.sport && !StatGruppen.gueltig(F_.sport, grS)) F_.sport = '';
     chips.append(...UI.sportChips(StatGruppen.chipAuswahl(all.map(t => t.sport), grS), F_.sport, k => { F_.sport = k; draw(); }));
-    const nf = (F_.year ? 1 : 0) + (F_.region ? 1 : 0) + (F_.stars ? 1 : 0);
+    const nf = (F_.year ? 1 : 0) + (F_.region ? 1 : 0) + (F_.stars ? 1 : 0) + (F_.sort ? 1 : 0);
     fbtn.innerHTML = Ico.svg('filter') + '<span>Filter</span>' + (nf ? '<i>' + nf + '</i>' : '');
     fbtn.setAttribute('aria-label', nf ? 'Filter, ' + nf + ' gesetzt' : 'Filter');
     const ql = F_.q.trim().toLowerCase();
-    const ts = all.filter(t => (F_.planned ? t.status === 'planned' : t.status !== 'planned') && StatGruppen.passt(F_.sport, t.sport, grS) && (!F_.fav || t.fav)
+    const ts = all.filter(t => (F_.planned ? t.status === 'planned' : t.status !== 'planned') && StatGruppen.passt(F_.sport, t.sport, grS) && (!F_.fav || t.fav) && (!F_.mehrfach || malN.has(t.id))
       && (!F_.year || String(new Date(t.start).getFullYear()) === String(F_.year)) && (!F_.region || Reisen.regionOf(t, cells) === F_.region) && (!F_.stars || Abgleich.sterne(t) >= +F_.stars) && (!ql || (t.name + ' ' + (t.note || '') + ' ' + Sports.label(t.sport)).toLowerCase().includes(ql)));
     list.innerHTML = '';
+    if (F_.sort === 'haeufig' && malFertig) ts.sort((a, b) => {      // 2.29.0: meistgemachte Strecken zuerst; eine Strecke bleibt beisammen, darin neueste zuerst
+      const na = malN.get(a.id) || 1, nb = malN.get(b.id) || 1; if (na !== nb) return nb - na;
+      const ga = malG.get(a.id), gb = malG.get(b.id); if (ga !== gb && ga && gb) return ga.tour.id < gb.tour.id ? -1 : 1;
+      return (b.start || 0) - (a.start || 0);
+    });
+    const nachHaeufig = F_.sort === 'haeufig' && malFertig;
     const d = ts.reduce((a, t) => a + t.dist, 0), u = ts.reduce((a, t) => a + (t.up || 0), 0);
     sum.textContent = ts.length ? `${ts.length} ${ts.length === 1 ? 'Tour' : 'Touren'} · ${F.km(d)} · ↑ ${F.m(u)}` : '';
+    if (!malFertig && (F_.sort === 'haeufig' || F_.mehrfach) && all.length) {
+      if (F_.mehrfach) { sum.textContent = ''; list.append(h('p', { class: 'muted', id: 'mehr-rechnet' }, 'Mehrfach gelaufene Strecken werden berechnet …')); return; }
+      sum.textContent += (sum.textContent ? ' · ' : '') + 'Häufigkeit wird berechnet …';
+    }
     if (!ts.length) {
       if (!all.length) list.append(welcomeHero());
+      else if (F_.mehrfach && !ql && !F_.sport && !F_.fav && !F_.planned && !nf) list.append(UI.empty({ icon: 'loop', title: 'Noch keine Strecke mehrfach gelaufen', text: 'Sobald du eine Strecke zum zweiten Mal gehst oder fährst, erscheint sie hier.', actions: [h('button', { class: 'btn', id: 'mehr-reset', onclick: () => { F_.mehrfach = false; draw(); } }, 'Filter zurücksetzen')] }));
       else if (F_.planned && !ql && !F_.sport && !F_.fav && !nf) list.append(UI.empty({ icon: 'route', title: 'Noch keine geplante Tour', text: 'Zeichne eine Route auf der Karte. Sie lässt sich später mit Ansagen nachgehen.', actions: [h('a', { class: 'btn pri', href: '#/plan' }, 'Tour planen')] }));
       else list.append(UI.empty({ icon: 'search', title: 'Keine Tour gefunden', text: 'Zu dieser Suche und diesen Filtern passt keine Tour.',
-        actions: [h('button', { class: 'btn', onclick: () => { Object.assign(F_, { q: '', sport: '', fav: false, planned: false, year: '', region: '', stars: '' }); q.value = ''; yearSel.value = ''; regSel.value = ''; starSel.value = ''; draw(); } }, 'Suche und Filter zurücksetzen')] }));
+        actions: [h('button', { class: 'btn', onclick: () => { Object.assign(F_, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' }); q.value = ''; yearSel.value = ''; regSel.value = ''; starSel.value = ''; sortSel.value = ''; draw(); } }, 'Suche und Filter zurücksetzen')] }));
       return;
     }
     const groups = []; let g = null;
     ts.forEach(t => {
-      const mo = t.start ? new Date(t.start).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) : 'Ohne Datum';
+      const mn = malN.get(t.id) || 1;
+      const mo = nachHaeufig ? (mn > 1 ? Strecken.mal(mn) + ' gemacht' : 'Nur einmal gemacht') : t.start ? new Date(t.start).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) : 'Ohne Datum';
       if (!g || g.mo !== mo) groups.push(g = { mo, ts: [] });
       g.ts.push(t);
     });
@@ -170,7 +187,7 @@ Views['/'] = async root => {
       for (const end = Math.min(items.length, gezeigt + n); gezeigt < end; gezeigt++) {
         const { t, g, kopf } = items[gezeigt];
         if (kopf) list.append(h('h3', { class: 'month' }, g.mo, h('small', null, (g.ts.length === 1 ? '1 Tour' : g.ts.length + ' Touren') + ' · ' + F.km(g.ts.reduce((a, x) => a + x.dist, 0)))));
-        const zeile = UI.tourRow(t, { io, photos: pc[t.id], stage: stageOf[t.id] });
+        const zeile = UI.tourRow(t, { io, photos: pc[t.id], stage: stageOf[t.id], mal: malN.get(t.id) });
         /* 2.24.3: geplante Touren lassen sich auch aus der Liste löschen (gleiche Rückfrage und Meldung wie auf der Tourseite) */
         if (t.status !== 'planned') list.append(zeile);
         else list.append(h('div', { class: 'trow', 'data-id': t.id }, zeile,
@@ -187,6 +204,15 @@ Views['/'] = async root => {
     h('div', { class: 'filters', hidden: !all.length }, h('div', { class: 'row' }, q, fbtn), chips, sum), list);      // 2.24.0: ohne Touren nur der Willkommens-Leerzustand, keine Suche, Filter und Karte
   fillRegions(); draw(true);
   let gone = false;
+  // 2.29.0: Gruppen „gleiche Strecke“ (einmal für den ganzen Bestand, im Hintergrund): die Liste steht schon, Kennzeichen „3×“, der Filter „Mehrfach gelaufen“ und die Sortierung kommen nach
+  if (all.some(t => t.status !== 'planned')) Tours.streckenGruppen().then(au => {
+    if (gone) return;
+    malFertig = true;
+    if (au) au.byTour.forEach((g, id) => { malN.set(id, g.n); malG.set(id, g); });
+    if (F_.mehrfach || F_.sort === 'haeufig') { draw(true); return; }
+    list.querySelectorAll('a.tour').forEach(a => { const n = malN.get(a.getAttribute('href').split('/').pop()), met = a.querySelector('.met'); if (n > 1 && met && !met.querySelector('.mal')) met.append(StreckenUI.kennzeichen(n)); });
+    if (malN.size && !chips.querySelector('#f-mehrfach') && chips.children[1]) chips.children[1].after(mehrChip());
+  }).catch(() => { malFertig = true; });
   Reisen.resolveRegions(all, cells, () => { if (!gone) { fillRegions(); if (F_.region) draw(true); } }, () => gone);
   // Etappen („Tag 2 · Etappe 2/5“) kommen später: nur die betroffenen Zeilen ergänzen, die Liste nicht noch einmal aufbauen (2.24.0)
   Reisen.multiday(all).then(ms => { if (gone || !ms.length) return; ms.forEach(r => r.tours.forEach(q => {
@@ -291,6 +317,9 @@ Views['/tour'] = async (root, [id]) => {
       h('a', { class: 'sg-l', id: 'schon-l', href: '#/tour/' + hw.erste.id }, hw.haupt),
       hw.weitere ? h('button', { class: 'btn sm', id: 'schon-mehr', onclick: liste }, '+ ' + hw.weitere + ' weitere') : null));
   }).catch(() => {});
+  /** 2.29.0: Gemachte Tour – wie oft habe ich diese Strecke gemacht? Ruhiger Hinweis „Diese Strecke hast du 3-mal gemacht“, Tipp öffnet die Liste aller Touren der Strecke. Ohne weitere Treffer unsichtbar. */
+  const malBox = h('div', { id: 'mal-box' });
+  if (t.status !== 'planned') StreckenUI.hinweis(malBox, t).catch(() => {});
   const note = h('textarea', { rows: 3, 'aria-label': 'Notiz', placeholder: 'Was war besonders an dieser Tour?', onchange: async e => { t.note = e.target.value; await Tours.save(t); toast('Notiz gespeichert'); } }, t.note || '');
   const src = t.src && t.src !== 'file' ? (Tours.QUELLE[t.src] || t.src) : '';
   // Hilfen aus „Meine Touren“: gelaufene Tour → Rückblick bzw. Plan und Ergebnis; geplante Tour → Passt die Tour zu mir?, Notizen & Quellen
@@ -307,7 +336,7 @@ Views['/tour'] = async (root, [id]) => {
     stageBox,
     Fix.suspicious(t) && !t.elevFix && !t.elevSrc ? UI.banner('Der Aufstieg wirkt zu hoch (' + F.m(t.up) + ' auf ' + F.km(t.dist) + ').', [h('button', { class: 'btn pri sm', id: 'fixbanner', onclick: fixEle }, 'Höhe korrigieren')]) : null,
     t.status === 'planned' ? UI.banner('Geplante Tour', [h('a', { class: 'btn pri sm', href: '#/plan/' + t.id }, 'Im Planer öffnen'), h('button', { class: 'btn sm', onclick: () => startWith(t, pts) }, '● Mit Ansagen starten')]) : null,
-    schonBox,
+    schonBox, malBox,
     (t.tags || []).length ? h('div', { class: 'chips wrap' }, t.tags.map(g => h('a', { class: 'chip', href: '#/album/' + encodeURIComponent(g) }, g))) : null,
     t.status === 'planned' ? null : rateBox(), main, more, mtInfo(), imBuch,
     ranBy ? h('a', { class: 'banner', id: 'ranby', href: '#/tour/' + ranBy.id }, 'Gelaufen am ' + F.date(ranBy.start) + ': ' + ranBy.name) : null,
