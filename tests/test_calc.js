@@ -1662,6 +1662,42 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     && !M.fortsetzbar({ da: true, running: false, ende: 'relogin', fertig: 1, n: 9 }) && !M.fortsetzbar(null) && !M.fortsetzbar([]), 'nicht fortsetzbar');
 })();
 
+/* ---------- 2.28.1 Fotos mit Personen (calc-personen.js): Gilt „mit Person“, wann neu geprüft wird, Handwahl, Diagnose, Zusammenspiel mit Komoot-Paket und Bild teilen ---------- */
+(() => {
+  const PC = require(W + 'calc-personen.js'), K = require(W + 'calc-komoot.js'), T = require(W + 'calc-teilen.js');
+  ok(PC.VERSION === 2, 'Stand der Erkennung 2 (gleich FacePlan.VERSION)');
+  // Gilt als „mit Person“: Erkennung, Handwahl vor Erkennung
+  ok(PC.mitPerson({ faces: 1, fv: 2 }) && PC.mitPerson({ faces: 3 }) && !PC.mitPerson({ faces: 0 }) && !PC.mitPerson({}) && !PC.mitPerson({ faces: -1 }) && !PC.mitPerson(null), 'mitPerson aus der Erkennung');
+  ok(PC.mitPerson({ faces: 0, fman: true }) && !PC.mitPerson({ faces: 2, fman: false }) && PC.mitPerson({ faces: 2, fman: true }) && !PC.mitPerson({ fman: false }), 'Handwahl gilt immer');
+  // Wann neu geprüft wird
+  ok(PC.braucht({}) && PC.braucht({ faces: null }) && PC.braucht({ faces: -1, fv: 2 }), 'nie geprüft oder Fehler: prüfen');
+  ok(PC.braucht({ faces: 0 }) && PC.braucht({ faces: 0, fv: 1 }) && !PC.braucht({ faces: 0, fv: 2 }), '„0“ nach altem Stand einmal neu, nach neuem nicht');
+  ok(!PC.braucht({ faces: 2 }) && !PC.braucht({ faces: 2, fv: 1 }), 'früherer Treffer bleibt');
+  ok(!PC.braucht({ faces: 0, fman: false }) && !PC.braucht({ fman: true }) && !PC.braucht({ video: true }) && !PC.braucht(null), 'Handwahl und Videos nie prüfen');
+  // Ergebnis der Hülle
+  ok(JSON.stringify(PC.ergebnis(0)) === '{"faces":0,"fv":2}' && PC.ergebnis(2).faces === 2 && PC.ergebnis(9).faces === 4, 'Ergebnis speichern, höchstens 4');
+  ok(PC.ergebnis(-1) === null && PC.ergebnis(NaN) === null && PC.ergebnis('x') === null && PC.ergebnis(undefined) === null, 'Fehler wird nicht gemerkt');
+  ok(!PC.braucht(Object.assign({ faces: 0 }, PC.ergebnis(0))), 'nach der Prüfung nicht noch einmal');
+  ok(PC.handwahl(true).fman === true && PC.handwahl(0).fman === false, 'Handwahl');
+  // Texte
+  ok(PC.hinweis({ faces: 1 }) === 'Gesicht erkannt – Rechte der Personen beachten' && PC.hinweis({ fman: true }) === 'Von dir als Person markiert – Rechte der Personen beachten' && PC.hinweis({ faces: 1, fman: false }) === '' && PC.hinweis({}) === '', 'Hinweistexte');
+  ok(PC.korrektur({ faces: 1 }) === 'Keine Person' && PC.korrektur({}) === 'Person markieren' && PC.korrekturLabel({}, 'a.jpg') === 'Foto a.jpg: Person markieren', 'Korrekturknopf');
+  // Vorschlag „alle ohne Personen“
+  const fo = [{ id: 'a', faces: 0, fv: 2 }, { id: 'b', faces: 2 }, { id: 'c' }, { id: 'v', video: true }, { id: 'd', faces: 0, fman: true }, { id: 'e', faces: 3, fman: false }];
+  ok(PC.ohnePersonIds(fo).join() === 'a,c,e', 'ohne Personen: ' + PC.ohnePersonIds(fo).join());
+  ok(PC.ohnePersonIds(Array.from({ length: 90 }, (_, i) => ({ id: 'p' + i })), 60).length === 60 && PC.ohnePersonIds(null).length === 0, 'höchstens 60');
+  const st = PC.stand(fo); ok(st.n === 5 && st.mit === 2 && st.hand === 1 && st.offen === 1, 'Stand: ' + JSON.stringify(st));
+  // Komoot-Paket und Bild teilen folgen derselben Regel
+  ok(K.vorgabe(fo).gesicht.join() === 'b,d' && K.ohneGesicht(fo).join() === 'a,c,e', 'Komoot: Handwahl zählt');
+  ok(T.ohneGesicht({ faces: 2, fman: false }) === true && T.ohneGesicht({ faces: 0, fman: true }) === false && T.ohneGesicht({ faces: 1 }) === false && T.ohneGesicht({}) === true, 'Bild teilen: Handwahl zählt');
+  // Diagnose
+  const d0 = PC.diagnose({ n: 0, v: 2, w: 2400, h: 1800, geprueft: '1600x1200', durchgaenge: 11, ms: 850, abgebrochen: false, treffer: [] });
+  ok(d0[0] === 'Kein Gesicht gefunden.' && /1600x1200/.test(d0[1]) && /0,9 s/.test(d0[1]) && /nur Gesichter von vorn/.test(d0[d0.length - 1]), 'Diagnose ohne Treffer: ' + d0.join(' | '));
+  const d1 = PC.diagnose({ n: 2, w: 2400, h: 1800, geprueft: '1600x1200', durchgaenge: 4, ms: 2300, abgebrochen: true, treffer: [{ x: .3, y: .4, r: .02, c: .62, stufe: 'Ausschnitt' }, { x: .7, y: .4, r: .03, c: .5, stufe: 'ganz 960' }] });
+  ok(d1[0] === '2 Gesichter gefunden.' && d1.some(z => /Zeitgrenze/.test(z)) && d1.some(z => z === '1. Gesicht: Sicherheit 62 %, Ausschnitt.') && !d1.some(z => /von vorn/.test(z)), 'Diagnose mit Treffern: ' + d1.join(' | '));
+  ok(PC.diagnose({ n: -1, fehler: 'Foto nicht lesbar' })[0] === 'Das Foto konnte nicht geprüft werden (Foto nicht lesbar).' && PC.diagnose(null).length === 1, 'Diagnose bei Fehler');
+})();
+
 /* ---------- 2.18.0 Komoot-Paket und Pins in der GPX (calc-komoot.js): Säubern, Maskieren, Wegpunkte, GPX 1.1, README, Manifest, EXIF ---------- */
 (() => {
   const K = require(W + 'calc-komoot.js');

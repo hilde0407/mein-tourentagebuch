@@ -10,7 +10,6 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.media.FaceDetector;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -702,6 +701,7 @@ public class MainActivity extends Activity {
                 return out.toString();
             }
             case "photoFaces": return photoFaces(a.optString("id"));
+            case "photoFacesInfo": return FaceScan.info(this, a.optString("id"));      // 2.28.1: Diagnose „Erkennung testen“
             case "deletePhoto": Photos.delete(this, a.optString("id")); return "true";
             case "photoPrints": return Photos.prints(this, a.getJSONArray("ids")).toString();      // 2.14.0: Abdruck und Größe gespeicherter Fotos/Videos
             /* ---- 2.18.0: Fotos und Videos mit Meine Touren abgleichen (MtMedien / MtTransfer); die Oberfläche ruft das nur bei „Mit Meine Touren zusammenarbeiten“ auf ---- */
@@ -1039,31 +1039,8 @@ public class MainActivity extends Activity {
         for (String d : dirs) scanTree(tree, d, since, out, depth + 1);
     }
 
-    /** Zählt Gesichter im Vorschaubild (0..4), damit Kachel- und Startseiten-Hintergründe keine formatfüllenden Personen zeigen. "-1" bei jedem Fehler. */
-    private String photoFaces(String id) {
-        Bitmap bm = null;
-        try {
-            File f = new File(Photos.thumbDir(this), id + ".jpg");
-            if (id.isEmpty() || id.contains("/") || !f.isFile()) return "-1";
-            BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inPreferredConfig = Bitmap.Config.RGB_565;   // der FaceDetector verlangt RGB_565
-            bm = BitmapFactory.decodeFile(f.getAbsolutePath(), o);
-            if (bm == null) return "-1";
-            if (bm.getWidth() % 2 != 0) {                   // ... und eine gerade Breite
-                Bitmap s = Bitmap.createScaledBitmap(bm, bm.getWidth() - 1, bm.getHeight(), true);
-                if (s != bm) bm.recycle();
-                bm = s;
-                if (bm.getConfig() != Bitmap.Config.RGB_565) { Bitmap c = bm.copy(Bitmap.Config.RGB_565, false); bm.recycle(); bm = c; }
-            }
-            if (bm == null || bm.getWidth() % 2 != 0) return "-1";
-            FaceDetector.Face[] faces = new FaceDetector.Face[4];
-            return String.valueOf(new FaceDetector(bm.getWidth(), bm.getHeight(), 4).findFaces(bm, faces));
-        } catch (Throwable e) {
-            return "-1";
-        } finally {
-            if (bm != null && !bm.isRecycled()) bm.recycle();
-        }
-    }
+    /** Zählt Gesichter (0..4) im gespeicherten Foto: ganzes Bild und Ausschnitte (FaceScan, ab 2.28.1). "-1" bei jedem Fehler. */
+    private String photoFaces(String id) { return FaceScan.count(this, id); }
 
     private String httpCall(JSONObject a) throws Exception {
         Request.Builder rb = new Request.Builder().url(a.getString("url"));

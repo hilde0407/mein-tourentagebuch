@@ -875,7 +875,7 @@ Alle Wege, Daten aus der App herauszubringen, sind **ausdrücklich** und **ohne 
 | **Tour als Bild** | Tour → ⋮ → **Als Bild teilen …** | Bildkarte mit Karte, Profil und bis zu drei Fotos; **Hochformat** (1080 × 1350) oder **Quadrat** (1080 × 1080), **Fotos einbeziehen**; **Teilen …** und – ab Android 10 – **In Galerie speichern** (Pictures/Tourentagebuch) |
 | **Zusammenfassung** | Tour → ⋮ → **Zusammenfassung teilen** | Name, Datum, Strecke, Aufstieg und Dauer als Text |
 | **GPX-Datei** | Tour → ⋮ → **Als GPX exportieren** (auch in der Planung) | Strecke als GPX-Datei |
-| **Komoot-Paket** | Tour → ⋮ → **Komoot-Paket …** | ZIP-Datei zum Selbst-Hochladen bei Komoot (Strecke mit Pins, auf Wunsch **Notiz** und ausgewählte **Fotos**, Anleitung); „Alle ohne Gesicht wählen“, **Ort im Foto behalten** (Vorgabe aus), höchstens 60 Fotos. Es wird nichts an Komoot gesendet. Zu den Rechten: Nimm nur Fotos, die du selbst gemacht hast |
+| **Komoot-Paket** | Tour → ⋮ → **Komoot-Paket …** | ZIP-Datei zum Selbst-Hochladen bei Komoot (Strecke mit Pins, auf Wunsch **Notiz** und ausgewählte **Fotos**, Anleitung); „Alle ohne Personen wählen“ und „Person markieren“ / „Keine Person“ je Foto, **Ort im Foto behalten** (Vorgabe aus), höchstens 60 Fotos. Es wird nichts an Komoot gesendet. Zu den Rechten: Nimm nur Fotos, die du selbst gemacht hast |
 | **Jahr als Bild** | Jahresrückblick → **Als Bild teilen** | Karte mit den wichtigsten Zahlen, ohne Tournamen und Orte |
 | **Jahr als PDF** | Jahresrückblick → **Als PDF exportieren** | Deckblatt mit den Zahlen, dann eine Zeile je Tour; mit **Mit Foto je Tour** (Vorgabe aus) ein kleines Bild je Tour |
 | **Wanderführer** | Wanderführer → **Wanderführer exportieren** | Datei mit Büchern und Buchtouren ([Kapitel 9](#k9)) |

@@ -30,20 +30,12 @@ function previewSvg(pts, color, box) {
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path d="${d}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>${ends}</svg>`;
 }
 
-/** Erstes Foto der Tour ohne erkanntes Gesicht (höchstens 12 prüfen; -1 = unbekannt zählt als brauchbar). Sind es nur Personenfotos, das erste; null nur ohne Fotos. */
+/** Erstes Foto der Tour ohne erkannte oder markierte Person (höchstens 12 prüfen; unbekannt zählt als brauchbar). Sind es nur Personenfotos, das erste; null nur ohne Fotos. */
 async function pickPhoto(tid) {
   const ps = (await DB.byIndex('photos', 'tour', tid)).filter(p => !p.video).sort((a, b) => a.ts - b.ts);
   for (const p of ps.slice(0, 12)) {
-    let n = p.faces;
-    if (n == null) {
-      try {
-        n = parseInt(await Native.call('photoFaces', { id: p.id }), 10);
-        if (isNaN(n)) n = -1;
-        const cur = await DB.get('photos', p.id);   // frisch lesen, damit keine zwischenzeitliche Änderung überschrieben wird
-        if (cur) { cur.faces = n; await DB.put('photos', cur); }
-      } catch (e) { n = -1; }                        // keine Hülle / Fehler: nicht merken, später neu versuchen
-    }
-    if (!(n >= 1)) return p;
+    if (PersonenCalc.braucht(p) && Native.available()) await Personen.erkenne(p);      // 2.28.1: gemerkt am Foto (frisch gelesen); Fehler: nicht merken, später neu versuchen
+    if (!PersonenCalc.mitPerson(p)) return p;
   }
   return ps[0] || null;      // lauter Personenfotos: lieber eins zeigen als nur die Strecke (die Tour hat ja Fotos)
 }

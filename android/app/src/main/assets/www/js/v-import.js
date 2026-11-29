@@ -524,7 +524,8 @@ Views['/settings'] = async (root, args) => {
         UI.toggle('Auf neue Version prüfen', Set_.get('updateCheck') !== false, v => Set_.set('updateCheck', !!v), { id: 'set-update' }),
         h('h4', { id: 'upd-h' }, 'Jetzt auf neue Version prüfen'), Update.zeile()),
       karte('set-k-ueber', 'set-ueber-h', 'Version und Lizenzen', 'Mein Tourentagebuch ' + (window.MTApp ? MTApp.version() : '(Browser)') + ' · Kartendaten © OpenStreetMap-Mitwirkende · Leaflet (BSD-2), fflate (MIT), OkHttp (Apache-2.0), smbj (Apache-2.0)',
-        window.MTApp ? h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onclick: () => { const s = sheet('Protokoll', h('pre', { class: 'log' }, MTApp.logText() || '(leer)')); void s; } }, 'Protokoll')) : null),
+        window.MTApp ? h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onclick: () => { const s = sheet('Protokoll', h('pre', { class: 'log' }, MTApp.logText() || '(leer)')); void s; } }, 'Protokoll'),
+          h('button', { class: 'btn sm', id: 'set-face-test', onclick: () => Personen.diagnose() }, 'Gesichtserkennung testen …')) : null),
       karte('set-k-wipe', 'set-wipe-h', 'Alle Daten löschen', 'Touren, Spuren und Foto-Einträge werden unwiderruflich von diesem Handy gelöscht. Vorher eine Sicherung machen.',
         h('div', { class: 'row wrap' }, h('button', { class: 'btn sm danger', id: 'set-wipe', onclick: wipe }, 'Alle Daten löschen')))], 'info'),
   ];

@@ -4014,6 +4014,87 @@ def komootpaket_2180(pg):
     return bad
 
 
+def personen_2281(pg):
+    """2.28.1: Fotos mit Personen. Die Hülle ist nachgestellt (photoFaces / photoFacesInfo): (a) Fotos mit „0“ nach altem Stand oder ohne Angabe werden einmal neu
+    geprüft (nicht: neuer Stand, frühere Treffer), das Ergebnis samt Stand (fv) bleibt am Foto; (b) Hinweis nur bei Person; (c) Korrektur von Hand je Kachel
+    („Keine Person“ / „Person markieren“), gilt in „Alle ohne Personen wählen“, wählt das Foto nicht an oder ab, bleibt nach erneutem Öffnen und wird nie
+    von der Erkennung überschrieben; (d) Diagnose „Gesichtserkennung testen“ in den Einstellungen mit Kreisen und Zahlen; (e) Blatt bei 360 px, hell und dunkel."""
+    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    bad = []
+    bild = kp_jpg(800, 600, (90, 160, 90), gps=False)
+    pg.route("**/photo/pe*", lambda r: r.fulfill(status=200, body=bild, content_type="image/jpeg"))
+    pg.route("**/thumb/pe*", lambda r: r.fulfill(status=200, body=bild, content_type="image/jpeg"))
+    ids = ["pe1aaaaaaaaaaaaaaaaa", "pe2aaaaaaaaaaaaaaaaa", "pe3aaaaaaaaaaaaaaaaa", "pe4aaaaaaaaaaaaaaaaa"]
+    pg.evaluate("""() => { const c0 = window.MTApp.call; window.__pcall0 = c0; window.__pf = { calls: [], zahl: { pe1aaaaaaaaaaaaaaaaa: 1, pe2aaaaaaaaaaaaaaaaa: 0 }, info: [] };
+      window.MTApp.call = (id, m, a) => {
+        const o = JSON.parse(a || '{}'), P = window.__pf;
+        if (m !== 'photoFaces' && m !== 'photoFacesInfo') return c0.call(window.MTApp, id, m, a);
+        P.calls.push([m, o.id]);
+        const r = m === 'photoFaces' ? String(P.zahl[o.id] == null ? -1 : P.zahl[o.id])
+          : JSON.stringify({ n: 1, v: 2, w: 2400, h: 1800, geprueft: '1600x1200', durchgaenge: 11, ms: 1234, abgebrochen: false, frueh: false, treffer: [{ x: 0.3, y: 0.4, r: 0.01, c: 0.62, stufe: 'Ausschnitt' }] });
+        setTimeout(() => window.__mtcb(+id, true, r), 5);
+      }; }""")
+    tid = pg.evaluate("""async ids => {
+      const T0 = Date.UTC(2026, 9, 3, 8), pts = Array.from({ length: 30 }, (_, i) => ({ lat: 47.4 + i * 0.0004, lon: 11.2 + i * 0.0002, ele: 800 + i * 4, t: T0 + i * 60000 }));
+      const t = (await Tours.add({ name: 'Personen Runde', sport: 'hike', pts, src: 'file', force: true })).tour;
+      const ph = (id, min, extra) => DB.put('photos', Object.assign({ id, name: id + '.jpg', ts: T0 + min * 60000, lat: null, lon: null, w: 800, h: 600, src: 'galerie', tour: t.id, pos: 'none', note: '' }, extra));
+      await ph(ids[0], 5, { faces: 0 });                  // alter Stand: „0“ -> neu prüfen, jetzt 1 gefunden
+      await ph(ids[1], 10, {});                           // nie geprüft -> prüfen, 0 gefunden
+      await ph(ids[2], 15, { faces: 2, fv: 2 });          // schon Treffer, nicht erneut prüfen
+      await ph(ids[3], 20, { faces: 0, fv: 2 });          // neuer Stand: nicht erneut prüfen
+      Tours.invalidate(); return t.id; }""", ids)
+    menue = lambda: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", tid), pg.wait_for_selector(".tourp h1"), pg.click("button[aria-label=Aktionen]"), pg.wait_for_selector(".sheet .menu"))
+    kachel = lambda i: f"#kp-fotos .kp-f[data-id={ids[i]}]"
+    foto = lambda i: pg.evaluate("id => DB.get('photos', id)", ids[i])
+    try:
+        menue(); pg.click("#kp-menu"); pg.wait_for_selector("#kp-go")
+        pg.wait_for_function("() => document.querySelectorAll('#kp-fotos .kp-g').length === 2", timeout=20000)      # die Prüfung läuft im Hintergrund und zeichnet neu
+        calls = pg.evaluate("window.__pf.calls"); assert set(c[1] for c in calls) == set(ids[:2]) and all(c[0] == "photoFaces" for c in calls), calls      # nur die beiden ohne aktuellen Stand
+        assert [foto(i).get("faces") for i in range(4)] == [1, 0, 2, 0] and [foto(i).get("fv") for i in range(4)] == [2, 2, 2, 2], [foto(i) for i in range(4)]
+        assert pg.locator(kachel(0) + " .kp-g").inner_text() == "Gesicht erkannt – Rechte der Personen beachten" and pg.locator(kachel(2) + " .kp-g").count() == 1
+        assert pg.locator(kachel(1) + " .kp-g").count() == 0 and pg.locator(kachel(3) + " .kp-g").count() == 0
+        assert "Wanderer von hinten" in pg.inner_text("#kp-erkennung") and "Person markieren" in pg.inner_text("#kp-erkennung")
+        assert [pg.locator(kachel(i) + " .kp-k").inner_text() for i in range(4)] == ["Keine Person", "Person markieren", "Keine Person", "Person markieren"]
+        # Korrektur: Person → „Keine Person“ (wählt nicht an), keine Person → „Person markieren“
+        pg.click(kachel(2) + " .kp-k"); pg.wait_for_function("id => !document.querySelector('#kp-fotos .kp-f[data-id=' + id + '] .kp-g')", arg=ids[2])
+        pg.click(kachel(3) + " .kp-k"); pg.wait_for_function("id => document.querySelector('#kp-fotos .kp-f[data-id=' + id + '] .kp-g')", arg=ids[3])
+        assert pg.inner_text("#kp-zahl").startswith("0 von 4") and pg.locator("#kp-fotos input:checked").count() == 0, "Korrektur wählt nichts an oder ab"
+        assert pg.locator(kachel(3) + " .kp-g").inner_text() == "Von dir als Person markiert – Rechte der Personen beachten"
+        assert pg.locator(kachel(2) + " .kp-k").inner_text() == "Person markieren" and pg.locator(kachel(3) + " .kp-k").inner_text() == "Keine Person"
+        assert [foto(2).get("fman"), foto(3).get("fman")] == [False, True] and foto(2).get("faces") == 2, "Handwahl gespeichert, Erkennung bleibt stehen"
+        pg.click("#kp-alle"); sel = pg.evaluate("[...document.querySelectorAll('#kp-fotos input:checked')].map(e => e.closest('.kp-f').dataset.id)")
+        assert sorted(sel) == sorted([ids[1], ids[2]]), sel      # ohne Personen: 2 (nicht geprüft → 0) und 3 (von Hand: keine Person); nicht 1, nicht 4 (von Hand: Person)
+        # Tippen auf den Knopf zählt nicht als Tippen auf die Kachel
+        pg.click(kachel(1) + " .kp-k"); pg.wait_for_function("id => document.querySelector('#kp-fotos .kp-f[data-id=' + id + '] .kp-g')", arg=ids[1])
+        assert pg.is_checked(kachel(1) + " input"), "bleibt angewählt, nur der Hinweis kommt dazu"
+        pg.evaluate("document.querySelectorAll('.sheet, .sheet-b').forEach(e => { e.scrollTop = 0; })")
+        bad += sheet_check_open(pg, "Komoot-Paket mit Korrektur")
+        pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Komoot-Paket mit Korrektur dunkel"); pg.emulate_media(color_scheme="light")
+        pg.evaluate("s => document.querySelector(s).scrollIntoView({ block: 'center' })", kachel(1) + " .kp-k"); pg.wait_for_timeout(80)
+        assert pg.evaluate("""s => { const el = document.querySelector(s), r = el.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.height >= 44 && (e === el || el.contains(e)); }""", kachel(1) + " .kp-k"), "Korrekturknopf: 44 px und erreichbar"
+        pg.click("#kp-abbr"); pg.wait_for_selector(".sheet", state="detached")
+        # erneut öffnen: nichts mehr zu prüfen, Handwahl bleibt, Erkennung überschreibt sie nie
+        n0 = len(pg.evaluate("window.__pf.calls")); menue(); pg.click("#kp-menu"); pg.wait_for_selector("#kp-go"); pg.wait_for_timeout(600)
+        assert len(pg.evaluate("window.__pf.calls")) == n0, "kein erneutes Prüfen"
+        assert pg.locator("#kp-fotos .kp-g").count() == 3 and pg.locator(kachel(2) + " .kp-g").count() == 0, "Handwahl nach dem Öffnen: Foto 3 ohne, Foto 4 mit Hinweis"
+        pg.click("#kp-abbr"); pg.wait_for_selector(".sheet", state="detached"); leise()
+        # Diagnose in den Einstellungen
+        go(pg, "#/settings/app", "#set-face-test"); pg.click("#set-face-test"); pg.wait_for_selector("#pd-fotos .pd-f")
+        assert 4 <= pg.locator("#pd-fotos .pd-f").count() <= 36 and pg.locator(f"#pd-fotos .pd-f[data-id={ids[1]}]").count() == 1 and "Es geht nichts ins Netz" in pg.inner_text("#pd-sheet")      # die neuesten 36 der ganzen App
+        pg.click(f"#pd-fotos .pd-f[data-id={ids[1]}]"); pg.wait_for_selector("#pd-ergebnis .pd-bild .pd-ring")
+        t = pg.inner_text("#pd-ergebnis"); assert "1 Gesicht gefunden." in t and "1600x1200" in t and "11 Durchgänge in 1,2 s" in t and "1. Gesicht: Sicherheit 62 %, Ausschnitt." in t, t
+        assert pg.locator("#pd-ergebnis .pd-ring").count() == 1 and pg.evaluate("window.__pf.calls.slice(-1)[0]") == ["photoFacesInfo", ids[1]]
+        assert pg.evaluate("(() => { const r = document.querySelector('.pd-ring'), b = document.querySelector('.pd-bild').getBoundingClientRect(), q = r.getBoundingClientRect(); return Math.abs((q.left + q.width / 2 - b.left) / b.width - 0.3) < 0.03 && Math.abs((q.top + q.height / 2 - b.top) / b.height - 0.4) < 0.03; })()"), "Kreis an der gemeldeten Stelle"
+        bad += sheet_check_open(pg, "Gesichtserkennung testen")
+        pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Gesichtserkennung testen dunkel"); pg.emulate_media(color_scheme="light")
+        pg.click("#pd-zu"); pg.wait_for_selector(".sheet", state="detached")
+    finally:
+        pg.unroute("**/photo/pe*"); pg.unroute("**/thumb/pe*")
+        pg.evaluate("() => { window.MTApp.call = window.__pcall0; }")
+        pg.evaluate("""async ([id, ids]) => { await Tours.remove(id, { stein: false }); for (const p of ids) await DB.del('photos', p); Tours.invalidate(); }""", [tid, ids])
+    return bad
+
+
 FLUG_DPR3 = "() => { window.__dpr0 = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio'); Object.defineProperty(window, 'devicePixelRatio', { get: () => 3, configurable: true }); }"
 FLUG_DPR_ZURUECK = "() => { delete window.devicePixelRatio; if (window.__dpr0) Object.defineProperty(window, 'devicePixelRatio', window.__dpr0); window.__dpr0 = null; }"
 FLUG_RP = """() => { if (window.__rp0) return; window.__rp = 0; window.__rp0 = [];
@@ -6218,7 +6299,7 @@ def main():
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
         ab_bad = abgleich_2180(pg)
-        kp_bad = komootpaket_2180(pg)
+        kp_bad = komootpaket_2180(pg) + personen_2281(pg)      # 2.28.1: Personen-Erkennung nachgestellt, Korrektur von Hand, Diagnose
         sg_bad = statgruppen_2190(pg) + aktivitaeten_2190(pg)
         up_bad = update_2210(pg)
         dd_bad = doppelt_2230(pg)

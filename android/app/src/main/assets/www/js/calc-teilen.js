@@ -5,6 +5,7 @@
 (function (root) {
   const node = typeof module !== 'undefined' && module.exports;
   const P = node ? require('./calc-pdf.js') : root.Pdf;
+  const PC = node ? require('./calc-personen.js') : root.PersonenCalc;
 
   const FORMATE = { hoch: { w: 1080, h: 1350, label: 'Hochformat' }, quadrat: { w: 1080, h: 1080, label: 'Quadrat' } };
   const MAX_FOTOS = 3;
@@ -54,8 +55,8 @@
 
   /** Brauchbar fürs Bild: Foto (kein Video), mit Kennung. */
   const istFoto = p => !!p && !p.video && typeof p.id === 'string' && !/v$/.test(p.id);
-  /** Ohne erkanntes Gesicht (unbekannt, -1 oder 0 zählen als brauchbar – wie beim Titelfoto der Kacheln). */
-  const ohneGesicht = p => !(p.faces >= 1);
+  /** Ohne erkanntes Gesicht (unbekannt, -1 oder 0 zählen als brauchbar – wie beim Titelfoto der Kacheln; 2.28.1: von Hand markierte Personen zählen mit). */
+  const ohneGesicht = p => !PC.mitPerson(p);
   /** Bis zu n Fotos der Tour. Fotos haben in der App keine eigene Bewertung; darum gilt die Regel des Titelfotos (pickPhoto): titelId (falls angegeben) zuerst,
       dann Fotos ohne erkanntes Gesicht, gleichmäßig über die Tour verteilt; erst wenn die fehlen, Personenfotos. Ergebnis in Aufnahmereihenfolge. */
   function fotoAuswahl(photos, n, titelId) {

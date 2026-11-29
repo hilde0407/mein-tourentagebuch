@@ -48,6 +48,8 @@ jobs:
           java -cp /tmp/jc VideoPlanCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/ImagePlan.java tests/android/ImagePlanCheck.java
           java -cp /tmp/jc ImagePlanCheck
+          javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/FacePlan.java tests/android/FacePlanCheck.java
+          java -cp /tmp/jc FacePlanCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/MediaZip.java tests/android/MediaZipCheck.java
           java -cp /tmp/jc MediaZipCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/TilePlan.java tests/android/TilePlanCheck.java

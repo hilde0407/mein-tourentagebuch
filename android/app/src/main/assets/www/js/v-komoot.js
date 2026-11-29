@@ -4,17 +4,13 @@
    Inhalt: <Tour>.gpx (Spur, Pins als <wpt>, Notiz als <desc>), notiz.txt, README.txt (Anleitung, Sichtbarkeit, Rechte), manifest.json und – nur wenn einzeln
    angekreuzt – Fotos: höchstens 60, auf höchstens 2000 Pixel verkleinert, Aufnahmezeit im EXIF, Ort nur mit „Ort im Foto behalten“ (Vorgabe aus).
    Fotos mit erkannten Gesichtern sind nie vorgewählt (es ist gar nichts vorgewählt) und tragen den Hinweis „Gesicht erkannt – Rechte der Personen beachten“.
+   2.28.1: Erkennung gründlicher (js/v-personen.js, Hülle FaceScan) und von Hand korrigierbar („Person markieren“ / „Keine Person“).
    Gebaut wird im WebView (Verkleinern über canvas, ZIP mit fflate, EXIF mit KomootCalc), gespeichert in Download/Tourentagebuch wie PDF und Bild; danach „Teilen …“.
    Speicher: höchstens 60 Fotos zu etwa 0,3–1 MB – das ZIP liegt einmal ganz im Speicher (wie beim PDF), dann stückweise im Zwischenspeicher der Hülle. */
 const KomootPaket = {
   QUALI: 0.88,
-  /** Gesichter für Fotos ohne Angabe nachzählen (Hülle; im Browser nicht möglich). Speichert faces am Foto. */
-  async gesichter(fotos) {
-    if (!Native.available()) return;
-    for (const p of fotos.filter(x => x.faces == null).slice(0, 120)) {
-      try { const n = +(await Native.call('photoFaces', { id: p.id })); if (n >= 0) { p.faces = n; const q = await DB.get('photos', p.id); if (q) { q.faces = n; await DB.put('photos', q); } } } catch (e) { /* ohne Angabe */ }
-    }
-  },
+  /** Personen für Fotos ohne (aktuelle) Angabe nachprüfen (Hülle; im Browser nicht möglich). Speichert faces und fv am Foto; siehe js/v-personen.js. */
+  gesichter: (fotos, fertig) => Personen.nachzaehlen(fotos, fertig),
   /** Ein Foto verkleinern (längste Seite höchstens 2000 px) und als JPEG-Bytes zurückgeben. canvas schreibt keine Metadaten. */
   async verkleinere(p) {
     const img = new Image();
@@ -45,7 +41,7 @@ const KomootPaket = {
       const jpg = KomootCalc.fotoExif(await KomootPaket.verkleinere(p), { ts: p.ts, lat: p.lat, lon: p.lon, ort: !!o.ort });
       const fn = KomootCalc.fotoName(i + 1, p.ts);
       files[fn] = [jpg, { level: 0 }];
-      liste.push({ datei: fn, id: p.id, zeit: p.ts || null, ort: !!o.ort && p.lat != null, gesicht: p.faces > 0 });
+      liste.push({ datei: fn, id: p.id, zeit: p.ts || null, ort: !!o.ort && p.lat != null, gesicht: PersonenCalc.mitPerson(p) });
     }
     const info = { id: t.id, name: t.name, sport: t.sport, start: t.start, dist: t.dist, gpx: gname, wpts: w.wpts.length, notiz: !!nt, fotos: liste.length, fotoListe: liste, ort: !!o.ort, app: 'Mein Tourentagebuch' };
     files['README.txt'] = [enc.encode(KomootCalc.readme(info)), { level: 6 }];
@@ -68,8 +64,13 @@ const KomootPaket = {
       const cb = h('input', { type: 'checkbox', 'aria-label': 'Foto ' + (p.name || '') + ' ins Paket', onchange: e => {
         if (e.target.checked && pick.size >= KomootCalc.FOTO_MAX_N) { e.target.checked = false; toast('Höchstens ' + KomootCalc.FOTO_MAX_N + ' Fotos je Paket.'); return; }
         if (e.target.checked) pick.add(p.id); else pick.delete(p.id); upd(); } });
-      return h('label', { class: 'kp-f', 'data-id': p.id }, cb, h('img', { src: Photos.thumb(p.id), alt: '', loading: 'lazy' }),
-        h('small', null, p.ts ? F.time(p.ts) : 'ohne Zeit'), p.faces > 0 ? h('small', { class: 'kp-g' }, 'Gesicht erkannt – Rechte der Personen beachten') : null);
+      /* Korrektur von Hand (2.28.1): die Erkennung ist nur ein Vorschlag; ein Tipp auf den Knopf wählt das Foto weder an noch ab */
+      const kor = h('button', { type: 'button', class: 'kp-k', 'aria-label': PersonenCalc.korrekturLabel(p, p.name), onclick: async e => {
+        e.preventDefault(); e.stopPropagation();
+        await Personen.markiere(p, !PersonenCalc.mitPerson(p)); zeichne(); } }, PersonenCalc.korrektur(p));
+      const hin = PersonenCalc.hinweis(p);
+      return h('label', { class: 'kp-f' + (hin ? ' pers' : ''), 'data-id': p.id }, cb, h('img', { src: Photos.thumb(p.id), alt: '', loading: 'lazy' }),
+        h('small', null, p.ts ? F.time(p.ts) : 'ohne Zeit'), hin ? h('small', { class: 'kp-g' }, hin) : null, kor);
     };
     const zeichne = () => { grid.innerHTML = ''; fotos.forEach(p => grid.append(kachel(p))); upd(); };
     const s = sheet('Komoot-Paket', h('div', { id: 'kp-sheet' },
@@ -78,15 +79,16 @@ const KomootPaket = {
       fotos.length ? h('div', null,
         h('h3', { class: 'sub' }, 'Fotos'), zahl,
         h('div', { class: 'row wrap' },
-          h('button', { class: 'btn sm', id: 'kp-alle', onclick: () => { pick.clear(); KomootCalc.ohneGesicht(fotos).forEach(id => pick.add(id)); upd(); } }, 'Alle ohne Gesicht wählen'),
+          h('button', { class: 'btn sm', id: 'kp-alle', onclick: () => { pick.clear(); KomootCalc.ohneGesicht(fotos).forEach(id => pick.add(id)); upd(); } }, 'Alle ohne Personen wählen'),
           h('button', { class: 'btn sm', id: 'kp-keine', onclick: () => { pick.clear(); upd(); } }, 'Keine')),
+        h('p', { class: 'muted small', id: 'kp-erkennung' }, 'Das Handy sucht Gesichter, nur auf dem Gerät. Wanderer von hinten, mit Hut oder ganz klein im Bild erkennt es oft nicht – schau die Fotos selbst an. Mit „Person markieren“ und „Keine Person“ korrigierst du den Vorschlag.'),
         grid,
         UI.toggle('Ort im Foto behalten', false, v => { st.ort = !!v; }, { id: 'kp-ort' }),
         h('p', { class: 'muted small' }, 'Vorgabe: Der Aufnahmeort wird aus den Fotos entfernt, die Aufnahmezeit bleibt. Fotos werden auf höchstens ' + KomootCalc.FOTO_PX + ' Pixel verkleinert.')) : zahl,
       h('p', { class: 'small', id: 'kp-rechte' }, h('b', null, 'Rechte: '), 'Nimm nur Fotos, die du selbst gemacht hast. Sind Personen erkennbar, brauchst du für eine Veröffentlichung in der Regel ihre Einwilligung. Was einmal öffentlich war, lässt sich nicht zuverlässig zurückholen. Die Sichtbarkeit wählst du in Komoot selbst.'),
       h('div', { class: 'row end wrap' }, h('button', { class: 'btn', id: 'kp-abbr', onclick: () => s.close() }, 'Abbrechen'), go)));
     zeichne();
-    KomootPaket.gesichter(fotos).then(() => { if (fotos.some(p => p.faces > 0)) zeichne(); });
+    KomootPaket.gesichter(fotos).then(n => { if (n) zeichne(); });
     go.onclick = async () => {
       const ids = fotos.filter(p => pick.has(p.id)).map(p => p.id);
       s.close();

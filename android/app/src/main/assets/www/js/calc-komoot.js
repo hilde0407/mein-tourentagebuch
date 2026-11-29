@@ -7,6 +7,8 @@
    Der bestehende Export „Als GPX speichern“ (Geo.gpx) bleibt unverändert: dort stehen Fotos mit Ort als Wegpunkte, keine Pins, keine Notiz.
    Läuft im Browser (globales `KomootCalc`) und in Node. */
 (function (root) {
+  const node = typeof module !== 'undefined' && module.exports;
+  const PC = node ? require('./calc-personen.js') : root.PersonenCalc;
   const FOTO_MAX_N = 60, FOTO_PX = 2000, DESC_MAX = 2000, NAME_MAX = 60, NAME_MAX_MT = 200, WPT_MAX = 200, NOTIZ_TXT_MAX = 20000;
   const FORMAT = 'mein-tourentagebuch-komoot-paket';
 
@@ -80,10 +82,10 @@
   function stempel(ts) { const d = new Date(ts); return d.getFullYear() + '-' + zwei(d.getMonth() + 1) + '-' + zwei(d.getDate()) + '_' + zwei(d.getHours()) + '-' + zwei(d.getMinutes()) + '-' + zwei(d.getSeconds()); }
   /** „fotos/01_2026-10-03_10-15-00.jpg“ */
   const fotoName = (i, ts) => 'fotos/' + zwei(i) + '_' + (ts > 0 ? stempel(ts) : 'ohne-zeit') + '.jpg';
-  /** Vorauswahl: keine. Fotos mit erkannten Gesichtern bekommen einen Hinweis und werden auch von „Alle ohne Gesicht“ nicht gewählt. */
-  function vorgabe(fotos) { return { gewaehlt: [], gesicht: (fotos || []).filter(p => p.faces > 0).map(p => p.id) }; }
-  /** „Alle ohne Gesicht wählen“: höchstens 60, Gesichter nie. */
-  const ohneGesicht = fotos => (fotos || []).filter(p => !p.video && !(p.faces > 0)).slice(0, FOTO_MAX_N).map(p => p.id);
+  /** Vorauswahl: keine. Fotos mit erkannten oder von Hand markierten Personen (2.28.1) bekommen einen Hinweis und werden auch von „Alle ohne Personen“ nicht gewählt. */
+  function vorgabe(fotos) { return { gewaehlt: [], gesicht: (fotos || []).filter(PC.mitPerson).map(p => p.id) }; }
+  /** „Alle ohne Personen wählen“: höchstens 60, Fotos mit Person nie. */
+  const ohneGesicht = fotos => PC.ohnePersonIds(fotos, FOTO_MAX_N);
   /** Zielgröße eines Fotos (längste Seite höchstens px; nie vergrößern). */
   function ziel(w, h, px) { px = px || FOTO_PX; if (!(w > 0 && h > 0)) return [0, 0]; const f = Math.min(1, px / Math.max(w, h)); return [Math.max(1, Math.round(w * f)), Math.max(1, Math.round(h * f))]; }
 
