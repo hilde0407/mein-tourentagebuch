@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.27.0**
+**Für Anwenderinnen und Anwender · Stand: Version 2.32.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -10,7 +10,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 
 > **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt.
 
-> **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Flug als Video, den Abgleich mit Meine Touren und die Wanderführer-Namen). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
+> **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Flug als Video, den Abgleich mit Meine Touren, die Wanderführer-Namen, die Erkennung von Personen auf Fotos und das Zählen gleicher Strecken). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
 
 <a id="inhalt"></a>
 
@@ -293,15 +293,20 @@ Danach speichert die App die Aufzeichnung als Tour („Tour gespeichert“), ord
 ![Tourenliste](handbuch/bilder/touren.png)
 
 * **Suche:** „Touren suchen …“ sucht im Namen (und in Schlagwörtern).
-* **Chips:** **Lieblingstouren**, **Geplant** und die **Sportarten** (nach Kategorien: Zu Fuß, Rad, Winter …). „Alle Sportarten“ hebt den Filter auf. Darunter steht die Summe: „12 Touren · 245 km · ↑ 6.248 m“.
-* **Filter:** Hinter dem Knopf **Filter** liegen die selten gebrauchten Auswahlen **Jahr** („Gesamte Zeit“), **Bewertung** („ab 3 Sternen“ …) und – sobald Touren in mindestens zwei Gebieten liegen – **Region**. **Zurücksetzen** stellt alles zurück, **Fertig** schließt das Blatt.
-* **Wiederholungen bündeln:** Hast du dieselbe Strecke mehrmals gemacht (auch in Gegenrichtung), steht sie in der Liste nur einmal: mit dem Namen und den Zahlen der neuesten Tour, „4-mal gemacht · zuletzt 03.10.2026“. Ein Tipp klappt die einzelnen Touren auf (Datum, Strecke, Aufstieg, Dauer); ein Tipp auf eine Tour öffnet sie wie sonst. Gezählt werden nur Touren, die bei der aktuellen Suche und den Filtern in der Liste stehen; ist es nur eine, steht sie wie gewohnt als eigene Zeile. Ausschalten: **Filter → Wiederholungen bündeln** (die Auswahl bleibt gespeichert). Löschen und andere Aktionen gelten immer nur für eine einzelne Tour, nie für das ganze Bündel.
+* **Chips:** **Lieblingstouren**, **Geplant**, **Mehrfach gelaufen** (erscheint, sobald du eine Strecke mehr als einmal gemacht hast; [Strecken und Wiederholungen](#strecken)) und die **Sportarten** (nach Kategorien: Zu Fuß, Rad, Winter …). „Alle Sportarten“ hebt den Filter auf. Darunter steht die Summe: „12 Touren · 245 km · ↑ 6.248 m“.
+* **Filter:** Hinter dem Knopf **Filter** liegen die selten gebrauchten Auswahlen **Jahr** („Gesamte Zeit“), **Bewertung** („ab 3 Sternen“ …) und – sobald Touren in mindestens zwei Gebieten liegen – **Region**. Dazu die **Sortierung**: **Neueste zuerst** oder **Häufigkeit** (meistgemachte Strecken zuerst, mit den Überschriften „5-mal gemacht“ und „Nur einmal gemacht“) und der Schalter **Wiederholungen bündeln**. **Zurücksetzen** stellt Suche und Filter zurück, **Fertig** schließt das Blatt.
+* **Wiederholungen bündeln:** Hast du dieselbe Strecke mehrmals gemacht (auch in Gegenrichtung), steht sie in der Liste nur einmal: mit dem Namen und den Zahlen der neuesten Tour, „4-mal gemacht · zuletzt Sa., 03.10.2026 · Wandern“ und dem Kennzeichen „4×“. Ein Tipp klappt die einzelnen Touren auf (Datum, Strecke, Aufstieg, Dauer; weicht der Name ab, steht er darunter); ein Tipp auf eine Tour öffnet sie wie sonst. Gezählt werden nur Touren, die bei der aktuellen Suche und den Filtern in der Liste stehen; ist es nur eine, steht sie wie gewohnt als eigene Zeile. Ausschalten: **Filter → Wiederholungen bündeln** (die Auswahl bleibt gespeichert). Löschen und andere Aktionen gelten immer nur für eine einzelne Tour, nie für das ganze Bündel.
+* **Weitere nicht in der Liste:** Sind durch Suche oder Filter nicht alle Touren der Strecke zu sehen, sagt es das Kennzeichen: „2× (1 weitere nicht in der Liste)“, auf dem Handy kurz „+1 ausgeblendet“. Der Tooltip des Kennzeichens (am Rechner beim Darüberfahren mit der Maus) und die Sprachausgabe nennen die Daten der ausgeblendeten Touren, höchstens fünf, dann „und 2 weitere“; ein abweichender Tourname steht in Klammern dahinter. Sind alle Touren der Strecke sichtbar, steht nichts dazu. Das gilt für gebündelte Zeilen und – bei ausgeschaltetem Bündeln oder nur einer sichtbaren Tour – für einzelne Zeilen.
 * **Karte:** oben rechts öffnet die Karte mit allen Touren ([Kapitel 11](#k11)).
 * **＋:** öffnet das Blatt **Neue Tour** mit den Wegen **Tour planen**, **Touren importieren** und **Aufzeichnung starten**.
 
 ![Filter und Neue Tour](handbuch/bilder/touren-filter.png)
 
 ![Neue Tour](handbuch/bilder/touren-neu.png)
+
+![Gebündelte Wiederholungen](handbuch/bilder/touren-buendel.png)
+
+![Bündel mit „+1 ausgeblendet“ nach einem Filter](handbuch/bilder/touren-weitere.png)
 
 Mit **Lieblingstour** (Stern oben auf der Tourseite) markierst du Touren, die du schnell wiederfinden willst; der Chip **Lieblingstouren** zeigt nur diese.
 
@@ -324,11 +329,32 @@ Von oben nach unten:
 9. Je nach Tour weitere Abschnitte:
    * **Wie ist es gelaufen?** – bei gemachten Touren, sobald du mindestens 5 Touren derselben Art aus den 12 Monaten davor hast: Dauer, Strecke, Aufstieg und Tempo gegen den Mittelwert („kürzer als üblich“, „ähnlich wie üblich“, „schneller als üblich“). Unter 80 % gilt als weniger, über 125 % als mehr.
    * **Planung und Ergebnis** – wenn die Tour aus einer Planung entstand oder du sie über **Mit Planung vergleichen …** verknüpft hast: geplante gegen gelaufene Strecke, Aufstieg und Dauer, mit den Knöpfen **Zur Planung „…“** und **Verknüpfung lösen**.
+   * **Diese Strecke hast du 3-mal gemacht** – bei gemachten Touren, deren Strecke du schon öfter gemacht hast ([Strecken und Wiederholungen](#strecken)).
    * **Aus dem Buch** – eine ruhige Zeile „Aus dem Buch: Tour 1 · … (Wanderführer …)“, wenn die Tour einer Buchtour folgt ([Kapitel 9](#k9)).
 
 ![Kennzahlen, Höhenprofil, Puls](handbuch/bilder/tour-mitte.png)
 
 ![Pulszonen, Fotos, Notiz](handbuch/bilder/tour-unten.png)
+
+<a id="strecken"></a>
+
+### Strecken und Wiederholungen: Wie oft habe ich das gemacht?
+
+Das Tagebuch erkennt, wenn zwei gemachte Touren **dieselbe Strecke** sind, und zählt sie. Die Hinweise sind ruhig: kein Fenster, nichts wird blockiert, und ohne Treffer ist nichts zu sehen. Es gibt dafür keinen Schalter in den Einstellungen. Gerechnet wird einmal für alle Touren im Hintergrund (die Seiten stehen sofort, Kennzeichen und Hinweise kommen kurz danach) und auf dem Handy gemerkt.
+
+* **Tourseite:** „Diese Strecke hast du 3-mal gemacht“. Ein Tipp öffnet das Blatt **Diese Strecke: 3-mal gemacht** mit allen Touren der Strecke, neueste zuerst (Datum, Name, Dauer, Strecke). Die gezeigte Tour steht als **Diese Tour** darin, jede andere Zeile öffnet ihre Tour. Darunter der kleine Vergleich **Kürzeste Dauer** und **Längste Dauer**; er erscheint, wenn mindestens zwei Touren **derselben Sportart** eine Dauer haben.
+* **Tourenliste:** das Kennzeichen **3×** an der Zeile (ab zwei), der Chip **Mehrfach gelaufen**, die Sortierung **Häufigkeit** und das **Bündeln** der Wiederholungen ([Die Tourenliste](#k6)).
+* **Statistik:** **Bestwerte → Lieblingsstrecken** zeigt die zehn meistgemachten Strecken ([Kapitel 14](#k14)).
+
+![Hinweis auf der Tourseite](handbuch/bilder/tour-strecke.png)
+
+![Blatt „Diese Strecke“](handbuch/bilder/tour-strecke-blatt.png)
+
+**Wann ist es dieselbe Strecke?** Beide Touren müssen sich in beide Richtungen mindestens zu **90 %** decken (die Punkte liegen höchstens **40 m** von der anderen Tour), Start und Ziel müssen höchstens **150 m** von der anderen Tour liegen, und die Touren müssen ähnlich lang sein (höchstens das 1,25-Fache plus 300 m). Die **Gegenrichtung zählt**, ein **Teilstück nicht**. Eine Aufzeichnung, die du zweimal importiert hast (die Zeiten überlappen oder beginnen höchstens fünf Minuten nacheinander), zählt **einmal**; zwei getrennte Touren am selben Tag zählen zweimal. Gezählt werden gemachte Touren (nicht geplant, nicht ausgeblendet, mit Startzeit, mindestens 500 m) aller Sportarten.
+
+> **Grenzen:** Die App vergleicht Linien, nicht Wege. Zwei verschiedene Pfade, die auf 90 % der Länge dicht nebeneinander liegen, gelten als dieselbe Strecke; sehr ungenaue GPS-Spuren (über 40 m Streuung) werden nicht erkannt. Das Bündel zählt die **sichtbaren Touren**: Dieselbe Aufzeichnung zweimal importiert zählt dort zweimal; solche Fälle zeigt **Doppelte Touren prüfen** ([Kapitel 8](#k8)).
+
+**Schon gelaufen?** Für eine Strecke, die du noch nicht gemacht hast (geplante Tour, Datei als „Geplant“ geöffnet), sagt die App, ob du ihr schon einmal gefolgt bist: [Die Seite einer geplanten Tour](#k7).
 
 ### Das Menü „Aktionen“ (⋮)
 
@@ -393,6 +419,10 @@ Die Tourseite einer geplanten Tour zeigt oben den Kasten **Geplante Tour** mit *
 
 ![Geplante Tour](handbuch/bilder/tour-geplant.png)
 
+* **Schon gelaufen:** Ist eine deiner gemachten Touren dieser Strecke schon gefolgt, steht unter „Geplante Tour“ eine ruhige Zeile: „Schon gelaufen: Mo., 12.05.2025 – Hüttenrunde Probealm (ganz)“. Der Text führt zur neuesten Tour; gibt es mehrere, öffnet **+ 2 weitere** eine Liste (Name, Datum, Sportart, „ganz“ oder „überwiegend“) mit Sprung zur jeweiligen Tour. Läuft die Strecke nirgends nach, erscheint nichts. „ganz“ heißt: mindestens 95 % der Strecke gedeckt und die Tour höchstens 1,25-mal so lang; sonst „überwiegend“. Als Treffer zählt, wenn mindestens 85 % der Strecke höchstens 40 m neben einer deiner Touren liegen und Start und Ziel höchstens 150 m davon entfernt sind – ein bloßes Stück der Strecke ist kein Treffer, die Richtung spielt keine Rolle, jede Sportart zählt.
+
+![Schon gelaufen](handbuch/bilder/tour-geplant-gelaufen.png)
+
 * **Passt die Tour zu mir?** – **Form**: Strecke, Aufstieg und Dauer gegen deine eigenen Touren derselben Art der letzten 12 Monate (sobald mindestens 5 vorhanden sind, sonst steht dort, wie viele fehlen). **Tageslicht**: Du gibst **Datum**, **Start** und **Puffer in %** an; die App sagt, ob du vor Sonnenuntergang zurück bist („Rückkehr vor Sonnenuntergang mit 4:34 Std. Reserve“), und nennt Sonnenaufgang und Sonnenuntergang für den Startpunkt in der Zeitzone des Handys. Das ist eine Orientierung, keine Sicherheitsgarantie.
 * **Notizen & Quellen** – eine Notiz zur Planung („Zustieg, Einkehr, Alternativen …“), die **Herkunft** (zum Beispiel Wanderführer) und bis zu 20 **Links** (Wetter, Lawinenbericht, Hütte …). Links werden nie automatisch geladen, sondern öffnen erst auf deinen Tipp, im Browser des Handys; erlaubt sind nur Adressen mit `http://` oder `https://`.
 
@@ -407,9 +437,12 @@ Die Tourseite einer geplanten Tour zeigt oben den Kasten **Geplante Tour** mit *
 * **Ordner:** **Neuer Ordner …** legt einen Ordner an (Name nicht leer, höchstens 60 Zeichen, ohne Rücksicht auf Groß- und Kleinschreibung nur einmal; „Ohne Ordner“ ist reserviert). Jeder Ordner lässt sich ein- und ausklappen (die Zahl der Touren steht daneben), umbenennen (Stift) und löschen (Papierkorb). Beim Löschen eines Ordners werden die Touren darin **nie** gelöscht; sie kommen zurück nach „Ohne Ordner“. Die Ordner sind alphabetisch sortiert.
 * **Einzelne Tour:** Das Menü **⋯ Weitere Aktionen** je Zeile bietet **Umbenennen …**, **In Ordner verschieben …** und **Aus Ordner entfernen**; der Papierkorb löscht die geplante Tour (mit Rückfrage).
 * **Mehrere Touren:** Hake Touren an (oder **Alle** / **Keine**). Dann erscheinen **In Ordner verschieben …**, **Aus Ordner entfernen** und **n Touren löschen …** (rot).
+* **Schon gelaufen:** Zeilen, deren Strecke du schon gemacht hast, tragen „schon gelaufen: Mo., 12.05.2025“ (bei mehreren „(+ 1)“). Der Schalter **Noch nie gelaufen** zeigt nur die übrigen; er erscheint erst, wenn mindestens eine Strecke schon gelaufen ist („Alle geplanten Touren bist du schon gelaufen.“, wenn nichts übrig bleibt). Die Liste steht sofort; Kennzeichen und Schalter kommen, sobald die App fertig gerechnet hat.
 * **Doppelte:** Gibt es mögliche doppelte Touren, steht oben ein Satz dazu; er führt zu **Mehr → Touren importieren → Doppelte Touren prüfen** ([Kapitel 8](#k8)).
 
 ![Ordner](handbuch/bilder/geplant-ordner.png)
+
+![Schon gelaufen und Filter „Noch nie gelaufen“](handbuch/bilder/geplant-gelaufen.png)
 
 ![Mehrere Touren ausgewählt](handbuch/bilder/geplant-auswahl.png)
 
@@ -442,6 +475,7 @@ Andere Apps (Garmin Connect, Suunto, Polar Flow, Wahoo, Coros, Outdooractive, Gi
 * **Teilen:** Wähle in der anderen App die Tour als GPX- oder FIT-Datei zum Teilen und dann **Mein Tourentagebuch**.
 * **Öffnen mit:** Tippe im Dateimanager auf eine GPX- oder TCX-Datei und wähle **Mein Tourentagebuch**.
 * Nach dem Übernehmen fragt die App bei einer Strecke, ob sie **gemacht oder geplant** ist.
+* Wählst du **Geplant** und bist du der Strecke schon gefolgt, endet die Meldung mit „Diese Strecke bist du schon gelaufen (am 12.05.2025)“, bei mehreren Dateien mit „Schon gelaufen: 2 dieser Strecken“. Der Import wird dadurch nie aufgehalten ([Schon gelaufen?](#strecken)).
 
 ### Komoot
 
@@ -572,11 +606,24 @@ Heißen deine gemachten Touren anders als ihre Buchtouren, meldet die Seite: „
 
 Im Abschnitt **Übertragen** sicherst du Bücher als Datei oder holst sie auf ein anderes Gerät:
 
-* **Wanderführer exportieren** schreibt alle Bücher mit Buchtouren und Strecken als Datei (Download-Ordner); Titelbilder nur auf Wunsch (Schalter, Vorgabe aus). Keine Spuren deiner Touren, keine Fotos, keine Zugangsdaten.
+* **Wanderführer exportieren** schreibt alle Bücher mit Buchtouren und Strecken als Datei (Download-Ordner); Titelbilder nur auf Wunsch (Schalter, Vorgabe aus). Auch der **Ordner** eines Buches (Gruppierung aus Meine Touren) wird mitgeschrieben. Keine Spuren deiner Touren, keine Fotos, keine Zugangsdaten.
 * **Wanderführer importieren** wählt eine solche Datei. Die App zeigt vorher, was passiert („1 neues Buch · 3 neue Buchtouren in vorhandenen Büchern · 2 Buchtouren sind schon da“) und die Unterschiede. **Nichts wird überschrieben**: Es kommen nur neue Bücher und neue Buchtouren dazu.
+* **Zuordnung nach Inhalt:** Ein Buch aus der Datei kommt in ein vorhandenes Buch, wenn die Kennung gleich ist, der Name gleich ist (ohne Rücksicht auf Groß- und Kleinschreibung, Akzente, Satzzeichen und Leerzeichen) oder seine Buchtouren schon überwiegend da sind. Die Vorschau sagt dann „Passt zu vorhandenem Buch „Rother Gran Canaria“ (12 von 14 Buchtouren schon da)“; dein Buchname bleibt, es kommen nur neue Buchtouren dazu. Bei Unsicherheit wählst du je Buch **Zu „…“ hinzufügen** oder **Als neues Buch anlegen** (Vorgabe: ab 80 % Überdeckung hinzufügen, bei 50 bis unter 80 % neues Buch; unter 50 % ist es ohne Frage ein neues Buch). Dieselbe Datei zweimal zu importieren ergibt nichts Neues.
 * **Aus Meine Touren holen** (nur mit eingeschalteter Zusammenarbeit): holt Bücher aus dem Server ([Kapitel 10](#k10)).
 
 ![Übertragen](handbuch/bilder/fuehrer-uebertragen.png)
+
+### Doppelte Bücher zusammenführen
+
+Scheinen zwei Bücher dasselbe zu sein, meldet die Seite ruhig: „2 Bücher scheinen doppelt vorhanden.“ Das gilt bei gleichem Namen oder wenn die Buchtouren des kleineren Buches zu mindestens 80 % (und mindestens zwei) im anderen stecken. **Bücher zusammenführen …** zeigt vorher je Gruppe, welche Buchtouren dazukommen und welche doppelten wegfallen, und lässt dich das Buch wählen, das **bleibt** („Behalten als“; Vorgabe: das größere). Erst **Zusammenführen** (rot, mit Rückfrage) ändert etwas; danach bietet die Meldung zehn Sekunden lang **Rückgängig** an. Der Name, das Titelbild und der Ordner des bleibenden Buches bleiben; hat es kein Titelbild, kommt das des aufgegangenen Buches. Deine Touren und angeglichene Tournamen bleiben unberührt, „gewandert“ wandert mit den Buchtouren.
+
+Einzeln geht es im Menü eines Buches: **Mit anderem Buch zusammenführen …** (das Buch geht im gewählten auf, gleiche Vorschau und Rückfrage).
+
+![Hinweis auf doppelte Bücher](handbuch/bilder/fuehrer-doppelt.png)
+
+![Bücher zusammenführen](handbuch/bilder/fuehrer-zusammen.png)
+
+> **Grenzen:** **Rückgängig** gilt nur direkt nach dem Zusammenführen und nur, solange die App läuft; wurde das Buch inzwischen geändert, lehnt es ab – danach hilft die Sicherung. Zwei verschiedene Ausgaben mit fast gleichen Buchtouren (80 % und mehr) gelten als dasselbe Buch.
 
 Bücher, Buchstrecken und Titelbilder sind in der **Sicherung** enthalten. Beim Einspielen kommen Bücher zurück, die es noch nicht gibt; vorhandene bleiben unverändert.
 
@@ -735,6 +782,15 @@ Fotos auf dem Handy, die du mit der Kamera-App aufgenommen hast, braucht die App
 * Der **Ort** eines Fotos kommt aus dem Foto selbst oder wird aus der Aufnahmezeit und der Spur berechnet („aus der Tour berechnet“).
 * **Orte der Fotos aus der Tour ergänzen …** (Tour → ⋮): Für Fotos ohne eigenen Ort berechnet die App den Ort aus der Aufnahmezeit. Ging die Kamera-Uhr falsch, gleichst du sie mit der **Uhrzeit-Verschiebung** aus („− 1 Stunde“, „+ 1 Stunde“ oder Stunden und Minuten). Eine **Vorschau** zeigt am Beispielfoto, wo es liegen würde („Foto 1 liegt dann bei km 3,2 (09:41 Uhr)“). Übernommen wird erst nach einer Rückfrage; **Rückgängig** stellt den alten Zustand her.
 
+### Personen auf Fotos
+
+Wo es auf Personen ankommt (Auswahl für das **Komoot-Paket**, Titelfoto der Kacheln, Startseite, Jahresrückblick, PDF, **Tour als Bild**), sucht das Handy **Gesichter** auf den Fotos – nur auf dem Gerät, nichts geht ins Netz. Das Ergebnis ist immer ein **Vorschlag**, nie eine Sperre:
+
+* Die App prüft die gespeicherte Kopie des Fotos (ganzes Bild in zwei Größen, dann überlappende Ausschnitte in voller Auflösung), bis zu sechs Sekunden je Foto, im Hintergrund. Fotos ohne Ergebnis oder mit „kein Gesicht“ nach einem älteren Stand werden einmal neu geprüft; ein früherer Treffer bleibt.
+* **Grenze der Plattform:** Gefunden werden Gesichter von vorn. **Wanderer von hinten, mit Hut oder Sonnenbrille, im Gegenlicht oder ganz klein im Bild erkennt die Erkennung oft nicht.** Ein fehlender Hinweis heißt darum nie „keine Person“ – sieh die Fotos selbst an.
+* **Korrektur von Hand:** Im Komoot-Paket hat jede Kachel den Knopf **Person markieren** bzw. **Keine Person**. Deine Wahl gilt vor der Erkennung, wird von ihr nie überschrieben und wirkt auch auf **Alle ohne Personen wählen**, das Titelfoto und **Als Bild teilen**. Die Kachel nennt den Grund: „Gesicht erkannt – Rechte der Personen beachten“ bzw. „Von dir als Person markiert – Rechte der Personen beachten“.
+* **Gesichtserkennung testen …** (**Mehr → Einstellungen → Über die App**): Tippe eines der letzten 36 Fotos an; die App prüft es vollständig und zeigt Kreise an den Fundstellen, die Zahl, die Sicherheit, ob das ganze Bild oder ein Ausschnitt getroffen hat, die geprüfte Größe und die Zeit. So siehst du, was gefunden wird und was nicht.
+
 ### Vollbild, Details und Diashow
 
 Im Vollbild blätterst du durch Wischen. Oben stehen die Nummer („1 / 17“), ▶ **Diashow**, ⓘ **Details** und ✕. ⓘ zeigt Name, Datum und Uhrzeit, den Ort (mit dem Zusatz „aus der Tour berechnet“, falls er berechnet wurde), die Tour (antippbar) und Aktionen: **Auf Karte**, **Tour wählen** (zuordnen) und **Löschen** (mit Rückfrage; die Originale in der Galerie bleiben).
@@ -809,11 +865,13 @@ Strecke, Aufstieg, Zahl der Touren, Dauer, **aktive Tage** und die mittlere Stre
 
 ### Bestwerte
 
-Bestwerte (**Längste Strecke**, **Größter Aufstieg**, **Längste Dauer**, **Höchster Punkt**, **Stärkster Monat**); die Wahl **Beste** / **Beste drei** zeigt auch Platz 2 und 3. Dazu die **Wochen-Serie** (aktuelle Serie, Bestwert, Wochen mit Tour – eine Woche zählt, wenn sie mindestens eine Tour enthält), **Zeiträume** (bester Tag, beste Woche, meiste Touren in einem Jahr, stärkstes Jahr, längste Serie in Tagen) und **Bestwerte je Sportart**. Das Tempo zählt nur aus der Bewegungszeit.
+Bestwerte (**Längste Strecke**, **Größter Aufstieg**, **Längste Dauer**, **Höchster Punkt**, **Stärkster Monat**); die Wahl **Beste** / **Beste drei** zeigt auch Platz 2 und 3. Dazu die **Wochen-Serie** (aktuelle Serie, Bestwert, Wochen mit Tour – eine Woche zählt, wenn sie mindestens eine Tour enthält), **Zeiträume** (bester Tag, beste Woche, meiste Touren in einem Jahr, stärkstes Jahr, längste Serie in Tagen) und **Bestwerte je Sportart**. Das Tempo zählt nur aus der Bewegungszeit. Unter der Wochen-Serie stehen die **Lieblingsstrecken**: die zehn meistgemachten Strecken (gleiche Strecke, auch in Gegenrichtung) mit „5-mal gemacht · 47,3 km gesamt“, dem ersten und letzten Mal und – wenn alle Läufe dieselbe Sportart haben und mindestens zwei eine Dauer – der **Kürzesten Dauer**. Ein Tipp öffnet dasselbe Blatt wie auf der Tourseite ([Strecken und Wiederholungen](#strecken)). Zeitraum und Sportart der Statistik gelten; „Lieblingsstrecken“ sind nicht die Lieblingstouren (die mit Stern). Ohne Treffer steht dort: „Noch keine Strecke mehrfach gemacht. Sobald du eine Strecke zum zweiten Mal gehst oder fährst, erscheint sie hier.“
 
 ![Bestwerte](handbuch/bilder/statistik-bestwerte.png)
 
 ![Bestwerte je Sportart](handbuch/bilder/statistik-bestwerte2.png)
+
+![Lieblingsstrecken](handbuch/bilder/statistik-lieblinge.png)
 
 ### Vergleich
 
@@ -1014,7 +1072,7 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 ### Über die App
 
 * **Updates:** Schalter **Auf neue Version prüfen** und **Jetzt prüfen** ([Kapitel 2](#k2)).
-* **Version und Lizenzen:** Versionsnummer und die verwendeten Bibliotheken (Leaflet, fflate, OkHttp, smbj, MapLibre GL). **Protokoll** zeigt das Fehlerprotokoll der App; es bleibt auf dem Handy.
+* **Version und Lizenzen:** Versionsnummer und die verwendeten Bibliotheken (Leaflet, fflate, OkHttp, smbj, MapLibre GL). **Protokoll** zeigt das Fehlerprotokoll der App; es bleibt auf dem Handy. **Gesichtserkennung testen …** prüft ein Foto und zeigt, was die Erkennung findet ([Kapitel 12](#k12)).
 * **Alle Daten löschen** ([Kapitel 16](#k16)).
 
 ![Über die App](handbuch/bilder/einstellungen-app.png)
@@ -1063,6 +1121,7 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 * **Gesicherte Aufzeichnungen** (die letzten zehn) und das **Protokoll** liegen ebenfalls im privaten Speicher der App.
 * **Puls, Maximalpuls und Geburtsjahr** bleiben auf dem Handy und kommen in keine Diashow und keinen Export. Das **Jahres-Bild** nennt keine Tournamen und Orte.
 * **Fotos in Komoot-Paketen:** Standardmäßig wird der **Ort aus dem Foto entfernt** (Schalter „Ort im Foto behalten“). Rechte an Fotos: Nimm nur Fotos, die du selbst gemacht hast; sind Personen erkennbar, brauchst du für eine Veröffentlichung in der Regel ihre Einwilligung.
+* **Gesichtserkennung:** Die Suche nach Gesichtern (Fotos, Komoot-Paket) läuft nur auf dem Handy; Fotos und Ergebnisse verlassen es nicht.
 * **Alle Daten löschen** (Über die App) und das Deinstallieren der App entfernen alle Daten.
 
 <a id="k19"></a>
@@ -1084,6 +1143,12 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 ### Touren und Import
 
 **Die Tour wurde beim Import übersprungen.** Sieh unter **Touren importieren → Aufräumen → Beim Import übersprungen** nach: Dort steht der Grund („schon vorhanden als …“ oder „früher gelöscht“). Eine Tour, die du gelöscht hast, holt die App aus Komoot, Strava, Zepp und Meine Touren nicht wieder; sie lässt sich nur aus einer Sicherung zurückholen oder als **Datei** importieren.
+
+**Dieselbe Strecke steht mehrfach in der Liste (oder gar nicht gebündelt).** Gleiche Strecken (mindestens 90 % Deckung in beide Richtungen) bündelt die Liste zu einer Zeile; schalte es unter **Filter → Wiederholungen bündeln** ein oder aus. Steht „(1 weitere nicht in der Liste)“ dabei, verbirgt eine Suche oder ein Filter eine Tour dieser Strecke – **Suche und Filter zurücksetzen** zeigt sie. Ein Teilstück oder eine deutlich längere Tour zählt nicht als dieselbe Strecke ([Kapitel 6](#strecken)). Mehrfach gemachte Touren sind keine „möglichen doppelten Touren“; die sind dieselbe Tour mehrfach vorhanden.
+
+**Die Erkennung findet nicht alle Personen auf meinen Fotos.** Sie findet Gesichter von vorn; Wanderer von hinten, mit Hut oder ganz klein im Bild erkennt sie oft nicht. Markiere solche Fotos mit **Person markieren** und sieh die Fotos vor dem Teilen selbst an. **Einstellungen → Über die App → Gesichtserkennung testen …** zeigt, was bei einem Foto gefunden wird ([Kapitel 12](#k12)).
+
+**Ein Wanderführer steht doppelt da.** Auf der Seite **Wanderführer** weist ein Hinweis darauf; **Bücher zusammenführen …** zeigt vorher, was passiert, und lässt sich mit **Rückgängig** zurücknehmen ([Kapitel 9](#k9)).
 
 **Eine Tour liegt doppelt vor.** **Mehr → Touren importieren → Aufräumen → Doppelte Touren prüfen** ([Kapitel 8](#k8)).
 
@@ -1140,28 +1205,34 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 | **Blatt** | Fenster, das von unten hochfährt (Menü oder Eingabe) |
 | **Buchtour** | eine GPX-Datei eines Wanderführer-Buches |
 | **Dauer** | Zeit von Start bis Ziel |
+| **Doppeltes Buch** | zwei Bücher mit demselben Namen oder fast gleichen Buchtouren; lässt sich zusammenführen |
 | **Exportieren** | eine Datei erzeugen (PDF, GPX, Wanderführer, Komoot-Paket) |
 | **Favoriten-Sportarten** | die Sportarten, die bei Aufzeichnen als Knöpfe stehen |
 | **Geplante Tour** | Tour, die noch bevorsteht (Planung, Route aus Komoot, Datei ohne Zeit, Buchtour als Planung) |
 | **Gesehene Kacheln** | Kartenteile, die du angesehen hast und die die App merkt |
 | **Holen** | Daten vom Dienst oder von der Uhr abrufen („Touren holen“) |
 | **Importieren** | Touren aus einer Datei oder einem Dienst übernehmen |
+| **Lieblingsstrecke** | eine der am häufigsten gemachten Strecken (Statistik → Bestwerte); nicht die Lieblingstour |
 | **Lieblingstour** | mit dem Stern markierte Tour |
 | **Mögliche doppelte Tour** | dieselbe Tour mehrfach, von der App nicht sicher als gleich erkannt; du entscheidest |
 | **MTL** | Dateiendung der Sicherung (`.mtl`) |
+| **Mehrfach gelaufen** | die Strecke hast du mindestens zweimal gemacht (Kennzeichen „3×“, Chip in der Tourenliste) |
 | **Neuland** | Anteil der Strecke, der auf keiner früheren Tour lag |
 | **Offline-Karte** | vor der Tour geladener Kartenausschnitt |
+| **Person (auf Fotos)** | ein Foto, auf dem die App ein Gesicht erkannt hat oder das du selbst als „Person“ markiert hast; immer nur ein Vorschlag |
 | **Pin** | beim Aufzeichnen gesetzter Ort mit Kommentar |
 | **Planung** | Funktion „Tour planen“ und die daraus entstandene geplante Tour |
 | **Pulszonen** | fünf Bereiche des Pulses (ruhig bis maximal), berechnet aus dem Maximalpuls |
 | **Reise** | Touren mehr als 60 km von Zuhause an mindestens vier Tagen |
 | **Route** | Strecke, der du mit Ansagen folgst |
+| **Schon gelaufen** | Hinweis bei einer geplanten Tour, dass du ihrer Strecke schon gefolgt bist |
 | **Schlagwort** | Stichwort an einer Tour („Schlagwörter & Alben“) |
 | **Sicherung** | Kopie aller Daten (sichern, wiederherstellen) |
 | **Sportart** | Art der Tour (Wandern, Radtour, Skitour …) |
 | **Statistik-Gruppe** | Zusammenfassung mehrerer Sportarten in der Statistik |
-| **Strecke** | zurückgelegte Entfernung einer Tour |
+| **Strecke** | zurückgelegte Entfernung einer Tour; auch die Linie auf der Karte. „Dieselbe Strecke“: zwei Touren, die sich in beide Richtungen zu mindestens 90 % decken |
 | **Tourseite** | die Seite einer einzelnen Tour |
+| **Wiederholungen bündeln** | Touren derselben Strecke stehen in der Tourenliste als eine aufklappbare Zeile |
 | **Wanderführer** | Buch mit GPX-Touren, zum Abhaken |
 | **Wochen-Serie** | Wochen in Folge mit mindestens einer Tour |
 | **Zusammenarbeit** | optionale Verbindung zur Server-App „Meine Touren“ |
@@ -1266,3 +1337,11 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.25.0** | Geplante Touren: Ordner und Umbenennen |
 | **2.26.0** | Wanderführer: Bild in der ZIP-Datei wird das Titelbild |
 | **2.27.0** | Tournamen an den Wanderführer angleichen |
+| **2.27.1** | Fehler behoben: „null“ auf „Geplante Touren“, „1 Touren“ |
+| **2.27.2** | Fehler behoben: Geburtsjahr in den Einstellungen |
+| **2.28.0** | „Schon gelaufen?“ für geplante Touren |
+| **2.28.1** | Personen auf Fotos: gründlichere Erkennung, Korrektur von Hand, Gesichtserkennung testen |
+| **2.29.0** | Wie oft gemacht? Hinweis auf der Tourseite, Kennzeichen „3×“, „Mehrfach gelaufen“, Lieblingsstrecken |
+| **2.30.0** | Wanderführer: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen |
+| **2.31.0** | Wiederholungen in der Tourenliste bündeln |
+| **2.32.0** | Bündel und Zeilen nennen Touren, die durch Suche oder Filter nicht in der Liste stehen („weitere nicht in der Liste“) |

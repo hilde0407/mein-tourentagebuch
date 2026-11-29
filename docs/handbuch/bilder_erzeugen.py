@@ -103,7 +103,7 @@ def start(pw, port, dark=False, width=390):
     ctx = b.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, locale="de-DE", timezone_id="Europe/Berlin", color_scheme="dark" if dark else "light",
                         permissions=["geolocation"], geolocation={"latitude": 47.5, "longitude": 10.3})
     ctx.add_init_script(TW.MOCK)
-    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.27.0'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
+    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.32.0'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
       const fest = { mediaStatus: { anzahl: 15, bytes: 38 * 1048576, neu: 4, neuBytes: 9 * 1048576, last: Date.now() - 6 * 86400000 }, mediaFolder: { tree: 'x', name: 'Sicherung (SD-Karte)', ok: true } };
       window.MTApp.call = (id, m, a) => { if (m in fest) { setTimeout(() => window.__mtcb(+id, true, JSON.stringify(fest[m])), 5); return; } return c0.call(window.MTApp, id, m, a); }; })();""")
     pg = ctx.new_page()
@@ -158,8 +158,6 @@ def shot(pg, name, nur=None, meldung=False):
     if nur and name not in nur: return
     if not meldung: leise(pg)
     pg.wait_for_timeout(200)
-    # bekannter Darstellungsfehler: wörtliches "null" auf "Geplante Touren" (Version 2.27.0) – im Bild nicht zeigen
-    pg.evaluate("() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const l = []; while (w.nextNode()) if (w.currentNode.data === 'null') l.push(w.currentNode); l.forEach(n => n.remove()); }")
     pg.screenshot(path=os.path.join(OUT, name + ".png")); print("Bild", name)
 
 def szenen(pg, nur):
@@ -293,6 +291,15 @@ def szenen(pg, nur):
         pg.evaluate("async () => { const ids = (await Tours.list()).filter(t => NamenCalc.kannZurueck(t)).map(t => t.id); if (ids.length) await Buecher.namenZurueck(ids); Tours.invalidate(); }")
         sheet_zu(pg)
     szene(fuehrer)
+    def fuehrer_doppelt():
+        nid = pg.evaluate("""async () => { const l = await Buecher.liste(), b = l.find(x => x.name === 'Wanderführer Beispielland'), nid = 'dbl' + b.id.slice(3);
+          await Buecher.aendere(l => l.concat([Object.assign(JSON.parse(JSON.stringify(b)), { id: nid, name: 'Wanderführer Beispielland (2. Auflage)', cover: null })]));
+          await DB.kvSet('guidepts:' + nid, await DB.kvGet('guidepts:' + b.id, {})); return nid; }""")
+        go(pg, "#/fuehrer", ".fu-book", 800); pg.wait_for_selector("#fu-dp-banner", timeout=60000); zeige(pg, "#fu-dp-banner", "center"); S("fuehrer-doppelt")
+        pg.click("#fu-dp-open"); pg.wait_for_selector("#fu-zs"); pg.wait_for_timeout(700)
+        pg.evaluate("document.querySelector('#fu-zs input[type=checkbox]') && !document.querySelector('#fu-zs input[type=checkbox]').checked && document.querySelector('#fu-zs input[type=checkbox]').click()"); pg.wait_for_timeout(400); S("fuehrer-zusammen"); sheet_zu(pg)
+        pg.evaluate("id => Buecher.entferne(id)", nid)
+    szene(fuehrer_doppelt)
 
     # ---- 7. Karte und Offline-Karten ----
     def karte():
@@ -327,6 +334,9 @@ def szenen(pg, nur):
         go(pg, "#/story/" + t, ".stl", 2500); S("erzaehlung")
         go(pg, "#/tour/" + t, ".tourp", 1500)
         pg.evaluate("t => DB.get('tours', t).then(x => TourBild.dialog(x))", t); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(2500); S("tour-bild"); sheet_zu(pg)
+        # 2.28.1: ein Foto mit erkanntem Gesicht, eines von Hand als Person markiert (erfundene Beispieldaten)
+        pg.evaluate("""async t => { const ps = (await DB.byIndex('photos', 'tour', t)).filter(x => !x.video);
+          if (ps[0]) { ps[0].faces = 1; ps[0].fv = 2; await DB.put('photos', ps[0]); } if (ps[1]) { ps[1].fman = true; await DB.put('photos', ps[1]); } }""", t)
         pg.evaluate("t => DB.get('tours', t).then(x => KomootPaket.dialog(x))", t); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(1500); S("komoot-paket"); sheet_zu(pg)
         pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", t); pg.wait_for_timeout(1500); S("tour-pdf"); sheet_zu(pg)
     szene(erzaehlung)
@@ -399,6 +409,33 @@ def szenen(pg, nur):
         go(pg, "#/doppelt", ".dup", 1500); S("doppelt")
         pg.evaluate("async () => { await Tours.remove('dupkomoot0001', { stein: false }); Tours.invalidate(); }")
     szene(doppelt)
+    # ---- 12b. Strecken: mehrfach gemacht, Bündel, schon gelaufen (2.28.0 bis 2.32.0) ----
+    def strecken():
+        extra = [("Rundweg um den Beispielsee", tage(2026, 9, 13, 10), 1), ("Rundweg um den Beispielsee", tage(2026, 6, 14, 9, 30), 2), ("Rundweg um den Beispielsee", tage(2025, 8, 17, 10), 3),
+                 ("Hüttenrunde Probealm", tage(2025, 9, 7, 8, 30), 1)]
+        ids = []
+        for name, t0, k in extra:
+            e = [x for x in TOUREN if x[0] == name][0]
+            (nm, sport, _, la, lo, n, km, kv, e0, up, dauer, rund, bew) = e
+            pts = strecke(la + 0.00005 * k, lo, n, km, kv, e0, up, len(nm), t0, dauer + 240 * k, rund)
+            ids.append(pg.evaluate("""async ([name, sport, pts]) => { const r = await Tours.add({ name, sport, pts, src: 'rec' }); return r.tour.id; }""", [nm, sport, pts]))
+        pg.evaluate("Tours.invalidate()")
+        go(pg, "#/", "a.tour", 800); pg.wait_for_selector(".bundle", timeout=30000); pg.wait_for_timeout(600)
+        pg.click(".bundle-head >> nth=0"); pg.wait_for_selector(".bundle .btour"); pg.wait_for_timeout(400); S("touren-buendel")
+        pg.click(".bundle-head >> nth=0")
+        pg.evaluate("TourUI.filter.year = '2026'"); go(pg, "#/", ".bundle .malw", 800); S("touren-weitere")
+        pg.evaluate("TourUI.filter.year = ''")
+        t = tour_id(pg, "Hüttenrunde")
+        go(pg, "#/tour/" + t, "#mal", 1200); zeige(pg, "#mal", "center"); S("tour-strecke")
+        pg.click("#mal"); pg.wait_for_selector("#mal-blatt"); pg.wait_for_timeout(500); S("tour-strecke-blatt"); sheet_zu(pg)
+        go(pg, "#/stats/bestwerte", "#lieblinge-liste", 1500); zeige(pg, "#lieblinge"); rollen(pg, pg.evaluate("document.querySelector('#view').scrollTop") - 70); S("statistik-lieblinge")
+        # geplante Tour auf der Strecke des Rundwegs: schon gelaufen
+        r = pg.evaluate("""async () => { const t = (await Tours.list()).find(x => x.name.startsWith('Rundweg') && x.status !== 'planned'); const pts = (await Tours.points(t.id)).map(p => ({ lat: p.lat, lon: p.lon, ele: p.ele, t: null }));
+          const a = await Tours.add({ name: 'Seerunde (Wanderführer Tour 1)', sport: 'hike', pts, status: 'planned', src: 'plan', bewusst: true }); Tours.invalidate(); return a.tour.id; }""")
+        go(pg, "#/tour/" + r, "#schon", 1500); S("tour-geplant-gelaufen")
+        go(pg, "#/geplant", ".gp-schon", 1500); zeige(pg, ".gp-schon", "center"); S("geplant-gelaufen")
+        pg.evaluate("async ids => { for (const i of ids) await Tours.remove(i, { stein: false }); Tours.invalidate(); }", ids + [r])
+    szene(strecken)
     def unterbrochen():
         pg.evaluate("Object.assign(window.__rec, { state: 'recording', interrupted: true, can_resume: true, start: Date.now() - 3 * 3600000, last_ts: Date.now() - 25 * 60000, count: 1234, dist_m: 12300 })")
         go(pg, "#/start", "#hero", 1500); S("start-unterbrochen")
