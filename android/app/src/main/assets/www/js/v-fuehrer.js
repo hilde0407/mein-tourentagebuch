@@ -5,7 +5,7 @@
      guidepts:<Buch>  Punkte aller Buchtouren des Buchs, platzsparend gepackt (Fuehrer.packe): {t0: {la, lo, e}, …}
      guidecover:<Buch> Titelbild als kleines JPEG (Daten-Adresse, ≈ 400 px Kante)
      guideMatch       Zwischenspeicher des Abgleichs (nicht Teil der Sicherung)
-   Die Rechnung steht in js/calc-fuehrer.js. */
+   Die Rechnung steht in js/calc-fuehrer.js. 2.30.0: ein Buch kann einen Ordner tragen (Feld ordner, kommt aus der Wanderführer-Datei; wird nur ergänzt, nie überschrieben). */
 const Buecher = {
   KEY: 'guides', COVER_PX: 400,
   _q: Promise.resolve(), _run: null, _neu: false, _hoerer: new Set(), coverMem: {},
@@ -303,24 +303,46 @@ const Buecher = {
     if (r.status !== 200) throw new Error(MTCalc.fuehrerFehler(r.status));
     return FuehrerDatei.lies(r.body);
   },
-  /** Rückfrage mit Zusammenfassung und Unterschieden, dann zusammenführen (nichts wird überschrieben). d: Ergebnis von FuehrerDatei.lies. */
+  /** Rückfrage mit Zusammenfassung und Unterschieden, dann zusammenführen (nichts wird überschrieben). d: Ergebnis von FuehrerDatei.lies.
+      2.30.0: Ein Buch aus der Datei wird auch nach seinem INHALT einem vorhandenen Buch zugeordnet (Buchtouren schon da, nicht nur gleicher Name); bei Unsicherheit steht eine Auswahl da. */
   async zeigePlan(d, titel, fertig) {
     const holen = /Meine Touren/.test(titel);
-    const lokal = await Buecher.liste(), hat = {};
-    for (const b of lokal) if (b.cover) hat[b.id] = true;
-    const pl = FuehrerDatei.plane(lokal, d, hat, () => uid().slice(-9));
-    const ok = h('button', { class: 'btn pri', id: 'fu-im-ok', disabled: !pl.nTouren && !pl.cover.length, onclick: async () => {
+    const lokal = await Buecher.liste(), hat = {}, lokalPts = {};
+    for (const b of lokal) { if (b.cover) hat[b.id] = true; lokalPts[b.id] = await DB.kvGet('guidepts:' + b.id, {}); }
+    const wahl = {}; let pl = null, refokus = null;
+    const ok = h('button', { class: 'btn pri', id: 'fu-im-ok', disabled: true, onclick: async () => {
       ok.disabled = true;
       try { await Buecher.zusammenfuehren(pl); s.close(); toast((holen ? 'Geholt: ' : 'Importiert: ') + FuehrerDatei.zusammenfassung(pl), 6000); if (fertig) fertig(); }
-      catch (e) { ok.disabled = false; toast((holen ? 'Holen' : 'Importieren') + ' nicht möglich: ' + (e && e.message || e), 6000); }
+      catch (e) { ok.disabled = false; toastFehler(holen ? 'Holen' : 'Importieren', e, 6000); }
     } }, holen ? 'Holen' : 'Importieren');      // 2.20.0: die Hauptaktion nennt, was passiert (statt „Übernehmen“)
-    const s = sheet(titel, h('div', { id: 'fu-im' },
-      h('p', { id: 'fu-im-sum' }, FuehrerDatei.zusammenfassung(pl) + '.'),
-      d.defekt ? h('p', { class: 'muted small', id: 'fu-im-defekt' }, d.defekt + (d.defekt === 1 ? ' Eintrag ist' : ' Einträge sind') + ' nicht lesbar und bleiben draußen.') : null,
-      pl.konflikte.length ? h('div', { id: 'fu-im-konf' }, h('h3', { class: 'sub' }, pl.konflikte.length === 1 ? '1 Unterschied' : pl.konflikte.length + ' Unterschiede'), h('ul', { class: 'fu-konf' }, pl.konflikte.slice(0, 30).map(k => h('li', null, k))),
-        pl.konflikte.length > 30 ? h('p', { class: 'muted small' }, '… und ' + (pl.konflikte.length - 30) + ' weitere.') : null) : null,
+    const dyn = h('div', { id: 'fu-im-dyn' });
+    const zeichne = () => {
+      pl = FuehrerDatei.plane(lokal, d, hat, () => uid().slice(-9), { lokalPts, wahl });
+      ok.disabled = !pl.nTouren && !pl.cover.length && !pl.nNeu;
+      const fr = pl.zuordnung.filter(z => z.kandidat);
+      dyn.innerHTML = '';
+      dyn.append(h('p', { id: 'fu-im-sum' }, FuehrerDatei.zusammenfassung(pl) + '.'),
+        d.defekt ? h('p', { class: 'muted small', id: 'fu-im-defekt' }, d.defekt + (d.defekt === 1 ? ' Eintrag ist' : ' Einträge sind') + ' nicht lesbar und bleiben draußen.') : null,
+        fr.length ? h('div', { id: 'fu-im-zu' }, h('h3', { class: 'sub' }, 'Zuordnung der Bücher'), fr.map(z => {
+          const k = z.kandidat, ver = FuehrerDatei.vonText(k.n, k.m), nm = 'fu-w-' + z.index;
+          const radio = (wert, text, zusatz) => {
+            const inp = h('input', { type: 'radio', name: nm, id: nm + '-' + wert, checked: z.gewaehlt === wert, onchange: () => { wahl[z.index] = wert; refokus = nm + '-' + wert; zeichne(); } });
+            return h('label', { class: 'fu-nrow', for: nm + '-' + wert }, inp, h('span', { class: 'fu-ntx' }, h('b', null, text), zusatz ? h('small', null, zusatz) : null));
+          };
+          return h('fieldset', { class: 'fu-wahl', 'data-i': z.index },
+            h('legend', null, 'Buch „' + z.name + '“ aus der Datei'),
+            h('p', { class: 'fu-wahl-t' }, (k.stufe === 'sicher' ? 'Passt zu' : 'Könnte passen zu') + ' vorhandenem Buch „' + k.name + '“ (' + ver + ').'),
+            radio('zu', 'Zu „' + k.name + '“ hinzufügen', 'Dein Name bleibt; es kommen nur neue Buchtouren dazu.'),
+            radio('neu', 'Als neues Buch anlegen', null));
+        })) : null,
+        pl.konflikte.length ? h('div', { id: 'fu-im-konf' }, h('h3', { class: 'sub' }, pl.konflikte.length === 1 ? '1 Unterschied' : pl.konflikte.length + ' Unterschiede'), h('ul', { class: 'fu-konf' }, pl.konflikte.slice(0, 30).map(kf => h('li', null, kf))),
+          pl.konflikte.length > 30 ? h('p', { class: 'muted small' }, '… und ' + (pl.konflikte.length - 30) + ' weitere.') : null) : null);
+      if (refokus) { const el = document.getElementById(refokus); if (el) el.focus(); refokus = null; }
+    };
+    const s = sheet(titel, h('div', { id: 'fu-im' }, dyn,
       h('p', { class: 'muted small' }, 'Vorhandenes bleibt, wie es ist: Es kommen nur neue Bücher und neue Buchtouren dazu. Welche Buchtouren gewandert sind, rechnet die App danach mit deinen Touren neu.'),
       h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Abbrechen'), ok)));
+    zeichne();
   },
   /** Plan aus FuehrerDatei.plane anwenden: Punkte zuerst, dann die Bücherliste (eine Änderung), dann Titelbilder. */
   async zusammenfuehren(pl) {
@@ -333,11 +355,150 @@ const Buecher = {
         const b = l.find(y => y.id === e.id); if (!b) continue;
         const da = new Set(b.touren.map(t => t.id));
         for (const t of e.touren) if (!da.has(t.id)) b.touren.push(t);
+        if (e.ordner && !b.ordner) b.ordner = e.ordner;      // 2.30.0: Ordner nur ergänzen, nie überschreiben
         b.next = Math.max(b.next || 0, e.next, ...b.touren.map(t => t.ord + 1));
       }
       return l;
     });
     for (const c of pl.cover) await Buecher.setzeCover(c.id, c.data);
+  },
+
+  /* ---------- 2.30.0: doppelte Bücher finden und zusammenführen (Rechnung in js/calc-fuehrer-datei.js) ----------
+     Scheinen zwei Bücher dasselbe zu sein (gleicher Name oder Buchtouren zu ≥ 80 % gleich), weist die Wanderführer-Seite ruhig darauf hin. „Bücher zusammenführen“ zeigt vorher,
+     welche Buchtouren wohin gehen und welche doppelten wegfallen; erst nach Rückfrage ändert sich etwas, und „Rückgängig“ in der Meldung stellt den alten Stand wieder her.
+     Deine Touren und angeglichene Tournamen (nameAlt, nameBuch) bleiben unberührt; „gewandert“ wandert mit den Buchtouren (Zwischenspeicher guideMatch wird umgeschrieben). */
+  /** Streckenpunkte aller Bücher: { buchId: { buchtourId: [{ lat, lon, ele }] } }. */
+  async punkteVon(buecher) { const o = {}; for (const b of buecher) o[b.id] = await Buecher.punkte(b.id); return o; },
+  /** Bücher, die doppelt scheinen: { gruppen: [{ ids, paare }], anzahl }. */
+  async doppelte(buecher) {
+    buecher = buecher || await Buecher.liste();
+    if (buecher.length < 2) return { gruppen: [], anzahl: 0 };
+    const pm = await Buecher.punkteVon(buecher);
+    return FuehrerDatei.doppelte(buecher, (b, t) => (pm[b.id] || {})[t.id] || null);
+  },
+  /** Plan anwenden: Buchtouren der Quellbücher ins Zielbuch, Quellbücher löschen. Gibt den alten Stand für „Rückgängig“ zurück. plan: FuehrerDatei.planeZusammen. */
+  async zusammenfuehrenBuecher(plan) {
+    const ids = [plan.zielId, ...plan.quellen.map(q => q.id)], liste = await Buecher.liste();
+    if (!ids.every(id => liste.some(b => b.id === id))) throw new Error('Ein Buch ist inzwischen nicht mehr da');
+    const snap = { ids, plan, pos: ids.map(id => liste.findIndex(b => b.id === id)), buecher: JSON.parse(JSON.stringify(ids.map(id => liste.find(b => b.id === id)))), pts: {}, cover: {}, cache: JSON.parse(JSON.stringify(await DB.kvGet('guideMatch', null))) };
+    for (const id of ids) { snap.pts[id] = await DB.kvGet('guidepts:' + id, {}); snap.cover[id] = await DB.kvGet('guidecover:' + id, null); }
+    // 1. Strecken ins Ziel (zuerst: ohne Strecke wäre eine Buchtour leer), 2. Titelbild, 3. Bücherliste in einer Änderung, 4. Zwischenspeicher, 5. Quellbücher aufräumen
+    const zp = JSON.parse(JSON.stringify(snap.pts[plan.zielId] || {}));
+    for (const q of plan.quellen) for (const v of q.verschoben) { const p = snap.pts[q.id] && snap.pts[q.id][v.von]; if (p) zp[v.neu] = p; }
+    await DB.kvSet('guidepts:' + plan.zielId, zp);
+    const cov = plan.coverVon ? snap.cover[plan.coverVon] : null;
+    if (cov) await DB.kvSet('guidecover:' + plan.zielId, cov);
+    const weg = new Set(plan.quellen.map(q => q.id));
+    await Buecher.aendere(l => {
+      const z = l.find(b => b.id === plan.zielId); if (!z) throw new Error('Das Zielbuch ist inzwischen nicht mehr da');
+      const da = new Set(z.touren.map(t => t.id));
+      for (const t of plan.neueTouren) if (!da.has(t.id)) z.touren.push(JSON.parse(JSON.stringify(t)));
+      z.next = Math.max(z.next || 0, plan.next, ...z.touren.map(t => (t.ord || 0) + 1));
+      if (cov) z.cover = 1;
+      if (plan.ordner && !z.ordner) z.ordner = plan.ordner;
+      return l.filter(b => !weg.has(b.id));
+    });
+    await DB.kvSet('guideMatch', FuehrerDatei.uebertrageCache(await DB.kvGet('guideMatch', null), plan));
+    for (const id of weg) { await DB.del('kv', 'guidepts:' + id); await DB.del('kv', 'guidecover:' + id); Buecher.ui.offen.delete(id); }
+    Buecher.coverMem = {}; Buecher.ui.offen.add(plan.zielId);
+    return snap;
+  },
+  /** Zusammenführen zurücknehmen (alter Stand aus zusammenfuehrenBuecher). Nur, wenn das Zielbuch seither nicht verändert wurde. */
+  async zusammenRueckgaengig(snap) {
+    const z = (await Buecher.liste()).find(b => b.id === snap.plan.zielId);
+    if (!z || z.touren.length !== snap.buecher[0].touren.length + snap.plan.nVerschoben) throw new Error('Das Buch wurde inzwischen geändert');
+    for (const id of snap.ids) {
+      await DB.kvSet('guidepts:' + id, snap.pts[id] || {});
+      if (snap.cover[id]) await DB.kvSet('guidecover:' + id, snap.cover[id]); else await DB.del('kv', 'guidecover:' + id);
+    }
+    await Buecher.aendere(l => {
+      const rest = l.filter(b => !snap.ids.includes(b.id));
+      snap.ids.map((id, i) => [snap.pos[i], snap.buecher[i]]).sort((x, y) => x[0] - y[0]).forEach(([pos, b]) => rest.splice(Math.min(Math.max(pos, 0), rest.length), 0, JSON.parse(JSON.stringify(b))));
+      return rest;
+    });
+    if (snap.cache) await DB.kvSet('guideMatch', snap.cache); else await DB.del('kv', 'guideMatch');
+    Buecher.coverMem = {};
+  },
+  /** Blatt „Bücher zusammenführen“: Vorschau je Gruppe (welche Buchtouren wohin, was wegfällt), Wahl des Buchs, das bleibt, Rückfrage, dann zusammenführen mit „Rückgängig“.
+      gruppen: [{ ids: [Kennungen], ziel?: Kennung, vorgewaehlt?: bool }]; o: { nachher }. Nichts passiert ohne „Zusammenführen“ und die Rückfrage. */
+  async zusammenBlatt(gruppen, o) {
+    o = o || {};
+    const buecher = await Buecher.liste(), bm = Object.fromEntries(buecher.map(b => [b.id, b])), pm = {};
+    gruppen = gruppen.map(g => ({ ids: g.ids.filter(id => bm[id]), ziel: g.ziel, vorgewaehlt: g.vorgewaehlt })).filter(g => g.ids.length > 1);
+    if (!gruppen.length) { toast('Keine Bücher zum Zusammenführen'); return null; }
+    for (const g of gruppen) for (const id of g.ids) if (!pm[id]) pm[id] = await Buecher.punkte(id);
+    const pf = (b, t) => (pm[b.id] || {})[t.id] || null, ein = gruppen.length === 1;
+    const zs = gruppen.map(g => ({ ids: g.ids, ziel: g.ziel && g.ids.includes(g.ziel) ? g.ziel : g.ids[0], an: ein || !!g.vorgewaehlt }));
+    const planVon = z => FuehrerDatei.planeZusammen(bm[z.ziel], z.ids.filter(id => id !== z.ziel).map(id => bm[id]), pf);
+    const dyn = h('div', { id: 'fu-zs-dyn' });
+    const go = h('button', { class: 'btn pri danger', id: 'fu-zs-go', disabled: true, onclick: () => weiter() }, 'Zusammenführen');
+    let refokus = null;
+    const nm = n => '„' + n + '“';
+    const zeichne = () => {
+      dyn.innerHTML = '';
+      zs.forEach((z, gi) => {
+        const pl = planVon(z), grp = h('section', { class: 'fu-zgrp', 'data-g': gi, id: 'fu-zg-' + gi });
+        if (!ein) {
+          const cb = h('input', { type: 'checkbox', id: 'fu-zg-an-' + gi, checked: z.an, onchange: () => { z.an = cb.checked; refokus = cb.id; zeichne(); } });
+          grp.append(h('label', { class: 'fu-nrow fu-zkopf', for: cb.id }, cb, h('span', { class: 'fu-ntx' }, h('b', null, z.ids.map(id => nm(bm[id].name)).join(' · ')), h('small', null, z.ids.length + ' Bücher zusammenführen'))));
+        }
+        grp.append(h('fieldset', { class: 'fu-wahl' }, h('legend', null, 'Behalten als'),
+          z.ids.map(id => {
+            const inp = h('input', { type: 'radio', name: 'fu-zz-' + gi, id: 'fu-zz-' + gi + '-' + id, checked: z.ziel === id, onchange: () => { z.ziel = id; refokus = inp.id; zeichne(); } });
+            return h('label', { class: 'fu-nrow', for: inp.id }, inp, h('span', { class: 'fu-ntx' }, h('b', null, bm[id].name), h('small', null, FuehrerDatei.buchtourenText(bm[id].touren.length) + (bm[id].cover ? ' · mit Titelbild' : '') + (bm[id].ordner ? ' · Ordner ' + nm(bm[id].ordner) : ''))));
+          })));
+        for (const q of pl.quellen) {
+          const zeilen = [];
+          q.verschoben.forEach(v => zeilen.push(['Kommt dazu', v.title, F.km(v.km * 1000)]));
+          q.doppelt.forEach(v => zeilen.push(['Entfällt, schon da', v.title, F.km(v.km * 1000)]));
+          grp.append(h('div', { class: 'fu-zq', 'data-q': q.id },
+            h('p', { class: 'fu-zq-t' }, nm(q.name) + ' geht in ' + nm(pl.zielName) + ' auf: ' + FuehrerDatei.zusammenText({ nVerschoben: q.verschoben.length, nDoppelt: q.doppelt.length }) + '.'),
+            pl.coverVon === q.id ? h('p', { class: 'muted small' }, 'Das Titelbild von ' + nm(q.name) + ' wird übernommen (' + nm(pl.zielName) + ' hat keins).') : null,
+            pl.ordner && bm[q.id].ordner === pl.ordner ? h('p', { class: 'muted small' }, 'Der Ordner ' + nm(pl.ordner) + ' wird übernommen.') : null,
+            zeilen.length ? h('details', { class: 'fu-zdet' }, h('summary', null, 'Buchtouren ansehen (' + zeilen.length + ')'),
+              h('ul', { class: 'fu-konf' }, zeilen.slice(0, 60).map(([w, t, k]) => h('li', null, h('b', null, w + ': '), t + ' · ' + k)),
+                zeilen.length > 60 ? h('li', null, '… und ' + (zeilen.length - 60) + ' weitere') : null)) : null));
+        }
+        dyn.append(grp);
+      });
+      go.disabled = !zs.some(z => z.an);
+      if (refokus) { const el = document.getElementById(refokus); if (el) el.focus(); refokus = null; }
+    };
+    const weiter = async () => {
+      const wahl = zs.filter(z => z.an); if (!wahl.length) return;
+      const pls = wahl.map(planVon), nQ = pls.reduce((a, p) => a + p.quellen.length, 0), nV = pls.reduce((a, p) => a + p.nVerschoben, 0), nD = pls.reduce((a, p) => a + p.nDoppelt, 0);
+      const wer = pls.length === 1 ? nm(pls[0].zielName) + ' bleibt, ' + (nQ === 1 ? nm(pls[0].quellen[0].name) + ' geht' : nQ + ' Bücher gehen') + ' darin auf'
+        : pls.length + ' Bücher bleiben, ' + nQ + ' weitere gehen darin auf';
+      if (!await confirmBox('Bücher zusammenführen?', wer + ': ' + FuehrerDatei.zusammenText({ nVerschoben: nV, nDoppelt: nD }) + '. ' + (nQ === 1 ? 'Das aufgegangene Buch wird danach gelöscht.' : 'Die aufgegangenen Bücher werden danach gelöscht.')
+        + ' Deine Touren bleiben unverändert. Gleich danach lässt es sich mit „Rückgängig“ zurücknehmen.', 'Zusammenführen', { gefahr: true })) return;
+      go.disabled = true;
+      const snaps = [];
+      try { for (const p of pls) snaps.push(await Buecher.zusammenfuehrenBuecher(p)); }
+      catch (e) {
+        if (snaps.length) { for (const sn of snaps.reverse()) { try { await Buecher.zusammenRueckgaengig(sn); } catch (e2) { /* der Rest bleibt, wie er ist */ } } }
+        go.disabled = false; toastFehler('Zusammenführen', e, 6000); if (o.nachher) o.nachher(); return;
+      }
+      s.close();
+      toast('Bücher zusammengeführt · ' + FuehrerDatei.zusammenText({ nVerschoben: nV, nDoppelt: nD }), 10000, { text: 'Rückgängig', fn: async () => {
+        try { for (const sn of snaps.slice().reverse()) await Buecher.zusammenRueckgaengig(sn); toast('Bücher wiederhergestellt'); }
+        catch (e) { toastFehler('Rückgängig', e, 6000); }
+        if (o.nachher) o.nachher();
+      } });
+      if (o.nachher) o.nachher();
+    };
+    const s = sheet('Bücher zusammenführen', h('div', { id: 'fu-zs' },
+      h('p', null, ein ? 'Zwei oder mehr Bücher enthalten dieselben Buchtouren. Wähle das Buch, das bleibt; die anderen gehen darin auf.' : 'Diese Bücher scheinen doppelt zu sein. Wähle je Gruppe, was zusammengeführt wird, und das Buch, das bleibt.'),
+      dyn,
+      h('p', { class: 'muted small' }, 'Deine Touren, angeglichene Tournamen und „gewandert“ bleiben. Doppelte Buchtouren fallen weg; Titelbild und Ordner des bleibenden Buchs bleiben.'),
+      h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Abbrechen'), go)));
+    zeichne();
+    return s;
+  },
+  /** Manuell: Buch `b` in ein anderes Buch zusammenführen – erst das andere Buch wählen, dann Vorschau. */
+  async zusammenWahl(b, nachher) {
+    const andere = (await Buecher.liste()).filter(x => x.id !== b.id);
+    if (!andere.length) { toast('Es gibt kein anderes Buch'); return null; }
+    return UI.menu('Mit anderem Buch zusammenführen', andere.map(x => ['book', x.name, () => Buecher.zusammenBlatt([{ ids: [b.id, x.id], ziel: x.id, vorgewaehlt: true }], { nachher }), FuehrerDatei.buchtourenText(x.touren.length) + ' · „' + b.name + '“ geht darin auf', 'fu-zw-' + x.id]));
   },
 
   /** Karte einer Buchtour (Blatt) mit „Als Planung übernehmen“. */
@@ -458,10 +619,11 @@ Views['/fuehrer'] = async root => {
   let gone = false, buecher = await Buecher.liste(), st = await Buecher.stand(buecher), prog = null, tmap = {}, tmSrc = null;
   root.append(topbar('Wanderführer', { back: true, actions: h('button', { class: 'btn sm hbtn', id: 'fu-add', html: Ico.svg('plus') + '<span>Buch</span>', onclick: () => Buecher.anlegen(null, reload) }) }), body);
   const sum = h('p', { class: 'muted', id: 'fu-sum' }), sync = h('div', { class: 'fu-sync', id: 'fu-sync', role: 'status', 'aria-live': 'polite', hidden: true }), list = h('div', { id: 'fu-list' });
-  const ctl = h('div', { id: 'fu-ctl' }), nm = h('div', { id: 'fu-namen' });
+  const ctl = h('div', { id: 'fu-ctl' }), nm = h('div', { id: 'fu-namen' }), dp = h('div', { id: 'fu-doppelt' });
+  let dpTok = 0;
   let np = new Map();      // 2.27.0: Vorschlag „Name angleichen“ je Tour (nur eindeutige Zuordnungen)
 
-  async function reload() { buecher = await Buecher.liste(); st = await Buecher.stand(buecher); if (gone) return; drawAll(); start(); }
+  async function reload() { buecher = await Buecher.liste(); st = await Buecher.stand(buecher); if (gone) return; drawAll(); start(); drawDoppelt(); }
   const tourMap = () => { if (Tours.cache && tmSrc !== Tours.cache) { tmSrc = Tours.cache; tmap = Object.fromEntries(tmSrc.map(t => [t.id, t])); } return tmap; };      // folgt dem Tourenspeicher (der sich bei Änderungen erneuert)
 
   function drawCtl() {
@@ -499,6 +661,18 @@ Views['/fuehrer'] = async root => {
     }
     if (teile.length) nm.append(UI.banner(teile, acts, { id: 'fu-nm-banner' }));
   }
+  /** 2.30.0: ruhiger Hinweis, wenn Bücher doppelt scheinen (gleicher Name oder dieselben Buchtouren); rechnet nach dem Aufbau der Seite, nie blockierend. */
+  async function drawDoppelt() {
+    const mein = ++dpTok; dp.innerHTML = '';
+    if (buecher.length < 2) return;
+    await sleep(0);
+    let r; try { r = await Buecher.doppelte(buecher); } catch (e) { console.error('Doppelte Bücher', e); return; }
+    if (gone || mein !== dpTok) return;
+    dp.innerHTML = '';
+    if (!r.anzahl) return;
+    dp.append(UI.banner([h('p', { id: 'fu-dp-text' }, r.anzahl + '\u00a0' + (r.anzahl === 1 ? 'Buch scheint' : 'Bücher scheinen') + ' doppelt vorhanden.')],
+      [h('button', { class: 'btn pri sm', id: 'fu-dp-open', onclick: () => Buecher.zusammenBlatt(r.gruppen, { nachher: reload }) }, 'Bücher zusammenführen …')], { id: 'fu-dp-banner' }));
+  }
   function row(b, bt) {
     const tm = tourMap(), hit = ((st.buecher[b.id] || { touren: {} }).touren[bt.id] || []).map(id => tm[id]).filter(Boolean).sort((x, y) => (y.start || 0) - (x.start || 0));
     if (hit.length) {
@@ -523,7 +697,7 @@ Views['/fuehrer'] = async root => {
       const open = suche || U.offen.has(b.id), cov = h('span', { class: 'fu-cov', html: Ico.svg('book', 28), 'aria-hidden': 'true' });
       if (b.cover) Buecher.cover(b.id).then(d => { if (d && cov.isConnected) { cov.innerHTML = ''; cov.append(h('img', { src: d, alt: '' })); } }).catch(() => {});
       const head = h('button', { class: 'fu-head', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': 'fu-b-' + b.id, 'data-book': b.id, onclick: () => { if (U.offen.has(b.id)) U.offen.delete(b.id); else U.offen.add(b.id); drawList(); } },
-        cov, h('span', { class: 'fu-tx' }, h('span', { class: 'fu-name' }, b.name), h('span', { class: 'fu-sub' }, fertig + ' von ' + gesamt + ' gewandert')),
+        cov, h('span', { class: 'fu-tx' }, h('span', { class: 'fu-name' }, b.name), h('span', { class: 'fu-sub' }, fertig + ' von ' + gesamt + ' gewandert' + (b.ordner ? ' · Ordner „' + b.ordner + '“' : ''))),
         h('span', { class: 'fu-r', html: Buecher.ring(fertig, gesamt) }), h('span', { class: 'fu-chev', 'aria-hidden': 'true' }));
       const sec = h('section', { class: 'fu-book' + (open ? ' open' : ''), 'data-id': b.id }, head);
       if (open) {
@@ -542,6 +716,7 @@ Views['/fuehrer'] = async root => {
       ['photo', b.cover ? 'Titelbild ändern …' : 'Titelbild wählen …', () => Buecher.waehleCover(b, reload), 'Du wählst das Bild selbst aus deiner Galerie oder aus einer Datei.', 'fu-m-cov'],
       b.cover ? ['trash', 'Titelbild entfernen', async () => { await Buecher.setzeCover(b.id, null); await reload(); }, null, 'fu-m-covdel'] : null,
       ['plus', 'GPX-Dateien hinzufügen …', () => Buecher.anlegen(b.id, reload), null, 'fu-m-add'],
+      buecher.length > 1 ? ['swap', 'Mit anderem Buch zusammenführen …', () => Buecher.zusammenWahl(b, reload), 'Das Buch geht in einem anderen auf; doppelte Buchtouren fallen weg.', 'fu-m-merge'] : null,
       ['trash', 'Buch löschen …', async () => {      // 2.20.0: ehrlich „löschen“ – das Buch ist danach weg (bis 2.19 „Buch entfernen“)
         if (await confirmBox('Buch „' + b.name + '“ löschen?', 'Das Buch mit ' + b.touren.length + (b.touren.length === 1 ? ' Buchtour' : ' Buchtouren') + ' wird von diesem Handy gelöscht. Deine Touren bleiben unverändert. Zurückholen lässt es sich aus einer Sicherung oder einer exportierten Wanderführer-Datei.', 'Löschen')) { await Buecher.entferne(b.id); toast('Buch gelöscht'); await reload(); }
       }, null, 'fu-m-del']]);
@@ -564,8 +739,8 @@ Views['/fuehrer'] = async root => {
     h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'fu-export', onclick: () => Buecher.exportBlatt() }, 'Wanderführer exportieren'),
       h('button', { class: 'btn', id: 'fu-import', onclick: () => Buecher.importieren(reload) }, 'Wanderführer importieren'),
       mtKonto ? h('button', { class: 'btn', id: 'fu-mt', onclick: () => Buecher.ausMt(reload) }, 'Aus Meine Touren holen') : null)], { id: 'fu-xfer' });
-  body.append(sum, sync, nm, ctl, list, xfer);
-  drawAll(); start();
+  body.append(sum, sync, nm, dp, ctl, list, xfer);
+  drawAll(); start(); drawDoppelt();
   return () => { gone = true; Buecher._hoerer.delete(hoerer); };
 };
 

@@ -5,6 +5,7 @@
    (es sind immer selbst gewählte Bilder; Vorgabe aus). Keine Spuren eigener Touren, keine Fotos, keine Zugangsdaten.
    Import führt zusammen, ohne zu überschreiben: neue Bücher kommen dazu, in vorhandenen Büchern (gleiche Kennung oder gleicher Name) kommen nur neue Buchtouren dazu;
    gleiche Buchtour (gleicher Titel, Länge auf 50 m gleich) zählt als schon da; gleicher Titel mit anderer Länge ist ein Konflikt und bleibt draußen.
+   2.30.0: Bücher werden auch INHALTLICH zugeordnet (Überdeckung der Buchtouren, nicht nur der Name) und bereits doppelte Bücher lassen sich zusammenführen (Abschnitt unten).
    Läuft im Browser (globales `FuehrerDatei`) und in Node. */
 (function (root) {
   const node = typeof module !== 'undefined' && module.exports;
@@ -27,6 +28,7 @@
       const bp = (pts && pts[b.id]) || {}, gw = (gewandert && gewandert[b.id]) || {};
       const e = { id: b.id, name: b.name, touren: [] };
       if (b.created) e.created = b.created;
+      if (typeof b.ordner === 'string' && b.ordner.trim()) e.ordner = b.ordner.trim();
       for (const t of (b.touren || []).slice().sort((x, y) => x.ord - y.ord)) {
         if (!bp[t.id]) continue;      // ohne Strecke ist die Buchtour nicht übertragbar
         const r = { id: t.id, ord: t.ord, title: t.title, km: t.km, up: t.up == null ? null : t.up, f: t.f || '', pts: bp[t.id] };
@@ -62,50 +64,131 @@
         touren.push({ title: t.title.trim().slice(0, 200), km: Math.round(t.km * 1000) / 1000, up: typeof t.up === 'number' && isFinite(t.up) ? Math.round(t.up) : null, f: typeof t.f === 'string' ? t.f.slice(0, 200) : '', pts: t.pts, punkte });
       }
       buecher.push({ id: typeof b.id === 'string' && /^[\w-]{1,40}$/.test(b.id) ? b.id : null, name: b.name.trim().slice(0, 120), created: typeof b.created === 'number' ? b.created : null,
-        cover: istCover(b.cover) ? b.cover : null, touren });
+        cover: istCover(b.cover) ? b.cover : null, ordner: typeof b.ordner === 'string' && b.ordner.trim() ? b.ordner.trim().slice(0, 120) : null, touren });
     }
     return { buecher, defekt, erstellt: typeof d.erstellt === 'string' ? d.erstellt : null };
   }
 
-  const gleicheTour = (a, b) => norm(a.title) === norm(b.title) && Math.abs((a.km || 0) - (b.km || 0)) < 0.05;
+  /* ---------- 2.30.0: Wann ist es dieselbe Buchtour, wann dasselbe Buch? ---------- */
+  /** Titel und Namen zum Vergleichen: ohne Groß/Klein, Akzente, Satzzeichen, Bindestriche und Mehrfach-Leerzeichen („Bad-Tölz“ = „bad tolz“, „Rother  Gran Canaria“ = „rother gran canaria“). */
+  const normT = s => {
+    const t = String(s == null ? '' : s).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('de').replace(/ß/g, 'ss').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    return t || norm(s);
+  };
+  const KM_ABS = 0.05, KM_REL = 0.02;                    // Länge gleich: höchstens 50 m oder 2 % Unterschied (das Größere zählt)
+  const R_STRECKE = 60, ANT_STRECKE = 0.9, N_STUETZ = 40; // gleiche Strecke: 90 % der Stützpunkte (40) beider Strecken liegen höchstens 60 m von der anderen
+  const SICHER = 0.8, UNSICHER = 0.5;                    // Überdeckung eines Buchs aus der Datei: ab 80 % „passt“ (Vorgabe: hinzufügen), ab 50 % „könnte passen“ (Vorgabe: neues Buch)
+  const kmNah = (a, b) => { a = a || 0; b = b || 0; return Math.abs(a - b) <= Math.max(KM_ABS, KM_REL * Math.max(a, b)) + 1e-9; };
+
+  const vorCache = new WeakMap();
+  const vor = pts => { let v = vorCache.get(pts); if (!v) vorCache.set(pts, v = Fu.vorbereiten(pts)); return v; };
+  const stuetz = n => { const m = Math.min(N_STUETZ, n), o = []; for (let i = 0; i < m; i++) o.push(Math.floor(i * (n - 1) / Math.max(1, m - 1))); return o; };
+  /** Streckenvergleich: dieselbe Linie (in beiden Richtungen, auch aus verschieden dünn gesetzten Punkten)? pa, pb: [{ lat, lon }]. */
+  function gleicheStrecke(pa, pb) {
+    if (!pa || !pb || pa.length < 3 || pb.length < 3) return false;
+    const a = vor(pa), b = vor(pb);
+    if (!Fu.nahe(a.bb, b.bb)) return false;
+    return Fu.abdeckung(a, stuetz(a.n), b, R_STRECKE) >= ANT_STRECKE && Fu.abdeckung(b, stuetz(b.n), a, R_STRECKE) >= ANT_STRECKE;
+  }
+  /** Dieselbe Buchtour? Länge gleich (± 50 m oder ± 2 %) UND (Titel normalisiert gleich ODER Strecke gleich). a, b: { title, km }; pa, pb: Funktionen, die die Punkte liefern (oder null). */
+  function gleicheBuchtour(a, b, pa, pb) {
+    if (!kmNah(a.km, b.km)) return false;
+    if (normT(a.title) === normT(b.title)) return true;
+    return !!(pa && pb) && gleicheStrecke(pa(), pb());
+  }
+  /** Überdeckung zweier Buchtour-Listen. tF, tC: [{ title, km }]; pF(i), pC(j): Punkte (oder null). Gibt { n, nC, mF, mC, quote, quoteC } zurück:
+      n = wie viele Buchtouren von tF in tC schon da sind, nC = wie viele von tC in tF, quote = n ÷ mF, quoteC = nC ÷ mC. */
+  function ueberdeckung(tF, tC, pF, pC) {
+    const mF = new Set(), mC = new Set();
+    for (let i = 0; i < tF.length; i++) for (let j = 0; j < tC.length; j++) {
+      if (!kmNah(tF[i].km, tC[j].km)) continue;
+      if (gleicheBuchtour(tF[i], tC[j], pF ? () => pF(i) : null, pC ? () => pC(j) : null)) { mF.add(i); mC.add(j); }
+    }
+    return { n: mF.size, nC: mC.size, mF: tF.length, mC: tC.length, quote: tF.length ? mF.size / tF.length : 0, quoteC: tC.length ? mC.size / tC.length : 0 };
+  }
+  const gleicheTour = (a, b) => gleicheBuchtour(a, b, null, null);
   const kmText = km => (Math.round(km * 10) / 10).toFixed(1).replace('.', ',') + ' km';
+  const buchtourenText = n => n + (n === 1 ? ' Buchtour' : ' Buchtouren');
+  /** „12 von 14 Buchtouren schon da“. */
+  const vonText = (n, m) => n + ' von ' + m + (m === 1 ? ' Buchtour' : ' Buchtouren') + ' schon da';
 
   /** Was der Import täte – ohne etwas zu ändern. lokal: Bücher im Gerät; datei: Ergebnis von lies(); hatCover: { buchId: true } (Titelbilder im Gerät); neueId(): neue Buchkennung.
-      Gibt { neu: [{ buch, pts }], ergaenzen: [{ id, name, touren: [meta], pts: { id: gepackt }, next }], cover: [{ id, data }], konflikte: [Text], schon, nNeu, nTouren } zurück. */
-  function plane(lokal, datei, hatCover, neueId) {
-    lokal = lokal || []; hatCover = hatCover || {};
-    const out = { neu: [], ergaenzen: [], cover: [], konflikte: [], schon: 0, nNeu: 0, nTouren: 0 };
-    const ids = new Set(lokal.map(b => b.id)), vergeben = new Set(ids);
-    for (const fb of datei.buecher) {
-      const lb = (fb.id && lokal.find(b => b.id === fb.id)) || lokal.find(b => norm(b.name) === norm(fb.name));
-      if (!lb) {
+      opts (2.30.0): lokalPts { buchId: { buchtourId: gepackt } } (für den Streckenvergleich; ohne sie zählen nur Titel und Länge), wahl { Nummer des Buchs in der Datei: 'zu' | 'neu' } (Auswahl in der Vorschau).
+      Ein Buch aus der Datei kommt in ein vorhandenes Buch, wenn (1) die Kennung gleich ist, (2) der Name normalisiert gleich ist oder (3) seine Buchtouren schon überwiegend da sind (Überdeckung ≥ 80 %: Vorgabe „hinzufügen“;
+      50 bis 80 %: Auswahl, Vorgabe „neues Buch“). Nichts wird überschrieben: Es kommen nur neue Buchtouren dazu.
+      Gibt { neu: [{ buch, pts }], ergaenzen: [{ id, name, touren: [meta], pts: { id: gepackt }, next, ordner? }], cover: [{ id, data }], konflikte: [Text], schon, nNeu, nTouren,
+      zuordnung: [{ index, name, art: 'kennung' | 'name' | 'inhalt' | 'neu', ziel: { id, name } | null, kandidat: { id, name, n, m, quote, stufe } | null, gewaehlt: 'zu' | 'neu' }] } zurück. */
+  function plane(lokal, datei, hatCover, neueId, opts) {
+    lokal = lokal || []; hatCover = hatCover || {}; opts = opts || {};
+    const wahl = opts.wahl || {}, lp = opts.lokalPts || {};
+    const out = { neu: [], ergaenzen: [], cover: [], konflikte: [], schon: 0, nNeu: 0, nTouren: 0, zuordnung: [] };
+    const vergeben = new Set(lokal.map(b => b.id)), punkteNeu = new Map(), pc = new Map();
+    const ptsLokal = (bid, tid) => {
+      const k = bid + '\u0001' + tid; if (pc.has(k)) return pc.get(k);
+      const p = lp[bid] && lp[bid][tid], v = p ? (Array.isArray(p) ? p : Fu.entpacke(p)) : null;
+      pc.set(k, v && v.length ? v : null); return pc.get(k);
+    };
+    // Arbeitsliste: vorhandene Bücher und, sobald sie geplant sind, die neuen (so findet ein zweites Buch der Datei das erste)
+    const arb = lokal.map(b => ({ id: b.id, name: b.name, lokal: b, touren: b.touren.slice(), zuwachs: [], pts: {}, next: Math.max(b.next || 0, ...b.touren.map(t => (t.ord || 0) + 1), 0), ordner: null }));
+    const ptsVon = (a, t) => punkteNeu.get(t) || (a.lokal ? ptsLokal(a.id, t.id) : null);
+    const fuege = (a, fb) => {
+      const belegt = new Set(a.touren.map(t => t.id));
+      for (const t of fb.touren) {
+        if (a.touren.some(x => gleicheBuchtour(x, t, () => ptsVon(a, x), () => t.punkte))) { out.schon++; continue; }
+        const gleicherName = a.lokal && a.touren.find(x => normT(x.title) === normT(t.title));
+        if (gleicherName) { out.konflikte.push('„' + t.title + '“ in „' + a.name + '“: in der Datei ' + kmText(t.km) + ', bei dir ' + kmText(gleicherName.km) + ' – nicht übernommen.'); continue; }
+        while (belegt.has('t' + a.next)) a.next++;
+        const meta = metaVon(t, a.next++); belegt.add(meta.id); a.touren.push(meta); a.zuwachs.push(meta); a.pts[meta.id] = t.pts; punkteNeu.set(meta, t.punkte);
+      }
+    };
+    datei.buecher.forEach((fb, i) => {
+      let ziel = null, art = 'neu', kandidat = null;
+      const byId = fb.id && arb.find(a => a.id === fb.id);
+      if (byId) { ziel = byId; art = 'kennung'; } else { ziel = arb.find(a => normT(a.name) === normT(fb.name)) || null; if (ziel) art = 'name'; }
+      if (!ziel && fb.touren.length) {
+        let best = null;
+        for (const a of arb) {
+          if (!a.touren.length) continue;
+          const u = ueberdeckung(fb.touren, a.touren, k => fb.touren[k].punkte, k => ptsVon(a, a.touren[k]));
+          if (!u.n) continue;
+          const stufe = u.quote >= SICHER ? 'sicher' : (u.quote >= UNSICHER || (u.quoteC >= SICHER && u.n >= 3)) ? 'unsicher' : null;     // 2.30.0: auch ein Buch, das fast ganz in der Datei steckt (Teilbuch)
+          if (stufe && (!best || u.n > best.n || (u.n === best.n && u.quote > best.quote))) best = { a, n: u.n, m: u.mF, quote: u.quote, stufe };
+        }
+        if (best) kandidat = { id: best.a.id, name: best.a.name, n: best.n, m: best.m, quote: best.quote, stufe: best.stufe, _a: best.a };
+      }
+      let gewaehlt = 'neu';
+      if (kandidat) {
+        gewaehlt = wahl[i] === 'zu' || wahl[i] === 'neu' ? wahl[i] : (kandidat.stufe === 'sicher' ? 'zu' : 'neu');
+        if (gewaehlt === 'zu') { ziel = kandidat._a; art = 'inhalt'; }
+      }
+      if (ziel) {
+        if (art === 'kennung' && normT(fb.name) !== normT(ziel.name)) out.konflikte.push('Buch „' + ziel.name + '“ heißt in der Datei „' + fb.name + '“ – dein Name bleibt.');
+        fuege(ziel, fb);
+        if (fb.ordner && !ziel.ordner && !(ziel.lokal && ziel.lokal.ordner)) ziel.ordner = fb.ordner;
+        if (fb.cover) {
+          if (ziel.lokal) { if (!hatCover[ziel.id] && !ziel.lokal.cover && !out.cover.some(c => c.id === ziel.id)) out.cover.push({ id: ziel.id, data: fb.cover }); else out.konflikte.push('Titelbild von „' + ziel.name + '“: deines bleibt.'); }
+          else if (!out.cover.some(c => c.id === ziel.id)) out.cover.push({ id: ziel.id, data: fb.cover });
+        }
+      } else {
         let id = fb.id && !vergeben.has(fb.id) ? fb.id : null;
         while (!id || vergeben.has(id)) id = neueId();
         vergeben.add(id);
-        const touren = [], pts = {};
-        for (const t of fb.touren) {
-          if (touren.some(x => gleicheTour(x, t))) { out.schon++; continue; }
-          const meta = metaVon(t, touren.length); touren.push(meta); pts[meta.id] = t.pts;
-        }
-        const buch = { id, name: fb.name, created: fb.created || Date.now(), next: touren.length, cover: 0, touren };
-        out.neu.push({ buch, pts }); out.nNeu++; out.nTouren += touren.length;
+        const buch = { id, name: fb.name, created: fb.created || Date.now(), next: 0, cover: 0, touren: [] };
+        if (fb.ordner) buch.ordner = fb.ordner;
+        const a = { id, name: fb.name, lokal: null, buch, touren: buch.touren, zuwachs: [], pts: {}, next: 0, ordner: null };
+        arb.push(a); fuege(a, fb); buch.next = a.next;
+        out.neu.push({ buch, pts: a.pts }); out.nNeu++;
         if (fb.cover) out.cover.push({ id, data: fb.cover });
-        continue;
+        ziel = a;
       }
-      if (fb.id === lb.id && norm(fb.name) !== norm(lb.name)) out.konflikte.push('Buch „' + lb.name + '“ heißt in der Datei „' + fb.name + '“ – dein Name bleibt.');
-      let next = Math.max(lb.next || 0, ...lb.touren.map(t => (t.ord || 0) + 1), 0);
-      const neu = [], pts = {}, belegt = new Set(lb.touren.map(t => t.id));
-      for (const t of fb.touren) {
-        const da = lb.touren.concat(neu);
-        if (da.some(x => gleicheTour(x, t))) { out.schon++; continue; }
-        const gleicherName = da.find(x => norm(x.title) === norm(t.title));
-        if (gleicherName) { out.konflikte.push('„' + t.title + '“ in „' + lb.name + '“: in der Datei ' + kmText(t.km) + ', bei dir ' + kmText(gleicherName.km) + ' – nicht übernommen.'); continue; }
-        while (belegt.has('t' + next)) next++;
-        const meta = metaVon(t, next++); belegt.add(meta.id); neu.push(meta); pts[meta.id] = t.pts;
-      }
-      if (neu.length) { out.ergaenzen.push({ id: lb.id, name: lb.name, touren: neu, pts, next }); out.nTouren += neu.length; }
-      if (fb.cover) { if (!hatCover[lb.id] && !lb.cover) out.cover.push({ id: lb.id, data: fb.cover }); else out.konflikte.push('Titelbild von „' + lb.name + '“: deines bleibt.'); }
+      out.zuordnung.push({ index: i, name: fb.name, art, ziel: art === 'neu' ? null : { id: ziel.id, name: ziel.name },
+        kandidat: kandidat ? { id: kandidat.id, name: kandidat.name, n: kandidat.n, m: kandidat.m, quote: kandidat.quote, stufe: kandidat.stufe } : null, gewaehlt });
+    });
+    for (const a of arb) {
+      out.nTouren += a.zuwachs.length;
+      if (a.lokal && (a.zuwachs.length || a.ordner)) { const e = { id: a.id, name: a.name, touren: a.zuwachs, pts: a.pts, next: a.next }; if (a.ordner) e.ordner = a.ordner; out.ergaenzen.push(e); }
     }
+    for (const x of out.neu) x.buch.next = Math.max(x.buch.next, ...x.buch.touren.map(t => t.ord + 1), 0);
     return out;
   }
   /** Kennzahlen einer Buchtour aus der Datei, wie Fuehrer.buchtour sie anlegt (Umrandung und Startpunkt aus der Strecke neu gerechnet). */
@@ -117,6 +200,8 @@
   function zusammenfassung(pl) {
     const t = [];
     if (pl.nNeu) t.push(pl.nNeu === 1 ? '1 neues Buch' : pl.nNeu + ' neue Bücher');
+    const ni = (pl.zuordnung || []).filter(z => z.art === 'inhalt').length;      // 2.30.0: nach Inhalt zugeordnet
+    if (ni) t.push(ni === 1 ? '1 Buch gehört zu einem vorhandenen Buch' : ni + ' Bücher gehören zu vorhandenen Büchern');
     const erg = pl.nTouren - pl.neu.reduce((a, x) => a + x.buch.touren.length, 0);
     if (erg) t.push(erg === 1 ? '1 neue Buchtour in einem vorhandenen Buch' : erg + ' neue Buchtouren in vorhandenen Büchern');
     if (pl.schon) t.push(pl.schon === 1 ? '1 Buchtour ist schon da' : pl.schon + ' Buchtouren sind schon da');
@@ -124,6 +209,89 @@
     return t.length ? t.join(' · ') : 'Nichts Neues in der Datei';
   }
 
-  const api = { FORMAT, VERSION, COVER_MAX, exportiere, dateiname, lies, plane, metaVon, zusammenfassung, gleicheTour };
+
+  /* ---------- 2.30.0: Bücher, die doppelt vorhanden sind, finden und zusammenführen ---------- */
+  const buchBb = b => { let bb = null; for (const t of b.touren) { if (!Array.isArray(t.bb) || t.bb.length !== 4) continue; bb = bb ? [Math.min(bb[0], t.bb[0]), Math.min(bb[1], t.bb[1]), Math.max(bb[2], t.bb[2]), Math.max(bb[3], t.bb[3])] : t.bb.slice(); } return bb; };
+  /** Scheinen zwei vorhandene Bücher dasselbe Buch zu sein? Gleicher Name (normalisiert) oder die Buchtouren des kleineren stecken zu ≥ 80 % im anderen (mindestens zwei) bzw. beide haben genau dieselben.
+      ptsVon(buch, buchtour) → Punkte [{ lat, lon }] oder null. Gibt null oder { grund: 'name' | 'inhalt', n, m } zurück (m = Buchtouren des kleineren Buchs). */
+  function scheintDoppelt(a, b, ptsVon) {
+    const gleichName = normT(a.name) === normT(b.name);
+    if (!a.touren.length || !b.touren.length) return gleichName ? { grund: 'name', n: 0, m: Math.min(a.touren.length, b.touren.length) } : null;
+    if (!gleichName && !Fu.nahe(buchBb(a), buchBb(b))) return null;
+    const u = ueberdeckung(a.touren, b.touren, ptsVon ? k => ptsVon(a, a.touren[k]) : null, ptsVon ? k => ptsVon(b, b.touren[k]) : null);
+    const m = Math.min(u.mF, u.mC), n = u.mF <= u.mC ? u.n : u.nC;
+    if (gleichName) return { grund: 'name', n, m };
+    if (n >= 2 && n / m >= SICHER) return { grund: 'inhalt', n, m };
+    if (n >= 1 && u.n === u.mF && u.nC === u.mC) return { grund: 'inhalt', n, m };      // genau dieselben Buchtouren
+    return null;
+  }
+  /** Gruppen von Büchern, die doppelt scheinen: [{ ids: [Kennungen, größtes Buch zuerst], paare: [{ a, b, grund, n, m }] }] und die Zahl der beteiligten Bücher. */
+  function doppelte(buecher, ptsVon) {
+    buecher = buecher || [];
+    const root = buecher.map((_, i) => i), find = i => { while (root[i] !== i) { root[i] = root[root[i]]; i = root[i]; } return i; };
+    const paare = [];
+    for (let i = 0; i < buecher.length; i++) for (let j = i + 1; j < buecher.length; j++) {
+      const r = scheintDoppelt(buecher[i], buecher[j], ptsVon);
+      if (r) { paare.push({ i, j, a: buecher[i].id, b: buecher[j].id, grund: r.grund, n: r.n, m: r.m }); root[find(i)] = find(j); }
+    }
+    const g = new Map();
+    for (const p of paare) { const k = find(p.i); if (!g.has(k)) g.set(k, new Set()); g.get(k).add(p.i).add(p.j); }
+    const gruppen = [...g.values()].map(set => {
+      const l = [...set].map(i => buecher[i]).sort((x, y) => (y.touren.length - x.touren.length) || ((x.created || 0) - (y.created || 0)) || String(x.id).localeCompare(String(y.id)));
+      const ids = new Set(l.map(b => b.id));
+      return { ids: l.map(b => b.id), paare: paare.filter(p => ids.has(p.a) && ids.has(p.b)).map(({ a, b, grund, n, m }) => ({ a, b, grund, n, m })) };
+    }).sort((x, y) => y.ids.length - x.ids.length || String(x.ids[0]).localeCompare(String(y.ids[0])));
+    return { gruppen, anzahl: gruppen.reduce((s, x) => s + x.ids.length, 0) };
+  }
+  /** Was „Bücher zusammenführen“ täte, ohne etwas zu ändern. ziel: das Buch, das bleibt; quellen: die Bücher, die darin aufgehen; ptsVon(buch, buchtour) → Punkte oder null (für den Streckenvergleich).
+      Buchtouren, die im Ziel schon da sind (gleicher Titel und gleiche Länge oder gleiche Strecke), fallen weg; die übrigen bekommen im Ziel neue Kennungen und kommen ans Ende.
+      Name, Titelbild und Ordner des Ziels bleiben; hat das Ziel kein Titelbild bzw. keinen Ordner, wird das des ersten Buchs übernommen, das eins hat.
+      Gibt { zielId, zielName, quellen: [{ id, name, nTouren, verschoben: [{ von, neu, ord, title, km }], doppelt: [{ von, title, km, mit }] }], neueTouren: [meta], next, nVerschoben, nDoppelt, coverVon, ordner, idMap } zurück. */
+  function planeZusammen(ziel, quellen, ptsVon) {
+    const herkunft = new Map(), punkte = (b, t) => (herkunft.has(t) ? ptsVon && ptsVon(herkunft.get(t).buch, herkunft.get(t).t) : ptsVon && ptsVon(b, t));
+    const touren = ziel.touren.slice(), neueTouren = [], belegt = new Set(ziel.touren.map(t => t.id)), idMap = {};
+    let next = Math.max(ziel.next || 0, ...ziel.touren.map(t => (t.ord || 0) + 1), 0);
+    const out = { zielId: ziel.id, zielName: ziel.name, quellen: [], neueTouren, next, nVerschoben: 0, nDoppelt: 0, coverVon: null, ordner: null, idMap };
+    for (const q of quellen) {
+      const qo = { id: q.id, name: q.name, nTouren: q.touren.length, verschoben: [], doppelt: [] }; idMap[q.id] = {};
+      for (const bt of q.touren.slice().sort((x, y) => (x.ord || 0) - (y.ord || 0))) {
+        const da = touren.find(x => gleicheBuchtour(x, bt, () => punkte(ziel, x), () => ptsVon ? ptsVon(q, bt) : null));
+        if (da) { qo.doppelt.push({ von: bt.id, title: bt.title, km: bt.km, mit: da.title }); idMap[q.id][bt.id] = { ord: bt.ord, neu: null, neuOrd: null, mit: da.id }; continue; }
+        while (belegt.has('t' + next)) next++;
+        const meta = Object.assign({}, bt, { id: 't' + next, ord: next }); next++; belegt.add(meta.id);
+        touren.push(meta); neueTouren.push(meta); herkunft.set(meta, { buch: q, t: bt });
+        qo.verschoben.push({ von: bt.id, neu: meta.id, ord: meta.ord, title: bt.title, km: bt.km }); idMap[q.id][bt.id] = { ord: bt.ord, neu: meta.id, neuOrd: meta.ord };
+      }
+      out.nVerschoben += qo.verschoben.length; out.nDoppelt += qo.doppelt.length; out.quellen.push(qo);
+      if (!out.coverVon && !ziel.cover && q.cover) out.coverVon = q.id;
+      if (!out.ordner && !ziel.ordner && typeof q.ordner === 'string' && q.ordner) out.ordner = q.ordner;
+    }
+    out.next = next;
+    return out;
+  }
+  /** Der Zwischenspeicher des Abgleichs „gewandert“ (kv guideMatch) nach dem Zusammenführen: die Ergebnisse der verschobenen Buchtouren wandern mit (neue Stelle im Ziel), die der gelöschten Bücher entfallen.
+      Dadurch bleibt „gewandert“ stehen, ohne neu zu rechnen. Gibt den Zwischenspeicher zurück (verändert). */
+  function uebertrageCache(cache, plan) {
+    const c = Fu.sauber(cache);
+    for (const tid of Object.keys(c.t)) {
+      const e = c.t[tid]; if (!e || !e.b) continue;
+      for (const qid of Object.keys(plan.idMap)) {
+        const s = e.b[qid]; if (typeof s !== 'string') continue;
+        for (const k of Object.keys(plan.idMap[qid])) { const m = plan.idMap[qid][k]; if (m.neu == null) continue; const z = s[m.ord]; if (z === '1' || z === '0') Fu.setze(c, tid, e.s, plan.zielId, m.neuOrd, z); }
+        delete e.b[qid];
+      }
+    }
+    return c;
+  }
+  /** „3 neue Buchtouren, 35 doppelte entfallen“ – Kurztext für Vorschau und Meldung. */
+  function zusammenText(plan) {
+    const t = [];
+    t.push(plan.nVerschoben === 0 ? 'keine neue Buchtour' : plan.nVerschoben === 1 ? '1 neue Buchtour' : plan.nVerschoben + ' neue Buchtouren');
+    if (plan.nDoppelt) t.push(plan.nDoppelt === 1 ? '1 doppelte entfällt' : plan.nDoppelt + ' doppelte entfallen');
+    return t.join(', ');
+  }
+
+  const api = { FORMAT, VERSION, COVER_MAX, exportiere, dateiname, lies, plane, metaVon, zusammenfassung, gleicheTour,
+    normT, kmNah, gleicheStrecke, gleicheBuchtour, ueberdeckung, vonText, buchtourenText, scheintDoppelt, doppelte, planeZusammen, uebertrageCache, zusammenText, SICHER, UNSICHER, KM_ABS, KM_REL, R_STRECKE, ANT_STRECKE };
   if (node) module.exports = api; else root.FuehrerDatei = api;
 })(typeof window !== 'undefined' ? window : globalThis);

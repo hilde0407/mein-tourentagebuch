@@ -757,3 +757,16 @@ button.banner.mal{width:100%;border:0;font:inherit;font-weight:500;text-align:le
 button.banner.mal .mal-t{flex:1 1 12rem;min-width:0}button.banner.mal .mal-c{flex:none;display:inline-grid;place-items:center;color:var(--muted)}
 button.li.lieb{width:100%;min-height:var(--tipp);border:0;background:transparent;font:inherit;text-align:left;color:inherit;cursor:pointer}
 #lieblinge .li-r{color:var(--acc);font-weight:700;font-variant-numeric:tabular-nums}
+/* 2.30.0: Bücher zuordnen und zusammenführen */
+#fu-doppelt .banner p{margin:0}
+.fu-wahl{margin:10px 0;padding:0;border:0;min-width:0}
+.fu-wahl legend{padding:0;font-weight:700;overflow-wrap:anywhere}
+.fu-wahl-t{margin:4px 0 2px;overflow-wrap:anywhere}
+.fu-wahl input[type=radio],.fu-nrow input[type=radio]{flex:none;accent-color:var(--acc)}
+.fu-zgrp{margin:12px 0;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.fu-zkopf{border-bottom:0}
+.fu-zq{margin:8px 0}
+.fu-zq-t{margin:6px 0;font-weight:600;overflow-wrap:anywhere}
+.fu-zq p.small{margin:2px 0}
+.fu-zdet{margin:2px 0}
+.fu-zdet .fu-konf{margin:2px 0 6px}

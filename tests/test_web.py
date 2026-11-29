@@ -62,7 +62,7 @@ LAYOUT_JS = """() => {
   const top = head ? head.getBoundingClientRect().bottom : over ? 64 : 0, bottom = tabs ? tabs.getBoundingClientRect().top - 32 : innerHeight;
   document.querySelectorAll('#view button, #view a[href], #view select, #view input, #view textarea, #view summary, #tabs a, .sheet button, .sheet a[href], .sheet select, .sheet input').forEach(el0 => {
     if (el0.closest('.leaflet-control-attribution, .leaflet-popup, .leaflet-marker-pane, .leaflet-overlay-pane')) return;
-    const el = el0.type === 'checkbox' && el0.closest('label') ? el0.closest('label') : el0;      // beim Schalter zählt die ganze Zeile
+    const el = (el0.type === 'checkbox' || el0.type === 'radio') && el0.closest('label') ? el0.closest('label') : el0;      // beim Schalter zählt die ganze Zeile
     const r = el.getBoundingClientRect(), inTabs = !!el.closest('#tabs, header.top');
     if (r.width < 2 || r.height < 2 || r.left < 0 || r.right > innerWidth + 1) return;
     if (!inTabs && (r.top < top || r.bottom > bottom)) return;      // (teilweise) verdeckt oder außerhalb: wird nach dem Rollen geprüft
@@ -3236,6 +3236,129 @@ def fuehrer_2130(pg):
         return bad
     finally:
         pg.evaluate("""async () => { for (const id of ['fxbuch001', 'fxbuch002']) await Buecher.entferne(id); window.__pick = []; window.__saved = null; document.querySelectorAll('.sheet-back').forEach(e => e.remove()); sheet.stack = []; }""")
+
+
+FZ_LIN = """(i, dx) => Array.from({ length: 30 }, (_, k) => ({ lat: 28.30 + i * 0.05 + k * 0.0009 + (dx || 0), lon: -15.70 + i * 0.03 + k * 0.0011, ele: 500 + k * 8 }))"""
+
+def fz_datei(pg, buecher):
+    """Wanderführer-Datei (Format tourentagebuch-wanderfuehrer v1) als „gewählte Datei“ bereitstellen. buecher: [{id, name, idx: [Nummern der Buchtouren], ordner?}]."""
+    pg.evaluate("""async ([bs, lin]) => { const L = eval(lin);
+      const d = { format: 'tourentagebuch-wanderfuehrer', version: 1, app: 'Meine Touren 3.70.0', buecher: bs.map(b => Object.assign({ id: b.id, name: b.name },
+        b.ordner ? { ordner: b.ordner } : {}, { touren: b.idx.map((i, k) => ({ id: 't' + k, ord: k, title: 'Fantasietour ' + String(i).padStart(2, '0'), km: 4 + i, up: 100, f: '', pts: Fuehrer.packe(L(i)) })) })) };
+      window.__pick = [{ name: 'fuehrer.json', url: URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' })) }]; }""", [buecher, FZ_LIN])
+
+def fuehrer_2300(pg):
+    """2.30.0: Bücher inhaltlich zuordnen (Import mit abweichendem Buchnamen: „passt zu“, Auswahl bei 50–80 %, zweimal importieren = nichts Neues) und doppelte Bücher
+    zusammenführen (Hinweis, Vorschau, Rückfrage, „gewandert“ bleibt, Titelbild und Ordner, Rückgängig, manuell über das Menü des Buchs)."""
+    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    cover = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
+    bad = []; tids = []
+    pg.evaluate("async () => { for (const k of ['guides', 'guideMatch']) await DB.del('kv', k); }")
+    buecher = lambda: pg.evaluate("Buecher.liste().then(l => l.map(b => ({ id: b.id, name: b.name, n: b.touren.length, t: b.touren.map(t => t.title + '|' + t.id), ordner: b.ordner || null, cover: b.cover })))")
+    try:
+        # vorhanden: „Rother Gran Canaria“ mit Buchtouren 0–4, Titelbild; dazu zwei eigene Touren, die den Buchtouren 3 und 11 folgen
+        tids = pg.evaluate("""async ([cover, lin]) => { const L = eval(lin), m = i => { const p = L(i); return { id: 't' + i, ord: i, title: 'Fantasietour ' + String(i).padStart(2, '0'), km: 4 + i, up: 100, la: p[0].lat, lo: p[0].lon, bb: Fuehrer.umrandung(p), n: p.length, f: '' }; };
+          await DB.kvSet('guidepts:fzbuch001', Object.fromEntries([0, 1, 2, 3, 4].map(i => ['t' + i, Fuehrer.packe(L(i))]))); await DB.kvSet('guidecover:fzbuch001', cover); Buecher.coverMem = {};
+          await Buecher.aendere(l => { l.push({ id: 'fzbuch001', name: 'Rother Gran Canaria', created: 1, next: 5, cover: 1, ordner: 'Kanaren', touren: [0, 1, 2, 3, 4].map(m) }); return l; });
+          const ids = []; let t0 = 1747000000000;
+          for (const i of [3, 11]) { const t = (await Tours.add({ name: 'Eigene Runde ' + i, sport: 'hike', src: 'file', force: true, pts: L(i).map((p, k) => ({ lat: p.lat, lon: p.lon, ele: p.ele, t: t0 + k * 60000 })) })).tour; ids.push(t.id); t0 += 86400000; }
+          const t3 = await DB.get('tours', ids[0]); t3.nameAlt = 'Alter Name'; t3.nameBuch = 'Fantasietour 03'; await DB.put('tours', t3);
+          return ids; }""", [cover, FZ_LIN])
+
+        # 1. Ursache: gleiche Buchtouren, anderer Buchname (und eine neue dazu) → kein zweites Buch, sondern „passt zu“
+        fz_datei(pg, [{"id": "Rother Wanderführer Gran Canaria", "name": "Rother Wanderführer Gran Canaria", "idx": [0, 1, 2, 3, 4, 5]}])
+        go(pg, "#/fuehrer", "#fu-import"); pg.click("#fu-import"); pg.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-zu")
+        assert pg.inner_text("#fu-im-sum") == "1 Buch gehört zu einem vorhandenen Buch · 1 neue Buchtour in einem vorhandenen Buch · 5 Buchtouren sind schon da.", pg.inner_text("#fu-im-sum")
+        zu_t = pg.inner_text("#fu-im-zu"); assert "Rother Wanderführer Gran Canaria" in zu_t and "Passt zu vorhandenem Buch „Rother Gran Canaria“ (5 von 6 Buchtouren schon da)" in zu_t and "Dein Name bleibt" in zu_t, zu_t
+        assert pg.is_checked("#fu-w-0-zu") and not pg.is_checked("#fu-w-0-neu"), "ab 80 %: Vorgabe hinzufügen"
+        bad += sheet_check_open(pg, "Import: Buch passt zu vorhandenem Buch")
+        leise(); pg.click("#fu-im-ok"); assert "Importiert" in toast_text(pg, "Importiert")
+        b = buecher(); assert len(b) == 1 and b[0]["name"] == "Rother Gran Canaria" and b[0]["n"] == 6 and b[0]["ordner"] == "Kanaren", b
+        assert [x.split("|")[0] for x in b[0]["t"]][-1] == "Fantasietour 05", b
+        # zweimal importieren: nichts Neues
+        go(pg, "#/fuehrer", "#fu-import"); fz_datei(pg, [{"id": "Rother Wanderführer Gran Canaria", "name": "Rother Wanderführer Gran Canaria", "idx": [0, 1, 2, 3, 4, 5]}])
+        pg.click("#fu-import"); pg.wait_for_selector("#fu-im-sum")
+        assert pg.is_disabled("#fu-im-ok") and "6 Buchtouren sind schon da" in pg.inner_text("#fu-im-sum") and "neue" not in pg.inner_text("#fu-im-sum"), pg.inner_text("#fu-im-sum")
+        zu(pg)
+
+        # 2. unsicher (6 von 10 = 60 %): Auswahl, Vorgabe „Als neues Buch anlegen“; die Wahl ändert die Zusammenfassung, Fokus bleibt auf der Auswahl
+        fz_datei(pg, [{"id": "fzbuch002", "name": "Zweites Buch", "idx": [0, 1, 2, 3, 4, 5, 10, 11, 12, 13], "ordner": "Wandern"}])
+        pg.click("#fu-import"); pg.wait_for_selector("#fu-im-zu")
+        assert "Könnte passen zu vorhandenem Buch „Rother Gran Canaria“ (6 von 10 Buchtouren schon da)" in pg.inner_text("#fu-im-zu")
+        assert pg.is_checked("#fu-w-0-neu") and pg.inner_text("#fu-im-sum") == "1 neues Buch.", pg.inner_text("#fu-im-sum")
+        pg.click("#fu-w-0-zu"); pg.wait_for_function("document.querySelector('#fu-im-sum').textContent.startsWith('1 Buch gehört')")
+        assert pg.inner_text("#fu-im-sum") == "1 Buch gehört zu einem vorhandenen Buch · 4 neue Buchtouren in vorhandenen Büchern · 6 Buchtouren sind schon da.", pg.inner_text("#fu-im-sum")
+        assert pg.evaluate("document.activeElement.id") == "fu-w-0-zu", "Fokus bleibt bei der Auswahl"
+        pg.click("#fu-w-0-neu"); pg.wait_for_function("document.querySelector('#fu-im-sum').textContent === '1 neues Buch.'")
+        bad += sheet_check_open(pg, "Import: Auswahl zu oder neu")
+        leise(); pg.click("#fu-im-ok"); toast_text(pg, "Importiert")
+        b = buecher(); assert [x["id"] for x in b] == ["fzbuch001", "fzbuch002"] and b[1]["n"] == 10 and b[1]["ordner"] == "Wandern", b
+
+        # 3. Hinweis „2 Bücher scheinen doppelt“ → Dialog „Bücher zusammenführen“ mit Vorschau
+        go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_selector("#fu-dp-text")
+        assert pg.inner_text("#fu-dp-text") == "2 Bücher scheinen doppelt vorhanden." and pg.inner_text("#fu-dp-open") == "Bücher zusammenführen …", pg.inner_text("#fu-doppelt")
+        bad += ["Doppelte Bücher, Hinweis: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
+        pg.click("#fu-dp-open"); pg.wait_for_selector(".sheet[aria-label='Bücher zusammenführen'] .fu-zq")
+        assert pg.evaluate("[...document.body.children].filter(e => !e.classList.contains('sheet-back') && e.id !== 'toast' && !/^(SCRIPT|STYLE|LINK)$/.test(e.tagName)).every(e => e.inert)"), "Fokus-Falle: Seite dahinter ist gesperrt"
+        assert pg.is_checked("#fu-zz-0-fzbuch002"), "Vorgabe: das größere Buch bleibt"
+        assert pg.inner_text(".fu-zq-t") == "„Rother Gran Canaria“ geht in „Zweites Buch“ auf: keine neue Buchtour, 6 doppelte entfallen.", pg.inner_text(".fu-zq-t")
+        assert "Titelbild von „Rother Gran Canaria“ wird übernommen" in pg.inner_text("#fu-zs"), pg.inner_text("#fu-zs")
+        pg.click("#fu-zz-0-fzbuch001"); pg.wait_for_function("document.querySelector('.fu-zq-t').textContent.startsWith('„Zweites Buch“')")
+        assert pg.inner_text(".fu-zq-t") == "„Zweites Buch“ geht in „Rother Gran Canaria“ auf: 4 neue Buchtouren, 6 doppelte entfallen.", pg.inner_text(".fu-zq-t")
+        assert "Titelbild" not in pg.inner_text(".fu-zq") and pg.evaluate("document.activeElement.id") == "fu-zz-0-fzbuch001"
+        pg.click(".fu-zdet summary"); dt = pg.inner_text(".fu-zdet"); assert "Kommt dazu: Fantasietour 13" in dt and "Entfällt, schon da: Fantasietour 00" in dt, dt
+        pg.evaluate("document.querySelector('.fu-zdet').open = false")
+        bad += sheet_check_open(pg, "Bücher zusammenführen")
+        # Abbrechen in der Rückfrage ändert nichts
+        pg.click("#fu-zs-go"); pg.wait_for_selector(".sheet[aria-label='Bücher zusammenführen?']")
+        assert "„Rother Gran Canaria“ bleibt, „Zweites Buch“ geht darin auf: 4 neue Buchtouren, 6 doppelte entfallen." in pg.inner_text(".sheet[aria-label='Bücher zusammenführen?']") and "Rückgängig" in pg.inner_text(".sheet[aria-label='Bücher zusammenführen?']")
+        assert pg.locator(".sheet[aria-label='Bücher zusammenführen?'] button.pri.danger").inner_text() == "Zusammenführen"
+        pg.locator(".sheet[aria-label='Bücher zusammenführen?'] button", has_text="Abbrechen").click(); pg.wait_for_selector(".sheet[aria-label='Bücher zusammenführen?']", state="detached")
+        assert len(buecher()) == 2, "ohne Bestätigung bleibt alles"
+        # gewandert vorher: die eigene Tour folgt Fantasietour 11 (steht nur im zweiten Buch)
+        assert pg.evaluate("Buecher.stand().then(s => s.fertig)") >= 0
+        # Zusammenführen
+        pg.click("#fu-zs-go"); pg.wait_for_selector(".sheet[aria-label='Bücher zusammenführen?']"); leise(); pg.locator(".sheet[aria-label='Bücher zusammenführen?'] button.pri").click()
+        tx = toast_text(pg, "zusammengeführt"); assert tx.startswith("Bücher zusammengeführt · 4 neue Buchtouren, 6 doppelte entfallen") and "Rückgängig" in tx, tx
+        pg.wait_for_selector("#fu-dp-text", state="detached")
+        b = buecher(); assert len(b) == 1 and b[0]["id"] == "fzbuch001" and b[0]["name"] == "Rother Gran Canaria" and b[0]["n"] == 10 and b[0]["ordner"] == "Kanaren" and b[0]["cover"] == 1, b
+        assert [x.split("|")[0] for x in b[0]["t"]][6:] == ["Fantasietour 10", "Fantasietour 11", "Fantasietour 12", "Fantasietour 13"], b[0]["t"]
+        r = pg.evaluate("""async () => { const p = await DB.kvGet('guidepts:fzbuch001', {}), s = await Buecher.stand(), o = await DB.all('kv');
+          return { pts: Object.keys(p).sort().join(), rest: o.filter(k => /fzbuch002/.test(k.k)).length, fehlt: s.fehlendePaare, gew: Object.values(s.buecher.fzbuch001.touren).filter(x => x.length).length }; }""")
+        assert r["pts"] == "t0,t1,t2,t3,t4,t5,t6,t7,t8,t9" and r["rest"] == 0, r
+        assert r["fehlt"] == 0 and r["gew"] == 2, "gewandert bleibt: beide Touren folgen weiter ihrer Buchtour, ohne neu zu rechnen: " + str(r)
+        t3 = pg.evaluate("id => DB.get('tours', id)", tids[0]); assert t3["nameAlt"] == "Alter Name" and t3["nameBuch"] == "Fantasietour 03" and t3["name"] == "Eigene Runde 3", "Tournamen bleiben"
+        # Rückgängig
+        pg.click("#toast-a"); toast_text(pg, "Bücher wiederhergestellt")
+        b = buecher(); assert [x["id"] for x in b] == ["fzbuch001", "fzbuch002"] and b[0]["n"] == 6 and b[1]["n"] == 10 and b[1]["ordner"] == "Wandern", b
+        assert pg.evaluate("DB.kvGet('guidepts:fzbuch002', {}).then(p => Object.keys(p).length)") == 10 and pg.evaluate("DB.kvGet('guidecover:fzbuch001', null)") == cover
+        pg.wait_for_selector("#fu-dp-text")
+
+        # 4. manuell: Buch A über das Menü in Buch B zusammenführen (hier: „Rother Gran Canaria“ in „Zweites Buch“), Titelbild und Ordner wandern mit
+        pg.evaluate("id => Buecher.ui.offen.add(id)", "fzbuch001"); go(pg, "#/fuehrer", ".fu-book"); sync_fertig()
+        pg.locator(".fu-book[data-id='fzbuch001'] [data-a=manage]").click(); pg.wait_for_selector("#fu-m-merge")
+        assert pg.inner_text("#fu-m-merge").startswith("Mit anderem Buch zusammenführen …")
+        bad += sheet_check_open(pg, "Buch verwalten mit Zusammenführen")
+        pg.click("#fu-m-merge"); pg.wait_for_selector("#fu-zw-fzbuch002"); assert "Zweites Buch" in pg.inner_text("#fu-zw-fzbuch002") and pg.locator("#fu-zw-fzbuch001").count() == 0
+        pg.click("#fu-zw-fzbuch002"); pg.wait_for_selector(".sheet[aria-label='Bücher zusammenführen'] .fu-zq")
+        assert pg.is_checked("#fu-zz-0-fzbuch002") and "„Rother Gran Canaria“ geht in „Zweites Buch“ auf" in pg.inner_text(".fu-zq-t"), pg.inner_text(".fu-zq-t")
+        assert "Der Ordner „Wandern“" not in pg.inner_text("#fu-zs") and not pg.is_disabled("#fu-zs-go")
+        pg.locator(".sheet[aria-label='Bücher zusammenführen'] button", has_text="Abbrechen").click(); pg.wait_for_selector(".sheet", state="detached")
+        assert len(buecher()) == 2
+        pg.locator(".fu-book[data-id='fzbuch001'] [data-a=manage]").click(); pg.click("#fu-m-merge"); pg.click("#fu-zw-fzbuch002"); pg.wait_for_selector("#fu-zs-go")
+        pg.click("#fu-zs-go"); pg.wait_for_selector(".sheet[aria-label='Bücher zusammenführen?']"); leise(); pg.locator(".sheet[aria-label='Bücher zusammenführen?'] button.pri").click()
+        assert "Bücher zusammengeführt · keine neue Buchtour, 6 doppelte entfallen" in toast_text(pg, "zusammengeführt")
+        b = buecher(); assert len(b) == 1 and b[0]["id"] == "fzbuch002" and b[0]["n"] == 10 and b[0]["cover"] == 1 and b[0]["ordner"] == "Wandern", b
+        assert pg.evaluate("DB.kvGet('guidecover:fzbuch002', null)") == cover, "Titelbild des aufgegangenen Buchs übernommen, weil das Ziel keins hatte"
+        go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_function("document.querySelector('.fu-book .fu-sub').textContent.includes('2 von 10 gewandert')")
+        assert "Ordner „Wandern“" in pg.inner_text(".fu-sub") and pg.locator("#fu-dp-text").count() == 0, "kein Hinweis mehr"
+        leise(); pg.wait_for_function("() => !document.querySelector('#toast.on')")
+        bad += ["Nach dem Zusammenführen: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
+        return bad
+    finally:
+        pg.evaluate("""async tids => { for (const id of ['fzbuch001', 'fzbuch002']) await Buecher.entferne(id); for (const id of tids || []) { try { await Tours.remove(id, { stein: false }); } catch (e) { await DB.del('tours', id); } }
+          for (const k of ['guides', 'guideMatch']) await DB.del('kv', k); window.__pick = []; document.querySelectorAll('.sheet-back').forEach(e => e.remove()); sheet.stack = []; [...document.body.children].forEach(e => { e.inert = false; }); Tours.invalidate(); }""", tids)
 
 
 def dp_jpg(farbe, muster=0, w=96, h=72, q=90):
@@ -6428,7 +6551,7 @@ def main():
         video_2120(pg)
         tb_bad = teilen_2130(pg)
         st_bad = statistik_2130(pg)
-        fx_bad = fuehrer_2130(pg)
+        fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
         ab_bad = abgleich_2180(pg)
