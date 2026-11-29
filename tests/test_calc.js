@@ -2125,7 +2125,7 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
   };
   await leistung([[28.0, -15.6], [47.5, 11.2], [50.1, 8.4], [43.2, 6.3]], [0.3, 0.4], 'gestreut', 20000);
   await leistung([[47.5, 11.2]], [0.08, 0.1], 'ein Gebiet (ungünstigster Fall)', 30000);
-})().then(() => global.__sg).then(() => { console.log('OK (' + n + ' Prüfungen)'); }, e => { console.error(e); process.exit(1); });
+})().then(() => Promise.all([global.__sg, global.__st])).then(() => { console.log('OK (' + n + ' Prüfungen)'); }, e => { console.error(e); process.exit(1); });
 
 /* ---------- Doppelt-Prüfung vor dem Anlegen (2.24.1): Kennung, Abdruck, Zeit, Versatz, Form; Steine gelöschter Touren ---------- */
 (() => {
@@ -2378,4 +2378,117 @@ global.__sg = (async () => {
   r = await SG.finde({ id: 'gp', pts: gross }, [tg], laden);
   ok(r.length === 1 && r[0].grad === 'ganz' && Date.now() - t0 < 3000, 'große Strecke (100 km) in ' + (Date.now() - t0) + ' ms');
   void gl;
+})().catch(e => { console.error(e); process.exit(1); });
+
+/* ---------- 2.29.0: Strecken – wie oft gemacht? (calc-strecken.js) ---------- */
+global.__st = (async () => {
+  const ST = require(W + 'calc-strecken.js'), SG = require(W + 'calc-schongelaufen.js');
+  const mulberry = (a, off) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 + off; };
+  const LA = 47, LO = 11, kx = Math.cos(LA * Math.PI / 180) * 111195;
+  const P = (x, y) => ({ lat: LA + y / 111195, lon: LO + x / kx });
+  const linie = (xy, schritt, rauschen, seed) => {
+    const rnd = mulberry(seed || 7, -0.5);
+    const o = [P(xy[0][0], xy[0][1])];
+    for (let i = 1; i < xy.length; i++) {
+      const [x0, y0] = xy[i - 1], [x1, y1] = xy[i], len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(len / schritt));
+      for (let k = 1; k <= n; k++) o.push(P(x0 + (x1 - x0) * k / n + (rauschen || 0) * 2 * rnd(), y0 + (y1 - y0) * k / n + (rauschen || 0) * 2 * rnd()));
+    }
+    return o;
+  };
+  const ECK = [[0, 0], [2000, 0], [2000, 1500], [4000, 1500], [4000, 3000], [1000, 3000]];      // etwa 9,5 km
+  const T0 = Date.UTC(2025, 4, 1, 8, 0, 0);
+  const mk = (id, pts, tag, extra) => {
+    const t = Object.assign({ id, name: 'Tour ' + id, sport: 'hike', status: 'done', timed: true, start: T0 + tag * 86400000, dur: 9000, dist: SG.laenge(pts), bbox: SG.umgrenzung(pts), hidden: false }, extra);
+    t.end = t.start + t.dur * 1000; Object.defineProperty(t, '_pts', { value: pts, enumerable: false, writable: true }); return t;
+  };
+  const laden = t => Promise.resolve(t._pts);
+  const grp = r => r.gruppen.map(g => g.slice().sort().join('+')).sort().join(' | ');
+  const ids = (...a) => a.slice().sort().join('+');
+  ok(ST.SCHWELLE.gegenseitig === 0.9 && ST.SCHWELLE.abstand === 40 && ST.SCHWELLE.endAbstand === 150 && ST.SCHWELLE.minLaenge === 500, 'Schwellen der Strecken');
+
+  // 1. dieselbe Strecke dreimal (anderer Takt, Rauschen, eine Tour in Gegenrichtung); dazu Teilstück, Umweg, ferne Tour, parallel 80 m daneben, Tour mit der Strecke ganz drin
+  const a1 = mk('a1', linie(ECK, 8, 6, 3), 1), a2 = mk('a2', linie(ECK, 12, 5, 5).reverse(), 20), a3 = mk('a3', linie(ECK, 15, 7, 9), 40);
+  const halb = mk('h1', linie([[0, 0], [2000, 0], [2000, 1500]], 10, 3, 4), 2);
+  const siebzig = mk('h2', linie([[0, 0], [2000, 0], [2000, 1500], [4000, 1500], [4000, 2500]], 10, 3, 6), 3);      // 70 % der Strecke
+  const umweg = mk('u1', linie([[0, 0], [2000, 0], [2000, 1500], [4000, 1500], [4000, 3300], [1000, 3300]], 10, 3, 8), 4);      // letzte Teilstrecke 300 m daneben
+  const fern = mk('f1', linie(ECK.map(([x, y]) => [x + 30000, y]), 10, 3, 2), 5);
+  const parallel = mk('p1', linie(ECK.map(([x, y]) => [x, y + 80]), 10, 0, 1), 6);
+  const lang = mk('l1', linie([[-1500, 0]].concat(ECK, [[1000, 4500]]), 10, 3, 12), 7);
+  let r = await ST.berechne([a1, halb, a2, siebzig, umweg, fern, parallel, lang, a3], laden);
+  ok(grp(r) === ids('a1', 'a2', 'a3'), 'gleiche Strecke dreimal (auch in Gegenrichtung), alles andere nicht: ' + grp(r));
+  ok(r.sig === ST.signatur([a1, a2, a3, halb, siebzig, umweg, fern, parallel, lang]), 'Signatur gehört zum Bestand');
+  // 2. Teilstück und Strecke in längerer Tour sind keine gleiche Strecke (auch einzeln gegen a1 geprüft)
+  for (const x of [halb, siebzig, umweg, fern, parallel, lang]) { r = await ST.berechne([a1, x], laden); ok(r.gruppen.length === 0, x.id + ' ist nicht dieselbe Strecke wie a1'); }
+  r = await ST.berechne([a1, a2], laden); ok(r.gruppen.length === 1 && r.geladen === 2, 'Gegenrichtung: gleiche Strecke');
+  // 3. Symmetrie: A deckt B ⇔ B deckt A; die Reihenfolge der Touren ändert nichts
+  const bunt = [a1, a2, a3, halb, siebzig, umweg, fern, parallel, lang, mk('b1', linie(ECK, 9, 4, 21), 8), mk('b2', linie(ECK.slice(0, 5), 9, 4, 22), 9), mk('b3', linie(ECK.map(([x, y]) => [x + 40, y - 30]), 9, 4, 23), 10)];
+  const ref = grp(await ST.berechne(bunt, laden)); let sym = true, seed = 5;
+  for (let k = 0; k < 8; k++) { const m = bunt.slice(); for (let i = m.length - 1; i > 0; i--) { seed = (seed * 1103515245 + 12345) % 2147483648; const j = seed % (i + 1); [m[i], m[j]] = [m[j], m[i]]; } if (grp(await ST.berechne(m, laden)) !== ref) sym = false; }
+  ok(sym, 'Gruppen unabhängig von der Reihenfolge: ' + ref);
+  let paarSym = true;
+  for (const x of bunt) for (const y of bunt) { const sx = ST.stuetz(x._pts), sy = ST.stuetz(y._pts); if (ST.gleich(sx, () => ST.raster(sx), sy, () => ST.raster(sy)) !== ST.gleich(sy, () => ST.raster(sy), sx, () => ST.raster(sx))) paarSym = false; }
+  ok(paarSym, 'A gleich B genau dann, wenn B gleich A (alle Paare)');
+  // 4. ausgeblendete, geplante, zeitlose, kurze Touren zählen nicht
+  const e = [a1, mk('x1', linie(ECK, 9, 3, 31), 11, { hidden: true }), mk('x2', linie(ECK, 9, 3, 32), 12, { status: 'planned' }), mk('x3', linie(ECK, 9, 3, 33), 13, { timed: false }),
+    mk('x4', linie([[0, 0], [300, 0]], 5, 0, 3), 14), mk('x5', linie([[0, 0], [300, 0]], 5, 0, 4), 15)];
+  r = await ST.berechne(e, laden); ok(r.gruppen.length === 0, 'ausgeblendete, geplante, zeitlose und kurze Touren (< 500 m) zählen nicht');
+  // 5. Läufe: dieselbe Aufzeichnung zweimal (gleicher Start / überlappend) zählt einmal, zwei Aufzeichnungen am selben Tag zählen zweimal
+  const d1 = mk('d1', linie(ECK, 8, 5, 41), 50), d2 = mk('d2', linie(ECK, 8, 5, 42), 50), d3 = mk('d3', linie(ECK, 8, 5, 43), 51), d4 = mk('d4', linie(ECK, 8, 5, 44), 50), d5 = mk('d5', linie(ECK, 8, 5, 45), 52);
+  const setze = (t, ms) => { t.start = d1.start + ms; t.end = t.start + t.dur * 1000; };
+  setze(d2, 2 * 60000); setze(d3, 86400000 + 3600000); setze(d4, 4 * 3600000); setze(d5, 20 * 60000);      // d2: 2 Minuten nach d1; d4: 4 Std. später (d1 dauert 2,5 Std.); d5: mitten in d1
+  r = await ST.berechne([d1, d2], laden); let au = ST.auswerten(r.gruppen, [d1, d2]);
+  ok(r.gruppen.length === 1 && au.gruppen.length === 0, 'dieselbe Aufzeichnung zweimal: ein Lauf, nichts zum Anzeigen');
+  r = await ST.berechne([d1, d2, d3], laden); au = ST.auswerten(r.gruppen, [d1, d2, d3]);
+  ok(au.gruppen.length === 1 && au.gruppen[0].n === 2 && au.byTour.get('d2') === au.gruppen[0], 'zwei Dateien derselben Aufzeichnung + ein Tag später: 2-mal');
+  r = await ST.berechne([d1, d4], laden); au = ST.auswerten(r.gruppen, [d1, d4]);
+  ok(au.gruppen.length === 1 && au.gruppen[0].n === 2, 'zwei getrennte Aufzeichnungen am selben Tag zählen zweimal');
+  r = await ST.berechne([d1, d5], laden); au = ST.auswerten(r.gruppen, [d1, d5]); ok(au.gruppen.length === 0, 'überlappende Zeiten sind dieselbe Aufzeichnung');
+  // 6. Auswertung: Anzahl, Reihenfolge, Summen, schnellste/langsamste Dauer, Vergleich nur unter gleicher Sportart
+  const w = [mk('w1', linie(ECK, 9, 4, 51), 100, { dur: 9000 }), mk('w2', linie(ECK, 9, 4, 52), 140, { dur: 7200, name: 'Hüttenrunde' }), mk('w3', linie(ECK, 9, 4, 53), 180, { dur: 10800 }), mk('w4', linie(ECK, 9, 4, 54), 220, { dur: 4000, sport: 'bike' })];
+  r = await ST.berechne(w, laden); au = ST.auswerten(r.gruppen, w); const g = au.gruppen[0];
+  ok(au.gruppen.length === 1 && g.n === 4 && g.tour.id === 'w4' && g.erste === w[0].start && g.letzte === w[3].start && Math.abs(g.dist - w.reduce((a, t) => a + t.dist, 0)) < 1 && g.einSport === false && g.schnellste === null, 'Gruppe: Anzahl, neueste, erstes/letztes Datum, Summe, gemischte Sportarten ohne Bestzeit');
+  const au3 = ST.auswerten(r.gruppen, w.slice(0, 3)).gruppen[0];
+  ok(au3.n === 3 && au3.schnellste.id === 'w2' && au3.langsamste.id === 'w3' && au3.name === 'Tour w3', 'schnellste und langsamste Dauer bei einer Sportart');
+  const vgl = ST.vergleich(g, w[0]); ok(vgl.n === 3 && vgl.schnellste.id === 'w2' && vgl.langsamste.id === 'w3' && ST.vergleich(g, w[3]) === null, 'Vergleich nur unter Touren derselben Sportart');
+  ok(ST.hinweisText(3) === 'Diese Strecke hast du 3-mal gemacht' && ST.kennzeichen(3) === '3×' && ST.kennzeichenTitel(3) === '3-mal gemacht', 'Wortlaut');
+  const jahr = [mk('j1', linie(ECK, 9, 4, 61), 1), mk('j2', linie(ECK, 9, 4, 62), 2), mk('j3', linie(ECK, 9, 4, 63), 400)];
+  r = await ST.berechne(jahr, laden);
+  ok(ST.auswerten(r.gruppen, jahr).gruppen[0].n === 3 && ST.auswerten(r.gruppen, jahr.slice(0, 2)).gruppen[0].n === 2 && ST.auswerten(r.gruppen, jahr.slice(0, 1)).gruppen.length === 0, 'Auswertung nur für die gewählten Touren (Zeitraum)');
+  ok(ST.lieblinge({ gruppen: Array.from({ length: 15 }, (_, i) => i) }).length === 10, 'Lieblingsstrecken: höchstens zehn');
+  // 7. Zwischenspeicher: Signatur ändert sich bei neuer, fehlender, geänderter, ausgeblendeter Tour; inkrementell nur bei neuen Touren
+  const bestand = [w[0], w[1], w[2], fern], s0 = ST.signatur(bestand);
+  ok(ST.signatur(bestand.slice().reverse()) === s0, 'Signatur ohne Einfluss der Reihenfolge');
+  ok(ST.signatur(bestand.concat([w[3]])) !== s0 && ST.signatur(bestand.slice(1)) !== s0 && ST.signatur([Object.assign({}, w[0], { dist: w[0].dist + 500 })].concat(bestand.slice(1))) !== s0 && ST.signatur([Object.assign({}, w[0], { hidden: true })].concat(bestand.slice(1))) !== s0, 'Signatur ändert sich bei neuer, fehlender, geänderter, ausgeblendeter Tour');
+  ok(ST.signatur([Object.assign({}, w[0], { name: 'Anders', note: 'x', fav: true })].concat(bestand.slice(1))) === s0, 'Umbenennen, Notiz, Stern ändern die Signatur nicht');
+  const voll = await ST.berechne(bestand, laden); ok(voll.inkrementell === false && voll.gruppen.length === 1, 'erste Rechnung ist vollständig');
+  const mehr = bestand.concat([w[3], mk('w5', linie(ECK, 9, 4, 55), 260)]);
+  const inkr = await ST.berechne(mehr, laden, { vorher: voll }), neuVoll = await ST.berechne(mehr, laden);
+  ok(inkr.inkrementell === true && grp(inkr) === grp(neuVoll) && inkr.geprueft <= neuVoll.geprueft, 'neue Touren: nur Paare mit den neuen Touren (' + inkr.geprueft + ' statt ' + neuVoll.geprueft + '), gleiches Ergebnis');
+  const ohne = await ST.berechne(mehr.slice(1), laden, { vorher: inkr }); ok(ohne.inkrementell === false && grp(ohne) === grp(await ST.berechne(mehr.slice(1), laden)), 'fehlende Tour: ganz neu gerechnet');
+  const w1b = Object.defineProperty(Object.assign({}, w[0], { dist: w[0].dist + 1 }), '_pts', { value: w[0]._pts });
+  const geaendert = await ST.berechne([w1b].concat(mehr.slice(1)), laden, { vorher: inkr }); ok(geaendert.inkrementell === false, 'geänderte Tour: ganz neu gerechnet');
+  ok(await ST.berechne(mehr, laden, { abbruch: () => true }) === null, 'Abbruch liefert nichts');
+  const ka = mk('k1', linie(ECK, 8, 3, 71), 1), kb = mk('k2', linie(ECK, 8, 3, 72), 2);
+  let kk = await ST.berechne([ka, kb], laden); ok(kk.gruppen.length === 1, 'zwei Touren, eine Gruppe');
+  kk = await ST.berechne([ka], laden, { vorher: kk }); ok(kk.gruppen.length === 0 && kk.inkrementell === false, 'Gruppe löst sich auf, wenn die Partnertour fehlt');
+
+  // 8. Messung mit 2000 synthetischen Touren: 1200 einzelne, bis zu 800 auf 200 Strecken mit 2 bis 9 Läufen (Startplätze geteilt, Hälfte der Läufe teils in Gegenrichtung)
+  {
+    const rnd = mulberry(12345, 0);
+    const plaetze = Array.from({ length: 25 }, () => [rnd() * 40000, rnd() * 40000]);
+    const route = () => { let [x, y] = plaetze[Math.floor(rnd() * plaetze.length)], a = rnd() * 6.28; const v = [[x, y]]; const k = 4 + Math.floor(rnd() * 5); for (let i = 0; i < k; i++) { a += (rnd() - 0.5) * 2.2; const l = 500 + rnd() * 1200; x += Math.cos(a) * l; y += Math.sin(a) * l; v.push([x, y]); } return v; };
+    const tours = [], plan = [];
+    const lauf = (xy, id, tag, rueck, seed) => { const gen = () => linie(rueck ? xy.slice().reverse() : xy, 6 + (seed % 7), 4, seed); const t = mk(id, gen(), tag); t._pts = null; t._gen = gen; return t; };
+    for (let i = 0; i < 1200; i++) tours.push(lauf(route(), 'e' + i, i % 700, false, 1000 + i));
+    for (let i = 0; i < 200; i++) { const xy = route(), k = 2 + Math.floor(rnd() * 8), ids_ = []; for (let j = 0; j < k && tours.length < 2000; j++) { const t = lauf(xy, 's' + i + '_' + j, (i * 7 + j * 41) % 900, j % 3 === 1, 5000 + i * 10 + j); tours.push(t); ids_.push(t.id); } if (ids_.length > 1) plan.push(ids_); }
+    const lade2 = t => Promise.resolve(t._gen());
+    const gesamt = tours.length, t1 = Date.now(); r = await ST.berechne(tours, lade2); const dauer = Date.now() - t1;
+    { const pl = new Set(plan.map(x => x.slice().sort().join('+'))); const extra = r.gruppen.filter(x => !pl.has(x.slice().sort().join('+'))); if (extra.length) console.log('Extra:', JSON.stringify(extra.slice(0, 6)), 'fehlend:', plan.filter(x => !r.gruppen.some(y => y.slice().sort().join('+') === x.slice().sort().join('+'))).length); }
+    ok(grp(r) === plan.map(x => x.slice().sort().join('+')).sort().join(' | '), gesamt + ' Touren: genau die ' + plan.length + ' geplanten Strecken gefunden (' + r.gruppen.length + ' Gruppen)');
+    ok(dauer < 20000 && r.laengsteScheibe < 80, gesamt + ' Touren: ' + dauer + ' ms, längster Block ohne Pause ' + r.laengsteScheibe + ' ms');
+    console.log('Strecken-Messung: ' + gesamt + ' Touren in ' + dauer + ' ms (Rechnung ' + r.ms + ' ms), Strecken geladen ' + r.geladen + ', Kandidatenpaare ' + r.paare + ', geprüft ' + r.geprueft + ', längster Block ohne Pause ' + r.laengsteScheibe + ' ms, Gruppen ' + r.gruppen.length);
+    const neu = lauf(route(), 'neu1', 5, false, 99999), t2 = Date.now(), r2 = await ST.berechne(tours.concat([neu]), lade2, { vorher: r }), d2_ = Date.now() - t2;
+    ok(r2.inkrementell && grp(r2) === grp(r) && d2_ < dauer / 2 + 50, 'eine neue Tour dazu: ' + d2_ + ' ms statt ' + dauer + ' ms');
+    console.log('Strecken-Messung: eine neue Tour dazu ' + d2_ + ' ms (inkrementell, ' + r2.geprueft + ' Paare)');
+  }
 })().catch(e => { console.error(e); process.exit(1); });

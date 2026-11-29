@@ -168,6 +168,39 @@ const Tours = {
       return await SchonGelaufen.finde({ id: t.id, pts: p, bbox: t.bbox, dist: t.dist }, l, x => Tours.points(x.id), { sig: SchonGelaufen.signatur(l) });
     } catch (e) { console.error('Schon gelaufen', e); return []; }
   },
+  /** 2.29.0: Gruppen „gleiche Strecke“ für den ganzen Bestand gemachter Touren – EINMAL gerechnet (Rechenlogik: js/calc-strecken.js), im Hintergrund in kleinen Stücken,
+      im Speicher und in der Datenbank (kv „streckenGruppen“) mit der Kennung des Bestands zwischengespeichert. Gibt { sig, fps, gruppen: [[Tour-Kennung, …]] } zurück
+      oder null, wenn nicht gerechnet werden konnte (der Hinweis ist nie Pflicht). Kommen nur Touren dazu, werden nur Paare mit den neuen Touren geprüft. */
+  _str: null, _strLauf: null,
+  async strecken(all) {
+    try {
+      all = all || await Tours.list();
+      const sig = Strecken.signatur(all);
+      if (Tours._str && Tours._str.sig === sig) return Tours._str;
+      if (Tours._strLauf && Tours._strLauf.sig === sig) return await Tours._strLauf.p;
+      const lauf = { sig };
+      Tours._strLauf = lauf;
+      lauf.p = (async () => {
+        let vor = Tours._str;
+        if (!vor) { try { vor = await DB.kvGet('streckenGruppen', null); } catch (e) { vor = null; } }
+        if (vor && vor.sig === sig && Array.isArray(vor.gruppen)) return (Tours._str = vor);
+        const r = await Strecken.berechne(all, x => Tours.points(x.id), { vorher: vor && vor.fps ? vor : null, abbruch: () => Tours._strLauf !== lauf });
+        if (!r) return null;      // von einer neueren Rechnung abgelöst
+        const s = { sig: r.sig, fps: r.fps, gruppen: r.gruppen };
+        Tours._str = s;
+        try { await DB.kvSet('streckenGruppen', s); } catch (e) { /* nur der Zwischenspeicher geht verloren */ }
+        return s;
+      })();
+      let s = null;
+      try { s = await lauf.p; } finally { if (Tours._strLauf === lauf) Tours._strLauf = null; }
+      return s || (Tours._strLauf ? await Tours.strecken() : null);      // abgelöst: die neuere Rechnung abwarten
+    } catch (e) { console.error('Strecken', e); return null; }
+  },
+  /** 2.29.0: Gruppen für die Anzeige: Strecken.auswerten über die gemachten, nicht ausgeblendeten Touren (oder nur über `tours`); null, wenn nicht gerechnet. */
+  async streckenGruppen(tours) {
+    const all = await Tours.list(), info = await Tours.strecken(all);
+    return info ? Strecken.auswerten(info.gruppen, tours || all) : null;
+  },
   /** Kennzahlen zum Puls: Mittel, Höchst- und Tiefstwert sowie die Zeit in den fünf Pulszonen. */
   hrSummary(pts) {
     const v = [];
