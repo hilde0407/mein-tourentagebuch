@@ -105,8 +105,11 @@ def main():
             # 2.29.0: Strecke mehrfach gemacht: Kennzeichen „3×“ und Chip in der Tourenliste, Hinweis und Blatt auf der Tourseite, Lieblingsstrecken in der Statistik
             mal = pg.evaluate("""async () => { const ids = []; for (let i = 0; i < 3; i++) { const pts = Array.from({ length: 40 }, (_, k) => ({ lat: 44.7 + k * 0.0005 + i * 0.00004, lon: 8.3 + k * 0.0004, ele: 600, t: Date.now() - (30 - i * 9) * 86400000 + k * 30000 }));
               ids.push((await Tours.add({ name: 'Seerunde ' + i, sport: 'hike', pts, src: 'file' })).tour.id); } return ids; }""")
+            pg.evaluate("Set_.set('tourBuendeln', false)")      # 2.31.0: erst die Einzelzeilen mit „3×“, dann das Bündel
             go("#/", "a.tour .mal"); pg.wait_for_selector("#f-mehrfach"); scan("Tourenliste, Kennzeichen und Chip Mehrfach gelaufen (2.29.0)")
             pg.click("#f-mehrfach"); pg.wait_for_timeout(300); scan("Tourenliste, Mehrfach gelaufen gewählt (2.29.0)"); pg.click("#f-mehrfach")
+            pg.evaluate("Set_.set('tourBuendeln', true)"); go("#/", ".bundle-head"); scan("Tourenliste, Bündel Wiederholungen zugeklappt (2.31.0)")
+            pg.click(".bundle-head"); pg.wait_for_selector(".bundle .btour"); scan("Tourenliste, Bündel aufgeklappt (2.31.0)"); pg.click(".bundle-head")
             go("#/tour/" + mal[1], "#mal"); scan("Tour, Hinweis Strecke mehrfach gemacht (2.29.0)")
             pg.click("#mal"); pg.wait_for_selector("#mal-liste"); pg.wait_for_timeout(300); scan("Blatt, Diese Strecke (2.29.0)"); pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_timeout(250)
             go("#/stats/rekorde", "#lieblinge-liste"); scan("Statistik, Lieblingsstrecken (2.29.0)")

@@ -770,3 +770,17 @@ button.li.lieb{width:100%;min-height:var(--tipp);border:0;background:transparent
 .fu-zq p.small{margin:2px 0}
 .fu-zdet{margin:2px 0}
 .fu-zdet .fu-konf{margin:2px 0 6px}
+/* 2.31.0: Bündel „Wiederholungen“ in der Tourenliste */
+.bundle{border-bottom:1px solid var(--line)}
+.bundle-head{display:grid;grid-template-columns:72px minmax(0,1fr) 28px;gap:12px;align-items:center;width:100%;min-height:var(--tipp);padding:12px 0;margin:0;border:0;background:none;font:inherit;text-align:left;color:inherit;cursor:pointer}
+.bundle-head:active{background:var(--soft)}
+.bundle-chev{display:inline-grid;place-items:center;width:28px;color:var(--muted);transition:transform .15s}
+.bundle-head[aria-expanded=true] .bundle-chev{transform:rotate(90deg)}
+.bundle-panel{margin:0 0 10px 84px;border-left:2px solid var(--line)}
+.bundle-panel[hidden]{display:none}
+a.btour{display:block;min-height:var(--tipp);padding:8px 0 8px 12px;color:inherit;text-decoration:none}
+a.btour+a.btour{border-top:1px solid var(--line)}
+a.btour:active{background:var(--soft)}
+a.btour b{font-weight:600}
+a.btour small{display:block;margin-top:2px;color:var(--muted);font-size:.84rem;font-weight:500;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){.bundle-chev{transition:none}}

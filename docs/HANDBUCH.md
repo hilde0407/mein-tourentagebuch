@@ -295,6 +295,7 @@ Danach speichert die App die Aufzeichnung als Tour („Tour gespeichert“), ord
 * **Suche:** „Touren suchen …“ sucht im Namen (und in Schlagwörtern).
 * **Chips:** **Lieblingstouren**, **Geplant** und die **Sportarten** (nach Kategorien: Zu Fuß, Rad, Winter …). „Alle Sportarten“ hebt den Filter auf. Darunter steht die Summe: „12 Touren · 245 km · ↑ 6.248 m“.
 * **Filter:** Hinter dem Knopf **Filter** liegen die selten gebrauchten Auswahlen **Jahr** („Gesamte Zeit“), **Bewertung** („ab 3 Sternen“ …) und – sobald Touren in mindestens zwei Gebieten liegen – **Region**. **Zurücksetzen** stellt alles zurück, **Fertig** schließt das Blatt.
+* **Wiederholungen bündeln:** Hast du dieselbe Strecke mehrmals gemacht (auch in Gegenrichtung), steht sie in der Liste nur einmal: mit dem Namen und den Zahlen der neuesten Tour, „4-mal gemacht · zuletzt 03.10.2026“. Ein Tipp klappt die einzelnen Touren auf (Datum, Strecke, Aufstieg, Dauer); ein Tipp auf eine Tour öffnet sie wie sonst. Gezählt werden nur Touren, die bei der aktuellen Suche und den Filtern in der Liste stehen; ist es nur eine, steht sie wie gewohnt als eigene Zeile. Ausschalten: **Filter → Wiederholungen bündeln** (die Auswahl bleibt gespeichert). Löschen und andere Aktionen gelten immer nur für eine einzelne Tour, nie für das ganze Bündel.
 * **Karte:** oben rechts öffnet die Karte mit allen Touren ([Kapitel 11](#k11)).
 * **＋:** öffnet das Blatt **Neue Tour** mit den Wegen **Tour planen**, **Touren importieren** und **Aufzeichnung starten**.
 

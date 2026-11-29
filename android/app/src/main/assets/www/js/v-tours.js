@@ -1,6 +1,25 @@
 'use strict';
 /* zeilen: wie viele Touren die Liste gerade zeigt (2.24.0: zuerst 100, dann „Weitere Touren anzeigen“; bleibt beim Zurückkehren aus einer Tour erhalten) */
-const TourUI = { filter: { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' }, zeilen: 100, SCHRITT: 100 };
+const TourUI = { filter: { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' }, zeilen: 100, SCHRITT: 100, offen: new Set() };
+/* 2.31.0: Wiederholungen bündeln. TourUI.offen: welche Bündel aufgeklappt sind (Kennung der neuesten Tour der Strecke; bleibt beim Neuaufbau und beim Zurückkehren erhalten).
+   Der Schalter „Wiederholungen bündeln“ steht im Filter-Blatt, gespeichert als Einstellung `tourBuendeln` (Vorgabe an). */
+TourUI.buendeln = () => Set_.get('tourBuendeln') !== false;
+/** Bündel aus den sichtbaren Touren `ts` (in Listenreihenfolge): Jede Strecke mit mindestens zwei sichtbaren Touren wird ein Eintrag { t: neueste, bundle: [Touren, neueste zuerst] } an der Stelle der ersten;
+    alle anderen bleiben { t }. gruppeVon(id) liefert die Strecken-Gruppe der Tour oder nichts. Eine einzelne sichtbare Tour bleibt eine normale Zeile. */
+TourUI.buendel = function (ts, gruppeVon) {
+  const mem = new Map();
+  for (const t of ts) { const g = gruppeVon(t.id); if (g) { let l = mem.get(g); if (!l) mem.set(g, l = []); l.push(t); } }
+  const out = [], schon = new Set();
+  for (const t of ts) {
+    const g = gruppeVon(t.id), l = g && mem.get(g);
+    if (!l || l.length < 2) { out.push({ t }); continue; }
+    if (schon.has(g)) continue;
+    schon.add(g);
+    const b = l.slice().sort((a, c) => (c.start || 0) - (a.start || 0) || (a.id < c.id ? -1 : 1));
+    out.push({ t: b[0], bundle: b });
+  }
+  return out;
+};
 
 /** 2.24.1: Tour löschen – ein Weg für Tourseite und Planung, für gemachte und geplante Touren: dieselbe Rückfrage (Titel „Tour „…“ löschen?“, Hinweis auf die Sicherung),
     dieselbe Meldung. Gibt true zurück, wenn gelöscht wurde. Die App merkt sich das Löschen: Holen aus Komoot, Strava, Zepp oder Meine Touren und Importe legen die Tour nicht still wieder an. */
@@ -114,6 +133,8 @@ Views['/'] = async root => {
   function filterSheet() {
     const s = sheet('Filter', h('div', null, h('label', { class: 'fld' }, 'Jahr', yearSel), regFld, h('label', { class: 'fld' }, 'Bewertung', starSel), h('label', { class: 'fld' }, 'Sortierung', sortSel),
       regSel.hidden ? h('p', { class: 'muted small' }, 'Regionen erscheinen hier, sobald Touren in mindestens zwei Gebieten liegen.') : null,
+      h('div', { class: 'fld' }, UI.toggle('Wiederholungen bündeln', TourUI.buendeln(), on => { Set_.set('tourBuendeln', on).catch(() => {}); draw(true); }, { id: 'f-buendeln' }),
+        h('p', { class: 'muted small' }, 'Touren auf derselben Strecke stehen in einer Zeile. Antippen zeigt die einzelnen Touren.')),
       h('div', { class: 'row end' },
         h('button', { class: 'btn', onclick: () => { F_.year = ''; F_.region = ''; F_.stars = ''; F_.sort = ''; yearSel.value = ''; regSel.value = ''; starSel.value = ''; sortSel.value = ''; draw(); } }, 'Zurücksetzen'),
         h('button', { class: 'btn pri', id: 'filterok', onclick: () => s.close() }, 'Fertig'))));
@@ -125,6 +146,33 @@ Views['/'] = async root => {
       ['rec', 'Aufzeichnung starten', () => Nav.go('/rec'), 'Mit GPS mitschreiben', 'newrec']]);
   }
   const moreBtn = h('button', { class: 'btn', id: 'tours-mehr' });
+  /** 2.31.0: Bündelzeile: eine Zeile für die sichtbaren Touren derselben Strecke – Name und Zahlen der neuesten Tour, „n-mal gemacht · zuletzt …“, Tipp klappt die einzelnen Touren auf (Datum, Strecke, Aufstieg, Dauer).
+      Die Zeile hat bewusst keinen Auswahlkreis und keine Löschen-Aktion: Jede Tour darunter öffnet sich wie bisher; Sammelaktionen gelten nie für das ganze Bündel. */
+  const buendelZeile = tb => {
+    const t = tb[0], key = t.id, n = tb.length, pid = 'bu-' + key;
+    const pv = h('span', { class: 'tr-pv' }); pv.__t = t; io.observe(pv);
+    const kopf = h('button', { type: 'button', class: 'bundle-head', 'aria-expanded': TourUI.offen.has(key) ? 'true' : 'false', 'aria-controls': pid, 'data-ids': tb.map(x => x.id).join(' ') },
+      pv, h('span', { class: 'tb' },
+        h('b', null, t.name),
+        h('small', null, Strecken.mal(n) + ' gemacht · zuletzt ' + F.date(t.start) + ' · ' + Sports.label(t.sport)),
+        h('span', { class: 'met' }, h('span', null, F.km(t.dist)), t.up ? h('span', null, '↑ ' + F.m(t.up)) : null, t.dur ? h('span', null, F.dur(t.dur)) : null, StreckenUI.kennzeichen(n))),
+      h('span', { class: 'bundle-chev', 'aria-hidden': 'true', html: Ico.svg('next', 20) }));
+    const panel = h('div', { class: 'bundle-panel', id: pid, role: 'group', 'aria-label': 'Touren auf dieser Strecke', hidden: !TourUI.offen.has(key) });
+    const fuelle = () => {
+      if (panel.firstChild) return;
+      tb.forEach(x => panel.append(h('a', { class: 'btour', href: '#/tour/' + x.id },
+        h('b', null, F.date(x.start)),
+        h('span', { class: 'met' }, h('span', null, F.km(x.dist)), x.up ? h('span', null, '↑ ' + F.m(x.up)) : null, x.dur ? h('span', null, F.dur(x.dur)) : null),
+        x.name !== t.name ? h('small', null, x.name) : null)));
+    };
+    if (TourUI.offen.has(key)) fuelle();
+    kopf.onclick = () => {
+      const auf = panel.hidden;
+      if (auf) { fuelle(); TourUI.offen.add(key); } else TourUI.offen.delete(key);
+      panel.hidden = !auf; kopf.setAttribute('aria-expanded', auf ? 'true' : 'false');
+    };
+    return h('div', { class: 'bundle', 'data-key': key }, kopf, panel);
+  };
   const mehrChip = () => UI.chip('Mehrfach gelaufen', F_.mehrfach, () => { F_.mehrfach = !F_.mehrfach; draw(); }, { id: 'f-mehrfach' });
   const draw = keep => {
     if (keep !== true) TourUI.zeilen = TourUI.SCHRITT;      // Suche, Filter oder Auswahl geändert: wieder von vorn
@@ -164,21 +212,26 @@ Views['/'] = async root => {
         actions: [h('button', { class: 'btn', onclick: () => { Object.assign(F_, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' }); q.value = ''; yearSel.value = ''; regSel.value = ''; starSel.value = ''; sortSel.value = ''; draw(); } }, 'Suche und Filter zurücksetzen')] }));
       return;
     }
+    // 2.31.0: Touren einer Strecke, die in dieser Liste mindestens zweimal sichtbar sind, stehen als ein Bündel da (Zahlen der neuesten Tour, aufklappbar)
+    const eintraege = TourUI.buendeln() && malFertig && malG.size ? TourUI.buendel(ts, id => malG.get(id)) : ts.map(t => ({ t }));
     const groups = []; let g = null;
-    ts.forEach(t => {
-      const mn = malN.get(t.id) || 1;
+    eintraege.forEach(e => {
+      const t = e.t, mn = malN.get(t.id) || 1;
       const mo = nachHaeufig ? (mn > 1 ? Strecken.mal(mn) + ' gemacht' : 'Nur einmal gemacht') : t.start ? new Date(t.start).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) : 'Ohne Datum';
       if (!g || g.mo !== mo) groups.push(g = { mo, ts: [] });
-      g.ts.push(t);
+      g.ts.push(e);
     });
+    const alleTouren = es => es.flatMap(e => e.bundle || [e.t]);
     // 2.24.0: nicht alle Zeilen auf einmal – zuerst TourUI.zeilen (100), der Rest auf Wunsch; die Monatsüberschriften zählen trotzdem alle Touren des Monats
-    const items = groups.flatMap(g => g.ts.map((t, i) => ({ t, g, kopf: i === 0 })));
+    const items = groups.flatMap(g => g.ts.map((e, i) => ({ e, t: e.t, g, kopf: i === 0 })));
+    const restTouren = von => items.slice(von).reduce((a, it) => a + (it.e.bundle ? it.e.bundle.length : 1), 0);
     let gezeigt = 0;
     const zeige = n => {
       moreBtn.remove();
       for (const end = Math.min(items.length, gezeigt + n); gezeigt < end; gezeigt++) {
-        const { t, g, kopf } = items[gezeigt];
-        if (kopf) list.append(h('h3', { class: 'month' }, g.mo, h('small', null, (g.ts.length === 1 ? '1 Tour' : g.ts.length + ' Touren') + ' · ' + F.km(g.ts.reduce((a, x) => a + x.dist, 0)))));
+        const { e, t, g, kopf } = items[gezeigt];
+        if (kopf) { const mt = alleTouren(g.ts); list.append(h('h3', { class: 'month' }, g.mo, h('small', null, (mt.length === 1 ? '1 Tour' : mt.length + ' Touren') + ' · ' + F.km(mt.reduce((a, x) => a + x.dist, 0))))); }
+        if (e.bundle) { list.append(buendelZeile(e.bundle)); continue; }
         const zeile = UI.tourRow(t, { io, photos: pc[t.id], stage: stageOf[t.id], mal: malN.get(t.id) });
         /* 2.24.3: geplante Touren lassen sich auch aus der Liste löschen (gleiche Rückfrage und Meldung wie auf der Tourseite) */
         if (t.status !== 'planned') list.append(zeile);
@@ -186,7 +239,7 @@ Views['/'] = async root => {
           h('button', { class: 'ico trow-del', 'aria-label': 'Geplante Tour „' + t.name + '“ löschen', title: 'Löschen', html: Ico.svg('trash'), onclick: async () => { if (await TourUI.loeschen(t)) { Tours.invalidate(); Nav.render(); } } })));
       }
       TourUI.zeilen = Math.max(TourUI.zeilen, gezeigt);
-      if (gezeigt < items.length) { moreBtn.textContent = 'Weitere Touren anzeigen (' + (items.length - gezeigt) + ')'; list.append(moreBtn); }
+      if (gezeigt < items.length) { moreBtn.textContent = 'Weitere Touren anzeigen (' + restTouren(gezeigt) + ')'; list.append(moreBtn); }
     };
     moreBtn.onclick = () => { const y = $('#view').scrollTop; zeige(TourUI.SCHRITT); $('#view').scrollTop = y; };
     zeige(Math.max(TourUI.zeilen, TourUI.SCHRITT));
@@ -194,6 +247,16 @@ Views['/'] = async root => {
   root.append(topbar('Touren', { actions: [h('a', { class: 'btn sm hbtn', id: 'tomap', hidden: !all.length, href: '#/map', html: Ico.svg('map') + '<span>Karte</span>' }),
     h('button', { class: 'ico', id: 'touradd', 'aria-label': 'Neue Tour: planen, importieren oder aufzeichnen', onclick: addMenu }, '＋')] }),
     h('div', { class: 'filters', hidden: !all.length }, h('div', { class: 'row' }, q, fbtn), chips, sum), list);      // 2.24.0: ohne Touren nur der Willkommens-Leerzustand, keine Suche, Filter und Karte
+  /** Liste neu aufbauen, ohne dass die gerade gelesene Stelle wegspringt: die erste (teilweise) sichtbare Tour merken und nach dem Aufbau auf dieselbe Höhe schieben. */
+  const neuZeichnenMitHalt = () => {
+    const v = $('#view'); if (!v || !v.scrollTop) { draw(true); return; }
+    const oben = v.getBoundingClientRect().top; let id = null, off = 0;
+    for (const el of list.querySelectorAll('a.tour, .bundle-head')) { const r = el.getBoundingClientRect(); if (r.bottom > oben + 1) { id = el.classList.contains('tour') ? el.getAttribute('href').split('/').pop() : el.dataset.ids.split(' ')[0]; off = r.top - oben; break; } }
+    draw(true);
+    if (!id) return;
+    const ziel = list.querySelector('a.tour[href="#/tour/' + id + '"]') || [...list.querySelectorAll('.bundle-head')].find(b => b.dataset.ids.split(' ').includes(id));
+    if (ziel) v.scrollTop += ziel.getBoundingClientRect().top - oben - off;
+  };
   fillRegions(); draw(true);
   let gone = false;
   // 2.29.0: Gruppen „gleiche Strecke“ (einmal für den ganzen Bestand, im Hintergrund): die Liste steht schon, Kennzeichen „3×“, der Filter „Mehrfach gelaufen“ und die Sortierung kommen nach
@@ -202,6 +265,7 @@ Views['/'] = async root => {
     malFertig = true;
     if (au) au.byTour.forEach((g, id) => { malN.set(id, g.n); malG.set(id, g); });
     if (F_.mehrfach || F_.sort === 'haeufig') { draw(true); return; }
+    if (TourUI.buendeln() && malG.size) { neuZeichnenMitHalt(); return; }      // 2.31.0: Bündel entstehen jetzt; die Stelle, an der gelesen wird, bleibt stehen
     list.querySelectorAll('a.tour').forEach(a => { const n = malN.get(a.getAttribute('href').split('/').pop()), met = a.querySelector('.met'); if (n > 1 && met && !met.querySelector('.mal')) met.append(StreckenUI.kennzeichen(n)); });
     if (malN.size && !chips.querySelector('#f-mehrfach') && chips.children[1]) chips.children[1].after(mehrChip());
   }).catch(() => { malFertig = true; });

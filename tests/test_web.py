@@ -5203,6 +5203,7 @@ def wellen_2240_klein(pg):
     pg.keyboard.press("Escape"); pg.wait_for_selector(".sheet", state="detached"); assert pg.evaluate("!document.querySelector('#view').inert && !document.querySelector('#tabs').inert")
     pg.click("#filterbtn"); pg.wait_for_selector(".sheet-back.on"); pg.evaluate("document.querySelectorAll('.sheet-back').forEach(e => e.remove())"); pg.wait_for_function("() => !document.querySelector('#view').inert && !document.querySelector('#tabs').inert")      # von außen entfernt: nichts bleibt gesperrt
     # M11: Tourenliste – nur 100 Zeilen, „Weitere Touren anzeigen“, Suche entprellt, Liste beim Öffnen nur einmal aufgebaut
+    pg.evaluate("Set_.set('tourBuendeln', false)")      # 2.31.0: die 250 Prüftouren haben alle dieselbe Strecke und würden ein Bündel; hier geht es um die Zeilen (Bündeln: buendeln_2310)
     pg.evaluate("""async () => { const n = 250, base = Date.UTC(2023, 0, 1), arr = [], trk = [];
       for (let i = 0; i < n; i++) { const st = base + i * 86400000 * 1.5; arr.push({ id: 'perf' + i, name: 'Perf Tour ' + i, sport: 'hike', status: 'done', start: st, end: st + 3600000, dur: 3600, moving: 3000, dist: 5000 + i, up: 100, down: 100, lat: 47, lon: 11, bbox: [46.9, 10.9, 47.1, 11.1], src: 'file', srcId: 'perf' + i, note: '', fav: false, hidden: false, timed: true, created: 0, calcV: Tours.CALC });
         trk.push({ id: 'perf' + i, lat: [47, 47.01], lon: [11, 11.01], ele: [1000, 1010], t: [st, st + 3600000], seg: [0, 0] }); }
@@ -5225,6 +5226,7 @@ def wellen_2240_klein(pg):
     pg.fill("input[type=search]", ""); pg.wait_for_function("() => document.querySelectorAll('a.tour').length === 100")      # Suche geändert: wieder von vorn
     pg.evaluate("UI.tourRow = window.__tourRow0; 0"); pg.evaluate(TourUI_reset)
     pg.evaluate("async () => { for (let i = 0; i < 250; i++) { await DB.del('tours', 'perf' + i); await DB.del('tracks', 'perf' + i); } Tours.invalidate(); }")
+    pg.evaluate("Set_.set('tourBuendeln', true)")
     return bad
 
 
@@ -5487,6 +5489,7 @@ def strecken_2290(pg):
     """2.29.0: „Wie oft habe ich diese Strecke gemacht?“: Hinweis auf der Tourseite mit Liste (Vergleich), Kennzeichen „3×“, Filter „Mehrfach gelaufen“ und Sortierung „Häufigkeit“
     in der Tourenliste, Abschnitt „Lieblingsstrecken“ in der Statistik (Bestwerte), Leerzustand, ausgeblendete Touren, Zeit mit 2000 Touren. Gibt Layoutfehler zurück."""
     bad = []
+    pg.evaluate("Set_.set('tourBuendeln', false)")      # 2.31.0: dieser Test prüft die Einzelzeilen mit „3×“; das Bündeln hat seinen eigenen Test (buendeln_2310)
     t0 = 1735722000000      # 01.01.2025
     add = """async ([g, n]) => { const r = await Import.fromData(n + '.gpx', new TextEncoder().encode(g), 'file'); Tours.invalidate(); return r.added; }"""
     namen = ["Seeumrundung A", "Seeumrundung B", "Seeumrundung C"]
@@ -5612,7 +5615,112 @@ def strecken_2290(pg):
     pg.evaluate("async () => { const l = await DB.all('tours'); for (const t of l) if (t.id.startsWith('mass-')) { await DB.del('tours', t.id); await DB.del('tracks', t.id); } Tours.invalidate(); Tours._str = null; await DB.kvSet('streckenGruppen', null); }")
     pg.evaluate("async ids => { for (const k of Object.keys(ids)) await Tours.remove(ids[k], { stein: false }); Tours.invalidate(); Tours._str = null; }", ids)
     pg.evaluate("Object.assign(TourUI.filter, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' })")
+    pg.evaluate("Set_.set('tourBuendeln', true)")
     print("2.29.0: Strecken: Tourseite (Hinweis, Liste, Vergleich), Tourenliste (Kennzeichen, Filter, Häufigkeit), Statistik (Lieblingsstrecken), ausgeblendete Touren, Zwischenspeicher ok")
+    return bad
+
+
+def buendeln_2310(pg):
+    """2.31.0: Wiederholungen bündeln: Touren derselben Strecke stehen in der Tourenliste als EINE Zeile („4-mal gemacht · zuletzt …“, Zahlen der neuesten Tour), aufklappbar zu den einzelnen Touren.
+    Geprüft: Gruppe aus 4 → eine Zeile, Aufklappen zeigt 4 (Tipp öffnet die Tour), Umschalter AUS → 4 Zeilen (gespeichert), Filter trifft nur 2 → Bündel „2“, nur 1 → normale Zeile mit „4×“,
+    keine Auswahl und kein Löschen am Bündel, vor der Rechnung normale Zeilen, dann Bündel, kein Querrollen bei 360 px. Gibt Layoutfehler zurück."""
+    bad = []
+    add = """async ([g, n]) => { const r = await Import.fromData(n + '.gpx', new TextEncoder().encode(g), 'file'); Tours.invalidate(); return r.added; }"""
+    reset = "Object.assign(TourUI.filter, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' })"
+    NAME = "Wispertrail – Schwälbchen’s Flug"
+    d24, d25 = 1718000000000, 1750000000000      # Juni 2024, Juni 2025
+    zeit = [d24, d25, d25 + 20 * 86400000, d25 + 40 * 86400000]      # eine Tour 2024, drei 2025
+    for i, t in enumerate(zeit):
+        assert pg.evaluate(add, [gpx(t, n=40, lat=45.2 + i * 0.00008, lon=8.6, name=NAME), "bu" + str(i)]) == 1
+    assert pg.evaluate(add, [gpx(d25 + 3 * 86400000, n=40, lat=45.5, lon=8.6, name="Einzeltour Bündeltest"), "bu9"]) == 1
+    ids = pg.evaluate("Tours.list().then(l => l.filter(t => t.name === %r || t.name === 'Einzeltour Bündeltest').sort((a, b) => a.start - b.start).map(t => t.id))" % NAME)
+    assert len(ids) == 5, ids
+    ein = [i for i in ids if pg.evaluate("id => DB.get('tours', id).then(t => t.name)", i) != NAME][0]
+    vier = [i for i in ids if i != ein]      # alt → neu
+    pg.evaluate("async ids => { const d = [3600, 4000, 4500, 5000]; for (let i = 0; i < 4; i++) { const t = await DB.get('tours', ids[i]); t.dur = d[i]; await DB.put('tours', t); } Tours.invalidate(); }", vier)
+    pg.evaluate("Set_.set('tourBuendeln', true)")
+
+    # 0. Vor der Rechnung stehen normale Zeilen, danach das Bündel (die Liste springt nicht neu auf)
+    pg.evaluate(reset)
+    pg.evaluate("() => { window.__orig = Tours.streckenGruppen; Tours.streckenGruppen = () => new Promise(r => { window.__rel = async () => r(await window.__orig.call(Tours)); }); }")
+    go(pg, "#/", "a.tour"); pg.wait_for_function("() => document.querySelectorAll('a.tour').length >= 5")
+    assert pg.locator(".bundle").count() == 0 and pg.locator("a.tour", has_text="Wispertrail").count() == 4, "vor der Rechnung: normale Zeilen"
+    pg.evaluate("() => window.__rel()"); pg.wait_for_selector(".bundle", timeout=30000)
+    pg.evaluate("() => { Tours.streckenGruppen = window.__orig; }")
+    assert pg.locator("a.tour", has_text="Wispertrail").count() == 0, "nach der Rechnung: nur noch das Bündel"
+
+    # 1. Gruppe aus 4 → eine Zeile
+    kopf = pg.locator(".bundle-head", has_text="Wispertrail"); assert kopf.count() == 1 and pg.locator(".bundle").count() == 1
+    tx = kopf.inner_text(); neu = pg.evaluate("t => F.date(t)", zeit[3])
+    assert "Wispertrail – Schwälbchen’s Flug" in tx and "4-mal gemacht" in tx and "zuletzt " + neu in tx and "4×" in tx and "Wandern" in tx, tx
+    assert "1:23 Std." in tx, tx      # Dauer der neuesten Tour (5000 s)
+    assert kopf.get_attribute("aria-expanded") == "false" and kopf.get_attribute("aria-controls"), "Zustand für Hilfstechnik"
+    assert pg.locator(".bundle .btour").count() == 0 or not pg.locator(".bundle .btour").first.is_visible(), "zugeklappt: keine Einzelzeilen sichtbar"
+    assert pg.evaluate("document.querySelector('.bundle-head').getBoundingClientRect().height") >= 47.5
+    assert pg.locator(".bundle input, .bundle .trow-del").count() == 0, "keine Auswahl, kein Löschen am Bündel"
+    assert pg.locator("a.tour", has_text="Einzeltour Bündeltest").count() == 1 and pg.locator("a.tour", has_text="Einzeltour Bündeltest").locator(".mal").count() == 0, "einzelne Tour: normale Zeile"
+    nt = pg.evaluate("Tours.list().then(l => l.filter(t => !t.hidden && t.status !== 'planned').length)"); assert (str(nt) + " Touren") in pg.inner_text(".sumline"), ("Summe zählt Touren, nicht Zeilen", nt, pg.inner_text(".sumline"))
+    bad += ["Bündel zugeklappt: " + m for m in pg.evaluate(LAYOUT_JS)]
+
+    # 2. Aufklappen zeigt 4, neueste zuerst; Tipp auf eine Tour öffnet sie
+    kopf.click(); assert kopf.get_attribute("aria-expanded") == "true"
+    z = pg.locator(".bundle .btour"); assert z.count() == 4 and all(x.is_visible() for x in z.all())
+    assert neu in z.nth(0).inner_text() and re.search(r"[\d.,]+ km", z.nth(0).inner_text()) and "↑" in z.nth(0).inner_text() and "Std." in z.nth(0).inner_text(), z.nth(0).inner_text()
+    assert pg.evaluate("t => F.date(t)", zeit[0]) in z.nth(3).inner_text(), "älteste zuletzt"
+    for k in range(4): assert pg.evaluate("k => document.querySelectorAll('.bundle .btour')[k].getBoundingClientRect().height", k) >= 47.5
+    bad += ["Bündel aufgeklappt: " + m for m in pg.evaluate(LAYOUT_JS)]
+    z.nth(1).click(); pg.wait_for_selector(".tourp .kpis.big"); assert pg.evaluate("location.hash") == "#/tour/" + vier[2], pg.evaluate("location.hash")
+    pg.evaluate("window.mtBack()"); pg.wait_for_selector(".bundle")
+    assert pg.locator(".bundle-head").get_attribute("aria-expanded") == "true" and pg.locator(".bundle .btour").count() == 4, "aufgeklappt bleibt es beim Zurückkehren"
+    pg.locator(".bundle-head").click(); assert pg.locator(".bundle-head").get_attribute("aria-expanded") == "false" and not pg.locator(".bundle .btour").first.is_visible()
+
+    # 3. Filter trifft nur 2 → Bündel „2“; nur 1 → normale Zeile mit „4×“ (Kennzeichen wie bisher)
+    pg.evaluate("async ids => { for (const i of [ids[1], ids[2]]) { const t = await DB.get('tours', i); t.fav = true; await Tours.save(t); } }", vier)
+    pg.evaluate("TourUI.filter.fav = true"); go(pg, "#/", ".bundle")
+    k2 = pg.locator(".bundle-head", has_text="Wispertrail"); assert "2-mal gemacht" in k2.inner_text() and "zuletzt " + pg.evaluate("t => F.date(t)", zeit[2]) in k2.inner_text(), k2.inner_text()
+    k2.click(); assert pg.locator(".bundle .btour").count() == 2; k2.click()
+    pg.evaluate("TourUI.filter.fav = false; TourUI.filter.year = '2024'"); go(pg, "#/", "a.tour")
+    pg.wait_for_function("() => document.querySelectorAll('a.tour .mal').length > 0")
+    assert pg.locator(".bundle").count() == 0 and pg.locator("a.tour", has_text="Wispertrail").count() == 1, "nur eine sichtbar: normale Zeile"
+    assert pg.locator("a.tour", has_text="Wispertrail").locator(".mal").inner_text().strip() == "4×"
+    pg.evaluate("TourUI.filter.year = '2025'"); go(pg, "#/", ".bundle"); assert "3-mal gemacht" in pg.locator(".bundle-head").inner_text()
+    pg.evaluate("TourUI.filter.q = 'einzeltour'"); go(pg, "#/", "a.tour"); assert pg.locator(".bundle").count() == 0 and pg.locator("a.tour").count() == 1, "Suche trifft kein Bündel"
+    pg.evaluate(reset)
+    # Sortierung „Häufigkeit“: Bündel steht unter „4-mal gemacht“ (eine Zeile)
+    pg.evaluate("TourUI.filter.sort = 'haeufig'"); go(pg, "#/", ".bundle")
+    kp = pg.locator("h3.month").all_inner_texts(); assert any(x.startswith("4-mal gemacht") and "4 Touren" in x for x in kp), kp
+    pg.evaluate(reset)
+    go(pg, "#/", ".bundle")
+
+    # 4. Umschalter: im Filter-Blatt, gespeichert; AUS → 4 Zeilen, „4×“
+    pg.click("#filterbtn"); pg.wait_for_selector(".sheet #f-buendeln"); sw = pg.locator(".sheet #f-buendeln")
+    assert sw.inner_text().strip() == "Wiederholungen bündeln" and sw.locator("input").is_checked()
+    assert pg.evaluate("document.querySelector('.sheet #f-buendeln').getBoundingClientRect().height") >= 43.5
+    assert "Filter" == pg.get_attribute("#filterbtn", "aria-label"), "der Umschalter zählt nicht als gesetzter Filter"
+    sw.locator("input").uncheck(); pg.wait_for_function("() => document.querySelectorAll('.bundle').length === 0")
+    assert pg.locator("a.tour", has_text="Wispertrail").count() == 4 and pg.locator("a.tour", has_text="Wispertrail").locator(".mal").count() == 4
+    assert pg.evaluate("Set_.get('tourBuendeln')") is False and pg.evaluate("DB.kvGet('settings').then(s => s.tourBuendeln)") is False, "gespeichert"
+    bad += sheet_check_open(pg, "Filter")
+    pg.click("#filterok"); pg.wait_for_selector(".sheet", state="detached")
+    go(pg, "#/", "a.tour"); pg.wait_for_timeout(600); assert pg.locator(".bundle").count() == 0, "bleibt aus"
+    pg.click("#filterbtn"); pg.wait_for_selector(".sheet #f-buendeln"); pg.locator(".sheet #f-buendeln input").check(); pg.wait_for_selector(".bundle")
+    pg.click("#filterok"); pg.wait_for_selector(".sheet", state="detached")
+    assert pg.evaluate("Set_.get('tourBuendeln')") is True
+
+    # 5. Handy 360 px (und 130 % Schrift): kein Querrollen, gute Tippflächen, zu und aufgeklappt
+    pg.evaluate("TourUI.offen.add(%r)" % vier[3])
+    bad += ["Bündel 360 px: " + m for m in layout_check(pg, ["#/"], widths=((360, 100), (360, 130), (412, 100)))]
+    pg.evaluate("TourUI.offen.clear()")
+
+    # 6. Reine Bündel-Funktion: Gruppe aus 4, Auswahl der sichtbaren, mehrere Gruppen, Reihenfolge
+    r = pg.evaluate("""() => { const T = (id, s) => ({ id, start: s }), g1 = { n: 4 }, g2 = { n: 2 }, grp = { a: g1, b: g1, c: g1, d: g1, x: g2, y: g2 };
+      const f = ts => TourUI.buendel(ts, id => grp[id]).map(e => e.bundle ? e.bundle.map(t => t.id).join('+') : e.t.id);
+      return [f([T('a', 4), T('x', 3), T('b', 2), T('e', 1), T('y', 0)]), f([T('a', 4), T('e', 3), T('x', 2)]), f([T('c', 1), T('a', 9), T('b', 5)]), f([])]; }""")
+    assert r[0] == ["a+b", "x+y", "e"] and r[1] == ["a", "e", "x"] and r[2] == ["a+b+c"] and r[3] == [], r
+    pg.evaluate("async ids => { for (const i of ids) { const t = await DB.get('tours', i); t.fav = false; await Tours.save(t); } }", vier)
+    pg.evaluate("async ids => { for (const i of ids) await Tours.remove(i, { stein: false }); Tours.invalidate(); Tours._str = null; }", ids)
+    pg.evaluate(reset)
+    print("2.31.0: Wiederholungen bündeln: eine Zeile, aufklappen, Umschalter, Filter, Einzeltour, 360 px ok")
     return bad
 
 
@@ -6563,7 +6671,7 @@ def main():
         li_bad = loeschen_import_2241(pg) + planung_doppelt_2243(pg) + ordner_2250(pg)      # 2.25.0: Ordner; 2.24.1: geplante Touren löschen; Doppelt-Prüfung beim Import; 2.24.3: geplante Touren doppelt
         panorama_280(pg)
         neu = neue_funktionen(pg)
-        fu_bad = fuehrer(pg) + namen_2260(pg) + schon_gelaufen_2280(pg) + strecken_2290(pg)      # 2.27.0: Tournamen an den Wanderführer angleichen; 2.28.0: Schon gelaufen; 2.29.0: Strecken
+        fu_bad = fuehrer(pg) + namen_2260(pg) + schon_gelaufen_2280(pg) + strecken_2290(pg) + buendeln_2310(pg)      # 2.27.0: Tournamen an den Wanderführer angleichen; 2.28.0: Schon gelaufen; 2.29.0: Strecken; 2.31.0: Wiederholungen bündeln
 
         # Kachelfoto: auch bei lauter Personenfotos und bei einer früher gemerkten Zeichnung kommt ein Foto (2.3.1)
         k = pg.evaluate("""async () => {
