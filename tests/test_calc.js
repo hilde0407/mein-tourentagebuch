@@ -2089,7 +2089,7 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
   };
   await leistung([[28.0, -15.6], [47.5, 11.2], [50.1, 8.4], [43.2, 6.3]], [0.3, 0.4], 'gestreut', 20000);
   await leistung([[47.5, 11.2]], [0.08, 0.1], 'ein Gebiet (ungünstigster Fall)', 30000);
-})().then(() => { console.log('OK (' + n + ' Prüfungen)'); }, e => { console.error(e); process.exit(1); });
+})().then(() => global.__sg).then(() => { console.log('OK (' + n + ' Prüfungen)'); }, e => { console.error(e); process.exit(1); });
 
 /* ---------- Doppelt-Prüfung vor dem Anlegen (2.24.1): Kennung, Abdruck, Zeit, Versatz, Form; Steine gelöschter Touren ---------- */
 (() => {
@@ -2265,3 +2265,81 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     const a1 = mk('x1', 'Runde'), a2 = mk('x2', 'Anderer Name'); N.anwende(a1, 'Tour 1 · Roque');
     ok(D.gruppen([a1, a2], {}).length === D.gruppen([mk('x1', 'Runde'), mk('x2', 'Anderer Name')], {}).length && D.gruppen([a1, mk('x3', 'Roque', { start: 1750000000000 })], {}).length === 0, 'Umbenennen ändert die Doppelt-Gruppen nicht'); }
 })();
+
+/* ---------- 2.28.0: Schon gelaufen (calc-schongelaufen.js) ---------- */
+global.__sg = (async () => {
+  const SG = require(W + 'calc-schongelaufen.js');
+  SG.leereCache();
+  // Strecken in Metern um (47, 11): x nach Osten, y nach Norden; 1 Grad Breite = 111195 m
+  const LA = 47, LO = 11, kx = Math.cos(LA * Math.PI / 180) * 111195;
+  const P = (x, y) => ({ lat: LA + y / 111195, lon: LO + x / kx });
+  const linie = (xy, schritt, rauschen, seed) => {      // Polygonzug durch Eckpunkte, alle `schritt` m ein Punkt, mit festem Rauschen (m)
+    let r = seed || 7; const rnd = () => { r = (r * 1103515245 + 12345) % 2147483648; return r / 2147483648 - 0.5; };
+    const o = [P(xy[0][0], xy[0][1])];
+    for (let i = 1; i < xy.length; i++) {
+      const [x0, y0] = xy[i - 1], [x1, y1] = xy[i], len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(len / schritt));
+      for (let k = 1; k <= n; k++) o.push(P(x0 + (x1 - x0) * k / n + (rauschen || 0) * 2 * rnd(), y0 + (y1 - y0) * k / n + (rauschen || 0) * 2 * rnd()));
+    }
+    return o;
+  };
+  const ECK = [[0, 0], [2000, 0], [2000, 1500], [4000, 1500], [4000, 3000], [1000, 3000]];      // etwa 9,5 km
+  const mkTour = (id, pts, tag, extra) => Object.assign({ id, name: 'Tour ' + id, sport: 'hike', status: 'done', timed: true, start: Date.UTC(2025, 4, tag), dist: SG.laenge(pts), bbox: SG.umgrenzung(pts), hidden: false }, extra);
+  const laden = t => Promise.resolve(t._pts);
+  const mit = (t, pts) => Object.assign(t, { _pts: pts });
+  const plan = { id: 'plan', pts: linie(ECK, 25, 0), };
+  const gl = id => ({ id });
+  // 1. gleiche Strecke (anderer Takt, leichtes GPS-Rauschen) → „ganz“
+  const t1 = mit(mkTour('t1', linie(ECK, 8, 6, 3), 12), linie(ECK, 8, 6, 3));
+  let r = await SG.finde(plan, [t1], laden);
+  ok(r.length === 1 && r[0].grad === 'ganz' && r[0].id === 't1' && r[0].anteil >= 0.95 && r[0].start === t1.start && r[0].name === 'Tour t1', 'gleiche Strecke: ganz');
+  // 2. Gegenrichtung
+  const rueck = linie(ECK, 12, 5, 5).reverse();
+  r = await SG.finde(plan, [mit(mkTour('t2', rueck, 3), rueck)], laden);
+  ok(r.length === 1 && r[0].grad === 'ganz', 'Gegenrichtung: ganz');
+  // 3. Teilstück: nur die ersten 50 % der Strecke gelaufen → kein Treffer; Strecke ist Teil einer längeren Tour → Treffer „überwiegend“
+  const halb = linie([[0, 0], [2000, 0], [2000, 1500]], 10, 3);
+  r = await SG.finde(plan, [mit(mkTour('t3', halb, 4), halb)], laden);
+  ok(r.length === 0, 'nur ein Teilstück der Strecke gelaufen: kein Treffer');
+  const lang = linie([[-1500, 0]].concat(ECK, [[1000, 4500]]), 10, 3);      // länger als die Strecke, enthält sie ganz
+  r = await SG.finde(plan, [mit(mkTour('t4', lang, 5), lang)], laden);
+  ok(r.length === 1 && r[0].grad === 'ueberwiegend', 'Strecke steckt in längerer Tour: überwiegend (' + JSON.stringify(r.map(x => [x.grad, x.anteil])) + ')');
+  // 4. andere Strecke, gleicher Ort / ähnlicher Start, anderer Verlauf
+  const andere = linie([[0, 0], [0, 2500], [-2500, 2500]], 10, 3);
+  const aehnl = linie([[0, 0], [2000, 0], [2000, -1800], [3500, -1800], [3500, -3500]], 10, 3);      // gleicher Anfang, dann ein anderer Weg
+  const fern = linie(ECK.map(([x, y]) => [x + 30000, y]), 10, 3);
+  r = await SG.finde(plan, [mit(mkTour('a1', andere, 6), andere), mit(mkTour('a2', aehnl, 7), aehnl), mit(mkTour('a3', fern, 8), fern)], laden);
+  ok(r.length === 0, 'andere Strecke, ähnlicher Start mit anderem Verlauf, fernes Gebiet: kein Treffer (' + r.map(x => x.id) + ')');
+  // 5. versetzt um 80 m (anderer Weg parallel) ist keine Deckung
+  const versetzt = linie(ECK.map(([x, y]) => [x, y + 80]), 10, 0);
+  r = await SG.finde(plan, [mit(mkTour('v1', versetzt, 9), versetzt)], laden);
+  ok(r.length === 0, 'parallel 80 m daneben: kein Treffer');
+  // 6. geplante, ausgeblendete, zeitlose Touren und die Strecke selbst zählen nicht
+  const gleich = linie(ECK, 10, 2);
+  const nicht = [mit(mkTour('n1', gleich, 10, { status: 'planned' }), gleich), mit(mkTour('n2', gleich, 11, { hidden: true }), gleich), mit(mkTour('n3', gleich, 12, { timed: false }), gleich), mit(mkTour('plan', gleich, 13), gleich)];
+  r = await SG.finde(plan, nicht, laden);
+  ok(r.length === 0, 'geplante, ausgeblendete, zeitlose Touren und die Strecke selbst zählen nicht');
+  // 7. mehrere Treffer, neueste zuerst; Zwischenspeicher liefert dasselbe
+  const m1 = mit(mkTour('m1', linie(ECK, 9, 4, 11), 2), linie(ECK, 9, 4, 11)), m2 = mit(mkTour('m2', linie(ECK, 9, 4, 12), 20), linie(ECK, 9, 4, 12)), m3 = mit(mkTour('m3', linie(ECK, 9, 4, 13), 9), linie(ECK, 9, 4, 13));
+  let geladen = 0; const zaehle = t => { geladen++; return laden(t); };
+  r = await SG.finde(plan, [m1, m2, m3], zaehle);
+  ok(r.map(x => x.id).join() === 'm2,m3,m1' && geladen === 3, 'mehrere Treffer, neueste zuerst: ' + r.map(x => x.id));
+  r = await SG.finde(plan, [m1, m2, m3], zaehle); ok(geladen === 3, 'abgetastete Touren werden zwischengespeichert');
+  r = await SG.finde(Object.assign({}, plan, { id: 'plan-x' }), [m1, m2, m3], zaehle, { sig: SG.signatur([m1, m2, m3]) }); r = await SG.finde(Object.assign({}, plan, { id: 'plan-x' }), [m1, m2, m3], zaehle, { sig: SG.signatur([m1, m2, m3]) });
+  ok(geladen === 3 && r.length === 3, 'Ergebnis je Strecke wird zwischengespeichert');
+  // 8. Vorfilter: Umgrenzung und Länge sparen das Laden
+  geladen = 0; r = await SG.finde(plan, [mit(mkTour('f1', fern, 1), fern), mit(mkTour('f2', linie(ECK.map(([x, y]) => [x * 5, y * 5]), 50, 0), 1), null)], zaehle);
+  ok(geladen === 0 && r.length === 0, 'Vorfilter: ferne und viel längere Touren werden nicht geladen');
+  // 9. Wortlaut
+  const dat = ms => '12.05.2025';
+  const hw = SG.hinweis(r.length ? r : [{ id: 'q', name: 'Hüttenrunde', start: 1, grad: 'ganz' }, { id: 'q2', name: 'Alt', start: 0, grad: 'ueberwiegend' }], dat);
+  ok(hw.haupt === 'Schon gelaufen: 12.05.2025 – Hüttenrunde (ganz)' && hw.weitere === 1, 'Hinweistext: ' + hw.haupt);
+  ok(SG.hinweis([], dat) === null && SG.importSatz([], dat) === '', 'ohne Treffer kein Text');
+  ok(SG.importSatz([{ name: 'x', treffer: [{ start: 1 }] }], dat) === 'Diese Strecke bist du schon gelaufen (am 12.05.2025)', 'Importsatz einzeln');
+  ok(/^Schon gelaufen: 2 dieser Strecken$/.test(SG.importSatz([{ treffer: [{}] }, { treffer: [{}] }], dat)), 'Importsatz mehrere');
+  ok((await SG.finde({ id: 'x', pts: [P(0, 0)] }, [t1], laden)).length === 0, 'Strecke mit einem Punkt: nichts');
+  // 10. große Strecke bleibt schnell (Raster)
+  const gross = linie([[0, 0], [60000, 0], [60000, 40000]], 10, 3), tg = mit(mkTour('g1', gross, 14), gross), t0 = Date.now();
+  r = await SG.finde({ id: 'gp', pts: gross }, [tg], laden);
+  ok(r.length === 1 && r[0].grad === 'ganz' && Date.now() - t0 < 3000, 'große Strecke (100 km) in ' + (Date.now() - t0) + ' ms');
+  void gl;
+})().catch(e => { console.error(e); process.exit(1); });

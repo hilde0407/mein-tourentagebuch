@@ -76,6 +76,8 @@ Views['/geplant'] = async root => {
   const nameN = {}; ts.forEach(t => { const k = (t.name || '').trim().toLowerCase(); nameN[k] = (nameN[k] || 0) + 1; });
   ts.forEach(t => { if (nameN[(t.name || '').trim().toLowerCase()] > 1) dupIds.add(t.id); });      // gleicher Name zählt auch als Hinweis
   const nDup = ts.filter(t => dupIds.has(t.id)).length;
+  /* 2.28.0: „schon gelaufen“ je geplanter Tour (leise nachgerechnet, die Liste steht sofort); Filter „Noch nie gelaufen“ blendet Strecken aus, die schon gelaufen sind. */
+  const schon = new Map(); let nurNeu = false, schonFertig = false;
   const kopf = h('p', { id: 'gp-n' }), leiste = h('div', { class: 'row wrap gp-bar' }), liste = h('div', { class: 'list', id: 'gp-list' });
   body.append(kopf, nDup ? h('p', { class: 'muted small', id: 'gp-dup' }, nDup + ' ' + (nDup === 1 ? 'Tour ist' : 'Touren sind') + ' als „mögliche doppelte Tour“ gekennzeichnet. Zusammenführen unter Mehr → Touren importieren → Doppelte Touren prüfen.') : null, leiste, liste);
   const neu = () => { Tours.invalidate(); Nav.render(); };
@@ -99,12 +101,13 @@ Views['/geplant'] = async root => {
     toast(l.length + ' geplante Touren gelöscht'); Nav.render();
   }
   kopf.append(h('b', null, ts.length === 1 ? '1 geplante Tour' : ts.length + ' geplante Touren'));
+  const schonBadge = t => { const tr = schon.get(t.id); return tr && tr.length ? h('span', { class: 'gp-schon small', 'data-a': 'schon' }, h('span', { html: Ico.svg('check', 16), 'aria-hidden': 'true' }), 'schon gelaufen: ' + F.date(tr[0].start) + (tr.length > 1 ? ' (+ ' + (tr.length - 1) + ')' : '')) : null; };
   const zeile = t => {
     const dup = dupIds.has(t.id);
     const cb = h('input', { type: 'checkbox', 'aria-label': '„' + t.name + '“ auswählen', onchange: () => { if (cb.checked) wahl.add(t.id); else wahl.delete(t.id); zeichneLeiste(); } });
     return h('div', { class: 'trow gp-z' + (dup ? ' gp-dup' : ''), 'data-id': t.id },
       h('label', { class: 'ico gp-chk' }, cb), UI.tourRow(t, { year: true }),
-      dup ? h('span', { class: 'gp-badge small' }, 'mögliche doppelte Tour') : null,
+      dup ? h('span', { class: 'gp-badge small' }, 'mögliche doppelte Tour') : null, schonBadge(t),
       h('button', { class: 'ico', 'data-a': 'more', 'aria-label': 'Weitere Aktionen für „' + t.name + '“', title: 'Weitere Aktionen', html: Ico.svg('more'), onclick: () => zeilenMenue(t) }),
       h('button', { class: 'ico trow-del', 'data-a': 'del', 'aria-label': 'Geplante Tour „' + t.name + '“ löschen', title: 'Löschen', html: Ico.svg('trash'), onclick: async () => { if (await TourUI.loeschen(t)) Nav.render(); } }));
   };
@@ -115,12 +118,24 @@ Views['/geplant'] = async root => {
       it('folder', 'In Ordner verschieben …', async () => { if (await Ordner.waehle([t])) neu(); }, 'gp-m-move'),
       t.folder ? it('close', 'Aus Ordner entfernen', async () => { if (await Ordner.verschiebe([t], null)) neu(); }, 'gp-m-un') : null].filter(Boolean), { cls: 'menu' }));
   }
-  const gr = OrdnerCalc.gruppen(ordnerAlle, ts), hatOrdner = ordnerAlle.length > 0;
+  const hatOrdner = ordnerAlle.length > 0;
   const toggle = (k, el, kopfBtn, inhalt) => {
     const auf = !zu.has(k); kopfBtn.setAttribute('aria-expanded', String(auf)); inhalt.hidden = !auf; el.classList.toggle('zu', !auf);
   };
+  const filt = h('div', { class: 'chips wrap', id: 'gp-filter', hidden: true });
+  kopf.after(filt);
+  const hatSchon = t => (schon.get(t.id) || []).length > 0;
+  function zeichneFilter() {
+    filt.innerHTML = ''; const n = ts.filter(hatSchon).length; filt.hidden = !n;
+    if (n) filt.append(UI.chip('Noch nie gelaufen', nurNeu, () => { nurNeu = !nurNeu; zeichneFilter(); zeichneListe(); }, { id: 'gp-f-neu' }), h('span', { class: 'muted small', id: 'gp-f-n' }, anz(n, 'Tour', 'Touren') + ' schon gelaufen'));
+  }
+  function zeichneListe() {
+  liste.innerHTML = '';
+  const sicht = nurNeu ? ts.filter(t => !hatSchon(t)) : ts, gr = OrdnerCalc.gruppen(ordnerAlle, sicht);
+  if (nurNeu && !sicht.length) liste.append(h('p', { class: 'muted', id: 'gp-f-leer' }, 'Alle geplanten Touren bist du schon gelaufen.'));
   gr.forEach(g => {
     if (!g.name && !g.touren.length) return;
+    if (nurNeu && !g.touren.length) return;
     if (!hatOrdner) { g.touren.forEach(t => liste.append(zeile(t))); return; }
     const k = g.name ? OrdnerCalc.schluessel(g.name) : '\u0001', sec = h('div', { class: 'gp-ordner', 'data-ordner': g.name || '' });
     const inhalt = h('div', { class: 'gp-inhalt' });
@@ -137,5 +152,14 @@ Views['/geplant'] = async root => {
     g.touren.forEach(t => inhalt.append(zeile(t)));
     toggle(k, sec, kb, inhalt); liste.append(sec);
   });
-  zeichneLeiste();
+  sync();
+  }
+  zeichneListe();
+  // leise nachrechnen (die Liste steht schon): Kennzeichen „schon gelaufen“ und Filter erscheinen, sobald das Ergebnis da ist
+  (async () => {
+    for (const t of ts) { if (!root.isConnected) return; schon.set(t.id, await Tours.schonGelaufen(t, undefined, all)); }
+    if (!root.isConnected) return;
+    schonFertig = true; zeichneFilter(); zeichneListe();
+  })();
+  void schonFertig;
 };
