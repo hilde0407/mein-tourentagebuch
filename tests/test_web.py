@@ -3182,6 +3182,43 @@ def statistik_2130(pg):
         pg.evaluate("""async ids => { for (const id of ids) await DB.del('tours', id); Tours.invalidate(); await Set_.set('bestN', 1); Ausw.vgl = { a: null, b: null, m: 'dist' }; }""", ids)
 
 
+def statkacheln_2330(pg):
+    """2.33.0: Kennzahlen-Kacheln (Statistik → Übersicht, Jahresrückblick) bei extrem großen Werten und 360 px: keine Kachel überlappt eine andere,
+    nichts ragt über den Rand, Einheiten „km“ und „m“ bleiben sichtbar; Dauer ab 100 Std. ohne Minuten („1.729 Std.“)."""
+    bad = []
+    ids = ["kk1", "kk2"]
+    try:
+        pg.evaluate("""async () => { const d = (y, m, dd) => new Date(y, m - 1, dd, 10).getTime();
+          const T = [['kk1', d(2012, 5, 1), 1234567000000, 1234567, 1234567 * 3600 + 54 * 60], ['kk2', d(2012, 6, 2), 1000000, 999999, 5400]];
+          for (const [id, start, dist, up, dur] of T) await DB.put('tours', { id, name: 'Kachel ' + id, sport: 'hike', start, end: start + dur * 1000, dist, up, down: up, dur, moving: dur, maxAlt: 1200, src: 'file', status: 'done' });
+          Tours.invalidate(); }""")
+        assert pg.evaluate("F.dur(1729 * 3600 + 54 * 60)") == "1.730\u00a0Std." and pg.evaluate("F.dur(99 * 3600 + 59 * 60)") == "99:59\u00a0Std." and pg.evaluate("F.dur(3900)") == "1:05\u00a0Std.", "Dauer-Format"
+        JS = """() => { const out = [], ks = [...document.querySelectorAll('#view .kpis .kpi')].filter(k => k.getBoundingClientRect().width > 0), W = innerWidth;
+          ks.forEach((k, i) => { const r = k.getBoundingClientRect(); const b = k.querySelector('b'), n = k.querySelector('b .n');
+            [k, b, n, ...k.querySelectorAll('b .u')].filter(Boolean).forEach(e => { const q = e.getBoundingClientRect(); if (q.left < -0.5 || q.right > W + 0.5) out.push('ragt über den Rand: ' + b.textContent);
+              if (e !== k && (q.right > r.right + 0.5 || q.left < r.left - 0.5)) out.push('ragt aus der Kachel: ' + b.textContent + ' (' + Math.round(q.right - r.right) + ' px)'); });
+            if (n && n.scrollWidth > n.clientWidth + 1) out.push('Zahl abgeschnitten: ' + b.textContent);
+            ks.slice(i + 1).forEach(k2 => { const q = k2.getBoundingClientRect(); if (r.left < q.right - 0.5 && q.left < r.right - 0.5 && r.top < q.bottom - 0.5 && q.top < r.bottom - 0.5) out.push('Kacheln überlappen: ' + b.textContent + ' / ' + k2.querySelector('b').textContent); });
+            [...b.querySelectorAll('.n, .u')].forEach((e, j, a) => a.slice(j + 1).forEach(f => { const x = e.getBoundingClientRect(), y = f.getBoundingClientRect(); if (x.left < y.right - 0.5 && y.left < x.right - 0.5 && x.top < y.bottom - 0.5 && y.top < x.bottom - 0.5) out.push('Zahl und Einheit überlappen: ' + b.textContent); }));
+          }); return { out, n: ks.length, texte: ks.map(k => k.querySelector('b').textContent) }; }"""
+        for w, fs in ((360, 100), (360, 130), (320, 100), (430, 100)):
+            pg.set_viewport_size({"width": w, "height": 800})
+            pg.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '%}'; }", fs)
+            go(pg, "#/stats", ".chips")
+            pg.select_option("select[aria-label=Zeitraum]", "all"); pg.wait_for_selector("#view .kpis .kpi"); pg.wait_for_timeout(300)
+            r = pg.evaluate(JS)
+            assert r["n"] >= 6, r
+            t = " | ".join(r["texte"]); assert any(x.startswith("1.234.5") and x.endswith("km") for x in r["texte"]), t      # andere Testtouren dürfen mitzählen
+            assert any(x.endswith("km") for x in r["texte"]) and any(x.endswith("m") and not x.endswith("km") for x in r["texte"]), "Einheiten km und m sichtbar: " + t
+            assert any(x.startswith("1.234.5") and x.endswith("Std.") for x in r["texte"]), t
+            bad += [f"{w} px, {fs} %: {m}" for m in r["out"]]
+        bad += layout_check(pg, ["#/stats"], widths=((360, 100), (360, 130)))
+    finally:
+        pg.evaluate("document.getElementById('fs-test') && (document.getElementById('fs-test').textContent = '')"); pg.set_viewport_size({"width": 390, "height": 800})
+        pg.evaluate("""async ids => { for (const id of ids) await DB.del('tours', id); Tours.invalidate(); }""", ids)
+    return sorted(set(bad))
+
+
 def fuehrer_2130(pg):
     """2.13.0 C: Wanderführer als Datei – exportieren (Titelbilder nur auf Wunsch, Auskunft „gewandert“), importieren (Zusammenfassung, Unterschiede,
     nichts überschrieben, neue Bücher und Buchtouren, Titelbild nur wo keines ist), kaputte Datei, Platz bei 360 px."""
@@ -6595,7 +6632,7 @@ def main():
         # Reise ausblenden / wieder einblenden / Zeitraum ändern
         pg.locator("a.li", has_text="La Gomera und Gran Canaria").first.click(); pg.wait_for_selector("text=Ausblenden")
         pg.get_by_role("button", name="Zeitraum ändern").click(); pg.wait_for_selector("text=Zeitraum der Reise")
-        pg.locator("input[type=date]").nth(1).fill("2026-10-07"); pg.get_by_role("button", name="Speichern", exact=True).click(); pg.wait_for_selector(".kpi:has-text('Touren') b:text-is('3')", timeout=8000)
+        pg.locator("input[type=date]").nth(1).fill("2026-10-07"); pg.get_by_role("button", name="Speichern", exact=True).click(); pg.wait_for_selector(".kpi:has-text('Touren') b .n:text-is('3')", timeout=8000)
         pg.get_by_role("button", name="Ausblenden").click(); pg.wait_for_selector("text=Ausgeblendete Reisen (1)")
         assert "La Gomera und Gran Canaria" not in pg.inner_text("#view").split("Ausgeblendete")[0], pg.inner_text("#view")
         pg.locator("details summary", has_text="Ausgeblendete").click(); pg.locator("a.li", has_text="La Gomera").first.click(); pg.get_by_role("button", name="Wieder einblenden").click(); pg.wait_for_selector("text=La Gomera und Gran Canaria")
@@ -6733,7 +6770,7 @@ def main():
         fotoort_2120(pg)
         video_2120(pg)
         tb_bad = teilen_2130(pg)
-        st_bad = statistik_2130(pg)
+        st_bad = statistik_2130(pg) + statkacheln_2330(pg)
         fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)

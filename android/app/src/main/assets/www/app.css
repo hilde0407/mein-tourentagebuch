@@ -137,18 +137,21 @@ input[type=checkbox]{flex:none;width:24px;height:24px;margin:0;accent-color:var(
 .sec-l{position:relative;z-index:1;flex:none;display:inline-flex;align-items:center;min-height:var(--tipp);margin:-14px 0;font-weight:600;font-size:.94rem;text-decoration:none}
 .sec-l::after{content:"";width:7px;height:7px;border-right:2px solid;border-top:2px solid;transform:rotate(45deg);margin-left:6px}
 .sec-s{margin:-4px 0 10px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(5.9rem,1fr));gap:16px 12px;margin:14px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(7.5rem,100%),1fr));gap:16px 12px;margin:14px 0}
 .kpis.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .kpis.c4{grid-template-columns:repeat(auto-fill,minmax(4.4rem,1fr))}
-.kpi{min-width:0}
-.kpi b{display:block;font:700 1.75rem/1.05 var(--d);font-variant-numeric:tabular-nums;white-space:nowrap}
-.kpi b .u{font:600 .5em/1 var(--b);margin-left:.22em}
+.kpi{min-width:0;max-width:100%}
+.kpi b{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.22em;font:700 1.75rem/1.05 var(--d);font-variant-numeric:tabular-nums}
+.kpi b .n{overflow-wrap:anywhere;min-width:0;max-width:100%}
+.kpi b .u{font:600 .5em/1 var(--b);white-space:nowrap}
 .kpi b .pre{font-size:.62em;font-weight:600;margin-right:.12em;vertical-align:.12em}
 .kpi small{display:block;margin-top:3px;color:var(--muted);font-size:.84rem;font-weight:500;line-height:1.25}
 .kpis.big{display:flex;flex-wrap:wrap;gap:14px 30px}
 .kpis.big .kpi b{font-size:2.15rem}
 .kpis.big.c2{display:grid;gap:14px 12px}
 .kpis.c4 .kpi b{font-size:1.4rem}
+/* 2.33.0: Kennzahlen laufen bei großen Zahlen nie über: Spalten mit minmax(0,1fr), Einheit rutscht bei Platzmangel unter die Zahl, Schrift folgt der Kachelbreite */
+@supports (width:1cqw){.kpis:not(.big) .kpi,.kpis.c2 .kpi{container-type:inline-size}.kpis:not(.big) .kpi b,.kpis.c2 .kpi b{font-size:min(1.75rem,17cqw)}.kpis.c4 .kpi b{font-size:min(1.4rem,20cqw)}.kpis.big.c2 .kpi b{font-size:min(2.15rem,21cqw)}}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.4rem,1fr));gap:0 20px;margin:4px 0 0;border-top:1px solid var(--line)}
 .facts>div{display:flex;justify-content:space-between;align-items:baseline;gap:0 10px;flex-wrap:wrap;min-width:0;padding:9px 0;border-bottom:1px solid var(--line)}
 .facts dt{color:var(--muted);font-size:.9rem}

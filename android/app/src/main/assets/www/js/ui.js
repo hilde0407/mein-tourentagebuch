@@ -16,7 +16,7 @@ const UI = {
     const s = String(v == null ? '–' : v);
     const m = s.match(/^([↑↓±Ø]\s?)?([\d.,:+−–-]*\d)\s*(.*)$/);
     if (!m) return h('b', null, s);
-    return h('b', null, m[1] ? h('span', { class: 'pre' }, m[1].trim()) : null, m[2], m[3] ? h('span', { class: 'u' }, m[3]) : null);
+    return h('b', null, m[1] ? h('span', { class: 'pre' }, m[1].trim()) : null, h('span', { class: 'n' }, m[2]), m[3] ? h('span', { class: 'u' }, m[3]) : null);
   },
   /** Eine Kennzahl: Wert (mit Einheit) und Etikett darunter. */
   fig(value, label) { return h('div', { class: 'kpi' }, UI.num(value), label ? h('small', null, label) : null); },

@@ -37,7 +37,7 @@ const F = {
   /** 2.24.0: Koordinaten mit Komma und Himmelsrichtung: „47,12300° N · 9,10000° O“ (n Nachkommastellen) – nur zur Anzeige. */
   koord: (lat, lon, n) => { const f = v => Math.abs(v).toLocaleString('de-DE', { minimumFractionDigits: n == null ? 5 : n, maximumFractionDigits: n == null ? 5 : n }); return f(lat) + '\u00a0° ' + (lat < 0 ? 'S' : 'N') + ' · ' + f(lon) + '\u00a0° ' + (lon < 0 ? 'W' : 'O'); },
   m: m => m == null || isNaN(m) ? '–' : Math.round(m).toLocaleString('de-DE') + '\u00a0m',
-  dur: s => { if (s == null || isNaN(s)) return '–'; s = Math.round(s); const hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60); return hh ? hh + ':' + String(mm).padStart(2, '0') + '\u00a0Std.' : mm + '\u00a0Min.'; },
+  dur: s => { if (s == null || isNaN(s)) return '–'; s = Math.round(s); const hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60); if (hh >= 100) return Math.round(s / 3600).toLocaleString('de-DE') + '\u00a0Std.'; return hh ? hh + ':' + String(mm).padStart(2, '0') + '\u00a0Std.' : mm + '\u00a0Min.'; },      // 2.33.0: ab 100 Std. ohne Minuten und mit Tausenderpunkt („1.729 Std.“ statt „1729:54 Std.“): bleibt in der Kachel lesbar
   clock: s => { s = Math.round(s || 0); const hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60; return (hh ? hh + ':' : '') + String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0'); },
   date: ms => ms ? new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : '–',
   dshort: ms => ms ? new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–',      // 2.20.0: TT.MM.JJJJ (bis 2.19 zweistellige Jahreszahl)
