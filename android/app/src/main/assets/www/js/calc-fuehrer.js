@@ -8,8 +8,9 @@
    wird aus allen Punkten der GPX-Datei gerechnet (das Vorbild rechnet aus den auf 400 Punkte ausgedünnten).
    Läuft im Browser (globales `Fuehrer`) und in Node. Keine Oberfläche, kein DOM. */
 (function (root) {
-  const VERSION = 1;                  // Version der Regel; ändert sie sich, wird der Zwischenspeicher verworfen
+  const VERSION = 2;                  // Version der Regel; ändert sie sich, wird der Zwischenspeicher verworfen (2: Zeichen „k“ = folgt nur teilweise, 2.34.0)
   const R_BUCH = 120, ANTEIL_BUCH = 0.7;       // Anteil der Buchstrecke, der von der Tour abgedeckt sein muss (Abstand in m)
+  const VOLL = 85;                              // 2.34.0: ab so vielen Prozent der Buchtour (ganze Prozent, genau 85 zählt als voll) gilt die Tour als volle Tour, darunter als „gekürzt“
   const R_TOUR = 80, ANTEIL_TOUR = 0.4;        // Anteil der Tour, der auf der Buchstrecke liegen muss (Abstand in m)
   const RAND_LA = 0.02, RAND_LO = 0.03;        // Vorfilter: Umrandungen näher als das (Grad)
   const MAX_BUCH = 400, MAX_TOUR = 800;        // Punkte je Strecke (ausgedünnt)
@@ -158,6 +159,8 @@
     o.folgt = o.tour >= ANTEIL_TOUR; o.wert = o.buch * o.tour;
     return o;
   }
+  /** Deckt die Tour die Buchtour voll ab? buch = Anteil der Buchstrecke (0..1) aus `vergleiche`; in ganzen Prozent gerundet, 85 % zählen als voll. */
+  const voll = buch => Math.round(100 * buch) >= VOLL;
   /** Liegen die Umrandungen [la0, lo0, la1, lo1] nah genug beieinander, dass ein Vergleich möglich ist? */
   function nahe(a, b) { return !!a && !!b && !(a[0] - RAND_LA > b[2] || a[2] + RAND_LA < b[0] || a[1] - RAND_LO > b[3] || a[3] + RAND_LO < b[1]); }
 
@@ -194,15 +197,15 @@
     const c = sauber(cache), ts = (touren || []).filter(zaehlt).sort((a, b) => (b.start || 0) - (a.start || 0)), fehlt = { paare: 0, touren: new Set() };
     const sigs = ts.map(sig), out = {};      // die Kennung einmal je Tour, nicht je Paar
     for (const b of buecher || []) {
-      const o = out[b.id] = { gesamt: b.touren.length, fertig: 0, touren: {} };
+      const o = out[b.id] = { gesamt: b.touren.length, fertig: 0, touren: {}, teil: {} };
       for (const bt of b.touren) {
-        const hit = [];
+        const hit = [], teil = [];
         for (let i = 0; i < ts.length; i++) {
           const t = ts[i]; if (!nahe(bt.bb, t.bbox)) continue;
           const z = zeichen(c, t.id, sigs[i], b.id, bt.ord);
-          if (z === '1') hit.push(t.id); else if (z === '-') { fehlt.paare++; fehlt.touren.add(t.id); }
+          if (z === '1' || z === 'k') { hit.push(t.id); if (z === 'k') teil.push(t.id); } else if (z === '-') { fehlt.paare++; fehlt.touren.add(t.id); }
         }
-        o.touren[bt.id] = hit; if (hit.length) o.fertig++;
+        o.touren[bt.id] = hit; o.teil[bt.id] = teil; if (hit.length) o.fertig++;      // teil: die Touren davon, die die Buchtour nur teilweise abdecken (2.34.0)
       }
     }
     return { buecher: out, fehlendePaare: fehlt.paare, fehlendeTouren: fehlt.touren.size, gesamt: Object.values(out).reduce((a, b) => a + b.gesamt, 0), fertig: Object.values(out).reduce((a, b) => a + b.fertig, 0) };
@@ -238,7 +241,8 @@
       const tv = vorbereiten(duenne(pts || [], MAX_TOUR));
       for (const [b, bt] of todo) {
         const bv = await vorb(b, bt);
-        setze(cache, t.id, sg, b.id, bt.ord, vergleiche(bv, tv).folgt ? '1' : '0'); res.berechnet++;
+        const vg = vergleiche(bv, tv);
+        setze(cache, t.id, sg, b.id, bt.ord, vg.folgt ? (voll(vg.buch) ? '1' : 'k') : '0'); res.berechnet++;
         if (Date.now() - t0 > ms) { if (o.fortschritt) o.fortschritt(i / offen.length, i); await warte(); t0 = Date.now(); if (o.abbrechen && o.abbrechen()) { res.abgebrochen = true; break; } }
       }
       if (res.abgebrochen) break;
@@ -260,7 +264,7 @@
       const alle = (await ladeBuch(b.id)) || {};
       for (const bt of nahe_) {
         const r = vergleiche(vorbereiten(Array.isArray(alle[bt.id]) ? alle[bt.id] : []), tv);
-        if (r.folgt) out.push({ buchId: b.id, buch: b.name, id: bt.id, title: bt.title, km: bt.km, up: bt.up, wert: r.wert });
+        if (r.folgt) out.push({ buchId: b.id, buch: b.name, id: bt.id, title: bt.title, km: bt.km, up: bt.up, wert: r.wert, abdeckung: Math.round(100 * r.buch), teil: !voll(r.buch) });
       }
     }
     return out.sort((a, b) => b.wert - a.wert).slice(0, max || 2);
@@ -288,7 +292,7 @@
     return out;
   }
 
-  const api = { VERSION, R_BUCH, ANTEIL_BUCH, R_TOUR, ANTEIL_TOUR, MAX_BUCH, MAX_TOUR, lies, titel, laenge, aufstieg, duenne, packe, entpacke, umrandung, buchtour, natuerlich, istBild, bildWahl, bildTyp, BILD_MAX, vorbereiten, nah, abdeckung,
+  const api = { VERSION, VOLL, voll, R_BUCH, ANTEIL_BUCH, R_TOUR, ANTEIL_TOUR, MAX_BUCH, MAX_TOUR, lies, titel, laenge, aufstieg, duenne, packe, entpacke, umrandung, buchtour, natuerlich, istBild, bildWahl, bildTyp, BILD_MAX, vorbereiten, nah, abdeckung,
     vergleiche, nahe, zaehlt, sig, leer, sauber, zeichen, setze, raeume, stand, rechne, fuerTour, prozent, ansicht };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fuehrer = api;
 })(typeof window !== 'undefined' ? window : globalThis);

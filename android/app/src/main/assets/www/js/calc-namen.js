@@ -10,8 +10,15 @@
    Läuft im Browser (globales `NamenCalc`) und in Node. */
 (function (root) {
   const MAX = 120;
+  const GEKUERZT = '(gekürzt)';      // 2.34.0: Zusatz für Touren, die ihre Buchtour nur teilweise abdecken (unter 85 %); wird immer deutsch gespeichert (wie in Meine Touren 3.78.0)
   const bereinige = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 
+  const gleichName = (a, b) => bereinige(a).toLocaleLowerCase('de') === bereinige(b).toLocaleLowerCase('de');
+  /** Name für die Tour zu einer Buchtour: der Titel, bei nur teilweiser Abdeckung „<Titel> (gekürzt)“ (der Titel wird so weit gekürzt, dass alles in MAX passt). */
+  function vorschlag(titel, teil) {
+    const t = bereinige(titel); if (!t || !teil) return t;
+    return (t.length + GEKUERZT.length + 1 > MAX ? t.slice(0, MAX - GEKUERZT.length - 1).trimEnd() : t) + ' ' + GEKUERZT;
+  }
   /** Vorschlag für alle Touren. buecher: [{id, name, touren: [{id, title}]}]; st: Fuehrer.stand(…); touren: Liste der Touren (Karte id → Tour wird innen gebaut).
       Gibt { eintraege: [{tourId, alt, neu, buchId, buch, btId, start}], gleich, zuLang, mehrdeutig, unvollstaendig } zurück.
       unvollstaendig = der Abgleich ist noch nicht fertig (dann ist die Eindeutigkeit nicht sicher; es gibt keinen Vorschlag). */
@@ -27,11 +34,12 @@
     for (const [tid, l] of treffer) {
       const t = tm.get(tid); if (!t) continue;
       if (l.length > 1) { out.mehrdeutig++; continue; }
-      const { b, bt } = l[0], neu = bereinige(bt.title);
-      if (!neu) continue;
-      if (neu.length > MAX) { out.zuLang++; continue; }
-      if (bereinige(t.name) === neu) { out.gleich++; continue; }
-      out.eintraege.push({ tourId: tid, alt: t.name || '', neu, buchId: b.id, buch: b.name, btId: bt.id, start: t.start || 0 });
+      const { b, bt } = l[0], titel = bereinige(bt.title);
+      if (!titel) continue;
+      if (titel.length > MAX) { out.zuLang++; continue; }
+      const teil = !!(st.buecher[b.id].teil && (st.buecher[b.id].teil[bt.id] || []).includes(tid)), neu = vorschlag(titel, teil);
+      if (gleichName(t.name, neu)) { out.gleich++; continue; }      // auch „… (gekürzt)“ an einer Teiltour; ohne Rücksicht auf Groß-/Kleinschreibung
+      out.eintraege.push({ tourId: tid, alt: t.name || '', neu, titel, teil, buchId: b.id, buch: b.name, btId: bt.id, start: t.start || 0 });
     }
     out.eintraege.sort((a, c) => (c.start - a.start) || (a.neu < c.neu ? -1 : a.neu > c.neu ? 1 : 0));
     return out;
@@ -65,6 +73,6 @@
   /** Wie viele Touren tragen einen übernommenen Buchnamen (und lassen sich zurücksetzen)? */
   const zaehleZurueck = touren => (touren || []).filter(kannZurueck).length;
 
-  const api = { MAX, bereinige, plane, pruefe, anwende, kannZurueck, zurueck, zaehleZurueck };
+  const api = { MAX, GEKUERZT, vorschlag, gleichName, bereinige, plane, pruefe, anwende, kannZurueck, zurueck, zaehleZurueck };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.NamenCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

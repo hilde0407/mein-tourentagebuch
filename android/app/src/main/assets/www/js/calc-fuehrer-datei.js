@@ -277,7 +277,7 @@
       const e = c.t[tid]; if (!e || !e.b) continue;
       for (const qid of Object.keys(plan.idMap)) {
         const s = e.b[qid]; if (typeof s !== 'string') continue;
-        for (const k of Object.keys(plan.idMap[qid])) { const m = plan.idMap[qid][k]; if (m.neu == null) continue; const z = s[m.ord]; if (z === '1' || z === '0') Fu.setze(c, tid, e.s, plan.zielId, m.neuOrd, z); }
+        for (const k of Object.keys(plan.idMap[qid])) { const m = plan.idMap[qid][k]; if (m.neu == null) continue; const z = s[m.ord]; if (z === '1' || z === '0' || z === 'k') Fu.setze(c, tid, e.s, plan.zielId, m.neuOrd, z); }
         delete e.b[qid];
       }
     }

@@ -5455,6 +5455,58 @@ def namen_2260(pg):
     print("2.27.0: Tournamen an den Wanderführer angleichen: Vorschau, Umbenennen, Rückgängig, Wiederherstellen, Meine Touren, Sicherung ok")
     return bad
 
+def gekuerzt_2340(pg):
+    """2.34.0: Tournamen angleichen: Touren, die ihre Buchtour zu weniger als 85 % abdecken, bekommen „<Titel> (gekürzt)“ (nicht vorgewählt, Zeile mit Hinweis),
+    volle Touren den reinen Titel; kein Eintrag bei gleichem Namen (ohne Groß-/Kleinschreibung), „… (gekürzt)“ an einer vollen Tour wird zum reinen Titel;
+    Zuordnung zur Buchtour hängt nicht vom Namen ab; Umbenennen und Rückgängig; 360 px ohne Überlauf. Gibt Layoutfehler zurück."""
+    bad = []
+    vor = pg.evaluate("async () => ({ g: await DB.kvGet('guides', null), m: await DB.kvGet('guideMatch', null) })")
+    pg.evaluate("async () => { await DB.kvSet('guides', []); await DB.del('kv', 'guideMatch'); }")
+    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    K = [fu_kurve(37.2 + 0.06 * k, -5.9, 160, 6000 + k * 900, amp=0.1, ph=k * 0.7, seed=90 + k) for k in range(3)]
+    titel = ["Gekürzt 1 · Sierra Teilstück", "Gekürzt 2 · Tal der Fülle", "Gekürzt 3 · Pass Ganz"]
+    fu_pick(pg, [])
+    pg.evaluate("""async t => { const mk = ts => ({ ok: ts.map(([n, text]) => ({ name: n, text })), bad: [] }); await Buecher.speichere(null, 'Gekürzt-Buch Fantasia', mk(t)); }""",
+               [[f"G{i + 1}.gpx", fu_gpx(titel[i], K[i])] for i in range(3)])
+    bid = pg.evaluate("Buecher.liste().then(l => { Buecher.ui.offen.add(l[0].id); return l[0].id; })")
+    teil75 = K[0][:int(len(K[0]) * 0.75)]
+    ids = pg.evaluate("""async ([ps, nm]) => { const o = {}, t0 = 1741000000000;
+      for (let i = 0; i < 3; i++) o['t' + i] = (await Tours.add({ name: nm[i], sport: 'hike', src: 'file', pts: ps[i].map((p, j) => ({ lat: p[0], lon: p[1], ele: p[2], t: t0 + i * 86400000 + j * 20000 })) })).tour.id;
+      Tours.invalidate(); return o; }""",
+        [[[list(p) for p in x] for x in (teil75, K[1], K[2])], ["Teilrunde", "Volle Runde", titel[2] + " (gekürzt)"]])
+    nm = lambda i: pg.evaluate("id => DB.get('tours', id).then(t => [t.name, t.nameAlt, t.nameBuch])", ids["t%d" % i])
+    stand = lambda: pg.evaluate("async () => { const l = await Buecher.liste(); const st = await Buecher.stand(l); return JSON.stringify([st.buecher[l[0].id].touren, st.fertig]); }")
+    go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_selector("#fu-nm-text")
+    assert pg.inner_text("#fu-nm-text").replace(" ", " ") == "3 Touren heißen anders als ihre Buchtour.", pg.inner_text("#fu-nm-banner")
+    zuordnung = stand()
+    # Vorschlag: 75 % -> mit Zusatz, 100 % -> ohne, „… (gekürzt)“ an voller Tour -> reiner Titel
+    p = pg.evaluate("async () => { const l = await Buecher.liste(), st = await Buecher.stand(l), ts = await Tours.list(); return NamenCalc.plane(l, st, ts).eintraege.map(e => [e.alt, e.neu, e.teil]); }")
+    d = {a: (n, t) for a, n, t in p}
+    assert d["Teilrunde"] == (titel[0] + " (gekürzt)", True) and d["Volle Runde"] == (titel[1], False) and d[titel[2] + " (gekürzt)"] == (titel[2], False), p
+    pg.click("#fu-nm-open"); pg.wait_for_selector(".sheet[aria-label='Tournamen angleichen']")
+    tx = pg.inner_text(".fu-nlist"); assert "Neu: " + titel[0] + " (gekürzt)" in tx and "nur teilweise – Name mit „(gekürzt)“" in tx and tx.count("nur teilweise") == 1, tx
+    assert "Neu: " + titel[1] + "\n" in tx + "\n" and "Neu: " + titel[2] + "\n" in tx + "\n"
+    assert pg.locator(".fu-nrow input:checked").count() == 0
+    bad += sheet_check_open(pg, "Tournamen angleichen (gekürzt)")
+    pg.click("#fu-nm-alle"); pg.click("#fu-nm-go"); pg.wait_for_selector(".sheet", state="detached"); toast_text(pg, "3 Touren umbenannt")
+    assert nm(0) == [titel[0] + " (gekürzt)", "Teilrunde", titel[0] + " (gekürzt)"] and nm(1)[0] == titel[1] and nm(2) == [titel[2], titel[2] + " (gekürzt)", titel[2]]
+    assert stand() == zuordnung, "Zuordnung zur Buchtour hängt nicht vom Namen ab"
+    # kein Eintrag, wenn der Name schon dem Vorschlag entspricht (auch in anderer Schreibung)
+    pg.evaluate("async id => { const t = await DB.get('tours', id); delete t.nameAlt; delete t.nameBuch; t.name = t.name.toUpperCase().replace('(GEKÜRZT)', '(gekürzt)'); await DB.put('tours', t); Tours.invalidate(); }", ids["t0"])
+    n = pg.evaluate("async () => { const l = await Buecher.liste(), st = await Buecher.stand(l); return NamenCalc.plane(l, st, await Tours.list()).eintraege.length; }")
+    assert n == 0, "gleich ohne Rücksicht auf Groß-/Kleinschreibung: kein Eintrag"
+    # Rückgängig: alter Name zurück
+    pg.evaluate("async id => { const t = await DB.get('tours', id); t.name = 'Teilrunde'; await DB.put('tours', t); Tours.invalidate(); }", ids["t0"])
+    go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_selector("#fu-nm-open"); pg.click("#fu-nm-open"); pg.wait_for_selector(".fu-nrow"); pg.locator(".fu-nrow input").first.check()
+    pg.wait_for_function(LEISE, timeout=30000); pg.click("#fu-nm-go"); pg.wait_for_selector(".sheet", state="detached"); toast_text(pg, "^Name gespeichert")
+    assert nm(0) == [titel[0] + " (gekürzt)", "Teilrunde", titel[0] + " (gekürzt)"]
+    pg.click("#toast-a"); toast_text(pg, "^Name wiederhergestellt$")
+    assert nm(0) == ["Teilrunde", None, None], "Rückgängig stellt den alten Namen her"
+    bad += ["Wanderführer (gekürzt): " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
+    pg.evaluate("async ([bid, ids, v]) => { await Buecher.entferne(bid); for (const i of ids) await Tours.remove(i, { stein: false }); if (v.g == null) await DB.del('kv', 'guides'); else await DB.kvSet('guides', v.g); if (v.m == null) await DB.del('kv', 'guideMatch'); else await DB.kvSet('guideMatch', v.m); Tours.invalidate(); }", [bid, list(ids.values()), vor])
+    print("2.34.0: Tournamen angleichen: Teiltouren mit „(gekürzt)“, volle ohne, gleicher Name kein Eintrag, Rückgängig, Zuordnung namensunabhängig ok")
+    return bad
+
 def schon_gelaufen_2280(pg):
     """2.28.0: „Schon gelaufen“ für geplante Touren: Hinweis auf der Tourseite (mit „+ n weitere“), Kennzeichen und Filter „Noch nie gelaufen“ unter „Geplante Touren“,
     Satz in der Meldung beim Import als „Geplant“ (blockiert nie). Gibt Layoutfehler zurück."""
@@ -6783,7 +6835,7 @@ def main():
         li_bad = loeschen_import_2241(pg) + planung_doppelt_2243(pg) + ordner_2250(pg)      # 2.25.0: Ordner; 2.24.1: geplante Touren löschen; Doppelt-Prüfung beim Import; 2.24.3: geplante Touren doppelt
         panorama_280(pg)
         neu = neue_funktionen(pg)
-        fu_bad = fuehrer(pg) + namen_2260(pg) + schon_gelaufen_2280(pg) + strecken_2290(pg) + buendeln_2310(pg) + weitere_2320(pg)      # 2.32.0: weitere nicht in der Liste; 2.27.0: Tournamen an den Wanderführer angleichen; 2.28.0: Schon gelaufen; 2.29.0: Strecken; 2.31.0: Wiederholungen bündeln
+        fu_bad = fuehrer(pg) + namen_2260(pg) + gekuerzt_2340(pg) + schon_gelaufen_2280(pg) + strecken_2290(pg) + buendeln_2310(pg) + weitere_2320(pg)      # 2.32.0: weitere nicht in der Liste; 2.27.0: Tournamen an den Wanderführer angleichen; 2.28.0: Schon gelaufen; 2.29.0: Strecken; 2.31.0: Wiederholungen bündeln
 
         # Kachelfoto: auch bei lauter Personenfotos und bei einer früher gemerkten Zeichnung kommt ein Foto (2.3.1)
         k = pg.evaluate("""async () => {

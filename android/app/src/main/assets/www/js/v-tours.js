@@ -444,7 +444,7 @@ Views['/tour'] = async (root, [id]) => {
       grp('Bearbeiten', [
         it('pencil', 'Umbenennen …', rename),
         it('bulb', 'Namensvorschläge …', suggestNames),
-        buchTreffer.some(m => NamenCalc.bereinige(m.title) !== NamenCalc.bereinige(t.name)) ? it('book', 'Name aus Wanderführer übernehmen …', () => Buecher.namenEinzeln(t, buchTreffer, () => Nav.render()), null, 'fu-menu-name') : null,
+        buchTreffer.some(m => !NamenCalc.gleichName(NamenCalc.vorschlag(m.title, m.teil), t.name)) ? it('book', 'Name aus Wanderführer übernehmen …', () => Buecher.namenEinzeln(t, buchTreffer, () => Nav.render()), null, 'fu-menu-name') : null,
         NamenCalc.kannZurueck(t) ? it('undo', 'Alten Namen wiederherstellen', async () => { try { const n = await Buecher.namenZurueck([t.id]); toast(n ? 'Name wiederhergestellt' : 'Der Name wurde inzwischen geändert'); Nav.render(); } catch (e) { toastFehler('Wiederherstellen', e); } }, t.nameAlt ? '„' + t.nameAlt + '“' : null, 'fu-menu-undo') : null,
         it('tag', 'Sportart ändern …', changeSport),
         it('bag', 'Schlagwörter & Alben …', () => Reisen.editTags(t, () => Nav.render())),

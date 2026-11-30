@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.32.0**
+**Für Anwenderinnen und Anwender · Stand: Version 2.34.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -587,6 +587,8 @@ Auf **Start** steht eine ruhige Zeile „Wanderführer: 4 von 11 gewandert“ (a
 ### Tournamen angleichen
 
 Heißen deine gemachten Touren anders als ihre Buchtouren, meldet die Seite: „4 Touren heißen anders als ihre Buchtour“. **Tournamen angleichen …** öffnet eine Vorschau mit „Alt: …“ und „Neu: …“ je Tour; **nichts ist vorgewählt**. Wähle mit **Alle** oder **Keine** und einzelnen Haken, dann **Umbenennen** (erst dann ändert sich etwas).
+
+**Nur teilweise gelaufene Touren (ab 2.34.0):** Deckt eine Tour die Buchtour zu weniger als 85 % ab, heißt der Vorschlag „Titel der Buchtour (gekürzt)“; die Zeile sagt „nur teilweise – Name mit „(gekürzt)““ und ist nie vorgewählt (auch nicht bei einer einzelnen Tour). Ab 85 % (genau 85 % zählt als voll) bekommt die Tour den reinen Titel. Heißt die Tour schon so (Groß-/Kleinschreibung egal), erscheint sie nicht in der Liste; eine volle Tour mit „… (gekürzt)“ bekommt den reinen Titel vorgeschlagen. Der Zusatz wird immer deutsch „(gekürzt)“ gespeichert. Welche Buchtour zur Tour gehört und was „schon gelaufen“ ist, richtet sich nach der Strecke, nicht nach dem Namen. „Rückgängig“ stellt den alten Namen wieder her. Nach dem Update vergleicht die App Touren und Bücher einmal neu (im Hintergrund), weil sie jetzt auch die Abdeckung merkt.
 
 ![Hinweis und Knopf](handbuch/bilder/fuehrer-namen.png)
 
@@ -1345,3 +1347,5 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.30.0** | Wanderführer: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen |
 | **2.31.0** | Wiederholungen in der Tourenliste bündeln |
 | **2.32.0** | Bündel und Zeilen nennen Touren, die durch Suche oder Filter nicht in der Liste stehen („weitere nicht in der Liste“) |
+| **2.33.0** | Kennzahlen-Kacheln laufen bei großen Zahlen nicht mehr über |
+| **2.34.0** | Tournamen angleichen: Teiltouren bekommen „(gekürzt)“ |

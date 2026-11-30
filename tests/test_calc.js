@@ -2439,6 +2439,16 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     ok(!N.kannZurueck(u) && N.zurueck(u) === false && u.name === 'Von Hand', 'von Hand geänderter Name wird nicht überschrieben');
     const leer = { name: '' }; N.anwende(leer, 'Titel'); ok(leer.nameAlt === '' && N.zurueck(leer) && leer.name === '', 'leerer alter Name wird gemerkt');
     ok(N.anwende({ name: 'a' }, '   ') === false && N.anwende(null, 'x') === false && N.anwende({ name: 'a' }, 'x'.repeat(121)) === false, 'ungültig: nichts');
+    // 2.34.0: Teiltouren (unter 85 % der Buchtour) bekommen „(gekürzt)“
+    { const bk = [{ id: 'b1', name: 'B', touren: [{ id: 't0', title: 'Runde A' }, { id: 't1', title: 'Runde B' }, { id: 't2', title: 'Runde C' }] }];
+      const tt = [{ id: 'p', name: 'Alt', start: 3 }, { id: 'q', name: 'runde b (GEKÜRZT)', start: 2 }, { id: 'r', name: 'Runde C (gekürzt)', start: 1 }];
+      const s2 = { fehlendePaare: 0, buecher: { b1: { touren: { t0: ['p'], t1: ['q'], t2: ['r'] }, teil: { t0: ['p'], t1: ['q'], t2: [] } } } };
+      const q = N.plane(bk, s2, tt);
+      ok(q.eintraege.length === 2 && q.eintraege[0].neu === 'Runde A (gekürzt)' && q.eintraege[0].teil === true && q.eintraege[0].titel === 'Runde A', 'Teiltour: Titel mit Zusatz');
+      ok(q.eintraege[1].tourId === 'r' && q.eintraege[1].neu === 'Runde C' && q.eintraege[1].teil === false, 'volle Tour mit „… (gekürzt)“ bekommt den reinen Titel');
+      ok(q.gleich === 1, 'Teiltour mit gleichem Namen (ohne Groß-/Kleinschreibung): kein Eintrag');
+      ok(N.vorschlag('x'.repeat(120), true).length <= N.MAX && /\(gekürzt\)$/.test(N.vorschlag('x'.repeat(120), true)) && N.vorschlag(' A  B ', false) === 'A B', 'Zusatz passt in 120 Zeichen');
+      ok(Fu.voll(0.85) && !Fu.voll(0.84) && !Fu.voll(0.75) && Fu.voll(1), 'Schwelle 85 % (genau 85 zählt als voll)'); }
     // Namen sind keine Grundlage der Doppelt-Erkennung
     const mk = (id, name, extra) => Object.assign({ id, name, status: 'done', timed: true, start: 1700000000000, dist: 8000, bbox: [47, 11, 47.03, 11.02], created: 1, src: 'file', srcId: 'f:' + id }, extra);
     const a1 = mk('x1', 'Runde'), a2 = mk('x2', 'Anderer Name'); N.anwende(a1, 'Tour 1 · Roque');

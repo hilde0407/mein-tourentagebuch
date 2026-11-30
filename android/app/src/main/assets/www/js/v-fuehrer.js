@@ -563,7 +563,7 @@ const Buecher = {
   /** Vorschau „Alt → Neu“ mit Einzelauswahl. eintraege: [{tourId, alt, neu, buch, start}]; o: {titel, vorgewaehlt (alle angehakt), eine (genau eine wählen), nachher}.
       Nichts passiert ohne „Umbenennen“. */
   namenBlatt(eintraege, o) {
-    o = o || {}; const wahl = new Set(o.vorgewaehlt ? eintraege.map((e, i) => i) : []), cbs = [];
+    o = o || {}; const wahl = new Set(o.vorgewaehlt ? eintraege.map((e, i) => i).filter(i => !eintraege[i].teil) : []), cbs = [];      // 2.34.0: nur teilweise gelaufene Touren (Name mit „(gekürzt)“) sind nie vorgewählt
     const sum = h('p', { class: 'muted small', id: 'fu-nm-sum', role: 'status', 'aria-live': 'polite' });
     const go = h('button', { class: 'btn pri', id: 'fu-nm-go', onclick: async () => {
       if (!wahl.size) return;
@@ -581,7 +581,7 @@ const Buecher = {
         onchange: () => { if (o.eine) wahl.clear(); if (cb.checked) wahl.add(i); else wahl.delete(i); zeige(); } });
       cbs.push(cb);
       return h('label', { class: 'fu-nrow', 'data-i': i },
-        cb, h('span', { class: 'fu-ntx' }, h('small', null, 'Alt: ' + (e.alt || '(ohne Namen)')), h('b', null, 'Neu: ' + e.neu), h('small', null, [e.start ? Buecher.datum(e.start) : null, e.buch].filter(Boolean).join(' · '))));
+        cb, h('span', { class: 'fu-ntx' }, h('small', null, 'Alt: ' + (e.alt || '(ohne Namen)')), h('b', null, 'Neu: ' + e.neu), h('small', null, [e.start ? Buecher.datum(e.start) : null, e.buch, e.teil ? 'nur teilweise – Name mit „' + NamenCalc.GEKUERZT + '“' : null].filter(Boolean).join(' · '))));
     });
     const wahlLeiste = o.eine ? null : h('div', { class: 'row wrap fu-nall' },
       h('button', { class: 'btn sm', id: 'fu-nm-alle', onclick: () => { eintraege.forEach((e, i) => wahl.add(i)); zeige(); } }, 'Alle'),
@@ -596,10 +596,10 @@ const Buecher = {
   },
   /** Eine Tour: den Namen aus dem Wanderführer übernehmen. treffer: Buecher.fuerTour (höchstens zwei). Zwei Buchtouren: eine wählen. */
   namenEinzeln(t, treffer, nachher) {
-    const l = (treffer || []).map(m => ({ tourId: t.id, alt: t.name || '', neu: NamenCalc.bereinige(m.title), buch: m.buch, start: t.start || 0 }))
-      .filter(e => e.neu && e.neu !== NamenCalc.bereinige(t.name));
+    const l = (treffer || []).map(m => ({ tourId: t.id, alt: t.name || '', neu: NamenCalc.vorschlag(m.title, m.teil), titel: NamenCalc.bereinige(m.title), teil: !!m.teil, buch: m.buch, start: t.start || 0 }))
+      .filter(e => e.neu && !NamenCalc.gleichName(e.neu, t.name));
     if (!l.length) { toast((treffer || []).length ? 'Der Name stimmt schon mit dem Wanderführer überein' : 'Keine Buchtour gefunden, der diese Tour folgt'); return null; }
-    const ok = l.filter(e => e.neu.length <= NamenCalc.MAX);
+    const ok = l.filter(e => e.titel.length <= NamenCalc.MAX);
     if (!ok.length) { toastFehler('Name übernehmen', 'Der Titel ist zu lang (höchstens ' + NamenCalc.MAX + ' Zeichen)'); return null; }
     return Buecher.namenBlatt(ok, { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: ok.length === 1, eine: ok.length > 1, nachher,
       hinweis: ok.length > 1 ? 'Die Tour folgt zwei Buchtouren. Wähle den Namen; der alte wird in der Tour gemerkt.' : 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' });
@@ -681,7 +681,7 @@ Views['/fuehrer'] = async root => {
         h('span', { class: 'li-i fu-ok', html: Ico.svg('check', 22) }),
         h('span', { class: 'li-t' }, h('b', null, bt.title), h('small', null, 'gewandert am ' + Buecher.datum(t.start) + ' · ' + Buecher.zahlen(bt) + (hit.length > 1 ? ' · +' + (hit.length - 1) + ' weitere' : ''))));
       if (!e || e.btId !== bt.id || e.buchId !== b.id) return a;      // 2.27.0: heißt die Tour anders (und folgt nur dieser Buchtour), steht darunter „Name aus Wanderführer übernehmen“
-      return h('div', { class: 'fu-trow', 'data-bt': bt.id }, a, h('button', { class: 'btn sm fu-nm', 'data-a': 'name', onclick: () => Buecher.namenBlatt([e], { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: true, nachher: reload, hinweis: 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' }) }, 'Name aus Wanderführer übernehmen'));
+      return h('div', { class: 'fu-trow', 'data-bt': bt.id }, a, h('button', { class: 'btn sm fu-nm', 'data-a': 'name', onclick: () => Buecher.namenBlatt([e], { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: !e.teil, nachher: reload, hinweis: 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' }) }, 'Name aus Wanderführer übernehmen'));
     }
     return h('button', { class: 'li fu-t open', 'data-bt': bt.id, onclick: () => Buecher.karte(b, bt) },
       h('span', { class: 'li-i' }, h('span', { class: 'fu-circ', 'aria-hidden': 'true' })),
