@@ -327,8 +327,8 @@ const FavUI = {
       box.append(f.length ? UI.list(f.map((k, i) => h('div', { class: 'li fav-row', 'data-sport': k },
         h('span', { class: 'li-i', html: Ico.svg(Sports.icon(k), 22) || esc(Sports.icon(k)) }), h('span', { class: 'li-t' }, h('b', null, (i + 1) + '. ' + Sports.label(k))),
         h('span', { class: 'li-r' },
-          h('button', { class: 'btn sm', 'aria-label': Sports.label(k) + ' nach vorn', disabled: i === 0, onclick: () => setze(Aktiv.verschiebe(f, i, -1)) }, '↑'),
-          h('button', { class: 'btn sm', 'aria-label': Sports.label(k) + ' nach hinten', disabled: i === f.length - 1, onclick: () => setze(Aktiv.verschiebe(f, i, 1)) }, '↓'),
+          h('button', { class: 'btn sm', 'aria-label': Sports.label(k) + ' nach vorn', disabled: i === 0, onclick: () => setze(Aktiv.verschiebe(f, i, -1)), html: Ico.svg('up') }),
+          h('button', { class: 'btn sm', 'aria-label': Sports.label(k) + ' nach hinten', disabled: i === f.length - 1, onclick: () => setze(Aktiv.verschiebe(f, i, 1)), html: Ico.svg('down') }),
           h('button', { class: 'btn sm', 'aria-label': Sports.label(k) + ' entfernen', onclick: () => setze(Aktiv.umschalten(f, k)) }, '✕')))), { id: 'fav-liste' })
         : h('p', { class: 'muted small', id: 'fav-leer' }, 'Keine Favoriten-Sportarten – beim Aufzeichnen steht dann nur die zuletzt benutzte Sportart und „Mehr …“.'),
         h('p', { class: 'muted small', id: 'fav-zahl', 'aria-live': 'polite' }, f.length + ' von höchstens ' + Aktiv.MAX + ' gewählt.'),

@@ -314,7 +314,7 @@ Views['/rec'] = async root => {
     const panoBtn = ib('rbtn sm', 'rpano', 'pano', 'Panorama', () => Pano.start());      // 2.8.0: Kamera-App öffnen, dort Modus „Panorama“ wählen
     const vidBtn = ib('rbtn', 'rvideo', 'video', 'Video', () => { if (MTApp.takeVideo) MTApp.takeVideo(); else toast('Video braucht die neueste App-Version.'); });
     // Beenden: Griff nach rechts schieben (ab 80 % des Wegs). Tastatur/Bildschirmleser: Enter bzw. Doppeltippen öffnet eine Rückfrage.
-    const knob = h('button', { class: 'ss-knob', id: 'rstopknob', 'aria-label': 'Aufzeichnung beenden. Nach rechts schieben – oder mit Enter beziehungsweise Doppeltippen eine Rückfrage öffnen.', html: Ico.svg('stop', 24) + '<i aria-hidden="true">›</i>' });
+    const knob = h('button', { class: 'ss-knob', id: 'rstopknob', 'aria-label': 'Aufzeichnung beenden. Nach rechts schieben – oder mit Enter beziehungsweise Doppeltippen eine Rückfrage öffnen.', html: Ico.svg('stop', 24) + Ico.svg('next', 24) });
     const stopBar = h('div', { class: 'slidestop', id: 'rstop' }, h('i', { class: 'ss-fill', 'aria-hidden': 'true' }), h('span', { class: 'ss-txt', 'aria-hidden': 'true' }, 'Zum Beenden schieben', h('i', null, '›››')), knob);
     RecGest.slide(stopBar, knob, 0.8, () => finish());
     RecGest.keyClick(knob, async () => { if (await confirmBox('Aufzeichnung beenden?', 'Die Aufzeichnung wird beendet und als Tour gespeichert.', 'Beenden')) finish(); });

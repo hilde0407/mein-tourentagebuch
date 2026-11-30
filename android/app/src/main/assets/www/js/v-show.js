@@ -10,11 +10,11 @@ const Show = {
     let i = -1, cur = 0, paused = false, timer = null, sec = Math.min(20, Math.max(2, parseInt(Set_.get('showSec'), 10) || 6)), hideT;
     const layers = [h('div', { class: 'sh-s' }), h('div', { class: 'sh-s' })];
     const cap = h('div', { class: 'sh-cap' });
-    const pp = h('button', { class: 'ico', id: 'sh-pp', 'aria-label': 'Pause' }, '❚❚');
-    const spd = h('button', { class: 'ico', id: 'sh-spd', 'aria-label': 'Tempo' }, sec + ' s');
-    const prv = h('button', { class: 'ico', id: 'sh-prv', 'aria-label': 'Vorheriges Foto' }, '‹'), nxb = h('button', { class: 'ico', id: 'sh-nxt', 'aria-label': 'Nächstes Foto' }, '›');
-    const shr = opts.tour ? h('button', { class: 'ico', id: 'sh-shr', 'aria-label': 'Diashow teilen' }, '📤') : null;
-    const ctl = h('div', { class: 'sh-ctl off' }, prv, nxb, pp, spd, shr, h('button', { class: 'ico', id: 'sh-x', 'aria-label': 'Schließen' }, '✕'));
+    const pp = h('button', { class: 'ico', id: 'sh-pp', 'aria-label': 'Pause', title: 'Pause', html: Ico.svg('pause') });
+    const spd = h('button', { class: 'ico', id: 'sh-spd', 'aria-label': 'Tempo', title: 'Tempo: Sekunden je Foto' }, sec + ' s');
+    const prv = h('button', { class: 'ico', id: 'sh-prv', 'aria-label': 'Vorheriges Foto', title: 'Vorheriges Foto', html: Ico.svg('prev') }), nxb = h('button', { class: 'ico', id: 'sh-nxt', 'aria-label': 'Nächstes Foto', title: 'Nächstes Foto', html: Ico.svg('next') });
+    const shr = opts.tour ? h('button', { class: 'ico', id: 'sh-shr', 'aria-label': 'Diashow teilen', title: 'Diashow teilen', html: Ico.svg('share') }) : null;
+    const ctl = h('div', { class: 'sh-ctl off' }, prv, nxb, pp, spd, shr, h('button', { class: 'ico', id: 'sh-x', 'aria-label': 'Schließen', title: 'Schließen', html: Ico.svg('close') }));
     const prog = h('div', { class: 'sh-prog' }, h('i'));   // bleibt auch bei ausgeblendeter Bedienleiste sichtbar
     const el = h('div', { class: 'sh', role: 'dialog', 'aria-label': 'Diashow' }, ...layers, cap, prog, ctl);
     const poke = () => { ctl.classList.remove('off'); clearTimeout(hideT); hideT = setTimeout(() => ctl.classList.add('off'), 3000); };
@@ -43,7 +43,7 @@ const Show = {
     prv.onclick = e => { e.stopPropagation(); show(i - 1); loop(); poke(); };
     nxb.onclick = e => { e.stopPropagation(); show(i + 1); loop(); poke(); };
     if (shr) shr.onclick = e => { e.stopPropagation(); if (!paused) pp.click(); Show.share(opts.tour, opts.pts, list); };
-    pp.onclick = e => { e.stopPropagation(); paused = !paused; pp.textContent = paused ? '▶' : '❚❚'; loop(); poke(); };
+    pp.onclick = e => { e.stopPropagation(); paused = !paused; pp.innerHTML = Ico.svg(paused ? 'play' : 'pause'); pp.title = pp.ariaLabel = paused ? 'Abspielen' : 'Pause'; loop(); poke(); };
     spd.onclick = async e => { e.stopPropagation(); const order = [3, 6, 10, 15]; sec = order[(order.indexOf(sec) + 1) % order.length]; spd.textContent = sec + ' s'; await Set_.set('showSec', sec); loop(); poke(); };
     ctl.querySelector('#sh-x').onclick = e => { e.stopPropagation(); close(); };
     let x0 = null, y0 = null, swiped = 0;
@@ -63,6 +63,7 @@ const Show = {
   },
   /** Eigenständige HTML-Diashow (alles eingebettet, läuft offline) als String. items: [{s: Bild als dataURL, c: Zeit, n: Notiz}]. */
   html(t, pts, items) {
+    const SYM = s => s.replace(/ class="ic"| width="\d+" height="\d+"| fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/g, '');      // Größe und Strich legt das eingebettete CSS fest
     const stats = [[F.km(t.dist), 'Strecke'], [F.m(t.up), 'Aufstieg'], [t.dur ? F.dur(t.dur) : '–', 'Dauer']].map(x => `<div><b>${esc(x[0])}</b><small>${x[1]}</small></div>`).join('');
     const svg = pts && pts.length > 1 ? previewSvg(pts, '#f2c230', { w: 640, h: 280, pad: 24, sw: 3, ends: 5, endsA: '#0e2a2b' }) : '';
     // "<" und Zeilentrenner maskieren, damit die Daten das Skript nicht vorzeitig beenden
@@ -76,12 +77,12 @@ header{padding:20px 16px 8px;max-width:900px;margin:0 auto}h1{margin:0 0 2px;fon
 #sh img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity 1s}#sh img.on{opacity:1}
 #cap{position:absolute;left:0;right:0;bottom:0;padding:28px 14px 12px;background:linear-gradient(transparent,rgba(0,0,0,.75));pointer-events:none;text-shadow:0 1px 4px #000}
 #cap small{display:block;opacity:.85}#cnt{position:absolute;top:10px;right:12px;background:rgba(0,0,0,.55);padding:2px 10px;border-radius:12px;font-size:14px}
-.ctl{position:absolute;top:10px;left:12px;display:flex;gap:6px}.ctl button{background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:20px;min-width:40px;height:40px;font-size:18px}
+.ctl{position:absolute;top:10px;left:12px;display:flex;gap:8px}.ctl button{display:grid;place-items:center;box-sizing:border-box;padding:0;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:50%;width:48px;height:48px;cursor:pointer}.ctl button:active{background:rgba(255,255,255,.28)}.ctl svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 footer{text-align:center;opacity:.6;font-size:13px;padding:16px}
 </style></head><body>
 <header><h1>${esc(t.name)}</h1><div class="d">${esc(F.date(t.start))}</div><div class="st">${stats}</div></header>
 <div class="map">${svg}</div>
-<div id="sh"><img id="a" alt=""><img id="b" alt=""><div id="cap"></div><div id="cnt"></div><div class="ctl"><button id="pv" aria-label="Zurück">‹</button><button id="pp" aria-label="Pause">❚❚</button><button id="nx" aria-label="Weiter">›</button></div></div>
+<div id="sh"><img id="a" alt=""><img id="b" alt=""><div id="cap"></div><div id="cnt"></div><div class="ctl"><button id="pv" aria-label="Vorheriges Foto" title="Vorheriges Foto">${SYM(Ico.svg('prev'))}</button><button id="pp" aria-label="Pause" title="Pause">${SYM(Ico.svg('pause'))}</button><button id="nx" aria-label="Nächstes Foto" title="Nächstes Foto">${SYM(Ico.svg('next'))}</button></div></div>
 <footer>Erstellt mit Mein Tourentagebuch</footer>
 <script>
 var D=${data},i=0,c=0,paused=false,tm=null,L=[document.getElementById('a'),document.getElementById('b')],sh=document.getElementById('sh'),pp=document.getElementById('pp');
@@ -90,7 +91,8 @@ var cap=document.getElementById('cap');cap.textContent='';var a=document.createE
 if(d.n){var b=document.createElement('small');b.textContent=d.n;cap.appendChild(b)}
 document.getElementById('cnt').textContent=(i+1)+' / '+D.length}
 function loop(){clearTimeout(tm);if(!paused&&D.length>1)tm=setTimeout(function(){show(i+1);loop()},5000)}
-function toggle(){paused=!paused;pp.textContent=paused?'\u25B6':'\u275A\u275A';loop()}
+var PL=${JSON.stringify(SYM(Ico.svg('play'))).replace(/</g, '\\u003c')},PA=${JSON.stringify(SYM(Ico.svg('pause'))).replace(/</g, '\\u003c')};
+function toggle(){paused=!paused;pp.innerHTML=paused?PL:PA;pp.title=pp.ariaLabel=paused?'Abspielen':'Pause';loop()}
 function go(n){show(n);loop()}
 document.getElementById('pv').onclick=function(e){e.stopPropagation();go(i-1)};
 document.getElementById('nx').onclick=function(e){e.stopPropagation();go(i+1)};

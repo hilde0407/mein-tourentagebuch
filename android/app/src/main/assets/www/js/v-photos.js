@@ -25,11 +25,11 @@ const Lightbox = {
     const cnt = h('span', { class: 'lb-cnt' });
     const el = h('div', { class: 'lb', role: 'dialog', 'aria-label': 'Foto' },
       h('div', { class: 'lb-top' }, cnt, h('span', { class: 'sp' }), pb,
-        h('button', { class: 'ico', id: 'lb-app', 'aria-label': 'Mit Video-App öffnen', title: 'Mit Video-App öffnen', hidden: true, onclick: extern }, h('span', null, '⤴')),
-        h('button', { class: 'ico', 'aria-label': 'Diashow', onclick: toggle }, h('span', { id: 'lbp' }, '▶')),
-        h('button', { class: 'ico', 'aria-label': 'Details', onclick: details }, 'ⓘ'),
-        h('button', { class: 'ico', 'aria-label': 'Schließen', onclick: close }, '✕')),
-      pan, vid, vp, err, h('button', { class: 'lb-nav l', 'aria-label': 'Vorheriges', onclick: () => step(-1) }, '‹'), h('button', { class: 'lb-nav r', 'aria-label': 'Nächstes', onclick: () => step(1) }, '›'), info);
+        h('button', { class: 'ico', id: 'lb-app', 'aria-label': 'Mit Video-App öffnen', title: 'Mit Video-App öffnen', hidden: true, onclick: extern, html: Ico.svg('extern') }),
+        h('button', { class: 'ico', 'aria-label': 'Diashow', title: 'Diashow', onclick: toggle }, h('span', { id: 'lbp', html: Ico.svg('play') })),
+        h('button', { class: 'ico', 'aria-label': 'Details', title: 'Details', onclick: details, html: Ico.svg('info') }),
+        h('button', { class: 'ico', 'aria-label': 'Schließen', title: 'Schließen', onclick: close, html: Ico.svg('close') })),
+      pan, vid, vp, err, h('button', { class: 'lb-nav l', 'aria-label': 'Vorheriges Foto', title: 'Vorheriges Foto', onclick: () => step(-1), html: Ico.svg('prev') }), h('button', { class: 'lb-nav r', 'aria-label': 'Nächstes Foto', title: 'Nächstes Foto', onclick: () => step(1), html: Ico.svg('next') }), info);
     let x0 = null;
     el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
     el.addEventListener('touchend', e => { if (x0 == null) return; if (el.classList.contains('panofit') && e.target.closest && e.target.closest('.lb-pan')) { x0 = null; return; } const d = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(d) > 50) step(d < 0 ? 1 : -1); });
@@ -155,7 +155,7 @@ const Lightbox = {
       [list[(i + 1) % list.length], list[(i + list.length - 1) % list.length]].filter(q => !q.video).forEach(q => { const pre = new Image(); pre.src = Photos.url(q.id); });
     }
     function step(d) { i = (i + d + list.length) % list.length; show(); }
-    function toggle() { if (timer) { clearInterval(timer); timer = null; $('#lbp').textContent = '▶'; } else { timer = setInterval(() => { if (!(list[i].video && !vid.paused && !vid.ended)) step(1); }, 4000); $('#lbp').textContent = '❚❚'; } }
+    function toggle() { if (timer) { clearInterval(timer); timer = null; $('#lbp').innerHTML = Ico.svg('play'); } else { timer = setInterval(() => { if (!(list[i].video && !vid.paused && !vid.ended)) step(1); }, 4000); $('#lbp').innerHTML = Ico.svg('pause'); } }
     function close() { freeBlob(); if (timer) clearInterval(timer); try { vid.pause(); } catch (e) { /* egal */ } window.removeEventListener('video-state', onState); window.removeEventListener('video-converted', onDone); el.remove(); window.__lightbox = null; }
     async function details() {
       const p = list[i], tour = p.tour ? await DB.get('tours', p.tour) : null, V = !!p.video;

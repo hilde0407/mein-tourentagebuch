@@ -6159,6 +6159,146 @@ def loeschen_import_2241(pg):
     return sorted(set(bad))
 
 
+ZENT_KANDIDATEN = """() => {
+  /* 2.35.0: alle sichtbaren Symbol-Schaltflächen (Linien-Symbol oder einzelnes Zeichen ohne Buchstaben/Ziffern), 18–90 px groß, mit laufender Nummer markiert */
+  document.querySelectorAll('[data-zid]').forEach(e => e.removeAttribute('data-zid'));
+  const sel = 'button, a, [role=button], .sign-i, .ico, .star, .lb-nav, .ss-knob', out = [];
+  let n = 0;
+  for (const e of document.querySelectorAll(sel)) {
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    if (r.width < 18 || r.height < 18 || r.width > 90 || r.height > 90 || cs.visibility === 'hidden' || cs.display === 'none' || e.closest('[hidden]')) continue;
+    if (r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) continue;
+    const t = e.textContent.replace(/\\s+/g, ''), svg = e.querySelector('svg');
+    if (!(svg || (t && t.length <= 3)) || /[\\p{L}\\p{N}]/u.test(t)) continue;
+    if (e.matches('a.tour, a.li, #tabs a:not(.rec)')) continue;
+    const mid = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!mid || !(e === mid || e.contains(mid))) continue;      // verdeckt
+    e.setAttribute('data-zid', ++n);
+    out.push({ zid: n, name: (e.id ? '#' + e.id : '') + '.' + [...e.classList].join('.') + (svg ? ' [svg]' : ' [' + t + ']') + (e.getAttribute('aria-label') ? ' ' + e.getAttribute('aria-label') : ''), w: r.width, h: r.height });
+  }
+  return out;
+}"""
+
+
+def zent_ink(pg, zid, dateiname=None):
+    """Mitte des sichtbaren Symbols gegen Mitte der Schaltfläche (CSS-px): Aufnahme mit und ohne Schriftfarbe, Unterschied = Symbol; Schwerpunkt der Unterschiede."""
+    import io
+    import numpy as np
+    from PIL import Image
+    loc = pg.locator(f'[data-zid="{zid}"]')
+    loc.scroll_into_view_if_needed()
+    r = loc.evaluate("e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }")
+    x0, y0 = int(r["x"] // 1), int(r["y"] // 1)
+    x1, y1 = int(-(-(r["x"] + r["w"]) // 1)), int(-(-(r["y"] + r["h"]) // 1))
+    clip = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+    pg.wait_for_timeout(30)
+    a = pg.screenshot(clip=clip)
+    pg.evaluate("document.documentElement.classList.add('zent-aus'); document.querySelector('[data-zid=\"%s\"]').setAttribute('data-zm', '1')" % zid)
+    b = pg.screenshot(clip=clip)
+    pg.evaluate("document.documentElement.classList.remove('zent-aus'); document.querySelector('[data-zid=\"%s\"]').removeAttribute('data-zm')" % zid)
+    A = np.asarray(Image.open(io.BytesIO(a)).convert("RGB")).astype(int); B = np.asarray(Image.open(io.BytesIO(b)).convert("RGB")).astype(int)
+    d = np.abs(A - B).sum(axis=2).astype(float)
+    sc = A.shape[1] / (x1 - x0)
+    if d.max() < 60:
+        return None
+    ys, xs = np.nonzero(d > 60)
+    wgt = d[ys, xs]
+    cx, cy = (xs * wgt).sum() / wgt.sum() + 0.5, (ys * wgt).sum() / wgt.sum() + 0.5
+    bx, by = (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
+    mx, my = (r["x"] + r["w"] / 2 - x0) * sc, (r["y"] + r["h"] / 2 - y0) * sc
+    if dateiname:
+        Image.open(io.BytesIO(a)).resize((A.shape[1] * 6 // max(1, int(sc)), A.shape[0] * 6 // max(1, int(sc))), Image.NEAREST).save(dateiname)
+    return {"dx": (cx - mx) / sc, "dy": (cy - my) / sc, "bdx": (bx - mx) / sc, "bdy": (by - my) / sc}
+
+
+ZENT_CSS = "html.zent-aus [data-zm], html.zent-aus [data-zm] * { color: transparent !important; text-shadow: none !important; }"
+
+
+def zent_messen(pg, wo, alle=None, shots=None):
+    """Misst alle sichtbaren Symbol-Schaltflächen der aktuellen Ansicht. Gibt Fehlertexte zurück (Abweichung > 1 px); `alle` sammelt jede Messung."""
+    bad = []
+    if not pg.evaluate("!!document.getElementById('zent-css')"):
+        pg.add_style_tag(content=ZENT_CSS)
+        pg.evaluate("document.head.lastElementChild.id = 'zent-css'")
+    pg.wait_for_timeout(250)
+    for k in pg.evaluate(ZENT_KANDIDATEN):
+        m = zent_ink(pg, k["zid"])
+        if alle is not None:
+            alle.append((wo, k["name"], round(k["w"]), round(k["h"]), m and {a: round(v, 2) for a, v in m.items()}))
+        if m is None:
+            continue
+        if min(abs(m["bdx"]), abs(m["dx"])) > 1 or min(abs(m["bdy"]), abs(m["dy"])) > 1:      # Mitte des Umrisses oder der Masse (Abspiel-Dreieck sitzt nach der Masse mittig)
+            if shots:
+                zent_ink(pg, k["zid"], f"{shots}/{wo.replace(' ', '_').replace('/', '_')}-{k['zid']}.png")
+            bad.append(f"{wo}: {k['name']} ({k['w']:.0f}x{k['h']:.0f}) Symbol um ({m['bdx']:.1f}, {m['bdy']:.1f}) px verschoben")
+    return bad
+
+
+ZENT_GROESSE = """sel => [...document.querySelectorAll(sel)].filter(e => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden').map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return [e.id || e.className || e.tagName, Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10, c.borderRadius, c.borderTopWidth, c.boxShadow, c.backgroundColor, e.title || e.getAttribute('aria-label')]; })"""
+
+
+def zent_gleich(pg, sel, wo, n_min):
+    """Bedienknöpfe einer Leiste: gleiche Größe (mindestens 44 px, hier 48), rund, ohne Rahmen und Schatten, gleicher halbtransparenter Grund, Beschriftung (Tooltip) vorhanden."""
+    L = pg.evaluate(ZENT_GROESSE, sel)
+    bad = []
+    if len(L) < n_min:
+        bad.append(f"{wo}: nur {len(L)} Bedienknöpfe gefunden ({sel})")
+    for name, w, h, rad, bw, sh, bg, tip in L:
+        if w != 48 or h != 48 or w < 44:
+            bad.append(f"{wo}: {name} ist {w}x{h} px (erwartet 48x48)")
+        if not (rad.startswith("50%") or float(rad.split("px")[0]) >= 24):
+            bad.append(f"{wo}: {name} nicht rund ({rad})")
+        if bw != "0px" or sh != "none":
+            bad.append(f"{wo}: {name} hat Rahmen/Schatten ({bw}, {sh})")
+        if not tip:
+            bad.append(f"{wo}: {name} ohne Beschriftung")
+    if len({x[6] for x in L}) > 1:
+        bad.append(f"{wo}: uneinheitlicher Grund {sorted({x[6] for x in L})}")
+    return bad
+
+
+def zentriert_2350(pg, alle=None, shots=None):
+    """2.35.0: Symbole in runden/quadratischen Schaltflächen sitzen mittig (360 px und Desktop): Foto-Vollbild (Kopfleiste, Pfeile), Diashow, Blatt-Schließen, Bewertungssterne,
+    Wegweiserschild, Aufzeichnungs-Griff. Gemessen wird der Schwerpunkt des sichtbaren Symbols (Bildunterschied mit/ohne Schriftfarbe) gegen die Mitte der Schaltfläche, höchstens 1 px."""
+    bad = []
+    br = pg.context.browser
+    url = pg.url.split("#")[0]
+    t0 = 1700000000000
+    for w, hh in ((360, 740), (1280, 900)):
+        ctx = br.new_context(viewport={"width": w, "height": hh}, device_scale_factor=2, permissions=["geolocation"], geolocation={"latitude": 47.0, "longitude": 11.0})
+        ctx.add_init_script(MOCK)
+        p = ctx.new_page(); fehler = []
+        p.on("pageerror", lambda e: fehler.append(str(e)))
+        p.goto(url); p.wait_for_selector("#tabs a")
+        try:
+            p.evaluate("""async ([g, t0]) => { const r = await Import.fromData('z.gpx', new TextEncoder().encode(g), 'file');
+              await Photos.addMeta([1, 2, 3].map(k => ({ id: 'zz0' + k + 'aaaaaa', name: 'z' + k + '.jpg', ts: t0 + 300000 + k * 1000, w: 10, h: 10, src: 'galerie' }))); }""", [gpx(t0, name="Zentriert"), t0])
+            tid = p.evaluate("Tours.list().then(l => l[0].id)")
+            for r in ("#/start", "#/", "#/rec", "#/photos", "#/mehr", "#/stats", "#/stats/kalender", "#/plan", "#/settings", "#/settings/sportarten/favoriten", "#/reisen", "#/story/" + tid, "#/tour/" + tid):
+                p.evaluate("h => { location.hash = h }", r); p.wait_for_function("() => !Nav._busy"); p.wait_for_timeout(300)
+                bad += zent_messen(p, f"{w}px {r.split('/')[1] or 'touren'}", alle, shots)
+            # Bewertungssterne, Aktionen-Blatt, Foto-Vollbild, Diashow
+            p.evaluate("h => { location.hash = h }", "#/tour/" + tid); p.wait_for_selector("#tshow"); p.wait_for_timeout(300)
+            p.click("header.top button[aria-label=Aktionen]"); p.wait_for_selector(".sheet-back.on"); bad += zent_messen(p, f"{w}px Blatt", alle, shots); p.evaluate("window.mtBack()"); p.wait_for_selector(".sheet", state="detached")
+            p.evaluate("async () => { Lightbox.open(await DB.all('photos'), 0); }"); p.wait_for_selector(".lb .lb-nav"); bad += zent_messen(p, f"{w}px Vollbild", alle, shots); bad += zent_gleich(p, ".lb-top .ico, .lb-nav", f"{w}px Vollbild", 5)
+            p.evaluate("window.mtBack()"); p.wait_for_selector(".lb", state="detached")
+            p.click("#tshow"); p.wait_for_selector(".sh .sh-cap"); p.wait_for_timeout(300); bad += zent_messen(p, f"{w}px Diashow", alle, shots); bad += zent_gleich(p, ".sh-ctl .ico", f"{w}px Diashow", 6)
+            assert p.evaluate("(() => { const r = [...document.querySelectorAll('.sh-ctl .ico')].map(e => e.getBoundingClientRect()); return Math.min(...r.map(x => x.left)) >= 0 && Math.max(...r.map(x => x.right)) <= innerWidth && new Set(r.map(x => Math.round(x.top))).size === 1; })()"), "Diashow-Leiste: eine Zeile, nichts über dem Rand"
+            assert p.evaluate("[...document.querySelectorAll('.sh-ctl .ico')].map(e => e.id).join()") == "sh-prv,sh-nxt,sh-pp,sh-spd,sh-shr,sh-x"
+            p.keyboard.press("Escape"); p.wait_for_selector(".sh", state="detached")
+            # Aufzeichnung läuft: Griff zum Beenden
+            p.evaluate("window.__rec.state = 'recording'; location.hash = '#/rec'; Nav.render()"); p.wait_for_selector("#rstopknob"); p.evaluate("document.querySelector('#rstopknob').scrollIntoView({ block: 'center' })"); bad += zent_messen(p, f"{w}px Aufzeichnung", alle, shots)
+            p.evaluate("window.__rec.state = 'idle'")
+            # Eigenständige HTML-Diashow zum Teilen (Show.html): eigene Seite ohne die App, deshalb auch ohne iconize()
+            html = p.evaluate("([t, i]) => Tours.list().then(l => Show.html(l[0], [], [{ s: i, c: 'Zeit', n: '' }, { s: i, c: 'Zeit 2', n: 'Notiz' }]))", [None, "data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs="])
+            q = ctx.new_page(); q.set_content(html); q.wait_for_selector("#pp"); bad += zent_messen(q, f"{w}px Teilen-Diashow", alle, shots); bad += zent_gleich(q, ".ctl button", f"{w}px Teilen-Diashow", 3)
+            q.click("#pp"); bad += zent_messen(q, f"{w}px Teilen-Diashow angehalten", alle, shots); q.close()
+            assert not fehler, fehler
+        finally:
+            ctx.close()
+    return bad
+
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -6872,6 +7012,7 @@ def main():
         bad += up_bad
         bad += dd_bad
         bad += ad_bad + li_bad
+        bad += zentriert_2350(pg)      # 2.35.0: Symbole in Schaltflächen mittig (360 px und Desktop)
         # … auch in den wichtigsten Blättern (Filter, Neue Tour, Aktionen der Tour) und während einer Aufzeichnung
         pg.evaluate("location.hash = '#/'"); pg.wait_for_selector("#filterbtn"); pg.click("#filterbtn"); pg.wait_for_selector(".sheet-back.on"); pg.wait_for_timeout(250); bad += ["Filter: " + m for m in pg.evaluate(LAYOUT_JS)]; pg.click("#filterok"); pg.wait_for_selector(".sheet", state="detached")
         pg.click("#touradd"); pg.wait_for_selector(".sheet-back.on"); pg.wait_for_timeout(250); bad += ["Neue Tour: " + m for m in pg.evaluate(LAYOUT_JS)]; pg.evaluate("window.mtBack()"); pg.wait_for_selector(".sheet", state="detached")

@@ -368,7 +368,7 @@ button.ygoal:active{background:var(--soft)}
 .slidestop .ss-txt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;padding-left:76px;font-weight:700;font-size:1.05rem;color:var(--ink);opacity:calc(1 - var(--slide,0) * 2.5);transition:opacity .25s;pointer-events:none}
 .slidestop .ss-txt i{font-style:normal;color:var(--muted);letter-spacing:-2px}
 .slidestop .ss-knob{position:absolute;left:4px;top:4px;bottom:4px;width:72px;border:0;border-radius:30px;background:var(--danger-bg);color:#fff;display:flex;align-items:center;justify-content:center;gap:2px;padding:0;cursor:grab;touch-action:none;transition:transform .25s cubic-bezier(.3,1.4,.6,1)}
-.slidestop .ss-knob svg{width:24px;height:24px}.slidestop .ss-knob i{font-style:normal;font-size:1.6rem;line-height:1;margin-top:-3px}
+.slidestop .ss-knob svg{width:24px;height:24px}
 .slidestop.dragging .ss-knob,.slidestop.dragging .ss-fill,.slidestop.dragging .ss-txt{transition:none}
 .slidestop.dragging .ss-knob{cursor:grabbing}.slidestop .ss-knob:focus-visible{outline-offset:-6px}
 .slidestop.armed .ss-knob,.slidestop.done .ss-knob{box-shadow:0 0 0 4px var(--yellow)}
@@ -396,7 +396,7 @@ button.ygoal:active{background:var(--soft)}
 .lb-pan{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}.lb-pan[hidden]{display:none}
 .lb.panofit .lb-pan{overflow-x:auto;overflow-y:hidden;justify-content:flex-start;touch-action:pan-x;overscroll-behavior-x:contain}
 .lb.panofit .lb-pan .lb-img{height:100%;width:auto;max-width:none;max-height:none;flex:none}
-.lb-pb{display:inline-flex;align-items:center;gap:6px;min-height:var(--tipp);padding:0 12px;margin-right:4px;border-radius:22px;border:1.5px solid #fff9;background:#0006;color:#fff;font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;white-space:nowrap}.lb-pb[hidden]{display:none}.lb-pb:active{background:#fff3}
+.lb-pb{display:inline-flex;align-items:center;gap:6px;min-height:var(--tipp);padding:0 12px;margin-right:4px;border-radius:22px;border:0;background:rgba(0,0,0,.55);color:#fff;font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;white-space:nowrap}.lb-pb[hidden]{display:none}.lb-pb:active{background:rgba(255,255,255,.28)}
 .tag-pano{display:inline-flex;align-items:center;gap:5px;padding:2px 10px 2px 7px;border-radius:12px;background:var(--soft);color:var(--ink);font-weight:600;font-size:.9rem;vertical-align:middle}
 /* 2.9.0: Video auf der Kachel: Abspiel-Symbol und Dauer, dunkle Unterlage (lesbar auf hellen und dunklen Bildern, in Hell und Dunkel gleich) */
 .vmark{position:absolute;left:4px;bottom:4px;display:inline-flex;align-items:center;gap:3px;padding:2px 7px 2px 4px;border-radius:10px;background:rgba(0,0,0,.74);color:#fff;font-size:.78rem;font-weight:700;line-height:1.35;font-variant-numeric:tabular-nums;pointer-events:none}
@@ -406,8 +406,10 @@ button.li-i.vthumb{width:var(--tipp);height:var(--tipp)}.vthumb{position:relativ
 /* 2.9.0: Blätter, die aus dem Vollbild geöffnet werden (Details, Löschen, Tour wählen), liegen über ihm – vorher lagen sie dahinter (z-index 100 < 150) */
 .lb ~ .sheet-back{z-index:160}
 .lb-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;padding:calc(env(safe-area-inset-top) + 4px) 6px 4px 16px;background:linear-gradient(#000b,transparent);color:#fff;z-index:2;font-weight:600;font-variant-numeric:tabular-nums}
-.lb-top .ico{color:#fff}.lb .ico:active{background:#fff3}
-.lb-nav{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;background:#0008;color:#fff;border:0;width:48px;height:68px;font-size:2rem;cursor:pointer;z-index:2}.lb-nav.l{left:0;border-radius:0 12px 12px 0}.lb-nav.r{right:0;border-radius:12px 0 0 12px}
+.lb-top{gap:8px}.lb-top .ico,.sh-ctl .ico,.lb-nav{box-sizing:border-box;width:48px;min-width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;box-shadow:none;font:inherit;font-size:.95rem;font-weight:600;line-height:1}
+.lb-top .ico:active,.sh-ctl .ico:active,.lb-nav:active{background:rgba(255,255,255,.28)}
+.lb-top .ico svg.ic,.sh-ctl .ico svg.ic,.lb-nav svg.ic{width:24px;height:24px}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;cursor:pointer;z-index:2}.lb-nav.l{left:10px}.lb-nav.r{right:10px}      /* 2.35.0: runde Knöpfe wie in der Diashow (vorher Laschen 48×68 am Rand) */
 .lb-info{position:absolute;left:0;right:0;bottom:0;padding:28px 16px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,#000c);color:#fff;font-weight:500}
 /* 2.9.0: Video im Vollbild: Vorschaubild mit großem Abspiel-Symbol und Dauer; Tippen startet den Player der App */
 .lb-vp{position:absolute;inset:0;border:0;padding:0;margin:0;background:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}.lb-vp[hidden]{display:none}
@@ -448,7 +450,7 @@ button.cd{position:relative;cursor:pointer;font-weight:700}button.cd::after{cont
 .sh-cap b{font:700 1.5rem/1.12 var(--d)}.sh-cap span{font-size:.94rem;font-weight:500}
 .sh-ctl{position:absolute;top:max(10px,env(safe-area-inset-top));right:10px;left:10px;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;transition:opacity .4s}.sh-ctl.off{opacity:0;pointer-events:none}
 .sh-prog{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.2);pointer-events:none}.sh-prog i{display:block;height:100%;width:0;background:rgba(255,255,255,.75);transition:width .4s}
-.sh-ctl .ico{background:rgba(0,0,0,.62);color:#fff;border-radius:24px;width:auto;min-width:48px;height:48px;padding:0 14px;font-size:1rem;font-weight:600}
+.sh-ctl .ico{flex:none}
 .flight{position:fixed;inset:0;background:#081415;color:#fff;z-index:30;--focus:#f2c230}
 .flight .fm{position:absolute;inset:0}
 .flight .fbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 10px 8px;background:linear-gradient(#000a,#0000);z-index:3}

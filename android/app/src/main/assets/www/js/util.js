@@ -69,7 +69,7 @@ function toastFehler(vorgang, e, ms) { toast(fehlerText(vorgang, e), ms || 5000)
 function sheet(title, content, opts) {
   const back = h('div', { class: 'sheet-back', onclick: e => { if (e.target === back) close(); } });
   const box = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' },
-    h('div', { class: 'sheet-h' }, h('b', null, title), h('button', { class: 'ico', 'aria-label': 'Schließen', onclick: () => close() }, '✕')),
+    h('div', { class: 'sheet-h' }, h('b', null, title), h('button', { class: 'ico', 'aria-label': 'Schließen', onclick: () => close(), html: Ico.svg('close') })),
     h('div', { class: 'sheet-b' }, content));
   const before = document.activeElement;
   back.append(box); document.body.append(back);
