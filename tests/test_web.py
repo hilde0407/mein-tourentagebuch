@@ -6330,8 +6330,9 @@ window.MTCast = { _log: [], _z: 'aus', _ret: 'ok', _verf: true, _start: 'ok',
   status() { return JSON.stringify({ zustand: this._z, geraet: '', fehler: '', detail: '' }); },
   _e(d) { window.dispatchEvent(new CustomEvent('mtcast', { detail: Object.assign({ geraet: '', fehler: '', detail: '' }, d) })); },
   start() { this._log.push(['start']); this._e({ zustand: 'verbinde' }); setTimeout(() => { this._z = 'verbunden'; this._e({ zustand: 'verbunden', geraet: 'Wohnzimmer' }); }, 600); },
-  freigeben(j) { this._log.push(['freigeben', JSON.parse(j)]); return 'ok'; },
-  senden(id, t) { this._log.push(['senden', id, t]); return this._ret; },
+  _frei: [],
+  freigeben(j) { const a = JSON.parse(j); this._log.push(['freigeben', a]); if (a.length > 64) return 'ungueltig:zuviele'; this._frei = a; return 'ok'; },
+  senden(id, t) { this._log.push(['senden', id, t, this._frei.includes(id)]); return this._frei.includes(id) ? this._ret : 'nicht-freigegeben'; },
   stop() { this._log.push(['stop']); this._z = 'aus'; this._e({ zustand: 'aus' }); } };
 """
 
@@ -6395,7 +6396,7 @@ def cast_2360(pg):
             assert "Läuft auf dem Fernseher: Wohnzimmer" in p.inner_text(".sh-note")
             log = p.evaluate("MTCast._log")
             frei = [x for x in log if x[0] == "freigeben"]
-            assert len(frei) == 1 and frei[0][1] == ["cc01aaaaaa", "cc02aaaaaa", "cc03aaaaaa"], (wo, "nur die Fotos, keine Videos, freigegeben", frei)
+            assert len(frei) == 1 and frei[0][1][0] == "cc01aaaaaa" and sorted(frei[0][1]) == ["cc01aaaaaa", "cc02aaaaaa", "cc03aaaaaa"], (wo, "nur die Fotos, keine Videos, freigegeben; das gezeigte zuerst", frei)
             sd = [x for x in log if x[0] == "senden"]
             assert len(sd) == 1 and sd[0][1] == "cc01aaaaaa" and "Zugspitzrunde" in sd[0][2], (wo, "erstes Foto mit Tourname als Titel", sd)
             # Blättern sendet das neue Foto, Zurück auch
@@ -6426,6 +6427,50 @@ def cast_2360(pg):
             # Brücke meldet „nicht verfügbar“ (kein Google Play): kein Knopf
             p.evaluate("MTCast._verf = false"); p.click("#tshow"); p.wait_for_selector(".sh .sh-cap")
             assert p.evaluate("!document.getElementById('sh-cast') && !document.querySelector('.sh-ctl.c7')"), (wo, "Cast nicht bereit: kein Knopf")
+            p.keyboard.press("Escape"); p.wait_for_selector(".sh", state="detached")
+            # 2.36.1: Diashow mit 6000 Fotos: freigeben nur mit Fenstern <= 64, das gezeigte Foto immer dabei, beim Blättern erneut; Videos nie; Zufall/Schleife; Schnellblättern; Pause/Weiter
+            p.evaluate("MTCast._log.length = 0; MTCast._z = 'aus'; MTCast._ret = 'ok'; MTCast._verf = true")
+            p.evaluate("""() => { const L = []; for (let k = 0; k < 6000; k++) L.push({ id: (k % 500 === 7 ? 'dd' : 'ee') + String(k).padStart(8, '0') + (k % 500 === 7 ? 'v' : 'aa'), ts: 1700000000000 + k * 1000, tourName: 'Gross' });
+              window.__L = L; Show.open(L, {}); }""")
+            p.wait_for_selector(".sh .sh-cap"); p.add_style_tag(content=".sh-ctl.off{opacity:1 !important;pointer-events:auto !important}")
+            p.click("#sh-pp")
+            p.evaluate("document.getElementById('sh-cast').click()"); p.wait_for_function("document.getElementById('sh-cast').title === 'Streamen beenden (Wohnzimmer)'")
+            def pruefe(was, erwartet_neu):
+                lg = p.evaluate("MTCast._log")
+                fr = [x[1] for x in lg if x[0] == "freigeben"]; sd = [x for x in lg if x[0] == "senden"]
+                assert fr and all(len(a) <= 64 for a in fr) and all(not a_.endswith("v") for a in fr for a_ in a), (wo, was, "Fenster <= 64, keine Videos", [len(a) for a in fr])
+                assert sd and all(x[3] for x in sd), (wo, was, "jedes gesendete Foto war im Fenster", sd[-3:])
+                assert len(sd) >= erwartet_neu, (wo, was, len(sd))
+                return fr, sd
+            fr, sd = pruefe("Start", 1)
+            assert sd[-1][1] == "ee00000000aa" and fr[-1][0] == "ee00000000aa" and len(fr[-1]) == 20, (wo, "Start: aktuelles Foto zuerst, Fenster 21 minus ein Video", fr[-1][:3], len(fr[-1]))
+            assert "ee00000001aa" in fr[-1] and "ee00005999aa" in fr[-1], (wo, "Schleife: vorheriges Foto (Ende der Liste) im Fenster")
+            for _ in range(5):
+                p.evaluate("document.getElementById('sh-nxt').click()")
+            p.evaluate("for (let k = 0; k < 40; k++) document.getElementById('sh-nxt').click()")      # Schnellblättern ohne Pause
+            p.wait_for_timeout(100)
+            fr, sd = pruefe("Blättern", 45)
+            n_fr = len(fr)
+            assert n_fr >= 45, (wo, "bei jedem Wechsel erneut freigegeben", n_fr)
+            aktuell = p.evaluate("document.querySelector('.sh-cap span').textContent")
+            assert "46 / 6000" in aktuell or "47 / 6000" in aktuell, (wo, aktuell)
+            assert sd[-1][1] == fr[-1][0], (wo, "zuletzt gesendetes Foto = erstes im letzten Fenster", sd[-1], fr[-1][:2])
+            # rückwärts über den Anfang hinaus (Schleife) und Pause/Weiter
+            p.evaluate("for (let k = 0; k < 60; k++) document.getElementById('sh-prv').click()"); p.wait_for_timeout(100)
+            fr, sd = pruefe("Rückwärts", 104)
+            p.click("#sh-pp"); p.click("#sh-pp"); p.evaluate("document.getElementById('sh-nxt').click()"); p.wait_for_timeout(100)
+            fr, sd = pruefe("Pause/Weiter", 105)
+            assert sd[-1][1] == fr[-1][0], (wo, "nach Pause/Weiter: aktuelles Foto im Fenster", sd[-1])
+            p.keyboard.press("Escape"); p.wait_for_selector(".sh", state="detached")
+            assert p.evaluate("MTCast._log.filter(x => x[0] === 'stop').length") >= 1, (wo, "Schließen beendet die Sitzung (6000 Fotos)")
+            # Zufallsreihenfolge: gemischte Liste, Fenster folgt der gemischten Reihenfolge
+            p.evaluate("MTCast._log.length = 0; MTCast._z = 'aus'")
+            p.evaluate("() => { Show.open(window.__L, { shuffle: true }); }")
+            p.wait_for_selector(".sh .sh-cap"); p.click("#sh-pp")
+            p.evaluate("document.getElementById('sh-cast').click()"); p.wait_for_function("document.getElementById('sh-cast').title === 'Streamen beenden (Wohnzimmer)'")
+            p.evaluate("for (let k = 0; k < 8; k++) document.getElementById('sh-nxt').click()"); p.wait_for_timeout(100)
+            fr, sd = pruefe("Zufall", 9)
+            assert all(len(set(a)) == len(a) for a in fr) and sd[-1][1] == fr[-1][0], (wo, "Zufall: aktuelles Foto zuerst, keine Doppelten")
             p.keyboard.press("Escape"); p.wait_for_selector(".sh", state="detached")
             assert not fehler, (wo, fehler)
         finally:

@@ -48,7 +48,7 @@ const Show = {
     const key = e => { if (e.key === 'Escape') close(); else if (e.key === ' ') { pp.click(); } else if (e.key === 'ArrowRight') { show(i + 1); loop(); } else if (e.key === 'ArrowLeft') { show(i - 1); loop(); } };
     // 2.36.0 Diashow auf den Fernseher streamen (Chromecast), nur in der App (window.MTCast, siehe CastBridge.java). Die Fotos liegen auf dem Handy: Die App startet während der Sitzung einen kleinen
     // Server im Heimnetz und gibt nur die Fotos dieser Diashow frei (freigeben); der Fernseher lädt sie unter Zufalls-Adressen. Die Seite gibt den Takt vor: jedes angezeigte Foto geht mit senden(Kennung, Titel) an den Fernseher.
-    let castAn = false, castZ = 'aus', castGeraet = '', castSeq = 0, castMsgT = 0, noteT = 0, castFrei = false;
+    let castAn = false, castZ = 'aus', castGeraet = '', castSeq = 0, castMsgT = 0, noteT = 0, castFrei = false, castFreiFehler = '';
     const castNote = (txt, ms) => { note.textContent = txt; note.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { note.hidden = true; }, ms || 7000); };
     const castFoto = p => !!(p && p.id && !p.video && !/v$/.test(p.id));
     const castUi = z => {
@@ -65,10 +65,20 @@ const Show = {
       if (Date.now() - castMsgT < 20000) return; castMsgT = Date.now();
       castNote('Der Fernseher kann die Fotos nicht laden. Handy und Fernseher müssen im selben WLAN sein (nicht im Gast-WLAN).' + (code ? ` (Code: ${code})` : ''), 12000);
     };
+    // 2.36.1: Nur ein gleitendes Fenster wird freigegeben (das gezeigte Foto zuerst, dann die nächsten/vorherigen je CAST_FENSTER, in der Reihenfolge der Diashow, auch Zufall/Schleife), nie alle Fotos
+    // (Diashows mit Tausenden Fotos; die App erlaubt höchstens 64 je Aufruf). Jeder Aufruf ERSETZT die Freigabe; das gezeigte Foto ist immer dabei.
+    const CAST_FENSTER = 10;
+    const castFenster = () => {
+      const ids = [], n = list.length;
+      const nimm = k => { const p = list[((k % n) + n) % n]; if (castFoto(p) && !ids.includes(p.id)) ids.push(p.id); };
+      nimm(i);
+      for (let d = 1; d <= CAST_FENSTER && d < n; d++) { nimm(i + d); nimm(i - d); }
+      return ids;
+    };
     const castFreigeben = () => {
-      const ids = []; list.forEach(p => { if (castFoto(p) && !ids.includes(p.id)) ids.push(p.id); });
-      let r = ''; try { r = String(cast.freigeben(JSON.stringify(ids))); } catch (e) { r = 'nicht-verfuegbar'; }
+      let r = ''; try { r = String(cast.freigeben(JSON.stringify(castFenster()))); } catch (e) { r = 'nicht-verfuegbar'; }
       castFrei = r === 'ok';
+      if (!castFrei && r.startsWith('ungueltig')) castFreiFehler = r;
       return castFrei;
     };
     const castTitel = p => {
@@ -79,9 +89,10 @@ const Show = {
       if (i < 0 || !castAn) return;      // noch kein Foto gewählt (Start): show(0) schickt das erste Foto selbst
       const p = list[i], mein = ++castSeq;
       if (!castFoto(p)) return;      // Videos gehen nicht an den Fernseher
-      if (!castFrei && !castFreigeben()) { castNote('Die Fotos konnten nicht für den Fernseher freigegeben werden.', 5000); return; }
+      castFreiFehler = '';
+      if (!castFreigeben()) { castNote('Die Fotos konnten nicht für den Fernseher freigegeben werden.' + (castFreiFehler ? ` (Code: ${castFreiFehler.replace(/[^A-Za-z0-9_$.:\/-]/g, '').slice(0, 60)})` : ''), 5000); return; }
       let r = ''; try { r = String(cast.senden(p.id, castTitel(p))); } catch (e) { r = 'nicht-verfuegbar'; }
-      if (r === 'nicht-freigegeben' && castFreigeben() && mein === castSeq) { try { r = String(cast.senden(p.id, castTitel(p))); } catch (e) { r = 'nicht-verfuegbar'; } }
+      if (r === 'nicht-freigegeben' && mein === castSeq && castFreigeben()) { try { r = String(cast.senden(p.id, castTitel(p))); } catch (e) { r = 'nicht-verfuegbar'; } }
       if (r.startsWith('adresse:')) castFehler(r.slice(8));
       else if (r === 'nicht-verbunden') { castAn = false; castFrei = false; castUi('aus'); }
       else if (r !== 'ok') castNote('Streamen auf den Fernseher ist auf diesem Gerät nicht möglich.', 6000);

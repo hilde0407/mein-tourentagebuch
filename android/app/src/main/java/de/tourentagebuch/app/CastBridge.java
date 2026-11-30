@@ -44,7 +44,7 @@ import java.util.List;
  *   verfuegbar()           true, wenn Google Play Services und Cast bereit sind (sonst zeigt die Seite keinen Knopf)
  *   status()               aktueller Zustand als JSON (siehe CastRegeln.status)
  *   start()                öffnet die Geräteauswahl (verbunden: meldet nur den Zustand)
- *   freigeben(idsJson)     Kennungen der Fotos der Diashow (JSON-Liste) für diese Sitzung freigeben: "ok" | "nicht-verbunden" | "ungueltig"
+ *   freigeben(idsJson)     2.36.1: ERSETZT die Freigabe durch die Kennungen (JSON-Liste, höchstens 64: gleitendes Fenster um das gezeigte Foto); nicht mehr genannte werden verworfen: "ok" | "nicht-verbunden" | "ungueltig:<Code>"
  *   senden(fotoId, titel)  zeigt das freigegebene Foto auf dem Fernseher: "ok" | "nicht-verbunden" | "nicht-verfuegbar" | "ungueltig" | "nicht-freigegeben" | "adresse:kein-wlan" | "adresse:server"
  *   stop()                 beendet die Sitzung und den Server (der Fernseher schließt den Empfänger)
  * Hinweis: Alles hier läuft nur auf einem Gerät mit Google Play Services und einem Chromecast im selben WLAN; es ist ohne Gerät nicht prüfbar.
@@ -249,16 +249,18 @@ public class CastBridge {
             if (!ok) return "nicht-verfuegbar";
             if (!connected || !tabelle.aktiv()) return "nicht-verbunden";
             JSONArray a = new JSONArray(idsJson == null ? "[]" : idsJson);
-            if (a.length() > CastRegeln.Tabelle.MAX) return "ungueltig";
-            int n = 0;
-            for (int i = 0; i < a.length(); i++) {
-                String id = a.optString(i, "");
-                if (tabelle.freigeben(id) != null) n++;
-            }
-            AppLog.log("Cast: " + n + " Fotos freigegeben");
+            if (a.length() > CastRegeln.Tabelle.MAX) return "ungueltig:zuviele";
+            java.util.List<String> ids = new java.util.ArrayList<>();
+            for (int i = 0; i < a.length(); i++) ids.add(a.optString(i, ""));
+            java.util.List<String> weg = new java.util.ArrayList<>();
+            int n = tabelle.ersetzen(ids, weg);
+            if (n == -1) return "nicht-verbunden";
+            if (n < 0) return "ungueltig:zuviele";
+            server.vergessen(weg);
+            AppLog.log("Cast: Fenster " + n + " Fotos freigegeben, " + weg.size() + " verworfen");
             return "ok";
         } catch (Throwable t) {
-            return "ungueltig";
+            return "ungueltig:" + CastRegeln.fehlerText(t);
         }
     }
 

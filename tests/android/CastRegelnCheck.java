@@ -79,6 +79,28 @@ public class CastRegelnCheck {
         check(g.freigeben("zuviel") == null && g.groesse() == CastRegeln.Tabelle.MAX, "Obergrenze");
         check(g.freigeben("f5") != null, "vorhandenes Foto bleibt auch bei voller Tabelle");
 
+        // ---- 2.36.1: ersetzen (gleitendes Fenster)
+        check(CastRegeln.Tabelle.MAX == 64, "Obergrenze 64");
+        CastRegeln.Tabelle w = new CastRegeln.Tabelle(new Random(7));
+        java.util.List<String> weg = new java.util.ArrayList<>();
+        check(w.ersetzen(Arrays.asList("0123456789abcdef0123"), weg) == -1, "ersetzen ohne Sitzung: -1");
+        w.neu();
+        String[] k = new String[8]; for (int i = 0; i < 8; i++) k[i] = String.format("%020x", 0x1000 + i);
+        check(w.ersetzen(Arrays.asList(k[0], k[1], k[2], k[2], "../x", "0123456789abcdef012v"), weg) == 3 && weg.isEmpty(), "ersetzen: doppelte, ungültige und Videos übersprungen");
+        String t0 = w.tokenVon(k[0]), t1 = w.tokenVon(k[1]), t2 = w.tokenVon(k[2]);
+        check(t0 != null && t1 != null && t2 != null && !t0.equals(t1), "Token vergeben");
+        check(w.ersetzen(Arrays.asList(k[1], k[2], k[3]), weg) == 3, "Fenster rutscht weiter");
+        check(t1.equals(w.tokenVon(k[1])) && t2.equals(w.tokenVon(k[2])), "bereits freigegebene behalten ihr Token");
+        check(w.tokenVon(k[3]) != null && w.tokenVon(k[0]) == null && w.foto(t0) == null && k[1].equals(w.foto(t1)), "nicht mehr genanntes Foto samt Token verworfen (404)");
+        check(weg.equals(Arrays.asList(k[0])), "verworfene Kennungen gemeldet (für den Zwischenspeicher)");
+        java.util.List<String> viele = new java.util.ArrayList<>(); for (int i = 0; i < 65; i++) viele.add(String.format("%020x", 0x2000 + i));
+        check(w.ersetzen(viele, null) == -2 && w.groesse() == 3 && k[1].equals(w.foto(t1)), "mehr als 64: abgelehnt, nichts verändert");
+        viele.remove(64);
+        check(w.ersetzen(viele, null) == 64 && w.groesse() == 64 && w.foto(t1) == null, "genau 64 erlaubt");
+        check(w.ersetzen(new java.util.ArrayList<String>(), null) == 0 && w.groesse() == 0, "leere Liste: alles verworfen");
+        w.beenden();
+        check(w.ersetzen(Arrays.asList(k[0]), null) == -1, "nach Ende: -1");
+
         // ---- Anfragezeile
         check(Arrays.equals(CastRegeln.anfrage("GET /cast/" + t24 + ".jpg HTTP/1.1"), new String[]{"GET", "/cast/" + t24 + ".jpg"}) && CastRegeln.anfrage("OPTIONS /cast/x HTTP/1.0") != null, "Anfrage");
         for (String s : new String[]{null, "", "GET", "GET /x", "GET /x FTP/1.1", "get /x HTTP/1.1", "GET  /x HTTP/1.1", "GET /x y HTTP/1.1", "GET /ä HTTP/1.1", "GET /x\t HTTP/1.1", "G3T /x HTTP/1.1", "GET /" + "a".repeat(1100) + " HTTP/1.1"})

@@ -80,6 +80,12 @@ final class CastServer {
         return s.getLocalPort();
     }
 
+    /** 2.36.1: Zwischenspeicher der Fotos, deren Freigabe verworfen wurde, freigeben. */
+    void vergessen(java.util.List<String> ids) {
+        if (ids == null || ids.isEmpty()) return;
+        synchronized (cache) { for (String id : ids) cache.remove(id); }
+    }
+
     /** Beendet den Server und vergisst die verkleinerten Fotos. */
     synchronized void stop() {
         boolean war = server != null;

@@ -39,7 +39,7 @@ ok("DEFAULT_MEDIA_RECEIVER_APPLICATION_ID" in opts and "setResumeSavedSession(fa
 for dep in ("play-services-cast-framework:21.5.0", "androidx.mediarouter:mediarouter:1.7.0", "androidx.appcompat:appcompat:1.7.0", "kotlin-bom:1.8.22"):
     ok(dep in gradle, "Gradle: " + dep)
 ok(re.search(r"^android\.useAndroidX=true", props, re.M), "AndroidX an")
-ok("versionName '2.36.0'" in gradle and "versionCode 110" in gradle, "Version in build.gradle")
+ok("versionName '2.36.1'" in gradle and "versionCode 111" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.78.1"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 
@@ -78,6 +78,9 @@ ok("MTCast" in lies(R / "docs/LEITFADEN-BEGRIFFE.md") and "MTCast" in lies(R / "
 # ---- Versionsstellen
 v = lies(R / "docs/versionen/2.36.0.md")
 ok(v.startswith("# 2.36.0") and "Nicht auf einem Gerät geprüft" in v and "Testanleitung" in v and v.count("\n1. ") + v.count("\n2. ") + v.count("\n3. ") >= 3, "Versionsnotiz: ehrlich ungeprüft, Testanleitung")
+ok("tabelle.ersetzen(" in bridge and "server.vergessen(" in bridge and "ungueltig:zuviele" in bridge and "castFenster" in show and "freigeben(JSON.stringify(castFenster()))" in show, "2.36.1: Fenster statt aller Fotos, ersetzen")
+ok(not re.search(r"list\.forEach\(p => \{ if \(castFoto", show), "2.36.1: nie die ganze Liste freigeben")
+ok("2.36.1" in lies(R / "README.md") and "| **2.36.1** |" in lies(R / "docs/HANDBUCH.md") and lies(R / "docs/versionen/2.36.1.md").startswith("# 2.36.1") and "Nicht auf einem Gerät geprüft" in lies(R / "docs/versionen/2.36.1.md"), "2.36.1: README, Handbuch, Versionsnotiz")
 ok("2.36.0" in lies(R / "README.md") and "| **2.36.0** |" in lies(R / "docs/HANDBUCH.md") and "Regeln 15 bis 19" in lies(R / "docs/LEITFADEN-BEGRIFFE.md"), "README, Handbuch, Leitfaden nennen 2.36.0")
 ok("CastRegelnCheck" in lies(R / ".github/workflows/android.yml") and "test_cast_2360.py" in lies(R / ".github/workflows/android.yml"), "CI ruft die Prüfungen auf")
 print("test_cast_2360: ok")

@@ -101,7 +101,8 @@ final class CastRegeln {
      * Das Token ersetzt jeden Dateipfad: Es gibt nie einen Pfad-Teil, der aus der Anfrage in ein Dateisystem gelangt.
      */
     static final class Tabelle {
-        static final int MAX = 3000;
+        /** 2.36.1: Obergrenze je freigeben(liste)-Aufruf und für die Tabelle: nur ein gleitendes Fenster um das gezeigte Foto, nie die ganze Diashow (Volker: 5946 Fotos). */
+        static final int MAX = 64;
         private final Random rnd;
         private final Map<String, String> tokenZuId = new HashMap<>();
         private final Map<String, String> idZuToken = new HashMap<>();
@@ -119,6 +120,30 @@ final class CastRegeln {
         synchronized boolean aktiv() { return aktiv; }
 
         synchronized int groesse() { return tokenZuId.size(); }
+
+        /**
+         * 2.36.1: Die Freigabe ERSETZEN: Kennungen der Liste bekommen ein Token (schon freigegebene behalten ihres), nicht mehr genannte werden samt Token verworfen
+         * (ihre Adressen liefern danach 404). Ungültige Kennungen und Videos werden übersprungen, doppelte zählen einmal.
+         * Rückgabe: Zahl der Freigaben nach dem Aufruf; -1 keine Sitzung, -2 zu viele Einträge (mehr als MAX; dann bleibt alles unverändert).
+         * Die Kennungen der verworfenen Fotos werden an {@code verworfen} angehängt (falls nicht null), damit der Server ihren Zwischenspeicher freigeben kann.
+         */
+        synchronized int ersetzen(List<String> ids, List<String> verworfen) {
+            if (!aktiv) return -1;
+            if (ids == null) ids = java.util.Collections.emptyList();
+            if (ids.size() > MAX) return -2;
+            java.util.LinkedHashSet<String> neu = new java.util.LinkedHashSet<>();
+            for (String id : ids) if (streamFoto(id)) neu.add(id);
+            java.util.Iterator<Map.Entry<String, String>> it = idZuToken.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<String, String> e = it.next();
+                if (neu.contains(e.getKey())) continue;
+                tokenZuId.remove(e.getValue());
+                if (verworfen != null) verworfen.add(e.getKey());
+                it.remove();
+            }
+            for (String id : neu) freigeben(id);
+            return idZuToken.size();
+        }
 
         /** Foto freigeben (Token anlegen oder das vorhandene nehmen). null: keine Sitzung, ungültige Kennung, Video oder Tabelle voll. */
         synchronized String freigeben(String id) {
