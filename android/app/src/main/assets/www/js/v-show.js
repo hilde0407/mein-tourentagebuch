@@ -7,6 +7,7 @@ const Show = {
     if (window.__show) window.__show.close();
     opts = opts || {};
     if (opts.shuffle) list = list.slice().sort(() => Math.random() - 0.5);
+    let castSend = () => {};
     let i = -1, cur = 0, paused = false, timer = null, sec = Math.min(20, Math.max(2, parseInt(Set_.get('showSec'), 10) || 6)), hideT;
     const layers = [h('div', { class: 'sh-s' }), h('div', { class: 'sh-s' })];
     const cap = h('div', { class: 'sh-cap' });
@@ -14,9 +15,13 @@ const Show = {
     const spd = h('button', { class: 'ico', id: 'sh-spd', 'aria-label': 'Tempo', title: 'Tempo: Sekunden je Foto' }, sec + ' s');
     const prv = h('button', { class: 'ico', id: 'sh-prv', 'aria-label': 'Vorheriges Foto', title: 'Vorheriges Foto', html: Ico.svg('prev') }), nxb = h('button', { class: 'ico', id: 'sh-nxt', 'aria-label': 'Nächstes Foto', title: 'Nächstes Foto', html: Ico.svg('next') });
     const shr = opts.tour ? h('button', { class: 'ico', id: 'sh-shr', 'aria-label': 'Diashow teilen', title: 'Diashow teilen', html: Ico.svg('share') }) : null;
-    const ctl = h('div', { class: 'sh-ctl off' }, prv, nxb, pp, spd, shr, h('button', { class: 'ico', id: 'sh-x', 'aria-label': 'Schließen', title: 'Schließen', html: Ico.svg('close') }));
+    // 2.36.0: Cast-Knopf nur, wenn die App die Brücke window.MTCast hat und Google Cast bereit ist (im Browser und ohne Google Play: kein Knopf)
+    const cast = window.MTCast; let castOk = false; try { castOk = !!(cast && cast.verfuegbar()); } catch (e) { /* ohne Brücke */ }
+    const bcast = castOk ? h('button', { class: 'ico', id: 'sh-cast', 'aria-label': 'Auf Fernseher streamen', title: 'Auf Fernseher streamen', 'aria-pressed': 'false', html: Ico.svg('cast') }) : null;
+    const ctl = h('div', { class: 'sh-ctl off' + (bcast && shr ? ' c7' : '') }, prv, nxb, pp, spd, shr, bcast, h('button', { class: 'ico', id: 'sh-x', 'aria-label': 'Schließen', title: 'Schließen', html: Ico.svg('close') }), bcast && shr ? h('i', { class: 'sh-br' }) : null);
+    const note = h('div', { class: 'sh-note', role: 'status', hidden: true });
     const prog = h('div', { class: 'sh-prog' }, h('i'));   // bleibt auch bei ausgeblendeter Bedienleiste sichtbar
-    const el = h('div', { class: 'sh', role: 'dialog', 'aria-label': 'Diashow' }, ...layers, cap, prog, ctl);
+    const el = h('div', { class: 'sh', role: 'dialog', 'aria-label': 'Diashow' }, ...layers, cap, note, prog, ctl);
     const poke = () => { ctl.classList.remove('off'); clearTimeout(hideT); hideT = setTimeout(() => ctl.classList.add('off'), 3000); };
     const loop = () => { clearTimeout(timer); if (!paused) timer = setTimeout(() => { show(i + 1); loop(); }, sec * 1000); };
     function show(n) {
@@ -35,11 +40,74 @@ const Show = {
       if (p.tourName) cap.append(h('b', null, p.tourName));
       cap.append(h('span', null, when + (list.length > 1 ? '  ·  ' + (i + 1) + ' / ' + list.length : '')));
       const pre = new Image(); pre.src = Photos.url(list[(i + 1) % list.length].id);
+      if (castAn) castSend();      // 2.36.0: das angezeigte Foto geht auch an den Fernseher (Blättern, Pause, Tempo, Wischen)
     }
-    function close() { clearTimeout(timer); clearTimeout(hideT); document.removeEventListener('keydown', key); el.remove(); window.__show = null;
+    function close() { clearTimeout(timer); clearTimeout(hideT); clearTimeout(noteT); document.removeEventListener('keydown', key); castEnde(); el.remove(); window.__show = null;
       try { Native.call('fullscreen', { on: false }).catch(() => {}); } catch (e) { /* ohne Hülle egal */ }
       try { if (window.MTApp && MTApp.keepScreenOn) MTApp.keepScreenOn(false); } catch (e) { /* egal */ } }
     const key = e => { if (e.key === 'Escape') close(); else if (e.key === ' ') { pp.click(); } else if (e.key === 'ArrowRight') { show(i + 1); loop(); } else if (e.key === 'ArrowLeft') { show(i - 1); loop(); } };
+    // 2.36.0 Diashow auf den Fernseher streamen (Chromecast), nur in der App (window.MTCast, siehe CastBridge.java). Die Fotos liegen auf dem Handy: Die App startet während der Sitzung einen kleinen
+    // Server im Heimnetz und gibt nur die Fotos dieser Diashow frei (freigeben); der Fernseher lädt sie unter Zufalls-Adressen. Die Seite gibt den Takt vor: jedes angezeigte Foto geht mit senden(Kennung, Titel) an den Fernseher.
+    let castAn = false, castZ = 'aus', castGeraet = '', castSeq = 0, castMsgT = 0, noteT = 0, castFrei = false;
+    const castNote = (txt, ms) => { note.textContent = txt; note.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { note.hidden = true; }, ms || 7000); };
+    const castFoto = p => !!(p && p.id && !p.video && !/v$/.test(p.id));
+    const castUi = z => {
+      castZ = z;
+      if (!bcast) return;
+      const t = z === 'verbunden' ? `Streamen beenden${castGeraet ? ' (' + castGeraet + ')' : ''}` : z === 'verbinde' ? 'Verbinde mit dem Fernseher …' : 'Auf Fernseher streamen';
+      bcast.title = t; bcast.setAttribute('aria-label', t); bcast.setAttribute('aria-pressed', castAn ? 'true' : 'false'); bcast.classList.toggle('an', z === 'verbunden');
+    };
+    // Fehlertexte; „Code“ aus der App (nur harmlose Zeichen) macht die Ursache sichtbar. Beim Laden höchstens alle 20 s.
+    const castFehler = (art, detail) => {
+      const code = String(detail || '').replace(/[^A-Za-z0-9_$.:\/-]/g, '').slice(0, 60);
+      if (art === 'kein-wlan') { castNote('Kein Heimnetz-WLAN gefunden. Verbinde das Handy mit demselben WLAN wie den Fernseher und versuche es noch einmal.', 10000); return; }
+      if (art === 'server') { castNote('Der Foto-Server für den Fernseher konnte nicht gestartet werden. Versuche es noch einmal.', 8000); return; }
+      if (Date.now() - castMsgT < 20000) return; castMsgT = Date.now();
+      castNote('Der Fernseher kann die Fotos nicht laden. Handy und Fernseher müssen im selben WLAN sein (nicht im Gast-WLAN).' + (code ? ` (Code: ${code})` : ''), 12000);
+    };
+    const castFreigeben = () => {
+      const ids = []; list.forEach(p => { if (castFoto(p) && !ids.includes(p.id)) ids.push(p.id); });
+      let r = ''; try { r = String(cast.freigeben(JSON.stringify(ids))); } catch (e) { r = 'nicht-verfuegbar'; }
+      castFrei = r === 'ok';
+      return castFrei;
+    };
+    const castTitel = p => {
+      const when = p.ts ? new Date(p.ts).toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' }) : '';
+      return (p.tourName ? p.tourName + (when ? ' · ' + when : '') : when).slice(0, 120);
+    };
+    castSend = () => {
+      if (i < 0 || !castAn) return;      // noch kein Foto gewählt (Start): show(0) schickt das erste Foto selbst
+      const p = list[i], mein = ++castSeq;
+      if (!castFoto(p)) return;      // Videos gehen nicht an den Fernseher
+      if (!castFrei && !castFreigeben()) { castNote('Die Fotos konnten nicht für den Fernseher freigegeben werden.', 5000); return; }
+      let r = ''; try { r = String(cast.senden(p.id, castTitel(p))); } catch (e) { r = 'nicht-verfuegbar'; }
+      if (r === 'nicht-freigegeben' && castFreigeben() && mein === castSeq) { try { r = String(cast.senden(p.id, castTitel(p))); } catch (e) { r = 'nicht-verfuegbar'; } }
+      if (r.startsWith('adresse:')) castFehler(r.slice(8));
+      else if (r === 'nicht-verbunden') { castAn = false; castFrei = false; castUi('aus'); }
+      else if (r !== 'ok') castNote('Streamen auf den Fernseher ist auf diesem Gerät nicht möglich.', 6000);
+    };
+    const castStatus = d => {
+      const z = d.zustand || 'aus';
+      if (z === 'verbunden') {
+        const neu = !castAn; castAn = true; castGeraet = d.geraet || ''; castUi('verbunden');
+        if (d.fehler === 'laden') castFehler('laden', d.detail);
+        else if (neu) { castFrei = false; castNote(castGeraet ? `Läuft auf dem Fernseher: ${castGeraet}` : 'Läuft auf dem Fernseher', 4000); castSend(); }
+      } else if (z === 'verbinde') castUi('verbinde');
+      else if (z === 'fehler') {
+        castAn = false; castFrei = false; castUi('aus');
+        const grund = String(d.detail || '').replace(/[^A-Za-z0-9_$]/g, '').slice(0, 60);
+        castNote(d.fehler === 'verbinden' ? 'Verbindung zum Fernseher nicht möglich' : grund ? `Streamen auf den Fernseher ist auf diesem Gerät nicht möglich. (Grund: ${grund})` : 'Streamen auf den Fernseher ist auf diesem Gerät nicht möglich.');
+      } else { const war = castAn; castAn = false; castFrei = false; castSeq++; castGeraet = ''; castUi('aus'); if (war && !closed) castNote('Fernseher getrennt', 4000); }
+    };
+    const castEvt = e => castStatus((e && e.detail) || {});
+    // Diashow verlassen (Schließen, Zurück, Seite neu laden): Sitzung beenden, damit das letzte Foto nicht auf dem Fernseher stehen bleibt und der Foto-Server nicht weiterläuft
+    function castEnde() { closed = true; removeEventListener('mtcast', castEvt); removeEventListener('pagehide', castEnde); if (castOk && (castAn || castZ !== 'aus')) { try { cast.stop(); } catch (e) { /* schon beendet */ } } castAn = false; }
+    let closed = false;
+    if (bcast) {
+      addEventListener('mtcast', castEvt); addEventListener('pagehide', castEnde);
+      bcast.onclick = e => { e.stopPropagation(); poke(); try { if (castAn) cast.stop(); else cast.start(); } catch (err) { castNote('Streamen auf den Fernseher ist auf diesem Gerät nicht möglich.'); } };
+      try { const st = JSON.parse(cast.status()); if (st.zustand === 'verbunden') castStatus(st); } catch (err) { /* ohne Zustand */ }
+    }
     prv.onclick = e => { e.stopPropagation(); show(i - 1); loop(); poke(); };
     nxb.onclick = e => { e.stopPropagation(); show(i + 1); loop(); poke(); };
     if (shr) shr.onclick = e => { e.stopPropagation(); if (!paused) pp.click(); Show.share(opts.tour, opts.pts, list); };

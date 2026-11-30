@@ -801,6 +801,8 @@ Im Vollbild blätterst du durch Wischen. Oben stehen die Nummer („1 / 17“), 
 
 **Diashow:** Die Fotos laufen im Vollbild mit weicher Überblendung und langsamem Zoom, unten stehen Tour und Zeit. Wischen oder links/rechts tippen blättert; ein Tipp in die Mitte zeigt Pause, Tempo (3, 6, 10, 15 Sekunden) und Schließen. Du startest sie im Reiter Fotos, in einer Tour und in Reisen und Alben.
 
+**Auf Fernseher streamen (seit 2.36.0):** Hat dein Handy Google Play Services, steht in der Diashow der Knopf **Auf Fernseher streamen** (ein Fernseher-Symbol, auf schmalen Handys in einer zweiten Zeile unter **Schließen**). Handy und Fernseher (Chromecast oder Fernseher mit Google Cast) müssen **im selben WLAN** sein, nicht im Gast-WLAN. Tippe auf den Knopf, wähle den Fernseher, und die Diashow läuft auf beiden: Jedes Foto, das du auf dem Handy siehst, zeigt auch der Fernseher; Blättern, Pause und Tempo gelten für beide. Mit **Streamen beenden** (derselbe Knopf, gelbes Symbol) oder beim Schließen der Diashow endet die Verbindung. Die Fotos liegen auf dem Handy: Dafür öffnet die App nur während des Streamens einen kleinen Server in deinem Heimnetz. Er gibt ausschließlich die Fotos dieser Diashow heraus, unter zufälligen Adressen, verkleinert (höchstens 2000 Pixel) und ohne Ort und Aufnahmedaten; nach dem Streamen sind die Adressen gesperrt. Videos werden nicht gestreamt. Meldet die App „Kein Heimnetz-WLAN gefunden“, verbinde das Handy mit dem WLAN des Fernsehers. Steht bei einer Fehlermeldung „(Code: …)“, nenne ihn bei Rückfragen; er steht auch im Protokoll (Zeilen „Cast: …“).
+
 **Kommentare und Notizen zu Fotos** erscheinen in der **Erzählung** (siehe unten). **Panoramafotos** tragen ein kleines Panorama-Zeichen; breite Bilder lassen sich im Vollbild seitlich schieben.
 
 ### Doppelte Fotos aufräumen
@@ -1123,6 +1125,7 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 * **Gesicherte Aufzeichnungen** (die letzten zehn) und das **Protokoll** liegen ebenfalls im privaten Speicher der App.
 * **Puls, Maximalpuls und Geburtsjahr** bleiben auf dem Handy und kommen in keine Diashow und keinen Export. Das **Jahres-Bild** nennt keine Tournamen und Orte.
 * **Fotos in Komoot-Paketen:** Standardmäßig wird der **Ort aus dem Foto entfernt** (Schalter „Ort im Foto behalten“). Rechte an Fotos: Nimm nur Fotos, die du selbst gemacht hast; sind Personen erkennbar, brauchst du für eine Veröffentlichung in der Regel ihre Einwilligung.
+* **Fernseher:** Beim Streamen einer Diashow (Google Cast) holt der Fernseher die Fotos im Heimnetz direkt vom Handy; es geht nichts ins Internet. Der kleine Server der App läuft nur während des Streamens, nimmt nur Verbindungen aus dem Heimnetz an und gibt nur die freigegebenen Fotos heraus.
 * **Gesichtserkennung:** Die Suche nach Gesichtern (Fotos, Komoot-Paket) läuft nur auf dem Handy; Fotos und Ergebnisse verlassen es nicht.
 * **Alle Daten löschen** (Über die App) und das Deinstallieren der App entfernen alle Daten.
 
@@ -1349,3 +1352,4 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.32.0** | Bündel und Zeilen nennen Touren, die durch Suche oder Filter nicht in der Liste stehen („weitere nicht in der Liste“) |
 | **2.33.0** | Kennzahlen-Kacheln laufen bei großen Zahlen nicht mehr über |
 | **2.34.0** | Tournamen angleichen: Teiltouren bekommen „(gekürzt)“ |
+| **2.36.0** | Diashow auf einen Chromecast oder Fernseher streamen („Auf Fernseher streamen“) |

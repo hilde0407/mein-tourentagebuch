@@ -66,6 +66,7 @@ const ICONS = {
   eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
   eyeoff: '<path d="M4 4l16 16"/><path d="M9.5 5.9A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.8 3.6M6.3 7.7A16.5 16.5 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.3 0 2.5-.3 3.6-.8"/>',
   calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+  cast: '<path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4"/><path d="M3 20h.01" stroke-width="2.6"/>',      // 2.36.0: Fernseher (Cast), Umriss 18 × 16 mittig im 24er-Raster
   speaker: '<path d="M4 10v4h3.5l4.5 4V6l-4.5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   signal: '<path d="M5 19a14 14 0 0 1 14-14"/><path d="M5 19a8.5 8.5 0 0 1 8.5-8.5"/><circle cx="6" cy="18" r="1.6" fill="currentColor" stroke="none"/>',
   battery: '<rect x="3" y="8" width="16" height="8.5" rx="2"/><path d="M21.5 11v2.5M6.5 11v2.5M9.5 11v2.5"/>',

@@ -10,8 +10,8 @@ android {
         applicationId 'de.tourentagebuch.app'
         minSdk 26
         targetSdk 34
-        versionCode 109
-        versionName '2.35.2'
+        versionCode 110
+        versionName '2.36.0'
     }
 
     signingConfigs {
@@ -55,4 +55,11 @@ dependencies {
     implementation 'com.hierynomus:smbj:0.13.0'
     implementation 'org.bouncycastle:bcprov-jdk18on:1.78.1'
     implementation 'org.slf4j:slf4j-nop:1.7.36'
+    // 2.36.0 Diashow auf den Fernseher streamen (Chromecast), Bauweise wie in Meine Touren 3.82.2: Cast-Framework mit Geräteauswahl (MediaRouter);
+    // Empfänger = Standard-Medienempfänger von Google, keine Registrierung nötig
+    implementation 'com.google.android.gms:play-services-cast-framework:21.5.0'
+    implementation 'androidx.mediarouter:mediarouter:1.7.0'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    // Doppelte Kotlin-Klassen (stdlib 1.8.x gegen jdk7/jdk8 1.6.x) vermeiden: eine einheitliche Version erzwingen
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
 }

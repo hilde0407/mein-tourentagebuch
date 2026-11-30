@@ -6,4 +6,12 @@
         <item name="android:statusBarColor">#0C2526</item>
         <item name="android:navigationBarColor">#0C2526</item>
     </style>
+
+    <!-- 2.36.0 Theme nur für die Cast-Geräteauswahl (MediaRouteChooserDialog ist ein AppCompatDialog und braucht ein Theme.AppCompat;
+         die Activity selbst bleibt beim Material-Theme). Helle Fläche, Petrol der App für Titel und Auswahl. -->
+    <style name="MTCastTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#0C2526</item>
+        <item name="colorPrimaryDark">#0C2526</item>
+        <item name="colorAccent">#0C2526</item>
+    </style>
 </resources>

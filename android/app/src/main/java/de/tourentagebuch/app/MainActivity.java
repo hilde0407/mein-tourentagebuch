@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     static final String HOST = "app.local";
     private static final int REQ_PERM = 11, REQ_PICK = 12, REQ_PHOTO = 13, REQ_TREE = 14, REQ_PERM2 = 15, REQ_ZEPP = 16, REQ_VIDEO = 17, REQ_PLAY = 18, REQ_BTREE = 19, REQ_MZIP = 20;
     private WebView web;
+    private CastBridge cast;      // 2.36.0: Diashow auf den Fernseher streamen (window.MTCast)
     private SharedPreferences prefs;
     private GeolocationPermissions.Callback geoCb;
     private String geoOrigin;
@@ -84,6 +85,9 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setUserAgentString(s.getUserAgentString() + " Tourentagebuch/1.0");
         web.addJavascriptInterface(new Bridge(), "MTApp");
+        cast = new CastBridge(this, web);      // 2.36.0: „Diashow auf den Fernseher streamen“ (Chromecast) – window.MTCast; ohne Google Play bleibt verfuegbar() false (kein Knopf)
+        cast.init();
+        web.addJavascriptInterface(cast, "MTCast");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -126,7 +130,11 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent in) { super.onNewIntent(in); setIntent(in); handleIntent(in); }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     private final VideoService.Listener videoListener = () -> js("window.dispatchEvent(new Event('mtvideo'))");
-    @Override protected void onDestroy() { if (VideoService.listener == videoListener) VideoService.listener = null; super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (cast != null) cast.ende();      // 2.36.0: App schließt – Cast-Sitzung und Foto-Server beenden, der Fernseher kehrt zum Startbild zurück
+        if (VideoService.listener == videoListener) VideoService.listener = null;
+        super.onDestroy();
+    }
 
     @Override
     protected void onResume() {

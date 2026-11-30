@@ -451,6 +451,11 @@ button.cd{position:relative;cursor:pointer;font-weight:700}button.cd::after{cont
 .sh-ctl{position:absolute;top:max(10px,env(safe-area-inset-top));right:10px;left:10px;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;transition:opacity .4s}.sh-ctl.off{opacity:0;pointer-events:none}
 .sh-prog{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.2);pointer-events:none}.sh-prog i{display:block;height:100%;width:0;background:rgba(255,255,255,.75);transition:width .4s}
 .sh-ctl .ico{flex:none}
+/* 2.36.0: Cast-Knopf (Fernseher) in der Diashow; nur mit Cast-Brücke. Verbunden: Symbol in Gelb. Bei 7 Knöpfen und schmalem Schirm (unter 404 px) steht er in einer zweiten Zeile unter „Schließen“. */
+.sh-ctl .sh-br{display:none}
+.sh-ctl .ico.an{color:#f2c230}
+@media (max-width:403px){.sh-ctl.c7 .sh-br{display:block;flex:0 0 100%;height:0;order:1}.sh-ctl.c7 #sh-cast{order:2}}
+.sh-note{position:absolute;left:16px;right:16px;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 76px);padding:8px 14px;border-radius:14px;background:rgba(0,0,0,.72);color:#fff;font-size:.9rem;font-weight:500;line-height:1.35;pointer-events:none;overflow-wrap:anywhere;max-width:640px;margin:0 auto}
 .flight{position:fixed;inset:0;background:#081415;color:#fff;z-index:30;--focus:#f2c230}
 .flight .fm{position:absolute;inset:0}
 .flight .fbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 10px 8px;background:linear-gradient(#000a,#0000);z-index:3}

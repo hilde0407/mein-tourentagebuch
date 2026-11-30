@@ -1,0 +1,338 @@
+package de.tourentagebuch.app;
+
+import android.app.Activity;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import androidx.appcompat.view.ContextThemeWrapper;
+import androidx.mediarouter.app.MediaRouteChooserDialog;
+import androidx.mediarouter.media.MediaRouteSelector;
+
+import com.google.android.gms.cast.CastMediaControlIntent;
+import com.google.android.gms.cast.MediaInfo;
+import com.google.android.gms.cast.MediaLoadRequestData;
+import com.google.android.gms.cast.MediaMetadata;
+import com.google.android.gms.cast.MediaStatus;
+import com.google.android.gms.cast.framework.CastContext;
+import com.google.android.gms.cast.framework.CastSession;
+import com.google.android.gms.cast.framework.SessionManager;
+import com.google.android.gms.cast.framework.SessionManagerListener;
+import com.google.android.gms.cast.framework.media.RemoteMediaClient;
+import com.google.android.gms.common.ConnectionResult;
+import com.google.android.gms.common.GoogleApiAvailability;
+
+import org.json.JSONArray;
+
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+
+/**
+ * 2.36.0 „Diashow auf den Fernseher streamen“: Brücke zwischen der Diashow-Seite und Google Cast (window.MTCast in der WebView; derselbe Name wie in Meine Touren).
+ * Die Seite bestimmt den Takt (Weiter, Zurück, Pause, Tempo). Anders als in Meine Touren gibt es keinen Server mit Fotos: Die Fotos liegen auf dem Handy.
+ * Darum startet diese Klasse während der Cast-Sitzung einen kleinen Server (CastServer) auf der WLAN-Adresse des Handys; der Chromecast lädt die Fotos von dort
+ * über Zufalls-Token-Adressen (/cast/<Token>.jpg), und zwar nur die Fotos, die die Seite mit freigeben(…) benannt hat. Zustand und Fehler gehen als Ereignis
+ * „mtcast“ (detail: {zustand, geraet, fehler, detail}) an die Seite.
+ *
+ * Methoden für die Seite (alle ohne Ausnahme, geben nie null zurück):
+ *   verfuegbar()           true, wenn Google Play Services und Cast bereit sind (sonst zeigt die Seite keinen Knopf)
+ *   status()               aktueller Zustand als JSON (siehe CastRegeln.status)
+ *   start()                öffnet die Geräteauswahl (verbunden: meldet nur den Zustand)
+ *   freigeben(idsJson)     Kennungen der Fotos der Diashow (JSON-Liste) für diese Sitzung freigeben: "ok" | "nicht-verbunden" | "ungueltig"
+ *   senden(fotoId, titel)  zeigt das freigegebene Foto auf dem Fernseher: "ok" | "nicht-verbunden" | "nicht-verfuegbar" | "ungueltig" | "nicht-freigegeben" | "adresse:kein-wlan" | "adresse:server"
+ *   stop()                 beendet die Sitzung und den Server (der Fernseher schließt den Empfänger)
+ * Hinweis: Alles hier läuft nur auf einem Gerät mit Google Play Services und einem Chromecast im selben WLAN; es ist ohne Gerät nicht prüfbar.
+ */
+public class CastBridge {
+    private final Activity act;
+    private final WebView web;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final CastRegeln.Tabelle tabelle = new CastRegeln.Tabelle();
+    private final CastServer server;
+    private CastContext cast;
+    private SessionManager sm;
+    private volatile boolean ok;
+    private volatile boolean connected;
+    private volatile String zustand = "aus";
+    private volatile String geraet = "";
+
+    CastBridge(Activity act, WebView web) {
+        this.act = act;
+        this.web = web;
+        this.server = new CastServer(act, tabelle);
+    }
+
+    /** Auf dem Hauptfaden aufrufen (onCreate). Fehlt Google Play oder scheitert Cast, bleibt verfuegbar() false und die Seite zeigt keinen Knopf. */
+    @SuppressWarnings("deprecation")
+    void init() {
+        try {
+            if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(act) != ConnectionResult.SUCCESS) {
+                AppLog.log("Cast: Google Play Services fehlen");
+                return;
+            }
+            cast = CastContext.getSharedInstance(act);
+            sm = cast.getSessionManager();
+            sm.addSessionManagerListener(listener, CastSession.class);
+            CastSession s = sm.getCurrentCastSession();
+            if (s != null && s.isConnected()) verbunden(s);
+            ok = true;
+        } catch (Throwable t) {
+            ok = false;
+            AppLog.log("Cast nicht verfügbar: " + t.getClass().getSimpleName());
+        }
+    }
+
+    /** Beim Schließen der App: Sitzung und Server beenden (der Fernseher kehrt zum Startbild zurück). */
+    void ende() {
+        try {
+            if (sm != null) {
+                sm.removeSessionManagerListener(listener, CastSession.class);
+                sm.endCurrentSession(true);
+            }
+        } catch (Throwable t) { /* beim Beenden egal */ }
+        sitzungEnde();
+    }
+
+    /** Sitzung zu Ende: Token ungültig (danach 404) und Server aus. */
+    private void sitzungEnde() {
+        tabelle.beenden();
+        server.stop();
+    }
+
+    private final SessionManagerListener<CastSession> listener = new SessionManagerListener<CastSession>() {
+        @Override public void onSessionStarting(CastSession s) { melde("verbinde", "", ""); }
+        @Override public void onSessionStarted(CastSession s, String id) { verbunden(s); }
+        @Override public void onSessionStartFailed(CastSession s, int error) { connected = false; sitzungEnde(); melde("fehler", "", "verbinden"); }
+        @Override public void onSessionEnding(CastSession s) { }
+        @Override public void onSessionEnded(CastSession s, int error) { ohneVerbindung(s); melde("aus", "", ""); }
+        @Override public void onSessionResuming(CastSession s, String id) { melde("verbinde", "", ""); }
+        @Override public void onSessionResumed(CastSession s, boolean wasSuspended) { verbunden(s); }
+        @Override public void onSessionResumeFailed(CastSession s, int error) { connected = false; sitzungEnde(); melde("aus", "", ""); }
+        @Override public void onSessionSuspended(CastSession s, int reason) { }
+    };
+
+    /** Der Empfänger meldet Ladefehler (Bild nicht erreichbar) über den Medienstatus: Leerlauf mit Grund „Fehler“. 3.82.2: mit Code/Detail (Seite und App-Diagnose). */
+    private volatile String letzterFehler = "";
+    private final RemoteMediaClient.Callback medien = new RemoteMediaClient.Callback() {
+        @Override
+        public void onStatusUpdated() {
+            try {
+                CastSession s = sm == null ? null : sm.getCurrentCastSession();
+                RemoteMediaClient rc = s == null ? null : s.getRemoteMediaClient();
+                MediaStatus ms = rc == null ? null : rc.getMediaStatus();
+                if (ms != null && ms.getPlayerState() == MediaStatus.PLAYER_STATE_IDLE && ms.getIdleReason() == MediaStatus.IDLE_REASON_ERROR) {
+                    String d = detail(0, null, ms.getCustomData(), ms.getIdleReason());
+                    if (!d.equals(letzterFehler)) { letzterFehler = d; AppLog.log("Cast: Empfänger meldet Fehler (" + d + ")"); }
+                    melde("verbunden", geraet, "laden", d);
+                }
+            } catch (Throwable t) { /* nur Hinweis */ }
+        }
+    };
+
+    /** 3.82.2: Fehlerursache als kurzer harmloser Text: Status-Code, Meldung, detailedErrorCode/reason aus den Zusatzdaten des Empfängers (soweit vorhanden), Leerlauf-Grund. */
+    private static String detail(int code, String text, org.json.JSONObject extra, int idle) {
+        int ec = 0;
+        String er = "";
+        try {
+            if (extra != null) {
+                ec = extra.optInt("detailedErrorCode", 0);
+                er = extra.optString("reason", extra.optString("type", ""));
+            }
+        } catch (Throwable t) { /* Zusatzdaten sind nur Hinweis */ }
+        return CastRegeln.ladeDetail(code, text, ec, er, idle);
+    }
+
+    private void verbunden(CastSession s) {
+        connected = true;
+        String n = "";
+        try { if (s.getCastDevice() != null && s.getCastDevice().getFriendlyName() != null) n = s.getCastDevice().getFriendlyName(); } catch (Throwable t) { /* Name ist nur Anzeige */ }
+        geraet = n;
+        try {
+            RemoteMediaClient rc = s.getRemoteMediaClient();
+            if (rc != null) { rc.unregisterCallback(medien); rc.registerCallback(medien); }
+        } catch (Throwable t) { /* ohne Fehlermeldung vom Empfänger weiter möglich */ }
+        if (!tabelle.aktiv()) tabelle.neu();      // neue Sitzung: neue Token, alte sind ungültig (eine laufende Sitzung behält ihre)
+        AppLog.log("Cast: verbunden mit " + n);
+        melde("verbunden", n, "");
+    }
+
+    private void ohneVerbindung(CastSession s) {
+        connected = false;
+        geraet = "";
+        sitzungEnde();
+        try {
+            RemoteMediaClient rc = s == null ? null : s.getRemoteMediaClient();
+            if (rc != null) rc.unregisterCallback(medien);
+        } catch (Throwable t) { /* egal */ }
+    }
+
+    /** Zustand merken und der Seite als Ereignis melden (immer auf dem Hauptfaden). */
+    private void melde(String z, String g, String fehler) { melde(z, g, fehler, ""); }
+
+    private void melde(String z, String g, String fehler, String detail) {
+        if (!"fehler".equals(z) && fehler.isEmpty()) zustand = z;
+        final String json = CastRegeln.status(z, g, fehler, detail);
+        act.runOnUiThread(() -> web.evaluateJavascript("window.dispatchEvent(new CustomEvent('mtcast',{detail:" + json + "}))", null));
+    }
+
+    @JavascriptInterface public boolean verfuegbar() { return ok; }
+
+    @JavascriptInterface public String status() { return CastRegeln.status(zustand, geraet, ""); }
+
+    @JavascriptInterface
+    public void start() {
+        act.runOnUiThread(() -> {
+            try {
+                if (!ok) { melde("fehler", "", "nicht-verfuegbar"); return; }
+                CastSession s = sm.getCurrentCastSession();
+                if (s != null && s.isConnected()) { verbunden(s); return; }
+                try {
+                    auswahl(R.style.MTCastTheme);
+                } catch (Throwable t1) {
+                    // Eigenes Theme unbrauchbar (z. B. Ressourcenfehler): mit dem reinen AppCompat-Theme noch einmal versuchen
+                    AppLog.log("Cast: Geräteauswahl (MTCastTheme) " + CastRegeln.fehlerText(t1));
+                    auswahl(androidx.appcompat.R.style.Theme_AppCompat_Light_NoActionBar);
+                }
+            } catch (Throwable t) {
+                AppLog.log("Cast: Geräteauswahl " + CastRegeln.fehlerText(t));
+                melde("fehler", "", "nicht-verfuegbar", CastRegeln.klassenname(t));
+            }
+        });
+    }
+
+    /**
+     * Geräteauswahl öffnen. Der Dialog ist ein AppCompatDialog und verlangt ein Theme.AppCompat im Kontext; die Activity selbst hat ein Material-Theme
+     * (android:Theme.Material…) und würde „You need to use a Theme.AppCompat theme“ werfen. Darum wird sie mit einem AppCompat-Theme umhüllt (nur für den Dialog).
+     */
+    private void auswahl(int themeRes) {
+        final Context ctx = new ContextThemeWrapper(act, themeRes);
+        MediaRouteChooserDialog d = new MediaRouteChooserDialog(ctx);
+        MediaRouteSelector sel = cast.getMergedSelector();
+        if (sel == null) sel = new MediaRouteSelector.Builder().addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID)).build();
+        d.setRouteSelector(sel);
+        // Auswahl abgebrochen (kein Gerät gewählt): nach kurzer Zeit zurück auf „aus“, sonst bliebe der Knopf auf „suche“
+        d.setOnDismissListener(x -> ui.postDelayed(() -> {
+            com.google.android.gms.cast.framework.Session cur = sm.getCurrentSession();
+            if (cur == null || !(cur.isConnected() || cur.isConnecting() || cur.isResuming())) melde("aus", "", "");
+        }, 1500));
+        d.show();
+    }
+
+    /** Heimnetz-Adresse (IPv4) des Handys: WLAN vor Kabel, nur private Adressen, keine Mobilfunk-/VPN-/Hotspot-Schnittstellen. null = kein Heimnetz. */
+    private static String heimnetzAdresse() {
+        try {
+            List<String[]> k = new ArrayList<>();
+            for (Enumeration<NetworkInterface> e = NetworkInterface.getNetworkInterfaces(); e.hasMoreElements(); ) {
+                NetworkInterface n = e.nextElement();
+                if (!n.isUp() || n.isLoopback()) continue;
+                String name = n.getName() == null ? "" : n.getName();
+                for (Enumeration<InetAddress> ad = n.getInetAddresses(); ad.hasMoreElements(); ) {
+                    InetAddress a = ad.nextElement();
+                    if (a instanceof Inet4Address) k.add(new String[]{name, a.getHostAddress()});
+                }
+            }
+            return CastRegeln.besteAdresse(k);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @JavascriptInterface
+    public String freigeben(String idsJson) {
+        try {
+            if (!ok) return "nicht-verfuegbar";
+            if (!connected || !tabelle.aktiv()) return "nicht-verbunden";
+            JSONArray a = new JSONArray(idsJson == null ? "[]" : idsJson);
+            if (a.length() > CastRegeln.Tabelle.MAX) return "ungueltig";
+            int n = 0;
+            for (int i = 0; i < a.length(); i++) {
+                String id = a.optString(i, "");
+                if (tabelle.freigeben(id) != null) n++;
+            }
+            AppLog.log("Cast: " + n + " Fotos freigegeben");
+            return "ok";
+        } catch (Throwable t) {
+            return "ungueltig";
+        }
+    }
+
+    @JavascriptInterface
+    public String senden(String fotoId, String titel) {
+        try {
+            if (!ok) return "nicht-verfuegbar";
+            if (!CastRegeln.streamFoto(fotoId)) return "ungueltig";
+            if (!connected) return "nicht-verbunden";
+            String token = tabelle.tokenVon(fotoId);
+            if (token == null) return "nicht-freigegeben";
+            String ip = heimnetzAdresse();
+            if (ip == null) { AppLog.log("Cast: kein Heimnetz-WLAN (keine private IPv4-Adresse)"); return "adresse:kein-wlan"; }
+            int port;
+            try {
+                port = server.start(ip);
+            } catch (Throwable t) {
+                AppLog.log("Cast: Server starten " + CastRegeln.fehlerText(t));
+                return "adresse:server";
+            }
+            final String url = "http://" + ip + ":" + port + "/cast/" + token + ".jpg";
+            final String text = titel == null ? "" : titel;
+            act.runOnUiThread(() -> laden(url, text));
+            return "ok";
+        } catch (Throwable t) {
+            return "nicht-verfuegbar";
+        }
+    }
+
+    private void laden(String url, String titel) {
+        try {
+            CastSession s = sm.getCurrentCastSession();
+            RemoteMediaClient rc = s == null ? null : s.getRemoteMediaClient();
+            if (rc == null || !s.isConnected()) return;
+            MediaMetadata md = new MediaMetadata(MediaMetadata.MEDIA_TYPE_PHOTO);
+            String t = CastRegeln.klein(titel, 120);
+            if (!t.isEmpty()) md.putString(MediaMetadata.KEY_TITLE, t);
+            MediaInfo mi = new MediaInfo.Builder(url).setStreamType(MediaInfo.STREAM_TYPE_NONE).setContentType("image/jpeg").setMetadata(md).build();
+            MediaLoadRequestData rq = new MediaLoadRequestData.Builder().setMediaInfo(mi).setAutoplay(true).build();
+            AppLog.log("Cast: Laden " + CastRegeln.urlFuerLog(url));          // ohne Token: es gehört nicht ins Protokoll
+            rc.load(rq).setResultCallback(r -> {
+                int c = r.getStatus().getStatusCode();
+                // 2002 = abgebrochen, 2103 = durch das nächste Foto ersetzt (schnelles Weiterschalten): kein Fehler
+                if (!r.getStatus().isSuccess() && c != 2002 && c != 2103) {
+                    String txt = null;
+                    try { txt = com.google.android.gms.cast.CastStatusCodes.getStatusCodeString(c); } catch (Throwable x) { /* nur Name */ }
+                    String d;
+                    try {
+                        int idle = 0;
+                        MediaStatus ms = rc.getMediaStatus();
+                        if (ms != null) idle = ms.getIdleReason();
+                        d = detail(c, txt, r.getCustomData(), idle);
+                    } catch (Throwable x) { d = CastRegeln.ladeDetail(c, txt, 0, "", 0); }
+                    letzterFehler = d;
+                    AppLog.log("Cast: Laden nicht möglich (" + d + ") " + CastRegeln.urlFuerLog(url));
+                    melde("verbunden", geraet, "laden", d);
+                }
+            });
+        } catch (Throwable t) {
+            AppLog.log("Cast: Laden " + CastRegeln.fehlerText(t));
+            melde("verbunden", geraet, "laden", CastRegeln.klassenname(t));
+        }
+    }
+
+    @JavascriptInterface
+    public void stop() {
+        act.runOnUiThread(() -> {
+            try {
+                if (sm != null) sm.endCurrentSession(true);
+            } catch (Throwable t) { /* schon beendet */ }
+            connected = false;
+            sitzungEnde();
+            geraet = "";
+            melde("aus", "", "");
+        });
+    }
+}

@@ -6324,6 +6324,115 @@ def zentriert_2350(pg, alle=None, shots=None):
     return bad
 
 
+CAST_MOCK = """
+window.MTCast = { _log: [], _z: 'aus', _ret: 'ok', _verf: true, _start: 'ok',
+  verfuegbar() { return this._verf; },
+  status() { return JSON.stringify({ zustand: this._z, geraet: '', fehler: '', detail: '' }); },
+  _e(d) { window.dispatchEvent(new CustomEvent('mtcast', { detail: Object.assign({ geraet: '', fehler: '', detail: '' }, d) })); },
+  start() { this._log.push(['start']); this._e({ zustand: 'verbinde' }); setTimeout(() => { this._z = 'verbunden'; this._e({ zustand: 'verbunden', geraet: 'Wohnzimmer' }); }, 600); },
+  freigeben(j) { this._log.push(['freigeben', JSON.parse(j)]); return 'ok'; },
+  senden(id, t) { this._log.push(['senden', id, t]); return this._ret; },
+  stop() { this._log.push(['stop']); this._z = 'aus'; this._e({ zustand: 'aus' }); } };
+"""
+
+
+def cast_2360(pg):
+    """2.36.0: Diashow auf den Fernseher streamen: der Cast-Knopf erscheint nur mit der Brücke window.MTCast (siehe CastBridge.java), passt zu den runden 48-px-Bedienknöpfen
+    (360 px: zweite Zeile unter „Schließen“, nichts über dem Rand; Desktop: eine Zeile), zeigt aus/verbinde/verbunden, gibt nur die Fotos der Diashow frei (keine Videos),
+    sendet das angezeigte Foto beim Blättern mit Tourname als Titel, zeigt Fehler verständlich (Kein Heimnetz-WLAN, Code) und beendet die Sitzung beim Verlassen."""
+    bad = []
+    br = pg.context.browser
+    url = pg.url.split("#")[0]
+    t0 = 1700000000000
+    import io as _io
+    from PIL import Image as _Im
+    _b = _io.BytesIO(); _Im.new("RGB", (256, 256), (242, 239, 233)).save(_b, "PNG"); _png = _b.getvalue()
+    for w, hh, mit_bruecke in ((360, 740, True), (1280, 900, True), (360, 740, False)):
+        ctx = br.new_context(viewport={"width": w, "height": hh}, device_scale_factor=2, permissions=["geolocation"], geolocation={"latitude": 47.0, "longitude": 11.0})
+        ctx.add_init_script(MOCK)
+        if mit_bruecke:
+            ctx.add_init_script(CAST_MOCK)
+        ctx.route("**/tile.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=_png, content_type="image/png", headers={"access-control-allow-origin": "*"}))
+        p = ctx.new_page(); fehler = []
+        p.on("pageerror", lambda e: fehler.append(str(e)))
+        p.goto(url); p.wait_for_selector("#tabs a")
+        wo = f"{w}px Cast" + ("" if mit_bruecke else " ohne Brücke")
+        try:
+            p.evaluate("""async ([g, t0]) => { const r = await Import.fromData('c.gpx', new TextEncoder().encode(g), 'file');
+              await Photos.addMeta([1, 2, 3].map(k => ({ id: 'cc0' + k + 'aaaaaa', name: 'c' + k + '.jpg', ts: t0 + 300000 + k * 1000, w: 10, h: 10, src: 'galerie' })).concat([{ id: 'cc09aaaaaav', name: 'v.mp4', ts: t0 + 305000, w: 10, h: 10, src: 'galerie', video: true }]));
+              await Set_.set('showSec', 20); }""", [gpx(t0, name="Zugspitzrunde"), t0])
+            tid = p.evaluate("Tours.list().then(l => l[0].id)")
+            p.evaluate("h => { location.hash = h }", "#/tour/" + tid); p.wait_for_selector("#tshow"); p.wait_for_timeout(300)
+            p.click("#tshow"); p.wait_for_selector(".sh .sh-cap"); p.wait_for_timeout(300)
+            p.add_style_tag(content=".sh-ctl.off{opacity:1 !important;pointer-events:auto !important}")
+            ids = p.evaluate("[...document.querySelectorAll('.sh-ctl .ico')].map(e => e.id).join()")
+            if not mit_bruecke:
+                assert ids == "sh-prv,sh-nxt,sh-pp,sh-spd,sh-shr,sh-x", (wo, ids)
+                assert p.evaluate("!document.getElementById('sh-cast') && !document.querySelector('.sh-ctl.c7')"), (wo, "ohne Brücke kein Cast-Knopf")
+                p.keyboard.press("Escape"); p.wait_for_selector(".sh", state="detached"); assert not fehler, fehler
+                continue
+            assert ids == "sh-prv,sh-nxt,sh-pp,sh-spd,sh-shr,sh-cast,sh-x", (wo, ids)
+            p.click("#sh-pp")      # Pause: das Blättern in der Prüfung bestimmen wir selbst
+            L = p.evaluate("[...document.querySelectorAll('.sh-ctl .ico')].map(e => { const r = e.getBoundingClientRect(); return [e.id, r.left, r.top, r.right, r.bottom]; })")
+            assert all(0 <= r[1] and r[3] <= w and r[2] >= 0 for r in L), (wo, "nichts über dem Rand", L)
+            tops = sorted({round(r[2]) for r in L})
+            if w <= 403:
+                assert len(tops) == 2, (wo, "zwei Zeilen", L)
+                cast_r = [r for r in L if r[0] == "sh-cast"][0]; x_r = [r for r in L if r[0] == "sh-x"][0]
+                assert round(cast_r[2]) == tops[1] and all(round(r[2]) == tops[0] for r in L if r[0] != "sh-cast"), (wo, "Cast allein in der zweiten Zeile", L)
+                assert abs(cast_r[3] - x_r[3]) < 1, (wo, "Cast steht unter „Schließen“", cast_r, x_r)
+            else:
+                assert len(tops) == 1, (wo, "eine Zeile", L)
+            alle = []
+            bad += zent_messen(p, wo, alle); bad += zent_gleich(p, ".sh-ctl .ico", wo, 7)
+            assert any("sh-cast" in a[1] and a[4] is not None for a in alle), (wo, "Cast-Knopf wurde gemessen", [a for a in alle if "cast" in a[1]])
+            # aus -> verbinde -> verbunden
+            assert p.get_attribute("#sh-cast", "aria-pressed") == "false" and p.get_attribute("#sh-cast", "title") == "Auf Fernseher streamen"
+            p.evaluate("document.getElementById('sh-cast').click()")
+            assert p.get_attribute("#sh-cast", "title") == "Verbinde mit dem Fernseher …", (wo, p.get_attribute("#sh-cast", "title"))
+            p.wait_for_function("document.getElementById('sh-cast').title === 'Streamen beenden (Wohnzimmer)'")
+            assert p.get_attribute("#sh-cast", "aria-pressed") == "true" and p.get_attribute("#sh-cast", "aria-label") == "Streamen beenden (Wohnzimmer)"
+            assert "Läuft auf dem Fernseher: Wohnzimmer" in p.inner_text(".sh-note")
+            log = p.evaluate("MTCast._log")
+            frei = [x for x in log if x[0] == "freigeben"]
+            assert len(frei) == 1 and frei[0][1] == ["cc01aaaaaa", "cc02aaaaaa", "cc03aaaaaa"], (wo, "nur die Fotos, keine Videos, freigegeben", frei)
+            sd = [x for x in log if x[0] == "senden"]
+            assert len(sd) == 1 and sd[0][1] == "cc01aaaaaa" and "Zugspitzrunde" in sd[0][2], (wo, "erstes Foto mit Tourname als Titel", sd)
+            # Blättern sendet das neue Foto, Zurück auch
+            p.evaluate("document.getElementById('sh-nxt').click()"); p.wait_for_timeout(100)
+            p.evaluate("document.getElementById('sh-nxt').click()"); p.wait_for_timeout(100)
+            p.evaluate("document.getElementById('sh-prv').click()"); p.wait_for_timeout(100)
+            sd = [x[1] for x in p.evaluate("MTCast._log") if x[0] == "senden"]
+            assert sd == ["cc01aaaaaa", "cc02aaaaaa", "cc03aaaaaa", "cc02aaaaaa"], (wo, "jedes angezeigte Foto geht an den Fernseher", sd)
+            # Fehler: kein WLAN, Code beim Laden (nur harmlose Zeichen), Server
+            p.evaluate("MTCast._ret = 'adresse:kein-wlan'; document.getElementById('sh-nxt').click()"); p.wait_for_timeout(100)
+            assert p.inner_text(".sh-note").startswith("Kein Heimnetz-WLAN gefunden"), (wo, p.inner_text(".sh-note"))
+            p.evaluate("MTCast._ret = 'adresse:server'; document.getElementById('sh-prv').click()"); p.wait_for_timeout(100)
+            assert "Foto-Server" in p.inner_text(".sh-note") and "nicht gestartet" in p.inner_text(".sh-note")
+            p.evaluate("MTCast._ret = 'ok'; MTCast._e({ zustand: 'verbunden', geraet: 'Wohnzimmer', fehler: 'laden', detail: 'S2100/E905/<LOAD_FAILED>' })")
+            n = p.inner_text(".sh-note")
+            assert "(Code: S2100/E905/LOAD_FAILED)" in n and "selben WLAN" in n and "<" not in n, (wo, n)
+            assert not p.evaluate("document.querySelector('.sh-note b, .sh-note script, .sh-note *')"), "Meldung nur als Text"
+            bad += zent_gleich(p, ".sh-ctl .ico", wo + " verbunden", 7)
+            # Verbindung beenden über den Knopf
+            p.evaluate("document.getElementById('sh-cast').click()"); p.wait_for_function("document.getElementById('sh-cast').title === 'Auf Fernseher streamen'")
+            assert p.get_attribute("#sh-cast", "aria-pressed") == "false" and p.evaluate("MTCast._log.filter(x => x[0] === 'stop').length") == 1
+            # wieder verbinden, dann die Diashow verlassen: Sitzung wird beendet (Foto-Server aus, Token ungültig)
+            p.evaluate("document.getElementById('sh-cast').click()"); p.wait_for_function("document.getElementById('sh-cast').title === 'Streamen beenden (Wohnzimmer)'")
+            p.keyboard.press("Escape"); p.wait_for_selector(".sh", state="detached")
+            assert p.evaluate("MTCast._log.filter(x => x[0] === 'stop').length") == 2, (wo, "Schließen beendet die Sitzung")
+            p.evaluate("MTCast._e({ zustand: 'verbunden', geraet: 'X' })"); p.wait_for_timeout(100)      # nach dem Schließen: Ereignisse bleiben folgenlos
+            assert p.evaluate("MTCast._log.filter(x => x[0] === 'senden').length") == 7, (wo, "nach dem Schließen wird nichts mehr gesendet")
+            # Brücke meldet „nicht verfügbar“ (kein Google Play): kein Knopf
+            p.evaluate("MTCast._verf = false"); p.click("#tshow"); p.wait_for_selector(".sh .sh-cap")
+            assert p.evaluate("!document.getElementById('sh-cast') && !document.querySelector('.sh-ctl.c7')"), (wo, "Cast nicht bereit: kein Knopf")
+            p.keyboard.press("Escape"); p.wait_for_selector(".sh", state="detached")
+            assert not fehler, (wo, fehler)
+        finally:
+            ctx.close()
+    return bad
+
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -7038,6 +7147,7 @@ def main():
         bad += dd_bad
         bad += ad_bad + li_bad
         bad += zentriert_2350(pg)      # 2.35.0: Symbole in Schaltflächen mittig (360 px und Desktop)
+        bad += cast_2360(pg)      # 2.36.0: Diashow auf den Fernseher streamen (Cast-Knopf mit nachgebauter Brücke)
         # … auch in den wichtigsten Blättern (Filter, Neue Tour, Aktionen der Tour) und während einer Aufzeichnung
         pg.evaluate("location.hash = '#/'"); pg.wait_for_selector("#filterbtn"); pg.click("#filterbtn"); pg.wait_for_selector(".sheet-back.on"); pg.wait_for_timeout(250); bad += ["Filter: " + m for m in pg.evaluate(LAYOUT_JS)]; pg.click("#filterok"); pg.wait_for_selector(".sheet", state="detached")
         pg.click("#touradd"); pg.wait_for_selector(".sheet-back.on"); pg.wait_for_timeout(250); bad += ["Neue Tour: " + m for m in pg.evaluate(LAYOUT_JS)]; pg.evaluate("window.mtBack()"); pg.wait_for_selector(".sheet", state="detached")

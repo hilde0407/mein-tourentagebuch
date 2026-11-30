@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Tests (Parser, Begriffe, Aufzeichnungslogik, Wiederherstellung, Wegansagen, Video-Umwandlung, Foto-Größen, Medien-Sicherung, Offline-Karten, Video-Export, Fotos/Videos mit Meine Touren, Abgleich-Auftrag)
+      - name: Tests (Parser, Begriffe, Aufzeichnungslogik, Wiederherstellung, Wegansagen, Video-Umwandlung, Foto-Größen, Medien-Sicherung, Offline-Karten, Video-Export, Fotos/Videos mit Meine Touren, Abgleich-Auftrag, Cast-Regeln)
         run: |
           node tests/test_parse.js
           node tests/test_calc.js
@@ -64,6 +64,8 @@ jobs:
           java -cp /tmp/jc MtTransferCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/MtTransfer.java android/app/src/main/java/de/tourentagebuch/app/MtAuftrag.java tests/android/MtAuftragCheck.java
           java -cp /tmp/jc MtAuftragCheck
+          javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/CastRegelnCheck.java
+          java -cp /tmp/jc de.tourentagebuch.app.CastRegelnCheck
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -71,6 +73,7 @@ jobs:
         run: |
           pip install playwright pillow pypdf numpy
           python -m playwright install --with-deps chromium || python -m playwright install chromium
+          python tests/test_cast_2360.py
           python tests/test_web.py
           python tests/audit_kontrast.py --fail
       - name: Android-SDK-Lizenzen akzeptieren
