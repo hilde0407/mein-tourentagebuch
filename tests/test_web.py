@@ -6191,13 +6191,16 @@ def zent_ink(pg, zid, dateiname=None):
     x0, y0 = int(r["x"] // 1), int(r["y"] // 1)
     x1, y1 = int(-(-(r["x"] + r["w"]) // 1)), int(-(-(r["y"] + r["h"]) // 1))
     clip = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
-    pg.wait_for_timeout(30)
+    zent_ruhe(pg)
     a = pg.screenshot(clip=clip)
     pg.evaluate("document.documentElement.classList.add('zent-aus'); document.querySelector('[data-zid=\"%s\"]').setAttribute('data-zm', '1')" % zid)
     b = pg.screenshot(clip=clip)
     pg.evaluate("document.documentElement.classList.remove('zent-aus'); document.querySelector('[data-zid=\"%s\"]').removeAttribute('data-zm')" % zid)
-    A = np.asarray(Image.open(io.BytesIO(a)).convert("RGB")).astype(int); B = np.asarray(Image.open(io.BytesIO(b)).convert("RGB")).astype(int)
+    a2 = pg.screenshot(clip=clip)
+    A = np.asarray(Image.open(io.BytesIO(a)).convert("RGB")).astype(int); B = np.asarray(Image.open(io.BytesIO(b)).convert("RGB")).astype(int); A2 = np.asarray(Image.open(io.BytesIO(a2)).convert("RGB")).astype(int)
     d = np.abs(A - B).sum(axis=2).astype(float)
+    # 2.35.2: Pixel, die sich auch ohne unser Zutun ändern (Karte/Kacheln/Bild hinter den Ecken der runden Schaltfläche laden nach), gehören nicht zum Symbol: Aufnahme 1 und 3 sind im selben Zustand und müssen gleich sein
+    d[np.abs(A - A2).sum(axis=2) > 0] = 0
     sc = A.shape[1] / (x1 - x0)
     if d.max() < 60:
         return None
@@ -6211,7 +6214,24 @@ def zent_ink(pg, zid, dateiname=None):
     return {"dx": (cx - mx) / sc, "dy": (cy - my) / sc, "bdx": (bx - mx) / sc, "bdy": (by - my) / sc}
 
 
-ZENT_CSS = "html.zent-aus [data-zm], html.zent-aus [data-zm] * { color: transparent !important; text-shadow: none !important; }"
+ZENT_CSS = "html.zent-aus [data-zm], html.zent-aus [data-zm] * { color: transparent !important; text-shadow: none !important; } *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }"
+
+
+def zent_ruhe(pg):
+    """2.35.2: auf Ruhe warten, bevor gemessen wird: Schriften geladen, Karten-Kacheln fertig, keine laufenden Animationen, drei Bildfolgen ohne Layoutänderung."""
+    pg.evaluate("""async () => {
+      await document.fonts.ready;
+      const t0 = Date.now();
+      const kacheln = () => document.querySelectorAll('.leaflet-tile-loading').length + [...document.images].filter(i => !i.complete).length;
+      const lay = () => { const e = document.querySelector('[data-zid]'); return [scrollX, scrollY, innerWidth, innerHeight, document.documentElement.scrollHeight, ...[...document.querySelectorAll('[data-zid]')].map(e => { const r = e.getBoundingClientRect(); return r.left + ',' + r.top; })].join('|'); };
+      let gleich = 0, alt = lay();
+      while (gleich < 3 && Date.now() - t0 < 5000) {
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const neu = lay();
+        gleich = (neu === alt && kacheln() === 0 && !document.getAnimations().some(a => a.playState === 'running' && a.effect && a.effect.getTiming().iterations !== Infinity)) ? gleich + 1 : 0;
+        alt = neu;
+      }
+    }""")
 
 
 def zent_messen(pg, wo, alle=None, shots=None):
@@ -6267,6 +6287,11 @@ def zentriert_2350(pg, alle=None, shots=None):
     for w, hh in ((360, 740), (1280, 900)):
         ctx = br.new_context(viewport={"width": w, "height": hh}, device_scale_factor=2, permissions=["geolocation"], geolocation={"latitude": 47.0, "longitude": 11.0})
         ctx.add_init_script(MOCK)
+        # 2.35.2: keine echten Kartenkacheln aus dem Netz (in der CI laden sie spät und ändern die Pixel hinter den Ecken der runden Schaltflächen)
+        import io as _io
+        from PIL import Image as _Im
+        _b = _io.BytesIO(); _Im.new("RGB", (256, 256), (242, 239, 233)).save(_b, "PNG"); _png = _b.getvalue()
+        ctx.route("**/tile.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=_png, content_type="image/png", headers={"access-control-allow-origin": "*"}))
         p = ctx.new_page(); fehler = []
         p.on("pageerror", lambda e: fehler.append(str(e)))
         p.goto(url); p.wait_for_selector("#tabs a")
