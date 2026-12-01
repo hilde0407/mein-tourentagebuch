@@ -15,6 +15,7 @@ Dies ist eine technische Checkliste, **keine Rechtsberatung**. Vor einem Verkauf
 | smbj | Apache-2.0 | Lizenzhinweis |
 | BouncyCastle | MIT | Lizenzhinweis |
 | SLF4J | MIT | Lizenzhinweis |
+| Google ML Kit Face Detection (2.39.0, gebündelt) | Google-Bedingungen für ML Kit (nicht Open Source) | Bedingungen von Google vor einem Verkauf prüfen (nicht geprüft) |
 
 Bewusst **nicht** verwendet: jcifs-ng (LGPL), weil dessen Bedingungen für Apps schwer einzuhalten sind. In der App gibt es unter „Einstellungen → Über“ eine Lizenzzeile; für den Verkauf zusätzlich eine Seite „Open-Source-Lizenzen“ mit den vollständigen Texten ergänzen.
 

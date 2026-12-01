@@ -4289,8 +4289,8 @@ def komootpaket_2180(pg):
 
 
 def personen_2281(pg):
-    """2.28.1: Fotos mit Personen. Die Hülle ist nachgestellt (photoFaces / photoFacesInfo): (a) Fotos mit „0“ nach altem Stand oder ohne Angabe werden einmal neu
-    geprüft (nicht: neuer Stand, frühere Treffer), das Ergebnis samt Stand (fv) bleibt am Foto; (b) Hinweis nur bei Person; (c) Korrektur von Hand je Kachel
+    """2.28.1: Fotos mit Personen. Die Hülle ist nachgestellt (photoFaces / photoFacesInfo): (a) Fotos ohne Angabe oder mit Ergebnis eines älteren Stands (fv kleiner 3, auch Treffer) werden einmal neu
+    geprüft (nicht: aktueller Stand), das Ergebnis samt Stand (fv) bleibt am Foto; (b) Hinweis nur bei Person; (c) Korrektur von Hand je Kachel
     („Keine Person“ / „Person markieren“), gilt in „Alle ohne Personen wählen“, wählt das Foto nicht an oder ab, bleibt nach erneutem Öffnen und wird nie
     von der Erkennung überschrieben; (d) Diagnose „Gesichtserkennung testen“ in den Einstellungen mit Kreisen und Zahlen; (e) Blatt bei 360 px, hell und dunkel."""
     leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
@@ -4305,7 +4305,7 @@ def personen_2281(pg):
         if (m !== 'photoFaces' && m !== 'photoFacesInfo') return c0.call(window.MTApp, id, m, a);
         P.calls.push([m, o.id]);
         const r = m === 'photoFaces' ? String(P.zahl[o.id] == null ? -1 : P.zahl[o.id])
-          : JSON.stringify({ n: 1, v: 2, w: 2400, h: 1800, geprueft: '1600x1200', durchgaenge: 11, ms: 1234, abgebrochen: false, frueh: false, treffer: [{ x: 0.3, y: 0.4, r: 0.01, c: 0.62, stufe: 'Ausschnitt' }] });
+          : JSON.stringify({ n: 1, v: 3, w: 2400, h: 1800, geprueft: '2400x1800', durchgaenge: 11, ms: 1234, abgebrochen: false, frueh: false, verworfen: { format: 2 }, treffer: [{ x: 0.3, y: 0.4, r: 0.01, b: 0.05, yaw: 10, stufe: 'Ausschnitt' }] });
         setTimeout(() => window.__mtcb(+id, true, r), 5);
       }; }""")
     tid = pg.evaluate("""async ids => {
@@ -4314,8 +4314,8 @@ def personen_2281(pg):
       const ph = (id, min, extra) => DB.put('photos', Object.assign({ id, name: id + '.jpg', ts: T0 + min * 60000, lat: null, lon: null, w: 800, h: 600, src: 'galerie', tour: t.id, pos: 'none', note: '' }, extra));
       await ph(ids[0], 5, { faces: 0 });                  // alter Stand: „0“ -> neu prüfen, jetzt 1 gefunden
       await ph(ids[1], 10, {});                           // nie geprüft -> prüfen, 0 gefunden
-      await ph(ids[2], 15, { faces: 2, fv: 2 });          // schon Treffer, nicht erneut prüfen
-      await ph(ids[3], 20, { faces: 0, fv: 2 });          // neuer Stand: nicht erneut prüfen
+      await ph(ids[2], 15, { faces: 2, fv: 3 });          // schon Treffer, neuer Stand: nicht erneut prüfen
+      await ph(ids[3], 20, { faces: 0, fv: 3 });          // neuer Stand: nicht erneut prüfen
       Tours.invalidate(); return t.id; }""", ids)
     menue = lambda: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", tid), pg.wait_for_selector(".tourp h1"), pg.click("button[aria-label=Aktionen]"), pg.wait_for_selector(".sheet .menu"))
     kachel = lambda i: f"#kp-fotos .kp-f[data-id={ids[i]}]"
@@ -4324,7 +4324,7 @@ def personen_2281(pg):
         menue(); pg.click("#kp-menu"); pg.wait_for_selector("#kp-go")
         pg.wait_for_function("() => document.querySelectorAll('#kp-fotos .kp-g').length === 2", timeout=20000)      # die Prüfung läuft im Hintergrund und zeichnet neu
         calls = pg.evaluate("window.__pf.calls"); assert set(c[1] for c in calls) == set(ids[:2]) and all(c[0] == "photoFaces" for c in calls), calls      # nur die beiden ohne aktuellen Stand
-        assert [foto(i).get("faces") for i in range(4)] == [1, 0, 2, 0] and [foto(i).get("fv") for i in range(4)] == [2, 2, 2, 2], [foto(i) for i in range(4)]
+        assert [foto(i).get("faces") for i in range(4)] == [1, 0, 2, 0] and [foto(i).get("fv") for i in range(4)] == [3, 3, 3, 3], [foto(i) for i in range(4)]
         assert pg.locator(kachel(0) + " .kp-g").inner_text() == "Gesicht erkannt – Rechte der Personen beachten" and pg.locator(kachel(2) + " .kp-g").count() == 1
         assert pg.locator(kachel(1) + " .kp-g").count() == 0 and pg.locator(kachel(3) + " .kp-g").count() == 0
         assert "Wanderer von hinten" in pg.inner_text("#kp-erkennung") and "Person markieren" in pg.inner_text("#kp-erkennung")
@@ -4356,7 +4356,7 @@ def personen_2281(pg):
         go(pg, "#/settings/app", "#set-face-test"); pg.click("#set-face-test"); pg.wait_for_selector("#pd-fotos .pd-f")
         assert 4 <= pg.locator("#pd-fotos .pd-f").count() <= 36 and pg.locator(f"#pd-fotos .pd-f[data-id={ids[1]}]").count() == 1 and "Es geht nichts ins Netz" in pg.inner_text("#pd-sheet")      # die neuesten 36 der ganzen App
         pg.click(f"#pd-fotos .pd-f[data-id={ids[1]}]"); pg.wait_for_selector("#pd-ergebnis .pd-bild .pd-ring")
-        t = pg.inner_text("#pd-ergebnis"); assert "1 Gesicht gefunden." in t and "1600x1200" in t and "11 Durchgänge in 1,2 s" in t and "1. Gesicht: Sicherheit 62 %, Ausschnitt." in t, t
+        t = pg.inner_text("#pd-ergebnis"); assert "1 Gesicht gefunden." in t and "2400x1800" in t and "11 Durchgänge in 1,2 s" in t and "1. Gesicht: Breite 5 % der langen Seite, Kopfdrehung 10 Grad, Ausschnitt." in t and "2 Treffer als unplausibel verworfen (Form passt nicht: 2)." in t, t
         assert pg.locator("#pd-ergebnis .pd-ring").count() == 1 and pg.evaluate("window.__pf.calls.slice(-1)[0]") == ["photoFacesInfo", ids[1]]
         assert pg.evaluate("(() => { const r = document.querySelector('.pd-ring'), b = document.querySelector('.pd-bild').getBoundingClientRect(), q = r.getBoundingClientRect(); return Math.abs((q.left + q.width / 2 - b.left) / b.width - 0.3) < 0.03 && Math.abs((q.top + q.height / 2 - b.top) / b.height - 0.4) < 0.03; })()"), "Kreis an der gemeldeten Stelle"
         bad += sheet_check_open(pg, "Gesichtserkennung testen")

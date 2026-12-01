@@ -523,7 +523,7 @@ Views['/settings'] = async (root, args) => {
       karte('set-k-update', 'set-update-h', 'Updates', 'Beim Start fragt die App höchstens alle 12 Stunden bei github.com nach, ob es eine neue Version gibt. Übertragen wird nur diese Anfrage, keine Touren, Fotos oder Angaben zu dir. Heruntergeladen wird nichts von selbst; Android fragt vor der Installation selbst nach.',
         UI.toggle('Auf neue Version prüfen', Set_.get('updateCheck') !== false, v => Set_.set('updateCheck', !!v), { id: 'set-update' }),
         h('h4', { id: 'upd-h' }, 'Jetzt auf neue Version prüfen'), Update.zeile()),
-      karte('set-k-ueber', 'set-ueber-h', 'Version und Lizenzen', 'Mein Tourentagebuch ' + (window.MTApp ? MTApp.version() : '(Browser)') + ' · Kartendaten © OpenStreetMap-Mitwirkende · Leaflet (BSD-2), fflate (MIT), OkHttp (Apache-2.0), smbj (Apache-2.0)',
+      karte('set-k-ueber', 'set-ueber-h', 'Version und Lizenzen', 'Mein Tourentagebuch ' + (window.MTApp ? MTApp.version() : '(Browser)') + ' · Kartendaten © OpenStreetMap-Mitwirkende · Leaflet (BSD-2), fflate (MIT), OkHttp (Apache-2.0), smbj (Apache-2.0), Google ML Kit',
         window.MTApp ? h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onclick: () => { const s = sheet('Protokoll', h('pre', { class: 'log' }, MTApp.logText() || '(leer)')); void s; } }, 'Protokoll'),
           h('button', { class: 'btn sm', id: 'set-face-test', onclick: () => Personen.diagnose() }, 'Gesichtserkennung testen …')) : null),
       karte('set-k-wipe', 'set-wipe-h', 'Alle Daten löschen', 'Touren, Spuren und Foto-Einträge werden unwiderruflich von diesem Handy gelöscht. Vorher eine Sicherung machen.',

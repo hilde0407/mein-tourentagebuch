@@ -790,10 +790,12 @@ Fotos auf dem Handy, die du mit der Kamera-App aufgenommen hast, braucht die App
 
 Wo es auf Personen ankommt (Auswahl für das **Komoot-Paket**, Titelfoto der Kacheln, Startseite, Jahresrückblick, PDF, **Tour als Bild**), sucht das Handy **Gesichter** auf den Fotos – nur auf dem Gerät, nichts geht ins Netz. Das Ergebnis ist immer ein **Vorschlag**, nie eine Sperre:
 
-* Die App prüft die gespeicherte Kopie des Fotos (ganzes Bild in zwei Größen, dann überlappende Ausschnitte in voller Auflösung), bis zu sechs Sekunden je Foto, im Hintergrund. Fotos ohne Ergebnis oder mit „kein Gesicht“ nach einem älteren Stand werden einmal neu geprüft; ein früherer Treffer bleibt.
-* **Grenze der Plattform:** Gefunden werden Gesichter von vorn. **Wanderer von hinten, mit Hut oder Sonnenbrille, im Gegenlicht oder ganz klein im Bild erkennt die Erkennung oft nicht.** Ein fehlender Hinweis heißt darum nie „keine Person“ – sieh die Fotos selbst an.
+* Seit **2.39.0** sucht die App mit **Google ML Kit Face Detection**; das Modell steckt in der App, es wird nichts nachgeladen und nichts geht ins Netz. Sie prüft die gespeicherte Kopie des Fotos (lange Seite bis 2.400 Pixel): erst das ganze Bild, dann überlappende Ausschnitte für weiter entfernte Gesichter, bis zu acht Sekunden je Foto, im Hintergrund. Gesichter, die zu mehr als etwa 2 % der Bildbreite zu sehen sind, werden gefunden; Gruppen und Gesichter von der Seite (bis etwa 60 Grad Kopfdrehung) gehören dazu.
+* **Gegen Falschtreffer** (Fels, Wolken, Laub) prüft die App jeden Treffer nach: Augen und Nase oder Mund müssen gefunden sein (im Profil genügt ein Auge), die Gesichtsform darf nicht zu schmal oder zu breit sein, das Gesicht muss mindestens 28 Pixel breit sein, der Kopf darf nicht stärker als 60 Grad zur Seite oder 45 Grad zur Schulter geneigt sein, und die Lage von Augen, Nase und Mund muss zur Gesichtsbox passen. Zu strenge Regeln würden echte Gesichter verwerfen: Ein kleines Gesicht im Gegenlicht oder mit Sonnenbrille fällt deshalb gelegentlich durch.
+* **Nach dem Wechsel:** Fotos mit einem Ergebnis des alten Gesichtsfinders (Stand 2) werden einmal neu geprüft, auch frühere Treffer (viele davon waren Falschtreffer). Das passiert im Hintergrund, wenn die App die Fotos braucht (Komoot-Paket, Titelfoto), je Durchgang höchstens 120 Fotos. Deine Handwahl („Person markieren“, „Keine Person“) bleibt dabei unberührt.
+* **Grenzen:** Gefunden werden Gesichter von vorn und leicht von der Seite. **Wanderer von hinten, mit Hut oder Sonnenbrille, im Gegenlicht oder ganz klein im Bild (unter etwa 2 % der Bildbreite) erkennt die Erkennung oft nicht.** Auf Geräten, auf denen ML Kit nicht läuft, meldet die Diagnose „Gesichtssuche auf diesem Gerät nicht möglich“; die Fotos behalten dann ihren bisherigen Stand und werden später wieder versucht. Ein fehlender Hinweis heißt darum nie „keine Person“ – sieh die Fotos selbst an.
 * **Korrektur von Hand:** Im Komoot-Paket hat jede Kachel den Knopf **Person markieren** bzw. **Keine Person**. Deine Wahl gilt vor der Erkennung, wird von ihr nie überschrieben und wirkt auch auf **Alle ohne Personen wählen**, das Titelfoto und **Als Bild teilen**. Die Kachel nennt den Grund: „Gesicht erkannt – Rechte der Personen beachten“ bzw. „Von dir als Person markiert – Rechte der Personen beachten“.
-* **Gesichtserkennung testen …** (**Mehr → Einstellungen → Über die App**): Tippe eines der letzten 36 Fotos an; die App prüft es vollständig und zeigt Kreise an den Fundstellen, die Zahl, die Sicherheit, ob das ganze Bild oder ein Ausschnitt getroffen hat, die geprüfte Größe und die Zeit. So siehst du, was gefunden wird und was nicht.
+* **Gesichtserkennung testen …** (**Mehr → Einstellungen → Über die App**): Tippe eines der letzten 36 Fotos an; die App prüft es vollständig und zeigt Kreise an den Fundstellen, die Zahl, die Breite und Kopfdrehung je Gesicht, ob das ganze Bild oder ein Ausschnitt getroffen hat, wie viele Treffer der Filter als unplausibel verworfen hat (und warum), die geprüfte Größe und die Zeit. So siehst du, was gefunden wird und was nicht.
 
 ### Vollbild, Details und Diashow
 
@@ -1078,7 +1080,7 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 ### Über die App
 
 * **Updates:** Schalter **Auf neue Version prüfen** und **Jetzt prüfen** ([Kapitel 2](#k2)).
-* **Version und Lizenzen:** Versionsnummer und die verwendeten Bibliotheken (Leaflet, fflate, OkHttp, smbj, MapLibre GL). **Protokoll** zeigt das Fehlerprotokoll der App; es bleibt auf dem Handy. **Gesichtserkennung testen …** prüft ein Foto und zeigt, was die Erkennung findet ([Kapitel 12](#k12)).
+* **Version und Lizenzen:** Versionsnummer und die verwendeten Bibliotheken (Leaflet, fflate, OkHttp, smbj, MapLibre GL, Google ML Kit). **Protokoll** zeigt das Fehlerprotokoll der App; es bleibt auf dem Handy. **Gesichtserkennung testen …** prüft ein Foto und zeigt, was die Erkennung findet ([Kapitel 12](#k12)).
 * **Alle Daten löschen** ([Kapitel 16](#k16)).
 
 ![Über die App](handbuch/bilder/einstellungen-app.png)
@@ -1128,7 +1130,7 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 * **Puls, Maximalpuls und Geburtsjahr** bleiben auf dem Handy und kommen in keine Diashow und keinen Export. Das **Jahres-Bild** nennt keine Tournamen und Orte.
 * **Fotos in Komoot-Paketen:** Standardmäßig wird der **Ort aus dem Foto entfernt** (Schalter „Ort im Foto behalten“). Rechte an Fotos: Nimm nur Fotos, die du selbst gemacht hast; sind Personen erkennbar, brauchst du für eine Veröffentlichung in der Regel ihre Einwilligung.
 * **Fernseher:** Beim Streamen einer Diashow (Google Cast) holt der Fernseher die Fotos im Heimnetz direkt vom Handy; es geht nichts ins Internet. Der kleine Server der App läuft nur während des Streamens, nimmt nur Verbindungen aus dem Heimnetz an und gibt nur die freigegebenen Fotos heraus.
-* **Gesichtserkennung:** Die Suche nach Gesichtern (Fotos, Komoot-Paket) läuft nur auf dem Handy; Fotos und Ergebnisse verlassen es nicht.
+* **Gesichtserkennung:** Die Suche nach Gesichtern (Fotos, Komoot-Paket) läuft nur auf dem Handy (Google ML Kit mit Modell in der App, ohne Netz); Fotos und Ergebnisse verlassen es nicht.
 * **Alle Daten löschen** (Über die App) und das Deinstallieren der App entfernen alle Daten.
 
 <a id="k19"></a>
@@ -1153,7 +1155,7 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 
 **Dieselbe Strecke steht mehrfach in der Liste (oder gar nicht gebündelt).** Gleiche Strecken (mindestens 90 % Deckung in beide Richtungen) bündelt die Liste zu einer Zeile; schalte es unter **Filter → Wiederholungen bündeln** ein oder aus. Steht „(1 weitere nicht in der Liste)“ dabei, verbirgt eine Suche oder ein Filter eine Tour dieser Strecke – **Suche und Filter zurücksetzen** zeigt sie. Ein Teilstück oder eine deutlich längere Tour zählt nicht als dieselbe Strecke ([Kapitel 6](#strecken)). Mehrfach gemachte Touren sind keine „möglichen doppelten Touren“; die sind dieselbe Tour mehrfach vorhanden.
 
-**Die Erkennung findet nicht alle Personen auf meinen Fotos.** Sie findet Gesichter von vorn; Wanderer von hinten, mit Hut oder ganz klein im Bild erkennt sie oft nicht. Markiere solche Fotos mit **Person markieren** und sieh die Fotos vor dem Teilen selbst an. **Einstellungen → Über die App → Gesichtserkennung testen …** zeigt, was bei einem Foto gefunden wird ([Kapitel 12](#k12)).
+**Die Erkennung findet nicht alle Personen auf meinen Fotos.** Sie findet Gesichter von vorn und leicht von der Seite; Wanderer von hinten, mit Hut oder ganz klein im Bild erkennt sie oft nicht. Markiere solche Fotos mit **Person markieren** und sieh die Fotos vor dem Teilen selbst an. **Einstellungen → Über die App → Gesichtserkennung testen …** zeigt, was bei einem Foto gefunden wird ([Kapitel 12](#k12)).
 
 **Ein Wanderführer steht doppelt da.** Auf der Seite **Wanderführer** weist ein Hinweis darauf; **Bücher zusammenführen …** zeigt vorher, was passiert, und lässt sich mit **Rückgängig** zurücknehmen ([Kapitel 9](#k9)).
 
@@ -1360,3 +1362,4 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.36.3** | Streamen: kein „Telefon“ mehr in der Geräteauswahl (nur echte Fernseher) |
 | **2.37.0** | Wanderführer importieren: Vorschau „Mögliche Doppelte“ mit Überspringen, Zusammenführen oder Trotzdem neu anlegen |
 | **2.38.0** | Wanderführer: Karte „Buchtouren auf der Karte“ je Buch (gewandert gefüllt grün, offen Umriss grau, mit Legende und Zähler) |
+| **2.39.0** | Gesichtssuche mit Google ML Kit statt des alten Android-Gesichtsfinders: weniger Falschtreffer in Landschaft, mehr kleine und seitliche Gesichter; ältere Ergebnisse werden einmal neu gesucht |

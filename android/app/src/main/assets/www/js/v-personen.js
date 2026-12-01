@@ -1,7 +1,7 @@
 'use strict';
 /* 2.28.1: Fotos mit Personen – Erkennung auf dem Gerät anstoßen, Ergebnis am Foto merken, Handwahl speichern, Diagnose „Gesichtserkennung testen“.
-   Alles bleibt auf dem Handy: die Hülle prüft das gespeicherte Foto mit dem eingebauten FaceDetector, es geht nichts ins Netz. Logik: js/calc-personen.js.
-   Die Erkennung ist ein Vorschlag. Sie findet Gesichter von vorn, keine Rückenansichten; was du von Hand markierst, gilt immer. */
+   Alles bleibt auf dem Handy: die Hülle prüft das gespeicherte Foto mit Google ML Kit (Modell in der App, seit 2.39.0), es geht nichts ins Netz. Logik: js/calc-personen.js.
+   Die Erkennung ist ein Vorschlag. Sie findet Gesichter von vorn und leicht von der Seite, keine Rückenansichten; was du von Hand markierst, gilt immer. */
 const Personen = {
   /** Ein Foto prüfen und das Ergebnis speichern (frisch lesen, damit zwischenzeitliche Änderungen nicht überschrieben werden). Gibt die Zahl zurück, -1 bei Fehler/ohne Hülle. */
   async erkenne(p) {
@@ -17,7 +17,7 @@ const Personen = {
     if (p.fman == null) Object.assign(p, r);
     return r.faces;
   },
-  /** Fotos nachprüfen, bei denen es nötig ist (nie geprüft, Fehler, „0“ nach altem Stand); nacheinander, höchstens MAX_NACH. fertig(p) nach jedem Foto. Gibt die Zahl der Änderungen zurück. */
+  /** Fotos nachprüfen, bei denen es nötig ist (nie geprüft, Fehler, Ergebnis eines älteren Stands); nacheinander, höchstens MAX_NACH. fertig(p) nach jedem Foto. Gibt die Zahl der Änderungen zurück. */
   async nachzaehlen(fotos, fertig) {
     if (!Native.available()) return 0;
     let geaendert = 0;
