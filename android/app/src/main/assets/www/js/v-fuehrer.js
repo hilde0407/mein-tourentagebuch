@@ -309,31 +309,35 @@ const Buecher = {
     const holen = /Meine Touren/.test(titel);
     const lokal = await Buecher.liste(), hat = {}, lokalPts = {};
     for (const b of lokal) { if (b.cover) hat[b.id] = true; lokalPts[b.id] = await DB.kvGet('guidepts:' + b.id, {}); }
-    const wahl = {}; let pl = null, refokus = null;
+    const dub = {}; let pl = null, refokus = null;
     const ok = h('button', { class: 'btn pri', id: 'fu-im-ok', disabled: true, onclick: async () => {
       ok.disabled = true;
-      try { await Buecher.zusammenfuehren(pl); s.close(); toast((holen ? 'Geholt: ' : 'Importiert: ') + FuehrerDatei.zusammenfassung(pl), 6000); if (fertig) fertig(); }
+      try { await Buecher.zusammenfuehren(pl); s.close(); toast((holen ? 'Geholt: ' : 'Importiert: ') + FuehrerDatei.zusammenfassung(pl) + (FuehrerDatei.buecherText(pl) ? ' (Bücher: ' + FuehrerDatei.buecherText(pl) + ')' : ''), 7000); if (fertig) fertig(); }
       catch (e) { ok.disabled = false; toastFehler(holen ? 'Holen' : 'Importieren', e, 6000); }
     } }, holen ? 'Holen' : 'Importieren');      // 2.20.0: die Hauptaktion nennt, was passiert (statt „Übernehmen“)
     const dyn = h('div', { id: 'fu-im-dyn' });
     const zeichne = () => {
-      pl = FuehrerDatei.plane(lokal, d, hat, () => uid().slice(-9), { lokalPts, wahl });
-      ok.disabled = !pl.nTouren && !pl.cover.length && !pl.nNeu;
-      const fr = pl.zuordnung.filter(z => z.kandidat);
+      pl = FuehrerDatei.plane(lokal, d, hat, () => uid().slice(-9), { lokalPts, dub, standard: 'skip' });      // 2.37.0: Vorgabe bei Doppelten „Überspringen“
+      ok.disabled = !pl.nTouren && !pl.cover.length && !pl.nNeu && !pl.ergaenzen.length;
+      const fr = FuehrerDatei.doppelteAus(pl), bt = FuehrerDatei.buecherText(pl);
       dyn.innerHTML = '';
       dyn.append(h('p', { id: 'fu-im-sum' }, FuehrerDatei.zusammenfassung(pl) + '.'),
+        bt ? h('p', { id: 'fu-im-buecher', class: 'small' }, 'Bücher: ' + bt) : null,
         d.defekt ? h('p', { class: 'muted small', id: 'fu-im-defekt' }, d.defekt + (d.defekt === 1 ? ' Eintrag ist' : ' Einträge sind') + ' nicht lesbar und bleiben draußen.') : null,
-        fr.length ? h('div', { id: 'fu-im-zu' }, h('h3', { class: 'sub' }, 'Zuordnung der Bücher'), fr.map(z => {
-          const k = z.kandidat, ver = FuehrerDatei.vonText(k.n, k.m), nm = 'fu-w-' + z.index;
+        fr.length ? h('div', { id: 'fu-im-zu' }, h('h3', { class: 'sub' }, 'Mögliche Doppelte'),
+          h('p', { class: 'muted small' }, fr.length === 1 ? 'Dieses Buch aus der Datei ist schon vorhanden. Standard ist Überspringen; nichts wird überschrieben.' : 'Diese ' + fr.length + ' Bücher aus der Datei sind schon vorhanden. Standard ist Überspringen; nichts wird überschrieben.'), fr.map(z => {
+          const k = z.doppelt, nm = 'fu-w-' + z.index;
           const radio = (wert, text, zusatz) => {
-            const inp = h('input', { type: 'radio', name: nm, id: nm + '-' + wert, checked: z.gewaehlt === wert, onchange: () => { wahl[z.index] = wert; refokus = nm + '-' + wert; zeichne(); } });
+            const inp = h('input', { type: 'radio', name: nm, id: nm + '-' + wert, checked: z.wahl === wert, onchange: () => { dub[z.index] = wert; refokus = nm + '-' + wert; zeichne(); } });
             return h('label', { class: 'fu-nrow', for: nm + '-' + wert }, inp, h('span', { class: 'fu-ntx' }, h('b', null, text), zusatz ? h('small', null, zusatz) : null));
           };
+          const zus = k.neue ? (k.neue === 1 ? '1 neue Buchtour kommt dazu' : k.neue + ' neue Buchtouren kommen dazu') + '; fehlende Angaben (Titelbild, Ordner) werden ergänzt.' : 'Es kommt keine neue Buchtour dazu; fehlende Angaben (Titelbild, Ordner) werden ergänzt.';
           return h('fieldset', { class: 'fu-wahl', 'data-i': z.index },
             h('legend', null, 'Buch „' + z.name + '“ aus der Datei'),
-            h('p', { class: 'fu-wahl-t' }, (k.stufe === 'sicher' ? 'Passt zu' : 'Könnte passen zu') + ' vorhandenem Buch „' + k.name + '“ (' + ver + ').'),
-            radio('zu', 'Zu „' + k.name + '“ hinzufügen', 'Dein Name bleibt; es kommen nur neue Buchtouren dazu.'),
-            radio('neu', 'Als neues Buch anlegen', null));
+            h('p', { class: 'fu-wahl-t' }, 'Schon vorhanden als „' + k.name + '“ (' + FuehrerDatei.vonText(k.n, k.m) + ').'),
+            radio('skip', 'Überspringen', 'Nichts ändert sich.'),
+            radio('merge', 'Zusammenführen', zus + ' Dein Name bleibt.'),
+            radio('neu', 'Trotzdem neu anlegen', 'Als zweites Buch mit allen Buchtouren der Datei.'));
         })) : null,
         pl.konflikte.length ? h('div', { id: 'fu-im-konf' }, h('h3', { class: 'sub' }, pl.konflikte.length === 1 ? '1 Unterschied' : pl.konflikte.length + ' Unterschiede'), h('ul', { class: 'fu-konf' }, pl.konflikte.slice(0, 30).map(kf => h('li', null, kf))),
           pl.konflikte.length > 30 ? h('p', { class: 'muted small' }, '… und ' + (pl.konflikte.length - 30) + ' weitere.') : null) : null);

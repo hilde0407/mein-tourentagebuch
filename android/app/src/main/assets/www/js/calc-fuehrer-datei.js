@@ -116,12 +116,18 @@
       opts (2.30.0): lokalPts { buchId: { buchtourId: gepackt } } (für den Streckenvergleich; ohne sie zählen nur Titel und Länge), wahl { Nummer des Buchs in der Datei: 'zu' | 'neu' } (Auswahl in der Vorschau).
       Ein Buch aus der Datei kommt in ein vorhandenes Buch, wenn (1) die Kennung gleich ist, (2) der Name normalisiert gleich ist oder (3) seine Buchtouren schon überwiegend da sind (Überdeckung ≥ 80 %: Vorgabe „hinzufügen“;
       50 bis 80 %: Auswahl, Vorgabe „neues Buch“). Nichts wird überschrieben: Es kommen nur neue Buchtouren dazu.
+      2.37.0 (Mögliche Doppelte): Für jedes Buch der Datei, das ein vorhandenes Gegenstück hat (Kennung, Name oder Inhalt), gilt eine Wahl opts.dub { Nummer: 'skip' | 'merge' | 'neu' }:
+      'skip' = Überspringen (Vorgabe in der Oberfläche, opts.standard), 'merge' = Zusammenführen (nur Fehlendes ergänzen, nichts überschreiben), 'neu' = Trotzdem neu anlegen.
+      Ohne dub und standard gilt wie vor 2.37.0: Kennung/Name führen zusammen, Inhalt nach Überdeckung (≥ 80 % zusammenführen, sonst neu); opts.wahl 'zu'/'neu' bleibt als Kurzform für 'merge'/'neu'.
       Gibt { neu: [{ buch, pts }], ergaenzen: [{ id, name, touren: [meta], pts: { id: gepackt }, next, ordner? }], cover: [{ id, data }], konflikte: [Text], schon, nNeu, nTouren,
-      zuordnung: [{ index, name, art: 'kennung' | 'name' | 'inhalt' | 'neu', ziel: { id, name } | null, kandidat: { id, name, n, m, quote, stufe } | null, gewaehlt: 'zu' | 'neu' }] } zurück. */
+      zuordnung: [{ index, name, art: 'kennung' | 'name' | 'inhalt' | 'neu', ziel: { id, name } | null, kandidat: { id, name, n, m, quote, stufe } | null, gewaehlt: 'zu' | 'neu',
+      doppelt: { id, name, grund: 'kennung' | 'name' | 'inhalt', n, m, neue } | null (2.37.0: das vorhandene Gegenstück; n von m Buchtouren schon da, neue = so viele kämen bei „Zusammenführen“ dazu), wahl: 'skip' | 'merge' | 'neu' | null (null = kein Gegenstück) }],
+      buecher: { uebersprungen, zusammengefuehrt, neu } (2.37.0, Zähler je Buch der Datei) } zurück. */
   function plane(lokal, datei, hatCover, neueId, opts) {
     lokal = lokal || []; hatCover = hatCover || {}; opts = opts || {};
     const wahl = opts.wahl || {}, lp = opts.lokalPts || {};
-    const out = { neu: [], ergaenzen: [], cover: [], konflikte: [], schon: 0, nNeu: 0, nTouren: 0, zuordnung: [] };
+    const out = { neu: [], ergaenzen: [], cover: [], konflikte: [], schon: 0, nNeu: 0, nTouren: 0, zuordnung: [], buecher: { uebersprungen: 0, zusammengefuehrt: 0, neu: 0 } };
+    const dub = opts.dub || {};
     const vergeben = new Set(lokal.map(b => b.id)), punkteNeu = new Map(), pc = new Map();
     const ptsLokal = (bid, tid) => {
       const k = bid + '\u0001' + tid; if (pc.has(k)) return pc.get(k);
@@ -156,13 +162,29 @@
         }
         if (best) kandidat = { id: best.a.id, name: best.a.name, n: best.n, m: best.m, quote: best.quote, stufe: best.stufe, _a: best.a };
       }
-      let gewaehlt = 'neu';
-      if (kandidat) {
-        gewaehlt = wahl[i] === 'zu' || wahl[i] === 'neu' ? wahl[i] : (kandidat.stufe === 'sicher' ? 'zu' : 'neu');
-        if (gewaehlt === 'zu') { ziel = kandidat._a; art = 'inhalt'; }
+      // 2.37.0: Gibt es ein vorhandenes Gegenstück (Kennung, Name oder Inhalt), entscheidet die Wahl: skip, merge oder neu
+      const gegen = ziel || (kandidat && kandidat._a) || null;
+      let wahlDub = null, doppelt = null;
+      if (gegen) {
+        const u = ueberdeckung(fb.touren, gegen.touren, null, null);       // nur zur Anzeige: Titel und Länge genügen
+        const nDa = ziel ? u.n : kandidat.n, mDa = fb.touren.length;
+        doppelt = { id: gegen.id, name: gegen.name, grund: ziel ? art : 'inhalt', n: nDa, m: mDa, neue: Math.max(0, mDa - nDa) };
+        const alt = ziel ? 'merge' : (kandidat.stufe === 'sicher' ? 'merge' : 'neu');      // wie vor 2.37.0
+        const kurz = wahl[i] === 'zu' ? 'merge' : wahl[i] === 'neu' ? 'neu' : null;
+        const gueltig = v => v === 'skip' || v === 'merge' || v === 'neu' ? v : null;
+        wahlDub = gueltig(dub[i]) || kurz || gueltig(opts.standard) || alt;
+        if (wahlDub === 'merge') { ziel = gegen; if (art === 'neu') art = 'inhalt'; }
+        else { ziel = null; if (wahlDub === 'neu') art = 'neu'; }
+      }
+      const gewaehlt = wahlDub === 'merge' ? 'zu' : 'neu';
+      if (wahlDub === 'skip') {
+        out.buecher.uebersprungen++;
+        out.zuordnung.push({ index: i, name: fb.name, art: 'uebersprungen', ziel: null, kandidat: kandidat ? { id: kandidat.id, name: kandidat.name, n: kandidat.n, m: kandidat.m, quote: kandidat.quote, stufe: kandidat.stufe } : null, gewaehlt, doppelt, wahl: wahlDub });
+        return;
       }
       if (ziel) {
         if (art === 'kennung' && normT(fb.name) !== normT(ziel.name)) out.konflikte.push('Buch „' + ziel.name + '“ heißt in der Datei „' + fb.name + '“ – dein Name bleibt.');
+        out.buecher.zusammengefuehrt++;
         fuege(ziel, fb);
         if (fb.ordner && !ziel.ordner && !(ziel.lokal && ziel.lokal.ordner)) ziel.ordner = fb.ordner;
         if (fb.cover) {
@@ -177,12 +199,12 @@
         if (fb.ordner) buch.ordner = fb.ordner;
         const a = { id, name: fb.name, lokal: null, buch, touren: buch.touren, zuwachs: [], pts: {}, next: 0, ordner: null };
         arb.push(a); fuege(a, fb); buch.next = a.next;
-        out.neu.push({ buch, pts: a.pts }); out.nNeu++;
+        out.neu.push({ buch, pts: a.pts }); out.nNeu++; out.buecher.neu++;
         if (fb.cover) out.cover.push({ id, data: fb.cover });
         ziel = a;
       }
       out.zuordnung.push({ index: i, name: fb.name, art, ziel: art === 'neu' ? null : { id: ziel.id, name: ziel.name },
-        kandidat: kandidat ? { id: kandidat.id, name: kandidat.name, n: kandidat.n, m: kandidat.m, quote: kandidat.quote, stufe: kandidat.stufe } : null, gewaehlt });
+        kandidat: kandidat ? { id: kandidat.id, name: kandidat.name, n: kandidat.n, m: kandidat.m, quote: kandidat.quote, stufe: kandidat.stufe } : null, gewaehlt, doppelt, wahl: wahlDub });
     });
     for (const a of arb) {
       out.nTouren += a.zuwachs.length;
@@ -209,6 +231,17 @@
     return t.length ? t.join(' · ') : 'Nichts Neues in der Datei';
   }
 
+
+  /** 2.37.0: Zähler je Buch der Datei: „3 übersprungen, 1 zusammengeführt, 2 neu“ (nur, was vorkommt). Leer, wenn die Datei kein Buch enthält. */
+  function buecherText(pl) {
+    const b = (pl && pl.buecher) || {}, t = [];
+    if (b.uebersprungen) t.push(b.uebersprungen + ' übersprungen');
+    if (b.zusammengefuehrt) t.push(b.zusammengefuehrt + ' zusammengeführt');
+    if (b.neu) t.push(b.neu + ' neu');
+    return t.join(', ');
+  }
+  /** Die Doppelten der Vorschau: Bücher der Datei mit vorhandenem Gegenstück (plan.zuordnung mit doppelt). */
+  const doppelteAus = pl => ((pl && pl.zuordnung) || []).filter(z => z.doppelt);
 
   /* ---------- 2.30.0: Bücher, die doppelt vorhanden sind, finden und zusammenführen ---------- */
   const buchBb = b => { let bb = null; for (const t of b.touren) { if (!Array.isArray(t.bb) || t.bb.length !== 4) continue; bb = bb ? [Math.min(bb[0], t.bb[0]), Math.min(bb[1], t.bb[1]), Math.max(bb[2], t.bb[2]), Math.max(bb[3], t.bb[3])] : t.bb.slice(); } return bb; };
@@ -292,6 +325,6 @@
   }
 
   const api = { FORMAT, VERSION, COVER_MAX, exportiere, dateiname, lies, plane, metaVon, zusammenfassung, gleicheTour,
-    normT, kmNah, gleicheStrecke, gleicheBuchtour, ueberdeckung, vonText, buchtourenText, scheintDoppelt, doppelte, planeZusammen, uebertrageCache, zusammenText, SICHER, UNSICHER, KM_ABS, KM_REL, R_STRECKE, ANT_STRECKE };
+    normT, kmNah, gleicheStrecke, gleicheBuchtour, ueberdeckung, vonText, buchtourenText, buecherText, doppelteAus, scheintDoppelt, doppelte, planeZusammen, uebertrageCache, zusammenText, SICHER, UNSICHER, KM_ABS, KM_REL, R_STRECKE, ANT_STRECKE };
   if (node) module.exports = api; else root.FuehrerDatei = api;
 })(typeof window !== 'undefined' ? window : globalThis);

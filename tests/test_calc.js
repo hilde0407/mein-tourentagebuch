@@ -1479,6 +1479,54 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
   const zw = FD.plane([], datei(dateiBuch('a', 'Buch Eins', alle), dateiBuch('b', 'Buch Zwei', alle)), {}, neueId(), {});
   ok(zw.nNeu === 1 && zw.zuordnung[1].art === 'inhalt' && zw.neu[0].buch.touren.length === 5 && zw.schon === 5, 'zwei gleiche Bücher in der Datei werden eins');
 
+  // ---------- 2.37.0 Mögliche Doppelte: Überspringen / Zusammenführen / Trotzdem neu anlegen ----------
+  {
+    const L1 = buch('x1', 'Rother Gran Canaria', [0, 1, 2], { ordner: '' }), L2 = buch('y1', 'Allgäu', [7, 8, 9]);
+    const std = { standard: 'skip', lokalPts: lp(L1, L2) };
+    // Datei: (0) Name mit anderer Schreibweise + zwei neue Buchtouren + Ordner + Titelbild, (1) ganz neues Buch, (2) Buch mit anderer Kennung, aber gleichem Namen wie Allgäu
+    const D = () => datei(dateiBuch('k0', 'ROTHER  Gran-Canaria', [0, 1, 2, 3, 4], { extra: { ordner: 'Kanaren', cover: 'data:image/jpeg;base64,AAAA' } }), dateiBuch('k1', 'Pyrenäen', [5, 6]), dateiBuch('k2', 'allgäu', [7, 8, 9]));
+    const sk = FD.plane([L1, L2], D(), {}, neueId(), std);
+    ok(sk.buecher.uebersprungen === 2 && sk.buecher.zusammengefuehrt === 0 && sk.buecher.neu === 1 && FD.buecherText(sk) === '2 übersprungen, 1 neu', 'Vorgabe Überspringen: ' + FD.buecherText(sk));
+    ok(sk.nTouren === 2 && sk.ergaenzen.length === 0 && sk.cover.length === 0 && sk.neu.length === 1 && sk.neu[0].buch.name === 'Pyrenäen', 'Überspringen ändert vorhandene Bücher nicht (nur das neue Buch)');
+    ok(FD.doppelteAus(sk).length === 2 && sk.zuordnung[0].doppelt.name === 'Rother Gran Canaria' && sk.zuordnung[0].doppelt.grund === 'name' && sk.zuordnung[0].doppelt.n === 3 && sk.zuordnung[0].doppelt.m === 5 && sk.zuordnung[0].doppelt.neue === 2 && sk.zuordnung[1].doppelt === null, 'Doppelte erkannt (Groß/Klein, Leerzeichen, Bindestrich): 3 von 5, 2 neue');
+    ok(sk.zuordnung[0].wahl === 'skip' && sk.zuordnung[1].wahl === null && sk.zuordnung[2].doppelt.name === 'Allgäu' && sk.zuordnung[2].doppelt.neue === 0, 'Wahl je Eintrag, kein Gegenstück: keine Wahl');
+    const mg = FD.plane([L1, L2], D(), {}, neueId(), Object.assign({ dub: { 0: 'merge' } }, std));
+    ok(mg.buecher.zusammengefuehrt === 1 && mg.buecher.uebersprungen === 1 && mg.buecher.neu === 1 && FD.buecherText(mg) === '1 übersprungen, 1 zusammengeführt, 1 neu', 'Zusammenführen gewählt: ' + FD.buecherText(mg));
+    ok(mg.ergaenzen.length === 1 && mg.ergaenzen[0].id === 'x1' && mg.ergaenzen[0].touren.length === 2 && mg.ergaenzen[0].ordner === 'Kanaren' && mg.cover.some(c => c.id === 'x1') && mg.schon === 3, 'Zusammenführen ergänzt Buchtouren, Ordner und Titelbild');
+    const nach = anwenden([L1, L2], mg), x1 = nach.find(b => b.id === 'x1');
+    ok(x1.name === 'Rother Gran Canaria' && x1.touren.length === 5 && x1.touren.slice(0, 3).every((t, i) => t.title === L1.touren[i].title && t.km === L1.touren[i].km), 'nichts überschrieben: Name und vorhandene Buchtouren bleiben');
+    // Ordner und Titelbild des Geräts werden nie überschrieben
+    const mitO = buch('x1', 'Rother Gran Canaria', [0, 1, 2], { ordner: 'Meiner', cover: 1 });
+    const m2 = FD.plane([mitO], D(), { x1: true }, neueId(), { dub: { 0: 'merge' }, lokalPts: lp(mitO) });
+    ok(m2.ergaenzen[0].ordner === undefined && m2.cover.length === 0 && m2.konflikte.some(k => /Titelbild von „Rother Gran Canaria“: deines bleibt/.test(k)), 'vorhandener Ordner und Titelbild bleiben');
+    const nn = FD.plane([L1, L2], D(), {}, neueId(), Object.assign({ dub: { 0: 'neu', 2: 'neu' } }, std));
+    ok(nn.buecher.neu === 3 && nn.buecher.uebersprungen === 0 && nn.nNeu === 3 && nn.neu.every(x => x.buch.id !== 'x1' && x.buch.id !== 'y1') && new Set(nn.neu.map(x => x.buch.id)).size === 3, 'Trotzdem neu anlegen: eigene neue Kennungen');
+    ok(nn.neu[0].buch.touren.length === 5 && nn.zuordnung[0].art === 'neu' && nn.zuordnung[0].ziel === null && nn.zuordnung[0].wahl === 'neu', 'neu angelegtes Buch hat alle Buchtouren der Datei');
+    // zweimal importieren: Vorgabe ändert nichts, auch nach „Zusammenführen“
+    ok(FD.plane(anwenden([L1, L2], mg), D(), {}, neueId(), Object.assign({ lokalPts: lp(L1, L2) }, { standard: 'merge' })).nTouren === 0, 'nach Zusammenführen kommt beim zweiten Import nichts mehr dazu');
+    const dn = anwenden([L1, L2], sk);
+    ok(FD.plane(dn, D(), {}, neueId(), std).buecher.neu === 0, 'zweiter Import: Pyrenäen ist jetzt „doppelt“ und wird übersprungen');
+    // Randfälle
+    const leer = FD.plane([L1], datei(dateiBuch('k', 'Leer', [])), {}, neueId(), std);
+    ok(leer.buecher.neu === 1 && FD.doppelteAus(leer).length === 0, 'Buch ohne Buchtouren, kein Gegenstück: neu');
+    ok(FD.buecherText(FD.plane([], datei(), {}, neueId(), std)) === '' && FD.buecherText(null) === '', 'leere Datei: leerer Text');
+    const gleichK = FD.plane([L1], datei(dateiBuch('x1', 'Ganz anderer Name', [0, 1, 2])), {}, neueId(), std);
+    ok(gleichK.zuordnung[0].doppelt.grund === 'kennung' && gleichK.buecher.uebersprungen === 1, 'gleiche Kennung, anderer Name: Doppeltes');
+    const gleichKM = FD.plane([L1], datei(dateiBuch('x1', 'Ganz anderer Name', [0, 1, 2, 3])), {}, neueId(), { dub: { 0: 'merge' }, lokalPts: lp(L1) });
+    ok(gleichKM.konflikte.some(k => /heißt in der Datei „Ganz anderer Name“ – dein Name bleibt/.test(k)) && gleichKM.ergaenzen[0].touren.length === 1, 'Name aus der Datei überschreibt nichts');
+    const gleichT = FD.plane([L1], datei(dateiBuch('x1', 'Rother Gran Canaria', [0, 1, 2], { faktor: 1.5 })), {}, neueId(), { dub: { 0: 'merge' }, lokalPts: lp(L1) });
+    ok(gleichT.nTouren === 0 && gleichT.konflikte.filter(k => /in der Datei .* bei dir/.test(k)).length === 3, 'gleicher Titel, andere Länge: nicht übernommen, aber ausdrücklich gemeldet (3 Unterschiede)');
+    const inh = FD.plane([L1], datei(dateiBuch('q', 'Völlig anders', [0, 1, 2, 3])), {}, neueId(), { standard: 'skip', lokalPts: lp(L1) });
+    ok(inh.zuordnung[0].doppelt.grund === 'inhalt' && inh.zuordnung[0].doppelt.n === 3 && inh.buecher.uebersprungen === 1, 'Doppeltes nach Inhalt (3 von 4)');
+    const unb = FD.plane([L1], D(), {}, neueId(), { dub: { 0: 'quatsch', 7: 'merge' }, standard: 'nix', lokalPts: lp(L1) });
+    ok(unb.zuordnung[0].wahl === 'merge', 'ungültige Wahl und Vorgabe: fällt auf das frühere Verhalten zurück (Name → zusammenführen)');
+    // zwei Bücher der Datei mit gleichem Namen
+    const zz = FD.plane([], datei(dateiBuch('a', 'Eins', alle), dateiBuch('b', 'eins', alle.concat([5]))), {}, neueId(), { standard: 'skip' });
+    ok(zz.buecher.neu === 1 && zz.buecher.uebersprungen === 1 && zz.zuordnung[1].doppelt.name === 'Eins', 'zweites Buch gleichen Namens in der Datei: Doppeltes zum ersten');
+    const zm = FD.plane([], datei(dateiBuch('a', 'Eins', alle), dateiBuch('b', 'eins', alle.concat([5]))), {}, neueId(), { dub: { 1: 'merge' } });
+    ok(zm.neu[0].buch.touren.length === 6 && zm.buecher.zusammengefuehrt === 1, 'Zusammenführen ins erste Buch der Datei ergänzt die sechste Buchtour');
+  }
+
   // ---------- Doppelte Bücher finden ----------
   const B1 = buch('b1', 'Rother Gran Canaria', alle), B2 = buch('b2', 'Rother Wanderführer Gran Canaria', alle.concat([5]));
   const B3 = buch('b3', 'Allgäu', [7, 8, 9]), B4 = buch('b4', 'rother  gran-canaria', []);
