@@ -152,7 +152,7 @@ public class CastBridge {
     private boolean ohneBildschirm(CastSession s) {
         try {
             CastDevice d = s.getCastDevice();
-            return d != null && !CastRegeln.zeigeGeraet(true, d.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT));
+            return d != null && !d.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT);
         } catch (Throwable t) { return false; }
     }
 
