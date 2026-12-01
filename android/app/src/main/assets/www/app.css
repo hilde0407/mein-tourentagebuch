@@ -579,6 +579,15 @@ button.cd{position:relative;cursor:pointer;font-weight:700}button.cd::after{cont
 .fu-circ{display:block;width:20px;height:20px;border:2px solid var(--edge);border-radius:50%}
 .fu-map{height:260px;margin:10px 0;border-radius:var(--r);overflow:hidden}
 .fu-kb .kpis{margin:8px 0}
+/* 2.38.0: Karte gewandert/offen je Buch */
+.fu-kmap{margin:4px 0 8px}
+.fu-kz{font-weight:700;margin:6px 0 2px}
+.fu-leg{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:0 0 4px;padding:0}
+.fu-leg li{display:flex;align-items:center;gap:6px}
+.fu-ld{display:block;width:16px;height:16px;border-radius:50%;box-sizing:border-box}
+.fu-ld.on{background:#2e7d32;border:3px solid #fff;box-shadow:0 0 0 1px var(--edge)}
+.fu-ld.off{background:#fff;border:3px solid #616161}
+.fu-kmap .fu-map{margin:6px 0}
 /* 2.11.0: Offline-Karten */
 .offmap{height:38vh;min-height:220px;margin:10px 0;border-radius:12px;overflow:hidden}
 .offline #off-belegt{margin:8px 0 6px;font-weight:600}

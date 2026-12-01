@@ -671,6 +671,22 @@ ok(F.berechne([], 1980, heute).status === 'keine_touren', 'ohne Touren');
   ok(F.BILD_MAX === 15 * 1024 * 1024, 'Titelbild: Größengrenze 15 MB');
 })();
 
+/* ---------- Wanderführer 2.38.0: Karte gewandert/offen je Buch ---------- */
+(function () {
+  const F = require(W + 'calc-fuehrer.js');
+  const b = { id: 'b1', name: 'B', touren: [
+    { id: 'a', title: 'A', la: 47.5, lo: 11.2 }, { id: 'c', title: 'C', la: 47.6, lo: 11.3 }, { id: 'd', title: 'D' },
+    { id: 'e', title: 'E', la: 0, lo: 0 }, { id: 'f', title: 'F', la: NaN, lo: 11 }, { id: 'g', title: 'G', la: '47.1', lo: 11 }, { id: 'h', title: 'H', la: 95, lo: 11 }] };
+  const st = { buecher: { b1: { touren: { a: ['t1', 't2'], d: ['t3'], c: [] } } } };
+  const k = F.buchKarte(b, st);
+  A.deepStrictEqual(k.punkte.map(p => [p.id, p.gewandert]), [['a', true], ['c', false]]); n++;
+  ok(k.gesamt === 7 && k.fertig === 2 && k.ohne === 5, 'Buchkarte: Zähler zählen alle Buchtouren, ohne Position fehlen nur auf der Karte');
+  A.deepStrictEqual(k.punkte[0].tour, ['t1', 't2']); n++;
+  const k0 = F.buchKarte({ id: 'x', touren: [] }, null); ok(k0.gesamt === 0 && k0.ohne === 0 && k0.punkte.length === 0, 'Buchkarte: leeres Buch');
+  const k1 = F.buchKarte(b, null); ok(k1.fertig === 0 && k1.punkte.every(p => !p.gewandert), 'Buchkarte: ohne Stand ist alles offen');
+  ok(F.gueltigePos(0.0001, 0) && !F.gueltigePos(0, 0) && !F.gueltigePos(null, 1) && !F.gueltigePos(91, 0) && !F.gueltigePos(0, 181), 'Position: gültig/ungültig');
+})();
+
 /* ---------- Wanderführer (2.4.0): Buchtouren lesen, Abgleich „folgt der Tour der Buchstrecke?“, Zwischenspeicher, Blöcke, Anzeige ---------- */
 const Fu = require(W + 'calc-fuehrer.js');
 let fseed = 11; const frnd = () => (fseed = (fseed * 1103515245 + 12345) % 2147483648) / 2147483648;

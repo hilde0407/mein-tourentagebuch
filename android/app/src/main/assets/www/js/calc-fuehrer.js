@@ -292,7 +292,22 @@
     return out;
   }
 
+  /** 2.38.0: Karte eines Buchs. Je Buchtour der Startpunkt (la/lo aus den Buchdaten); gewandert, wenn dem Stand nach eine eigene Tour folgt.
+      Buchtouren ohne gültige Position fehlen auf der Karte und zählen in `ohne`. → {punkte: [{id, title, la, lo, gewandert, tour}], ohne, fertig, gesamt}
+      (fertig/gesamt zählen alle Buchtouren des Buchs, auch die ohne Position; tour = jüngste folgende Tour, falls schon im Stand). */
+  const gueltigePos = (la, lo) => typeof la === 'number' && typeof lo === 'number' && isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0);
+  function buchKarte(b, st) {
+    const s = st && st.buecher && st.buecher[b.id] || { touren: {} }, punkte = []; let ohne = 0, fertig = 0;
+    for (const bt of (b && b.touren) || []) {
+      const ids = s.touren[bt.id] || [], gew = ids.length > 0;
+      if (gew) fertig++;
+      if (!gueltigePos(bt.la, bt.lo)) { ohne++; continue; }
+      punkte.push({ id: bt.id, title: bt.title, la: bt.la, lo: bt.lo, gewandert: gew, tour: gew ? ids : [] });
+    }
+    return { punkte, ohne, fertig, gesamt: ((b && b.touren) || []).length };
+  }
+
   const api = { VERSION, VOLL, voll, R_BUCH, ANTEIL_BUCH, R_TOUR, ANTEIL_TOUR, MAX_BUCH, MAX_TOUR, lies, titel, laenge, aufstieg, duenne, packe, entpacke, umrandung, buchtour, natuerlich, istBild, bildWahl, bildTyp, BILD_MAX, vorbereiten, nah, abdeckung,
-    vergleiche, nahe, zaehlt, sig, leer, sauber, zeichen, setze, raeume, stand, rechne, fuerTour, prozent, ansicht };
+    vergleiche, nahe, zaehlt, sig, leer, sauber, zeichen, setze, raeume, stand, rechne, fuerTour, prozent, ansicht, buchKarte, gueltigePos };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fuehrer = api;
 })(typeof window !== 'undefined' ? window : globalThis);

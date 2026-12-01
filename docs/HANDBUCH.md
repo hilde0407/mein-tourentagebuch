@@ -563,6 +563,7 @@ Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und eine
 
 * **Gewanderte Buchtouren** tragen einen Haken und zeigen „gewandert am 22.11.2026“; ein Tipp führt zu deiner Tour. Gibt es mehrere, zählt die jüngste („+1 weitere“).
 * **Offene Buchtouren** („offen · 5,0 km · ↑ 189 m“) zeigen auf Tipp die **Strecke auf einer Karte** mit dem Knopf **Als Planung übernehmen**; daraus wird eine geplante Tour (Herkunft „Wanderführer“).
+* **Buchtouren auf der Karte** (ab 2.38.0, Knopf im aufgeklappten Buch) zeigt alle Buchtouren des Buchs als Punkte am Startpunkt: **gewandert** gefüllt grün, **offen** als grauer Umriss. Darüber stehen „4 von 7 gewandert“ und die Legende. Ein Tipp auf einen gewanderten Punkt öffnet deine Tour, ein Tipp auf einen offenen die Buchtour (mit **Als Planung übernehmen**). Die Karte passt sich dem Buch an. Hat eine Buchtour keine Position (zum Beispiel aus einer alten Sicherung), fehlt sie auf der Karte und „n ohne Position“ steht darunter.
 * **Filter** **Alle**, **Offen**, **Gewandert**, die **Suche** über Buch- und Tourtitel und die Reihenfolge **Buchreihenfolge** oder **Nach Strecke**.
 * **Titelbild ändern** wählt ein Bild aus der Galerie oder aus einer Datei. Die App lädt keine Titelbilder aus dem Netz (Rechte der Verlage); das Bild wird auf etwa 400 Pixel verkleinert.
 * **Aktionen …** bietet **Umbenennen …**, **Titelbild ändern …**, **Titelbild entfernen**, **GPX-Dateien hinzufügen …** und **Buch löschen …** (rot; deine Touren bleiben).
@@ -1358,3 +1359,4 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.36.2** | Streamen nur auf Geräte mit Bildschirm (keine Lautsprecher in der Auswahl) |
 | **2.36.3** | Streamen: kein „Telefon“ mehr in der Geräteauswahl (nur echte Fernseher) |
 | **2.37.0** | Wanderführer importieren: Vorschau „Mögliche Doppelte“ mit Überspringen, Zusammenführen oder Trotzdem neu anlegen |
+| **2.38.0** | Wanderführer: Karte „Buchtouren auf der Karte“ je Buch (gewandert gefüllt grün, offen Umriss grau, mit Legende und Zähler) |

@@ -3291,6 +3291,59 @@ def fz_datei(pg, buecher):
         b.ordner ? { ordner: b.ordner } : {}, { touren: b.idx.map((i, k) => ({ id: 't' + k, ord: k, title: 'Fantasietour ' + String(i).padStart(2, '0'), km: 4 + i, up: 100, f: '', pts: Fuehrer.packe(L(i)) })) })) };
       window.__pick = [{ name: 'fuehrer.json', url: URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' })) }]; }""", [buecher, FZ_LIN])
 
+def fuehrer_2380(pg):
+    """2.38.0: Karte gewandert/offen je Buch: Zähler, Legende, „n ohne Position“, Tippen auf Punkte, 390 px, hell und dunkel."""
+    bad = []
+    pg.evaluate("async () => { for (const k of ['guides', 'guideMatch']) await DB.del('kv', k); }")
+    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    try:
+        pg.evaluate("""async lin => { const L = eval(lin), m = i => { const p = L(i); return { id: 't' + i, ord: i, title: 'Kartentour ' + String(i).padStart(2, '0'), km: 4 + i, up: 100, la: i === 4 ? undefined : p[0].lat, lo: i === 4 ? undefined : p[0].lon, bb: Fuehrer.umrandung(p), n: p.length, f: '' }; };
+          await DB.kvSet('guidepts:fkbuch001', Object.fromEntries([0, 1, 2, 3, 4].map(i => ['t' + i, Fuehrer.packe(L(i))])));
+          await Buecher.aendere(l => { l.push({ id: 'fkbuch001', name: 'Karten-Buch', created: 1, next: 5, cover: 0, touren: [0, 1, 2, 3, 4].map(m) }); return l; });
+          Buecher.ui.offen.clear(); Buecher.ui.offen.add('fkbuch001'); Buecher.ui.karte.clear(); Buecher.ui.filter = 'alle'; Buecher.ui.suche = '';
+          let t0 = 1747000000000;
+          for (const i of [1, 3]) await Tours.add({ name: 'Eigene Kartenrunde ' + i, sport: 'hike', src: 'file', force: true, pts: L(i).map((p, k) => ({ lat: p.lat, lon: p.lon, ele: p.ele, t: t0 + i * 1e7 + k * 20000 })) }); }""", FZ_LIN)
+        go(pg, "#/fuehrer", ".fu-book"); sync_fertig()
+        card = pg.locator(".fu-book[data-id='fkbuch001']")
+        assert "2 von 5 gewandert" in card.locator(".fu-sub").inner_text()
+        assert card.locator(".fu-kmap").count() == 0, "Karte nur auf Wunsch"
+        btn = card.locator("[data-a=map]"); assert btn.get_attribute("aria-expanded") == "false" and btn.inner_text() == "Buchtouren auf der Karte"
+        btn.click(); pg.wait_for_selector(".fu-kmap .fu-bmap.leaflet-container")
+        pg.wait_for_function("(document.querySelector('.fu-bmap') || {})._karte && document.querySelector('.fu-bmap')._karte.marker.length === 4", timeout=15000); pg.wait_for_timeout(500)
+        k = card.locator(".fu-kmap")
+        assert k.locator(".fu-kz").inner_text() == "2 von 5 gewandert", k.locator(".fu-kz").inner_text()
+        assert [x.strip() for x in k.locator(".fu-leg li").all_inner_texts()] == ["gewandert", "offen"]
+        assert k.locator(".fu-kohne").inner_text() == "1 ohne Position"
+        fills = pg.evaluate("document.querySelector('.fu-bmap')._karte.marker.map(x => x.mk.options.fillColor).sort()")
+        assert fills.count("#2e7d32") == 2 and fills.count("#fff") == 2, fills
+        assert pg.evaluate("(() => { const k = document.querySelector('.fu-bmap')._karte, sz = k.map.getSize(); return k.marker.every(x => { const q = k.map.latLngToContainerPoint(x.mk.getLatLng()); return q.x >= 0 && q.x <= sz.x && q.y >= 0 && q.y <= sz.y; }); })()"), "fitBounds: alle Punkte im Ausschnitt"
+        assert pg.viewport_size["width"] == 390 and not pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"), "390 px: kein Querrollen"
+        for sch in ("light", "dark"):
+            pg.emulate_media(color_scheme=sch); pg.wait_for_timeout(200)
+            assert pg.evaluate("(() => { const s = getComputedStyle(document.querySelector('.fu-ld.on')); return s.backgroundColor })()") == "rgb(46, 125, 50)", sch
+            assert pg.evaluate("(() => { const e = document.querySelector('.fu-leg'); return e.getBoundingClientRect().right <= innerWidth })()"), sch
+        pg.emulate_media(color_scheme="light")
+        bad += ["Karte je Buch: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (390, 100)))]
+        # Tippen auf einen offenen Punkt: Buchtour (Blatt mit „Als Planung übernehmen“); auf einen gewanderten: die Tour
+        go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); 
+        pg.wait_for_function("(document.querySelector('.fu-bmap') || {})._karte && document.querySelector('.fu-bmap')._karte.marker.length === 4", timeout=15000)
+        pg.evaluate("document.querySelector('.fu-bmap')._karte.marker.find(x => !x.gewandert).mk.fire('click')")
+        pg.wait_for_selector("#fu-plan"); assert "Kartentour" in pg.inner_text(".sheet"), "offener Punkt öffnet die Buchtour"
+        pg.keyboard.press("Escape"); pg.evaluate("document.querySelector('.sheet-back') && document.querySelector('.sheet-back').click()"); pg.wait_for_timeout(300)
+        pg.evaluate("document.querySelector('.fu-bmap')._karte.marker.find(x => x.gewandert).mk.fire('click')")
+        pg.wait_for_function("location.hash.startsWith('#/tour/')"); 
+        # Zu: Karte wieder aus
+        go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.locator(".fu-book[data-id='fkbuch001'] [data-a=map]").click(); pg.wait_for_selector(".fu-kmap", state="detached")
+        assert pg.locator(".fu-book[data-id='fkbuch001'] [data-a=map]").get_attribute("aria-expanded") == "false"
+        # Buch ohne Position: Hinweis statt Karte
+        pg.evaluate("async () => { await Buecher.aendere(l => { l[l.length - 1].touren.forEach(t => { delete t.la; delete t.lo; }); return l; }); Buecher.ui.karte.add('fkbuch001'); }")
+        go(pg, "#/fuehrer", ".fu-book"); sync_fertig()
+        k = pg.locator(".fu-book[data-id='fkbuch001'] .fu-kmap"); assert k.locator(".fu-bmap").count() == 0 and "Keine Buchtour mit Position" in k.inner_text() and "5 ohne Position" in k.inner_text(), k.inner_text()
+    finally:
+        pg.evaluate("async () => { await Buecher.aendere(l => l.filter(b => b.id !== 'fkbuch001')); await DB.del('kv', 'guidepts:fkbuch001'); Buecher.ui.karte.clear(); for (const t of await Tours.list()) if (/^Eigene Kartenrunde/.test(t.name)) await Tours.remove(t.id, { stein: false }); }")
+    return bad
+
+
 def fuehrer_2370(pg):
     """2.37.0: Import-Vorschau „Mögliche Doppelte“ (Wanderführer): je Buch Überspringen (Vorgabe) / Zusammenführen / Trotzdem neu anlegen, Zähler „n übersprungen, n zusammengeführt, n neu“,
     Bedienung bei 390 px (kein Querrollen, Tippflächen, Tastatur, Fokus-Falle), nichts geht verloren."""
@@ -7206,7 +7259,7 @@ def main():
         video_2120(pg)
         tb_bad = teilen_2130(pg)
         st_bad = statistik_2130(pg) + statkacheln_2330(pg)
-        fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
+        fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg) + fuehrer_2380(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
         ab_bad = abgleich_2180(pg)

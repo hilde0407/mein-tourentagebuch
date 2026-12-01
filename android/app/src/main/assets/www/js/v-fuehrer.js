@@ -9,7 +9,7 @@
 const Buecher = {
   KEY: 'guides', COVER_PX: 400,
   _q: Promise.resolve(), _run: null, _neu: false, _hoerer: new Set(), coverMem: {},
-  ui: { filter: 'alle', suche: '', sort: 'buch', offen: new Set() },      // Zustand der Seite (nur im Speicher)
+  ui: { filter: 'alle', suche: '', sort: 'buch', offen: new Set(), karte: new Set() },      // Zustand der Seite (nur im Speicher)
 
   /* ---------- Speicher ---------- */
   async liste() {
@@ -691,8 +691,37 @@ Views['/fuehrer'] = async root => {
       h('span', { class: 'li-i' }, h('span', { class: 'fu-circ', 'aria-hidden': 'true' })),
       h('span', { class: 'li-t' }, h('b', null, bt.title), h('small', null, 'offen · ' + Buecher.zahlen(bt))));
   }
+  const karten = new Map();      // 2.38.0: Buch-Id → Karte (nur offene Bücher mit eingeschalteter Karte); wird bei jedem Neuzeichnen abgebaut und neu aufgebaut
+  function kartenAb() { karten.forEach(m => MapKit.abbauen(m)); karten.clear(); }
+  /** 2.38.0: Karte „gewandert/offen“ eines Buchs: Zähler, Legende, Hinweis „n ohne Position“, Punkte antippbar (gewandert: Tour, offen: Buchtour). */
+  function buchKarte(b) {
+    const k = Fuehrer.buchKarte(b, st), mapEl = h('div', { class: 'map fu-map fu-bmap', 'data-b': b.id, role: 'img', 'aria-label': 'Karte der Buchtouren von „' + b.name + '“' });
+    const box = h('div', { class: 'fu-kmap', 'data-b': b.id },
+      h('p', { class: 'fu-kz' }, k.fertig + ' von ' + k.gesamt + ' gewandert'),
+      h('ul', { class: 'fu-leg', 'aria-label': 'Legende' }, h('li', null, h('span', { class: 'fu-ld on', 'aria-hidden': 'true' }), 'gewandert'), h('li', null, h('span', { class: 'fu-ld off', 'aria-hidden': 'true' }), 'offen')),
+      k.punkte.length ? mapEl : h('p', { class: 'muted small fu-kleer' }, 'Keine Buchtour mit Position.'),
+      k.ohne ? h('p', { class: 'muted small fu-kohne' }, k.ohne + ' ohne Position') : null);
+    if (k.punkte.length) requestAnimationFrame(() => {
+      if (gone || !mapEl.isConnected) return;
+      try {
+        const m = MapKit.create(mapEl); karten.set(b.id, m);
+        const tm = tourMap(), ll = [], mks = []; mapEl._karte = { map: m, marker: mks };      // mapEl._karte: für Tests (Punkte liegen auf Canvas)
+        k.punkte.forEach(p => {
+          const mk = L.circleMarker([p.la, p.lo], p.gewandert ? { radius: 10, weight: 3, color: '#fff', fillColor: '#2e7d32', fillOpacity: 1 } : { radius: 10, weight: 3, color: '#616161', fillColor: '#fff', fillOpacity: 0.9 }).addTo(m);
+          mk.on('click', () => {
+            const t = p.gewandert ? p.tour.map(id => tm[id]).filter(Boolean).sort((x, y) => (y.start || 0) - (x.start || 0))[0] : null;
+            if (t) Nav.go('/tour/' + t.id); else { const bt = b.touren.find(x => x.id === p.id); if (bt) Buecher.karte(b, bt); }
+          });
+          mks.push({ id: p.id, gewandert: p.gewandert, mk }); ll.push([p.la, p.lo]);
+        });
+        const fit = () => { if (MapKit.lebt(m)) { m.invalidateSize(); ll.length === 1 ? m.setView(ll[0], 13) : m.fitBounds(ll, { padding: [24, 24] }); } };
+        fit(); setTimeout(fit, 300);
+      } catch (e) { mapEl.append(h('p', { class: 'muted' }, 'Die Karte lässt sich nicht zeigen.')); }
+    });
+    return box;
+  }
   function drawList() {
-    list.innerHTML = '';
+    kartenAb(); list.innerHTML = '';
     if (!buecher.length) { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
       actions: [h('button', { class: 'btn pri', id: 'fu-add2', onclick: () => Buecher.anlegen(null, reload) }, 'Buch anlegen')] })); return; }
     const v = Fuehrer.ansicht(buecher, st, { filter: U.filter, suche: U.suche, sort: U.sort }), suche = U.suche.trim() !== '';
@@ -708,7 +737,9 @@ Views['/fuehrer'] = async root => {
         sec.append(h('div', { class: 'fu-body', id: 'fu-b-' + b.id },
           h('div', { class: 'fu-acts' },
             h('button', { class: 'btn sm', 'data-a': 'cover', onclick: () => Buecher.waehleCover(b, reload) }, b.cover ? 'Titelbild ändern' : 'Titelbild wählen'),
-            h('button', { class: 'btn sm', 'data-a': 'manage', onclick: () => verwalten(b) }, 'Aktionen …')),
+            h('button', { class: 'btn sm', 'data-a': 'manage', onclick: () => verwalten(b) }, 'Aktionen …'),
+            h('button', { class: 'btn sm', 'data-a': 'map', 'aria-expanded': U.karte.has(b.id) ? 'true' : 'false', onclick: () => { if (U.karte.has(b.id)) U.karte.delete(b.id); else U.karte.add(b.id); drawList(); } }, 'Buchtouren auf der Karte')),
+          U.karte.has(b.id) ? buchKarte(b) : null,
           UI.list(touren.map(bt => row(b, bt)))));
       }
       list.append(sec);
@@ -745,7 +776,7 @@ Views['/fuehrer'] = async root => {
       mtKonto ? h('button', { class: 'btn', id: 'fu-mt', onclick: () => Buecher.ausMt(reload) }, 'Aus Meine Touren holen') : null)], { id: 'fu-xfer' });
   body.append(sum, sync, nm, dp, ctl, list, xfer);
   drawAll(); start(); drawDoppelt();
-  return () => { gone = true; Buecher._hoerer.delete(hoerer); };
+  return () => { gone = true; kartenAb(); Buecher._hoerer.delete(hoerer); };
 };
 
 /* ---------- Startseite: eine ruhige Zeile ---------- */
