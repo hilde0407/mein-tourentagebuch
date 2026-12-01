@@ -34,12 +34,12 @@ ok('addJavascriptInterface(cast, "MTCast")' in main and "cast.init()" in main an
 ok("OPTIONS_PROVIDER_CLASS_NAME" in manifest and "de.tourentagebuch.app.CastOptionsProvider" in manifest, "Manifest: Cast-Optionen")
 ok("CHANGE_WIFI_MULTICAST_STATE" in manifest, "Manifest: Multicast für die Gerätesuche")
 ok("MTCastTheme" in styles and "Theme.AppCompat" in styles and "MTCastTheme" in bridge, "Theme für die Geräteauswahl (AppCompat-Kontext)")
-ok("ContextThemeWrapper" in bridge and "MediaRouteChooserDialog" in bridge and "Theme_AppCompat_Light_NoActionBar" in bridge, "Geräteauswahl mit Theme-Kontext und Rückfall")
+ok("ContextThemeWrapper" in bridge and "CastGeraeteDialog" in bridge and "MediaRouteChooserDialog" in lies(R / "android/app/src/main/java/de/tourentagebuch/app/CastGeraeteDialog.java") and "Theme_AppCompat_Light_NoActionBar" in bridge, "Geräteauswahl mit Theme-Kontext und Rückfall")
 ok("DEFAULT_MEDIA_RECEIVER_APPLICATION_ID" in opts and "setResumeSavedSession(false)" in opts and "setStopReceiverApplicationWhenEndingSession(true)" in opts, "Standard-Medienempfänger, keine Wiederaufnahme")
 for dep in ("play-services-cast-framework:21.5.0", "androidx.mediarouter:mediarouter:1.7.0", "androidx.appcompat:appcompat:1.7.0", "kotlin-bom:1.8.22"):
     ok(dep in gradle, "Gradle: " + dep)
 ok(re.search(r"^android\.useAndroidX=true", props, re.M), "AndroidX an")
-ok("versionName '2.36.1'" in gradle and "versionCode 111" in gradle, "Version in build.gradle")
+ok("versionName '2.36.2'" in gradle and "versionCode 112" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.78.1"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 
@@ -81,6 +81,8 @@ ok(v.startswith("# 2.36.0") and "Nicht auf einem Gerät geprüft" in v and "Test
 ok("tabelle.ersetzen(" in bridge and "server.vergessen(" in bridge and "ungueltig:zuviele" in bridge and "castFenster" in show and "freigeben(JSON.stringify(castFenster()))" in show, "2.36.1: Fenster statt aller Fotos, ersetzen")
 ok(not re.search(r"list\.forEach\(p => \{ if \(castFoto", show), "2.36.1: nie die ganze Liste freigeben")
 ok("2.36.1" in lies(R / "README.md") and "| **2.36.1** |" in lies(R / "docs/HANDBUCH.md") and lies(R / "docs/versionen/2.36.1.md").startswith("# 2.36.1") and "Nicht auf einem Gerät geprüft" in lies(R / "docs/versionen/2.36.1.md"), "2.36.1: README, Handbuch, Versionsnotiz")
+ok("2.36.2" in lies(R / "README.md") and "| **2.36.2** |" in lies(R / "docs/HANDBUCH.md") and lies(R / "docs/versionen/2.36.2.md").startswith("# 2.36.2") and "Nicht auf einem Gerät geprüft" in lies(R / "docs/versionen/2.36.2.md"), "2.36.2: README, Handbuch, Versionsnotiz")
+ok("CAPABILITY_VIDEO_OUT" in bridge and "kein-bildschirm" in bridge and "endCurrentSession" in bridge and "kein-bildschirm" in show and "CastGeraeteDialog" in bridge and "onFilterRoutes" in lies(R / "android/app/src/main/java/de/tourentagebuch/app/CastGeraeteDialog.java"), "2.36.2: Bildschirm-Prüfung nach dem Verbinden, gefilterte Auswahl, Meldung")
 ok("2.36.0" in lies(R / "README.md") and "| **2.36.0** |" in lies(R / "docs/HANDBUCH.md") and "Regeln 15 bis 19" in lies(R / "docs/LEITFADEN-BEGRIFFE.md"), "README, Handbuch, Leitfaden nennen 2.36.0")
 ok("CastRegelnCheck" in lies(R / ".github/workflows/android.yml") and "test_cast_2360.py" in lies(R / ".github/workflows/android.yml"), "CI ruft die Prüfungen auf")
 print("test_cast_2360: ok")

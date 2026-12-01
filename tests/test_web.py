@@ -6410,6 +6410,9 @@ def cast_2360(pg):
             assert p.inner_text(".sh-note").startswith("Kein Heimnetz-WLAN gefunden"), (wo, p.inner_text(".sh-note"))
             p.evaluate("MTCast._ret = 'adresse:server'; document.getElementById('sh-prv').click()"); p.wait_for_timeout(100)
             assert "Foto-Server" in p.inner_text(".sh-note") and "nicht gestartet" in p.inner_text(".sh-note")
+            # 2.36.2: Gerät ohne Bildschirm (Lautsprecher): ruhiger Hinweis, Knopf zurück auf „aus“
+            p.evaluate("MTCast._e({ zustand: 'fehler', geraet: '', fehler: 'kein-bildschirm', detail: '' })"); p.wait_for_timeout(100)
+            assert p.inner_text(".sh-note") == "Dieses Gerät hat keinen Bildschirm. Wähle einen Fernseher." and p.get_attribute("#sh-cast", "aria-pressed") == "false", (wo, p.inner_text(".sh-note"))
             p.evaluate("MTCast._ret = 'ok'; MTCast._e({ zustand: 'verbunden', geraet: 'Wohnzimmer', fehler: 'laden', detail: 'S2100/E905/<LOAD_FAILED>' })")
             n = p.inner_text(".sh-note")
             assert "(Code: S2100/E905/LOAD_FAILED)" in n and "selben WLAN" in n and "<" not in n, (wo, n)

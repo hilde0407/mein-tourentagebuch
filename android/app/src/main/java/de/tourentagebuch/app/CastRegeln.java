@@ -15,6 +15,20 @@ import java.util.Random;
 final class CastRegeln {
     private CastRegeln() {}
 
+    // ---------------------------------------------------------------- Bildschirm (2.36.2)
+
+    /** Bit „Bildschirm vorhanden“ (CastDevice.CAPABILITY_VIDEO_OUT = 1): reine Lautsprecher (Nest, Google Home, Audio-Gruppen) haben es nicht. */
+    static final int VIDEO_OUT = 1;
+
+    /** Hat ein Gerät mit diesen Fähigkeits-Bits einen Bildschirm? */
+    static boolean hatBildschirm(int faehigkeiten) { return (faehigkeiten & VIDEO_OUT) != 0; }
+
+    /**
+     * Soll ein Gerät in der Auswahl stehen? Ein Gerät, dessen Fähigkeiten nicht lesbar sind (kein Cast-Gerät in den Zusatzdaten der Route),
+     * wird nicht versteckt (lieber ein Gerät zu viel als keins); ein bekanntes Gerät nur mit Bildschirm.
+     */
+    static boolean zeigeGeraet(boolean bekannt, boolean bildschirm) { return !bekannt || bildschirm; }
+
     // ---------------------------------------------------------------- Adresse
 
     /** Vierteilige IPv4-Adresse in Zahlen; null, wenn es keine ist (nur Ziffern, je Teil 0–255, kein Leerzeichen). */

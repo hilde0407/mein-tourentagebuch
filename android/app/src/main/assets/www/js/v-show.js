@@ -107,7 +107,7 @@ const Show = {
       else if (z === 'fehler') {
         castAn = false; castFrei = false; castUi('aus');
         const grund = String(d.detail || '').replace(/[^A-Za-z0-9_$]/g, '').slice(0, 60);
-        castNote(d.fehler === 'verbinden' ? 'Verbindung zum Fernseher nicht möglich' : grund ? `Streamen auf den Fernseher ist auf diesem Gerät nicht möglich. (Grund: ${grund})` : 'Streamen auf den Fernseher ist auf diesem Gerät nicht möglich.');
+        castNote(d.fehler === 'kein-bildschirm' ? 'Dieses Gerät hat keinen Bildschirm. Wähle einen Fernseher.' : d.fehler === 'verbinden' ? 'Verbindung zum Fernseher nicht möglich' : grund ? `Streamen auf den Fernseher ist auf diesem Gerät nicht möglich. (Grund: ${grund})` : 'Streamen auf den Fernseher ist auf diesem Gerät nicht möglich.');
       } else { const war = castAn; castAn = false; castFrei = false; castSeq++; castGeraet = ''; castUi('aus'); if (war && !closed) castNote('Fernseher getrennt', 4000); }
     };
     const castEvt = e => castStatus((e && e.detail) || {});

@@ -8,9 +8,9 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
 import androidx.appcompat.view.ContextThemeWrapper;
-import androidx.mediarouter.app.MediaRouteChooserDialog;
 import androidx.mediarouter.media.MediaRouteSelector;
 
+import com.google.android.gms.cast.CastDevice;
 import com.google.android.gms.cast.CastMediaControlIntent;
 import com.google.android.gms.cast.MediaInfo;
 import com.google.android.gms.cast.MediaLoadRequestData;
@@ -148,7 +148,24 @@ public class CastBridge {
         return CastRegeln.ladeDetail(code, text, ec, er, idle);
     }
 
+    /** 2.36.2 Zweite Sicherung: Ein Gerät ohne Bildschirm (reiner Lautsprecher) bekommt keine Fotos; Sitzung sofort beenden und melden. */
+    private boolean ohneBildschirm(CastSession s) {
+        try {
+            CastDevice d = s.getCastDevice();
+            return d != null && !CastRegeln.zeigeGeraet(true, d.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT));
+        } catch (Throwable t) { return false; }
+    }
+
     private void verbunden(CastSession s) {
+        if (ohneBildschirm(s)) {
+            connected = false;
+            geraet = "";
+            sitzungEnde();
+            AppLog.log("Cast: Gerät ohne Bildschirm, Sitzung beendet");
+            try { sm.endCurrentSession(true); } catch (Throwable t) { AppLog.log("Cast: Beenden " + CastRegeln.fehlerText(t)); }
+            melde("fehler", "", "kein-bildschirm");
+            return;
+        }
         connected = true;
         String n = "";
         try { if (s.getCastDevice() != null && s.getCastDevice().getFriendlyName() != null) n = s.getCastDevice().getFriendlyName(); } catch (Throwable t) { /* Name ist nur Anzeige */ }
@@ -212,7 +229,7 @@ public class CastBridge {
      */
     private void auswahl(int themeRes) {
         final Context ctx = new ContextThemeWrapper(act, themeRes);
-        MediaRouteChooserDialog d = new MediaRouteChooserDialog(ctx);
+        CastGeraeteDialog d = new CastGeraeteDialog(ctx);      // 2.36.2: ohne reine Lautsprecher
         MediaRouteSelector sel = cast.getMergedSelector();
         if (sel == null) sel = new MediaRouteSelector.Builder().addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID)).build();
         d.setRouteSelector(sel);

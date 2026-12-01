@@ -154,6 +154,11 @@ public class CastRegelnCheck {
         check(CastRegeln.klassenname(new IllegalStateException("x")).equals("IllegalStateException") && CastRegeln.fehlerText(new RuntimeException("a\nb")).equals("RuntimeException: a b"), "Ausnahme-Texte");
         check(CastRegeln.klein("Tour\nA\tB", 50).equals("Tour A B") && CastRegeln.klein(null, 5).isEmpty() && CastRegeln.klein("abcdefgh", 5).equals("abcde"), "Titel bereinigen");
 
+        // ---- 2.36.2: nur Geräte mit Bildschirm
+        check(CastRegeln.hatBildschirm(1) && CastRegeln.hatBildschirm(1 | 4 | 2) && !CastRegeln.hatBildschirm(4) && !CastRegeln.hatBildschirm(4 | 32) && !CastRegeln.hatBildschirm(0), "Bildschirm = Bit VIDEO_OUT");
+        check(CastRegeln.zeigeGeraet(true, true) && !CastRegeln.zeigeGeraet(true, false) && CastRegeln.zeigeGeraet(false, false), "Auswahl: Bildschirm ja, Lautsprecher nein, Unbekanntes bleibt");
+        check(CastRegeln.status("fehler", "", "kein-bildschirm").contains("\"fehler\":\"kein-bildschirm\""), "Fehlerart kein-bildschirm");
+
         System.out.println("CastRegelnCheck ok");
     }
 }
