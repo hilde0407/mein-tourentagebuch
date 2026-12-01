@@ -24,10 +24,26 @@ final class CastRegeln {
     static boolean hatBildschirm(int faehigkeiten) { return (faehigkeiten & VIDEO_OUT) != 0; }
 
     /**
-     * Soll ein Gerät in der Auswahl stehen? Ein Gerät, dessen Fähigkeiten nicht lesbar sind (kein Cast-Gerät in den Zusatzdaten der Route),
-     * wird nicht versteckt (lieber ein Gerät zu viel als keins); ein bekanntes Gerät nur mit Bildschirm.
+     * 2.36.3 Soll eine Route in der Auswahl stehen? Nie das Gerät selbst (standard: eingebaute Route „Telefon“), nie eines ohne lesbare Cast-Angaben
+     * (bekannt = false) und nie eines ohne Bildschirm.
      */
-    static boolean zeigeGeraet(boolean bekannt, boolean bildschirm) { return !bekannt || bildschirm; }
+    static boolean zeigeRoute(boolean standard, boolean bekannt, boolean bildschirm) { return !standard && bekannt && bildschirm; }
+
+    /** Alte Regel (bis 2.36.2) als Rückfall: Unbekanntes bleibt, Bekanntes nur mit Bildschirm, das Gerät selbst nie. */
+    static boolean zeigeGeraet(boolean standard, boolean bekannt, boolean bildschirm) { return !standard && (!bekannt || bildschirm); }
+
+    /**
+     * Welche Routen der Liste bleiben? Streng nach zeigeRoute; bliebe dabei keine übrig (z. B. weil die Cast-Angaben auf diesem Gerät nie lesbar sind),
+     * gilt der Rückfall zeigeGeraet, damit immer ein Gerät wählbar ist. Das Gerät selbst bleibt auch dann draußen.
+     */
+    static boolean[] behalten(boolean[] standard, boolean[] bekannt, boolean[] bildschirm) {
+        int n = standard.length;
+        boolean[] r = new boolean[n];
+        boolean irgendeine = false;
+        for (int i = 0; i < n; i++) { r[i] = zeigeRoute(standard[i], bekannt[i], bildschirm[i]); irgendeine |= r[i]; }
+        if (!irgendeine) for (int i = 0; i < n; i++) r[i] = zeigeGeraet(standard[i], bekannt[i], bildschirm[i]);
+        return r;
+    }
 
     // ---------------------------------------------------------------- Adresse
 

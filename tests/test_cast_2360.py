@@ -39,7 +39,7 @@ ok("DEFAULT_MEDIA_RECEIVER_APPLICATION_ID" in opts and "setResumeSavedSession(fa
 for dep in ("play-services-cast-framework:21.5.0", "androidx.mediarouter:mediarouter:1.7.0", "androidx.appcompat:appcompat:1.7.0", "kotlin-bom:1.8.22"):
     ok(dep in gradle, "Gradle: " + dep)
 ok(re.search(r"^android\.useAndroidX=true", props, re.M), "AndroidX an")
-ok("versionName '2.36.2'" in gradle and "versionCode 112" in gradle, "Version in build.gradle")
+ok("versionName '2.36.3'" in gradle and "versionCode 113" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.78.1"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 
@@ -83,6 +83,9 @@ ok(not re.search(r"list\.forEach\(p => \{ if \(castFoto", show), "2.36.1: nie di
 ok("2.36.1" in lies(R / "README.md") and "| **2.36.1** |" in lies(R / "docs/HANDBUCH.md") and lies(R / "docs/versionen/2.36.1.md").startswith("# 2.36.1") and "Nicht auf einem Gerät geprüft" in lies(R / "docs/versionen/2.36.1.md"), "2.36.1: README, Handbuch, Versionsnotiz")
 ok("2.36.2" in lies(R / "README.md") and "| **2.36.2** |" in lies(R / "docs/HANDBUCH.md") and lies(R / "docs/versionen/2.36.2.md").startswith("# 2.36.2") and "Nicht auf einem Gerät geprüft" in lies(R / "docs/versionen/2.36.2.md"), "2.36.2: README, Handbuch, Versionsnotiz")
 ok("CAPABILITY_VIDEO_OUT" in bridge and "kein-bildschirm" in bridge and "endCurrentSession" in bridge and "kein-bildschirm" in show and "CastGeraeteDialog" in bridge and "onFilterRoutes" in lies(R / "android/app/src/main/java/de/tourentagebuch/app/CastGeraeteDialog.java"), "2.36.2: Bildschirm-Prüfung nach dem Verbinden, gefilterte Auswahl, Meldung")
+ok("2.36.3" in lies(R / "README.md") and "| **2.36.3** |" in lies(R / "docs/HANDBUCH.md") and "Nicht auf einem Gerät geprüft" in lies(R / "docs/versionen/2.36.3.md") and "Küche" in lies(R / "docs/versionen/2.36.3.md"), "2.36.3: README, Handbuch, Versionsnotiz")
+_dlg = lies(R / "android/app/src/main/java/de/tourentagebuch/app/CastGeraeteDialog.java")
+ok("isDefault()" in _dlg and "CastRegeln.behalten" in _dlg and "static boolean zeigeRoute" in lies(R / "android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java"), "2.36.3: Gerät selbst ausgeblendet, Rückfall")
 ok("2.36.0" in lies(R / "README.md") and "| **2.36.0** |" in lies(R / "docs/HANDBUCH.md") and "Regeln 15 bis 19" in lies(R / "docs/LEITFADEN-BEGRIFFE.md"), "README, Handbuch, Leitfaden nennen 2.36.0")
 ok("CastRegelnCheck" in lies(R / ".github/workflows/android.yml") and "test_cast_2360.py" in lies(R / ".github/workflows/android.yml"), "CI ruft die Prüfungen auf")
 print("test_cast_2360: ok")

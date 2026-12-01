@@ -156,7 +156,21 @@ public class CastRegelnCheck {
 
         // ---- 2.36.2: nur Geräte mit Bildschirm
         check(CastRegeln.hatBildschirm(1) && CastRegeln.hatBildschirm(1 | 4 | 2) && !CastRegeln.hatBildschirm(4) && !CastRegeln.hatBildschirm(4 | 32) && !CastRegeln.hatBildschirm(0), "Bildschirm = Bit VIDEO_OUT");
-        check(CastRegeln.zeigeGeraet(true, true) && !CastRegeln.zeigeGeraet(true, false) && CastRegeln.zeigeGeraet(false, false), "Auswahl: Bildschirm ja, Lautsprecher nein, Unbekanntes bleibt");
+        // ---- 2.36.3: kein „Telefon“, nur echte Cast-Geräte mit Bildschirm
+        boolean[] tf = {false, true};
+        for (boolean st : tf) for (boolean be : tf) for (boolean bi : tf) {
+            check(CastRegeln.zeigeRoute(st, be, bi) == (!st && be && bi), "zeigeRoute " + st + be + bi);
+            check(CastRegeln.zeigeGeraet(st, be, bi) == (!st && (!be || bi)), "zeigeGeraet " + st + be + bi);
+        }
+        // Liste wie im Screenshot: Telefon (Gerät selbst), 2x Küche, TV, Wohnzimmer
+        boolean[] r1 = CastRegeln.behalten(new boolean[]{true, false, false, false, false}, new boolean[]{false, true, true, true, true}, new boolean[]{false, true, true, true, true});
+        check(!r1[0] && r1[1] && r1[2] && r1[3] && r1[4], "Telefon weg, doppelte Namen bleiben");
+        boolean[] r2 = CastRegeln.behalten(new boolean[]{false, false, false}, new boolean[]{true, false, true}, new boolean[]{true, false, false});
+        check(r2[0] && !r2[1] && !r2[2], "Unbekannte und Lautsprecher weg, solange ein echtes Gerät da ist");
+        boolean[] r3 = CastRegeln.behalten(new boolean[]{true, false, false}, new boolean[]{false, false, false}, new boolean[]{false, false, false});
+        check(!r3[0] && r3[1] && r3[2], "Rückfall: nichts lesbar, Unbekannte bleiben, Gerät selbst nie");
+        boolean[] r4 = CastRegeln.behalten(new boolean[]{true}, new boolean[]{false}, new boolean[]{false});
+        check(!r4[0] && CastRegeln.behalten(new boolean[0], new boolean[0], new boolean[0]).length == 0, "nur das Gerät selbst: leer, kein Absturz");
         check(CastRegeln.status("fehler", "", "kein-bildschirm").contains("\"fehler\":\"kein-bildschirm\""), "Fehlerart kein-bildschirm");
 
         System.out.println("CastRegelnCheck ok");

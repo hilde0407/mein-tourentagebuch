@@ -1355,3 +1355,4 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.36.0** | Diashow auf einen Chromecast oder Fernseher streamen („Auf Fernseher streamen“) |
 | **2.36.1** | Streamen auch bei Diashows mit Tausenden Fotos (die App gibt nur ein Fenster um das gezeigte Foto frei) |
 | **2.36.2** | Streamen nur auf Geräte mit Bildschirm (keine Lautsprecher in der Auswahl) |
+| **2.36.3** | Streamen: kein „Telefon“ mehr in der Geräteauswahl (nur echte Fernseher) |

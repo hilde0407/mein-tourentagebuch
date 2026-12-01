@@ -11,6 +11,7 @@ import java.util.List;
 
 /**
  * 2.36.2 Geräteauswahl ohne reine Lautsprecher: blendet Geräte ohne Bildschirm (Nest, Google Home, Audio-Gruppen) aus.
+ * 2.36.3: zusätzlich nie das Gerät selbst („Telefon“) und nichts ohne lesbare Cast-Angaben; bliebe die Liste leer, gilt der Rückfall (CastRegeln.behalten).
  * Die Methode onFilterRoutes ist absichtlich ohne @Override geschrieben: Gibt es sie in der verwendeten mediarouter-Version nicht, übersetzt die Klasse trotzdem
  * (dann greift nur die zweite Sicherung in CastBridge.verbunden: Sitzung sofort beenden, Fehler „kein-bildschirm“).
  */
@@ -19,14 +20,18 @@ public class CastGeraeteDialog extends MediaRouteChooserDialog {
 
     public void onFilterRoutes(List<MediaRouter.RouteInfo> routes) {
         try {
-            for (int i = routes.size(); i-- > 0; ) if (!zeigen(routes.get(i))) routes.remove(i);
+            int n = routes.size();
+            boolean[] standard = new boolean[n], bekannt = new boolean[n], bildschirm = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                MediaRouter.RouteInfo r = routes.get(i);
+                standard[i] = r.isDefault();                       // 2.36.3: das Gerät selbst („Telefon“) nie
+                CastDevice d = null;
+                try { d = CastDevice.getFromBundle(r.getExtras()); } catch (Throwable t) { /* unbekannt */ }
+                bekannt[i] = d != null;
+                bildschirm[i] = d != null && d.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT);
+            }
+            boolean[] bleibt = CastRegeln.behalten(standard, bekannt, bildschirm);
+            for (int i = n; i-- > 0; ) if (!bleibt[i]) routes.remove(i);
         } catch (Throwable t) { /* Liste unverändert lassen */ }
-    }
-
-    static boolean zeigen(MediaRouter.RouteInfo route) {
-        try {
-            CastDevice d = CastDevice.getFromBundle(route.getExtras());
-            return CastRegeln.zeigeGeraet(d != null, d != null && d.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT));
-        } catch (Throwable t) { return true; }
     }
 }
