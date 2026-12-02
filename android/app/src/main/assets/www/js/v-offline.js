@@ -100,6 +100,7 @@ Views['/offline'] = async root => {
     touren.map(t => h('option', { value: t.id }, (t.status === 'planned' ? 'Geplant: ' : '') + t.name + ' · ' + F.km(t.dist))));
   const tourBox = h('div', { class: 'fld', id: 'off-tourbox' }, tourSel, h('p', { class: 'muted small' }, 'Die Strecke mit etwa ' + (O.RAND_M / 1000) + ' km Rand.'));
   const nameIn = h('input', { type: 'text', id: 'off-name', maxlength: '60', placeholder: 'z. B. Karwendel' });
+  { const on = sessionStorage.getItem('offName'); sessionStorage.removeItem('offName'); if (on) nameIn.value = O.name(on); }      // 2.40.0: von „Aufzeichnen → Karte vorladen“ mitgegeben
   const startBtn = h('button', { class: 'btn pri', id: 'off-start', onclick: starten }, 'Herunterladen');
   const listeBox = h('div', { id: 'off-liste' });
 

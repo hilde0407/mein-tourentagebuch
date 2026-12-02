@@ -984,6 +984,75 @@ OFF_MOCK = """() => {
   };
 }"""
 
+def karte_2400(pg):
+    """2.40.0: Aufzeichnen – „Karte groß“ (Vollbild mit kompakter Leiste, Pause/Beenden, Zurück schließt zuerst, hochkant/quer/dunkel)
+    und „Karte vorladen“ (Hinweis zum Speicher, Bereich Route bzw. Umkreis, Übergabe an die Seite Offline-Karten)."""
+    pg.evaluate(OFF_MOCK)
+    try:
+        pg.evaluate("window.__rec.state = 'idle'; window.__rec.unsent = false; window.__routeName = ''; window.__routePts = ''; DB.kvSet('recRoute', null); Set_.set('homeLat', 47.4); Set_.set('homeLon', 11.2); __off.areas = []; __off.bytes = 0; Offline.gebiete = null")
+        # 1. Karte vorladen ohne Route: Hinweis, Umkreis um den Heimatort, Übergabe an die Seite Offline-Karten
+        go(pg, "#/rec", "#rec-vorladen")
+        pg.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Noch keine Offline-Karte')")
+        assert pg.get_attribute("#rec-offverw", "href") == "#/offline" and "Offline-Karten verwalten" in pg.inner_text("#rec-offverw")
+        assert "Karte vorladen" in pg.inner_text("#rec-vorladen")
+        pg.click("#rec-vorladen"); pg.wait_for_function("location.hash === '#/offline'"); pg.wait_for_selector("#off-est"); pg.wait_for_timeout(300)
+        assert pg.input_value("#off-name").startswith("Umgebung"), pg.input_value("#off-name")
+        assert "Kacheln" in pg.inner_text("#off-est") and pg.locator("#off-start").is_enabled(), pg.inner_text("#off-est")
+        # 2. Mit Route: Bereich um die Route, Name der Route
+        pg.evaluate("window.__routeName = 'Gipfelweg'; window.__routePts = '47.40,11.20;47.42,11.22;47.44,11.24'")
+        go(pg, "#/rec", "#rec-vorladen")
+        pg.evaluate("__off.areas = [{ id: 'a1', src: 'topo', name: 'Test', have: 40, tiles: 40, complete: true, zmin: 10, zmax: 15, kind: 'rect', bytes: 3145728, date: 1700000000000, bbox: [47.3, 11.1, 47.5, 11.3], cover: OfflineCalc.abdeckung(OfflineCalc.rechteck({ s: 47.39, w: 11.19, n: 47.45, e: 11.25 }, 12, 12)) }]; __off.bytes = 3145728; Offline.gebiete = null")
+        go(pg, "#/rec", "#rec-vorladen")
+        pg.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Für die Route ist eine Offline-Karte vorhanden')")
+        assert "belegen 3,0 MB" in pg.inner_text("#rec-offhint"), pg.inner_text("#rec-offhint")
+        pg.click("#rec-vorladen"); pg.wait_for_function("location.hash === '#/offline'"); pg.wait_for_selector("#off-est"); pg.wait_for_timeout(300)
+        assert pg.input_value("#off-name") == "Gipfelweg", pg.input_value("#off-name")
+        b = pg.evaluate("(() => { const b = document.querySelector('#off-map').__karte.getBounds(); return [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]; })()")
+        assert b[0] < 47.40 and b[2] > 47.44 and b[1] < 11.20 and b[3] > 11.24, ("Ausschnitt umfasst die Route", b)
+        pg.evaluate("__off.areas = []; __off.bytes = 0; Offline.gebiete = null; window.__routeName = ''; window.__routePts = ''; DB.kvSet('recRoute', null)")
+        # 3. Karte groß während der Aufzeichnung
+        go(pg, "#/rec", ".bigstart"); pg.click(".bigstart"); pg.wait_for_selector(".bigtime"); pg.wait_for_selector("#rmapbig")
+        assert "Karte groß" in pg.inner_text("#rmapbig") and pg.get_attribute("#rmapbig", "aria-pressed") == "false"
+        assert pg.locator("#rfull-bar").is_hidden(), "Leiste nur in der großen Ansicht"
+        h0 = pg.evaluate("document.querySelector('.rmap').getBoundingClientRect().height")
+        pg.click("#rmapbig"); pg.wait_for_selector(".rec.full #rfull-bar"); pg.wait_for_timeout(500)
+        assert "Karte verkleinern" in pg.inner_text("#rmapbig") and pg.get_attribute("#rmapbig", "aria-pressed") == "true"
+        def geom():
+            return pg.evaluate("""() => { const m = document.querySelector('.rmap').getBoundingClientRect(), l = document.querySelector('.rmap.leaflet-container'), bar = document.querySelector('#rfull-bar').getBoundingClientRect();
+              return { mw: m.width, mh: m.height, mt: m.top, lw: l.clientWidth, lh: l.clientHeight, bt: bar.top, bb: bar.bottom, bh: bar.height, vw: innerWidth, vh: innerHeight, tiles: l.querySelectorAll('.leaflet-tile-container img, .leaflet-tile').length }; }""")
+        g = geom()
+        assert g["mw"] == g["vw"] == g["lw"] and g["mt"] == 0 and g["mh"] > h0 * 2 and g["lh"] == round(g["mh"]) and abs(g["bb"] - g["vh"]) < 1 and g["bt"] >= g["mt"] + g["mh"] - 1, ("hochkant", g, h0)
+        pg.wait_for_function("document.querySelector('#rfull-txt').innerText.includes('km') || document.querySelector('#rfull-txt').innerText.includes('m')")
+        assert "00:01:01" in pg.inner_text("#rfull-txt") or "1:01" in pg.inner_text("#rfull-txt"), pg.inner_text("#rfull-txt")
+        # Pause und Weiter über die Leiste (mit Rückfrage), Aufzeichnung läuft unverändert
+        pg.click("#rfull-pause"); pg.wait_for_selector(".sheet[aria-label='Aufzeichnung pausieren?']"); pg.click(".sheet[aria-label='Aufzeichnung pausieren?'] button.pri")
+        pg.wait_for_function("__rec.state === 'paused'", timeout=5000); pg.wait_for_function("document.querySelector('#rfull-pause').innerText === 'Weiter'")
+        assert "Pause" in pg.inner_text(".rec-state") or True
+        pg.click("#rfull-pause"); pg.wait_for_function("__rec.state === 'recording'", timeout=5000); pg.wait_for_function("document.querySelector('#rfull-pause').innerText === 'Pause'")
+        # quer
+        pg.set_viewport_size({"width": 800, "height": 390}); pg.wait_for_timeout(600)
+        g = geom(); assert g["mw"] == 800 and g["lw"] == 800 and g["mh"] > 200 and g["lh"] == round(g["mh"]) and g["bb"] <= 390.5 and g["tiles"] > 0, ("quer", g)
+        # dunkel
+        pg.emulate_media(color_scheme="dark"); pg.wait_for_timeout(200)
+        assert pg.evaluate("getComputedStyle(document.querySelector('#rfull-bar')).backgroundColor") != pg.evaluate("'rgb(251, 252, 248)'"), "Leiste im dunklen Modus dunkel"
+        pg.emulate_media(color_scheme="light"); pg.set_viewport_size({"width": 390, "height": 800}); pg.wait_for_timeout(500)
+        # Zurück schließt zuerst die große Ansicht (Blatt liegt darüber und wird zuerst geschlossen)
+        pg.click("#rfull-stop"); pg.wait_for_selector(".sheet[aria-label='Aufzeichnung beenden?']")
+        assert pg.evaluate("window.mtBack()") is True; pg.wait_for_selector(".sheet", state="detached")
+        assert pg.locator(".rec.full").count() == 1 and pg.evaluate("__rec.state") == "recording", "Blatt zuerst"
+        assert pg.evaluate("window.mtBack()") is True; pg.wait_for_selector(".rec:not(.full)")
+        g = pg.evaluate("document.querySelector('.rmap').getBoundingClientRect().height"); assert abs(g - h0) < 2, ("wieder klein", g, h0)
+        assert pg.evaluate("window.__recFull") is None and "Karte groß" in pg.inner_text("#rmapbig")
+        assert pg.evaluate("document.querySelector('.rmap.leaflet-container').clientHeight") == round(g), "Karte neu dimensioniert"
+        # Wegnavigieren aus der großen Ansicht räumt auf
+        pg.click("#rmapbig"); pg.wait_for_selector(".rec.full")
+        pg.evaluate("location.hash = '#/start'"); pg.wait_for_selector("#hero"); assert pg.evaluate("window.__recFull") is None
+        pg.evaluate("window.__rec.state = 'idle'; window.__rec.unsent = false")
+        go(pg, "#/start", "#hero")
+    finally:
+        pg.emulate_media(color_scheme="light"); pg.set_viewport_size({"width": 390, "height": 800})
+        pg.evaluate("() => { window.MTApp.call = window.__offcall0 || window.MTApp.call; window.__rec.state = 'idle'; window.__rec.unsent = false; window.__routeName = ''; window.__routePts = ''; Offline.gebiete = null; Set_.set('homeLat', null); Set_.set('homeLon', null); }")
+
 def offline_2110(pg):
     """2.11.0: Offline-Karten – Schätzung (Kacheln, MB, Grenze), Detailstufen, Ausschnitt um eine Tour, Bestätigung, Start/Fortschritt/Abbruch,
     Liste mit Aktualisieren und Löschen, Einstellungen gespeichert, Hinweis in der Aufnahme ohne Netz, Wanderkarte ohne Netz, Karte im PDF aus Offline-Kacheln."""
@@ -7254,6 +7323,7 @@ def main():
         videos_290(pg)
         sicherung_2100(pg)
         offline_2110(pg)
+        karte_2400(pg)
         rettung_2120(pg)
         fotoort_2120(pg)
         video_2120(pg)

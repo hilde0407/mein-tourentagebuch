@@ -179,6 +179,8 @@ const RecGest = {
   },
 };
 
+const VORLADEN_UMKREIS_M = 5000;      // 2.40.0: Umkreis um den Ort, wenn keine Route gewählt ist
+
 Views['/rec'] = async root => {
   const box = h('div', { class: 'rec' }), head = topbar('Aufzeichnen');      // der Titel wechselt während der Aufzeichnung zu „Aufzeichnung läuft“ / „Pause“
   root.append(head, box);
@@ -229,6 +231,30 @@ Views['/rec'] = async root => {
     }
     async function startWith0(t) { TourHelp.armPlan(t); const pts = await Tours.points(t.id); await RecRoute.set({ kind: 'tour', id: t.id, name: t.name }, RecRoute.text(pts)); Junctions.load(Geo.simplify(pts, 3)); rr = {}; sport = t.sport; name.value = t.name; drawChips(); drawRoute(); }
     drawRoute();
+    /** 2.40.0: Bereich fürs Vorladen: gewählte Route mit Rand, sonst Umkreis um den Standort (Aufzeichnungsort, sonst Heimatort). Die Seite „Offline-Karten“ zeigt Größe, fragt nach und lädt. */
+    const vorBereich = () => {
+      let pts = []; try { pts = (JSON.parse(MTApp.routePoints() || '[]') || []).map(p => Array.isArray(p) ? p : [p.lat, p.lon]); } catch (e) { pts = []; }
+      if (pts.length > 1) return { b: OfflineCalc.rahmen(pts, OfflineCalc.RAND_M), name: (RecRoute.native() || {}).name || 'Route', pt: pts[0], route: true };
+      let la = st.lat, lo = st.lon;
+      if (la == null && Set_.get('homeLat')) { la = +Set_.get('homeLat'); lo = +Set_.get('homeLon'); }
+      if (la == null || !isFinite(la) || !isFinite(lo)) return { b: null, name: '', pt: null };
+      return { b: OfflineCalc.rahmen([[la, lo]], VORLADEN_UMKREIS_M), name: 'Umgebung ' + F.dshort(Date.now()), pt: [la, lo] };
+    };
+    function vorladen() {
+      const v = vorBereich();
+      if (v.b) { try { sessionStorage.setItem('offBounds', JSON.stringify(v.b)); sessionStorage.setItem('offName', v.name); } catch (e) { /* egal */ } }
+      Nav.go('/offline');
+    }
+    const offHint = h('p', { class: 'muted small', id: 'rec-offhint' }, 'Wird geprüft …');
+    (async () => {      // Hinweis: gibt es für diesen Bereich schon Offline-Karten, wie viel Speicher belegen sie?
+      const el = offHint;
+      const l = await Offline.liste(), v = vorBereich();
+      if (!el.isConnected) return;
+      if (!l) { el.textContent = 'Offline-Karten gibt es nur in der Android-App.'; return; }
+      const da = l.areas.filter(g => g && g.have > 0), hier = v.pt ? OfflineCalc.abgedeckt(da, v.pt[0], v.pt[1], Offline.QUELLE) : null;
+      el.textContent = (hier === null ? '' : hier ? (v.route ? 'Für die Route ist eine Offline-Karte vorhanden. ' : 'Für deinen Ort ist eine Offline-Karte vorhanden. ') : (v.route ? 'Für die Route fehlt noch eine Offline-Karte. ' : 'Für diesen Ort fehlt noch eine Offline-Karte. '))
+        + (da.length ? da.length + (da.length === 1 ? ' Offline-Karte' : ' Offline-Karten') + ' belegen ' + OfflineCalc.mb(l.bytes) + '.' : 'Noch keine Offline-Karte geladen.');
+    })();
     const warn = h('div');
     const check = () => {
       warn.innerHTML = '';
@@ -248,6 +274,10 @@ Views['/rec'] = async root => {
       } }),
       h('p', { class: 'muted small' }, 'Die Aufzeichnung läuft auch bei ausgeschaltetem Bildschirm weiter.'),
       UI.section('Route mit Ansagen', routeBox),
+      UI.section('Karte vorladen', h('div', null, offHint,
+        h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'rec-vorladen', onclick: vorladen }, h('span', { html: Ico.svg('map', 20) }), 'Karte vorladen'),
+          h('a', { class: 'btn', id: 'rec-offverw', href: '#/offline' }, 'Offline-Karten verwalten'))),
+        { sub: 'Lädt die Wanderkarte für unterwegs ohne Netz: um die gewählte Route, sonst um deinen Ort. Vorher siehst du die Größe.' }),
       UI.section('Außerdem', UI.list([
         UI.row({ icon: 'route', title: 'Tour planen', sub: 'Route zeichnen und mit Ansagen nachgehen', href: '#/plan', id: 'goplan' }),
         UI.row({ icon: 'list', title: 'Geplante Touren', sub: 'Alle geplanten Touren, in Ordnern ordnen und umbenennen', href: '#/geplant', id: 'go-geplant' }),
@@ -325,7 +355,24 @@ Views['/rec'] = async root => {
     const pruefeOffline = s => { if (offGeprueft || s.lat == null) return; offGeprueft = true; Offline.fehltHier(s.lat, s.lon).then(f => { offLine.hidden = !f; }, () => {}); };
     const onOnline = () => { offLine.hidden = true; };
     window.addEventListener('online', onOnline);
-    box.append(mapEl, h('div', { class: 'pad' }, routeLine, offLine, big, grid, gps,
+    /* 2.40.0: „Karte groß“: die Karte füllt den Bildschirm; Aufzeichnung läuft unverändert weiter. Unten eine kompakte Leiste mit Dauer, Strecke, Pause/Weiter und Beenden.
+       Zurück (Taste oder Geste) schließt zuerst die große Ansicht (window.__recFull, siehe mtBack in app.js). */
+    let gross = false;
+    const fbTxt = h('span', { class: 'fb-t', id: 'rfull-txt', role: 'status' });
+    const fbPause = h('button', { class: 'btn', id: 'rfull-pause', onclick: async () => { if (isPaused()) doResume(); else if (await confirmBox('Aufzeichnung pausieren?', 'Während der Pause wird nichts mitgeschrieben. Mit „Weiter“ geht es weiter.', 'Pausieren')) doPause(); } }, 'Pause');
+    const fbStop = h('button', { class: 'btn danger', id: 'rfull-stop', onclick: async () => { if (await confirmBox('Aufzeichnung beenden?', 'Die Aufzeichnung wird beendet und als Tour gespeichert.', 'Beenden')) finish(); } }, 'Beenden');
+    const fbar = h('div', { class: 'recbar', id: 'rfull-bar' }, fbTxt, h('span', { class: 'fb-b' }, fbPause, fbStop));
+    const bigBtn = h('button', { class: 'mapbig', id: 'rmapbig', 'aria-pressed': 'false', onclick: () => setGross(!gross) });
+    const bigLabel = () => { bigBtn.replaceChildren(h('span', { html: Ico.svg(gross ? 'shrink' : 'expand', 20) }), gross ? 'Karte verkleinern' : 'Karte groß'); bigBtn.setAttribute('aria-pressed', gross ? 'true' : 'false'); };
+    const setGross = on => {
+      gross = !!on; box.classList.toggle('full', gross); bigLabel();
+      window.__recFull = gross ? { close: () => setGross(false) } : null;
+      const neu = () => { if (map && MapKit.lebt(map)) { map.invalidateSize(); if (me && me._map) map.panTo(me.getLatLng(), { animate: false }); } };
+      setTimeout(neu, 60); setTimeout(neu, 350);      // nach dem Umbau der Seite neu dimensionieren, dann auf die Position zurück
+    };
+    bigLabel();
+    const mapW = h('div', { class: 'rmapw' }, mapEl, bigBtn, fbar);
+    box.append(mapW, h('div', { class: 'pad' }, routeLine, offLine, big, grid, gps,
       h('div', { class: 'rbtns main' }, pause, photoBtn, vidBtn),
       h('div', { class: 'rbtns sub' }, pinBtn, pinPhBtn, panoBtn),
       h('div', { class: 'stopgap' }), stopBar));
@@ -345,7 +392,7 @@ Views['/rec'] = async root => {
     const onMarks = () => { drawMarks().catch(() => {}); };
     window.addEventListener('photos-changed', onMarks); window.addEventListener('pins-changed', onMarks);
     const prevStop = stop_;
-    stop_ = () => { window.removeEventListener('photos-changed', onMarks); window.removeEventListener('pins-changed', onMarks); window.removeEventListener('online', onOnline); pauseHold.reset(); prevStop(); };
+    stop_ = () => { window.__recFull = null; window.removeEventListener('photos-changed', onMarks); window.removeEventListener('pins-changed', onMarks); window.removeEventListener('online', onOnline); pauseHold.reset(); prevStop(); };
     drawMarks().catch(() => {});
     let first = true;
     // Route zum Nachgehen: gemerkte Auswahl sicherstellen, deutlich zeichnen (weiß umrandet, durchgezogen), Name und „Zeigen“ unter der Karte
@@ -388,6 +435,8 @@ Views['/rec'] = async root => {
         pause.classList.toggle('resume', p);
         pause.setAttribute('aria-label', p ? 'Weiter aufzeichnen' : 'Pause – gedrückt halten (Tastatur: Rückfrage)');
       }
+      fbTxt.textContent = F.clock(s.active_s) + ' · ' + F.km(s.dist_m);
+      fbPause.textContent = s.state === 'paused' ? 'Weiter' : 'Pause';
       pruefeOffline(s);
       if (s.count !== lastPts && s.lat != null) {
         lastPts = s.count;

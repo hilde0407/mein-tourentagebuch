@@ -98,6 +98,7 @@ window.mtBack = function () {
   sheet.stack = (sheet.stack || []).filter(x => x.el.isConnected);      // nur Blätter, die wirklich noch offen sind
   if (sheet.stack.length) { sheet.stack[sheet.stack.length - 1].close(); return true; }
   if (window.__lightbox) { window.__lightbox.close(); return true; }
+  if (window.__recFull) { window.__recFull.close(); return true; }      // 2.40.0: große Karte der Aufzeichnung schließt zuerst
   if (window.__show) { window.__show.close(); return true; }
   if (Nav.deep.includes(Nav.cur) || ['/stats', '/jahr', '/reisen', '/map', '/fuehrer'].includes(Nav.cur)) { Nav.back(); return true; }
   if (Nav.cur !== '/start' && Nav.cur !== '') { Nav.go('/start'); return true; }

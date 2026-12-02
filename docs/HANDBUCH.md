@@ -218,7 +218,7 @@ Die Aufzeichnung läuft in einem **Vordergrunddienst**: Sie schreibt auch bei au
 
 ![Alle Sportarten nach Kategorien](handbuch/bilder/aufzeichnen-sportarten.png)
 
-Weiter unten stehen **Route mit Ansagen** und **Außerdem**:
+Weiter unten stehen **Route mit Ansagen**, **Karte vorladen** und **Außerdem**. **Karte vorladen** lädt die Wanderkarte für unterwegs ohne Netz – um die gewählte Route, sonst um deinen Heimatort; ein Hinweis sagt, ob dort schon eine Offline-Karte vorliegt und wie viel Speicher sie belegen. Größe und Kachelzahl siehst du vor dem Laden, das Laden lässt sich abbrechen, und **Offline-Karten verwalten** führt zum Löschen (siehe [Kapitel 11](#k11)):
 
 ![Aufzeichnen, weiter unten](handbuch/bilder/aufzeichnen-unten.png)
 
@@ -255,6 +255,7 @@ Der Seitentitel sagt, was gerade läuft: **Aufzeichnung läuft** oder **Pause**.
 ![Aufzeichnung läuft](handbuch/bilder/aufzeichnen-laeuft.png)
 
 * Oben die **Karte** mit deiner Strecke (orange), deinem Standort (blauer Punkt), Fotos und Pins; bei gewählter Route zusätzlich die Route (blau mit weißem Rand) und die Zeile „Route: …“ mit **Ganze Route**, die alles wieder einpasst. Ohne Netz und ohne Offline-Karte für den Ort steht „Keine Karte offline – Aufzeichnung läuft trotzdem“.
+* **Karte groß:** Der Knopf links oben auf der Karte stellt sie auf den ganzen Bildschirm (hochkant und quer). Unten bleibt eine Leiste mit Dauer, Strecke, **Pause**/**Weiter** und **Beenden** (jeweils mit Rückfrage); die Aufzeichnung läuft unverändert. **Karte verkleinern** oder **Zurück** bringt die normale Ansicht wieder.
 * In sehr großen Ziffern die **Dauer**, darunter **Strecke**, **Höhe**, **Aufstieg** und **Abstieg**; eine kleine Zeile nennt Tempo und GPS-Qualität („GPS-Signal gut, auf 6 m genau“ bzw. „GPS-Signal wird gesucht …“).
 * **Pause:** Taste **gedrückt halten** (etwa 0,6 Sekunden, oben füllt sich ein Balken, am Ende ruckelt das Handy kurz). Kurzes Antippen tut bewusst nichts – so löst sich nichts in der Hosentasche aus. Während der Pause heißt die Taste **Weiter**; dann genügt ein Tipp. Mit Tastatur oder Bildschirmleser öffnet Enter bzw. Doppeltippen eine Rückfrage „Aufzeichnung pausieren?“.
 * **Foto** und **Video** öffnen die Kamera; die Aufnahmen werden der Tour zugeordnet. Die längste Video-Aufnahme stellst du unter **Einstellungen → Aufzeichnung, Fotos und Videos → Videos** ein.
