@@ -89,6 +89,7 @@ const Backup = {
         } else if (e.k === 'guides') { if (await Buecher.mergeFrom(e.v)) n++; }      // 2.4.0: Wanderführer: neue Bücher kommen dazu, vorhandene bleiben
         else if (e.k.startsWith('guidepts:') || e.k.startsWith('guidecover:')) { if ((await DB.get('kv', e.k)) === undefined) { await DB.kvSet(e.k, e.v); n++; } }
         else if (Backup.RESTORE_PREFIX.some(p => e.k.startsWith(p))) { await DB.kvSet(e.k, e.v); n++; }
+        else if (e.k === 'comments') { await DB.kvSet('comments', FotoKommentarCalc.vereinigeListen(await DB.kvGet('comments', {}), e.v)); n++; }      // 2.41.0: alte Kommentar-Listen aus einer Sicherung: vereinigen, Tours.migrate übernimmt sie in das Feld „note“ der Fotos
         else if (Backup.RESTORE_KEYS.includes(e.k) && (await DB.get('kv', e.k)) === undefined) { await DB.kvSet(e.k, e.v); n++; }
       } catch (err) { console.error('Sicherung, Eintrag ' + e.k, err); }
     }

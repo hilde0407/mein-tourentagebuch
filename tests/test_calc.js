@@ -634,12 +634,14 @@ ok(F.berechne([], 1980, heute).status === 'keine_touren', 'ohne Touren');
   ok(FD.behalten([f('a', { src: 'rechner' }), f('b', { src: 'smb' })]).id === 'b' && FD.behalten([f('b'), f('a')]).id === 'a', 'Gleichstand: feste Wahl');
   const vs = FD.vorschlag([{ ids: ['a', 'b', 'c'], grund: 'datei' }], { a: f('a'), b: f('b', { lat: 1 }), c: f('c') });
   ok(vs[0].keep === 'b' && vs[0].drop.join() === 'a,c', 'Vorschlag');
-  // Übernahme: nur wo leer; Abdrücke der Gelöschten wandern mit
+  // Übernahme: nur wo leer (Kommentare: 2.41.0 beide behalten, untereinander); Abdrücke der Gelöschten wandern mit
   const ue = FD.uebernehmen(f('a', { fp: 'p1:1:a', note: '' }), [f('b', { lat: 47.1, lon: 11.1, pos: 'track', tour: 't1', note: 'Gipfel', fp: 'p1:1:b', fpd: 'p1:1:bd', stars: 4 }), f('c', { lat: 1, lon: 1, note: 'nein' })]);
-  ok(ue.foto.lat === 47.1 && ue.foto.pos === 'track' && ue.foto.tour === 't1' && ue.foto.note === 'Gipfel' && ue.foto.stars === 4 && ue.felder.join() === 'Ort,Tour,Notiz,Bewertung', 'Übernahme: ' + JSON.stringify(ue));
+  ok(ue.foto.lat === 47.1 && ue.foto.pos === 'track' && ue.foto.tour === 't1' && ue.foto.note === 'Gipfel\n\nnein' && ue.foto.stars === 4 && ue.felder.join() === 'Ort,Tour,Kommentar,Bewertung', 'Übernahme: ' + JSON.stringify(ue));
   ok(ue.foto.fpx.join() === 'p1:1:b,p1:1:bd' && ue.foto.fp === 'p1:1:a', 'Abdrücke der Gelöschten gemerkt');
   const ue2 = FD.uebernehmen(f('a', { lat: 2, lon: 2, pos: 'exif', tour: 't2', note: 'eigen' }), [f('b', { lat: 47, lon: 11, tour: 't1', note: 'x' })]);
-  ok(ue2.foto.lat === 2 && ue2.foto.tour === 't2' && ue2.foto.note === 'eigen' && !ue2.felder.length, 'eigene Angaben bleiben');
+  ok(ue2.foto.lat === 2 && ue2.foto.tour === 't2' && ue2.foto.note === 'eigen\n\nx' && ue2.felder.join() === 'Kommentar', 'eigene Angaben bleiben, verschiedene Kommentare beider Fotos bleiben beide');
+  const ue3 = FD.uebernehmen(f('a', { note: 'Gipfel' }), [f('b', { note: 'gipfel' }), f('c', { note: '  Gipfel\r\n' }), f('d', { note: '' })]);
+  ok(ue3.foto.note === 'Gipfel\n\ngipfel' && ue3.felder.join() === 'Kommentar', 'gleicher Kommentar wird nicht doppelt: ' + JSON.stringify(ue3));
   // Verweise: Kommentare wandern, Titelfoto zeigt auf das behaltene (gleiche Tour) oder wird neu gewählt
   const vw = FD.verweise({ id: 'a', tour: 't1' }, ['b', 'c'], { b: [{ ts: 2, text: 'B' }], a: [{ ts: 1, text: 'A' }], x: [{ ts: 0 }] }, { t1: { kind: 'photo', ph: 'b' }, t2: { kind: 'photo', ph: 'c' }, t3: { kind: 'svg', n: 2 } });
   ok(vw.comments.a.map(c => c.text).join() === 'A,B' && !vw.comments.b && vw.comments.x && vw.tilebg.t1.ph === 'a' && !vw.tilebg.t2 && vw.tilebg.t3.kind === 'svg', 'Verweise: ' + JSON.stringify(vw));
@@ -1583,6 +1585,41 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
   ok(c2.t.tour1.b.z[3] === '1' && c2.t.tour2.b.z[3] === '-' && c2.t.tour2.b.z[4] === '1' && !c2.t.tour2.b.q, 'gewandert-Zeichen der verschobenen Buchtouren stehen an der neuen Stelle ' + JSON.stringify(c2.t));
 })();
 
+
+/* ---------- 2.41.0 Kommentar zum Foto (calc-fotokommentar.js): ein Kommentar je Foto im Feld note, Übernahme der alten Liste (kv „comments“) ohne Verlust ---------- */
+{
+  const K = require(W + 'calc-fotokommentar.js');
+  ok(K.MAX === 500, 'höchstens 500 Zeichen');
+  ok(K.norm('  a\r\nb \r') === 'a\nb' && K.norm(null) === '' && K.norm(undefined) === '' && K.norm(5) === '5', 'norm: Zeilenenden, Rand, Nicht-Text');
+  ok(K.kuerzen('x'.repeat(600)).length === 500 && K.kuerzen('kurz') === 'kurz', 'kürzen auf 500');
+  ok(K.kuerzen('a'.repeat(499) + '😀').length === 499, 'kürzen zerreißt kein Zeichenpaar');
+  ok(K.zaehler('abc').text === '3 / 500' && K.zaehler('abc').rest === 497 && !K.zaehler('abc').voll && K.zaehler('a'.repeat(500)).voll, 'Zähler');
+  ok(K.zaehler('a'.repeat(620)).max === 620 && K.zaehler('a'.repeat(620)).rest === 0, 'ein übernommener, längerer Kommentar wird nicht abgeschnitten (Zähler richtet sich nach ihm)');
+  ok(K.zusammen('', 'B') === 'B' && K.zusammen('A', '') === 'A' && K.zusammen('A', 'B') === 'A\n\nB' && K.zusammen('Gipfel am Morgen', 'Gipfel') === 'Gipfel am Morgen' && K.zusammen('Gipfel', 'Gipfel am Morgen') === 'Gipfel am Morgen', 'zusammen: leer, verschieden, enthalten');
+  ok(K.von({ note: ' x ' }) === 'x' && K.von({}) === '' && K.von(null) === '', 'von');
+  ok(K.ausListe([{ ts: 2, text: 'zweiter' }, { ts: 1, text: 'erster' }, { ts: 3 }, null, { ts: 4, text: 'erster' }]) === 'erster\n\nzweiter', 'alte Liste nach Zeit, ohne Doppelte und ohne Kaputtes');
+  // Übernahme: vorhandener Kommentar bleibt, alte Texte kommen dahinter; Fotos ohne Eintrag bleiben in der Liste; Eingaben unverändert
+  const ph = [{ id: 'a', note: 'Foto + Text' }, { id: 'b', note: '' }, { id: 'c' }, { id: 'd', note: 'schon da' }];
+  const cm = { a: [{ id: '1', ts: 5, text: 'später' }, { id: '2', ts: 1, text: 'früher' }], b: [{ id: '3', ts: 1, text: 'nur Liste' }], d: [{ id: '4', ts: 1, text: 'schon da' }], z: [{ id: '5', ts: 1, text: 'Foto fehlt' }], y: [] };
+  const kopie = JSON.stringify([ph, cm]);
+  const m = K.migrieren(ph, cm);
+  const nach = Object.fromEntries(m.fotos.map(p => [p.id, p.note]));
+  ok(nach.a === 'Foto + Text\n\nfrüher\n\nspäter' && nach.b === 'nur Liste' && !('d' in nach) && !('c' in nach), 'Übernahme: ' + JSON.stringify(nach));
+  ok(Object.keys(m.rest).join() === 'z' && m.rest.z[0].text === 'Foto fehlt' && m.n === 3, 'Rest und Zahl: ' + JSON.stringify(m));
+  ok(JSON.stringify([ph, cm]) === kopie, 'Eingaben nicht verändert');
+  // idempotent: zweiter Lauf mit dem Ergebnis ändert nichts mehr; erneut eingespielte alte Liste (Sicherung) doppelt nichts
+  const ph2 = ph.map(p => m.fotos.find(x => x.id === p.id) || p), m2 = K.migrieren(ph2, m.rest), m3 = K.migrieren(new Map(ph2.map(p => [p.id, p])), cm);
+  ok(!m2.fotos.length && Object.keys(m2.rest).join() === 'z', 'zweiter Lauf ändert nichts');
+  ok(!m3.fotos.length, 'dieselbe alte Liste nochmals (Sicherung eingespielt): kein Doppeltes');
+  ok(K.migrieren({ a: { id: 'a', note: '' } }, { a: [{ ts: 1, text: 'X' }] }).fotos[0].note === 'X' && K.migrieren([], null).n === 0, 'Objekt als Foto-Quelle; leere Liste');
+  // Sicherung: kv „comments“ vereinigen
+  const v = K.vereinigeListen({ a: [{ id: '1', text: 'A' }] }, { a: [{ id: '1', text: 'A' }, { id: '2', text: 'B' }], c: [{ id: '3', text: 'C' }] });
+  ok(v.a.length === 2 && v.c.length === 1 && K.vereinigeListen(null, undefined) && Object.keys(K.vereinigeListen(null, undefined)).length === 0, 'Listen vereinigen');
+  // Dubletten-Zusammenführung bleibt funktionsfähig (Kommentar beider Fotos, alte Liste wandert weiter)
+  const FD2 = require(W + 'calc-fotodoppelt.js'), kk = FD2.uebernehmen({ id: 'k', note: 'eins' }, [{ id: 'd1', note: 'zwei' }, { id: 'd2', note: 'eins' }]);
+  ok(kk.foto.note === 'eins\n\nzwei' && kk.felder.join() === 'Kommentar', 'Dubletten: beide Kommentare bleiben');
+  ok(FD2.wert({ id: 'x', note: 'k' }) === 1 && FD2.wert({ id: 'y' }, { kommentare: { y: 2 } }) === 1, 'Dubletten: Kommentar zählt für „behalten“ (neu und alt)');
+}
 
 /* ---------- 2.16.0 3D-Flug (calc-flug.js): Stufen, pixelRatio, Ausdünnen, Hysterese der Anpassung, Kamera als reine Funktion ---------- */
 {

@@ -76,6 +76,7 @@ const Tours = {
       (Tour.calcV = 2 nach der Bearbeitung), idempotent; ein Fehler bei einer Tour bricht den Rest nicht ab. Gibt {up, sport, n} zurück oder null, wenn nichts zu tun war. */
   async migrate(opts) {
     opts = opts || {};
+    await FotoKommentar.migrieren().catch(e => console.error('Foto-Kommentare', e));      // 2.41.0: alte Kommentar-Liste in das Feld „note“ des Fotos
     const pos = await Tours.repairPos().catch(e => { console.error('Spur-Reparatur', e); return 0; });
     const ski = await Tours.skiZaehlen().catch(e => { console.error('Ski-Zählung', e); return 0; });
     if ((await DB.kvGet('calcVer', 0)) >= Tours.CALC) return pos || ski ? { up: 0, sport: 0, n: 0, fail: 0, pos, ski } : null;
@@ -302,6 +303,27 @@ const Tours = {
   },
 };
 
+/** 2.41.0: Kommentar zu einem Foto. Genau einer je Foto, gespeichert im Feld `note` des Foto-Eintrags (Speicher „photos“) – das Feld, das auch „Foto mit Kommentar“
+    beim Aufzeichnen füllt. Die frühere Liste im kv-Eintrag „comments“ wird übernommen (migrieren) und danach geleert. Regeln: js/calc-fotokommentar.js. */
+const FotoKommentar = {
+  MAX: FotoKommentarCalc.MAX,
+  /** Kommentar setzen; leer = löschen. Liest den Eintrag frisch (überschreibt keine anderen Felder). Gibt den gespeicherten Text zurück oder null (Foto gibt es nicht mehr). */
+  async setzen(id, text) {
+    const r = await DB.get('photos', id); if (!r) return null;
+    const v = FotoKommentarCalc.norm(text);
+    if (r.note !== v) { r.note = v; await DB.put('photos', r); }
+    return v;
+  },
+  /** Liste aus kv „comments“ in `note` übernehmen (ohne Verlust, idempotent). Gibt die Zahl der übernommenen Fotos zurück. */
+  async migrieren() {
+    const cm = (await DB.kvGet('comments', {})) || {};
+    if (!Object.keys(cm).length) return 0;
+    const ph = await DB.all('photos'), m = FotoKommentarCalc.migrieren(ph, cm);
+    if (m.fotos.length) await DB.putMany('photos', m.fotos);
+    await DB.kvSet('comments', m.rest);
+    return m.n;
+  },
+};
 const Photos = {
   async all() { return (await DB.all('photos')).sort((a, b) => (a.ts || 0) - (b.ts || 0)); },
   url: id => '/photo/' + id + (/v$/.test(id) ? '.mp4' : '.jpg'),

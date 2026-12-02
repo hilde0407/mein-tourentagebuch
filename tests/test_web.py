@@ -984,6 +984,100 @@ OFF_MOCK = """() => {
   };
 }"""
 
+def fotokommentar_2410(pg):
+    """2.41.0: Kommentar zum Foto – ein Kommentar je Foto (Feld note): anzeigen, ändern, löschen (mit Rückfrage), 500 Zeichen mit Zähler, automatisch speichern
+    beim Weiterblättern und Schließen, nur als Text angezeigt, Erzählung, Übernahme der alten Liste (kv comments) ohne Verlust, Sicherung, 390 px hell/dunkel."""
+    tid = pg.evaluate("Tours.list().then(l => l.find(t => t.name === 'Hüttenrunde').id)")
+    pg.evaluate("""async tid => {
+      const t0 = 1700000300000, base = { w: 10, h: 10, src: 'galerie', lat: null, lon: null, pos: 'none', tour: tid };
+      await DB.put('photos', Object.assign({ id: 'fk1aaaaaaa', name: 'a.jpg', ts: t0 + 1000, note: '' }, base));
+      await DB.put('photos', Object.assign({ id: 'fk2bbbbbbb', name: 'b.jpg', ts: t0 + 2000, note: 'Hütte (Foto mit Kommentar)' }, base));
+      await DB.put('photos', Object.assign({ id: 'fk3ccccccc', name: 'c.jpg', ts: t0 + 3000, note: '' }, base));
+      await DB.kvSet('comments', { fk1aaaaaaa: [{ id: 'c2', ts: 2, text: 'alt zwei' }, { id: 'c1', ts: 1, text: 'alt eins' }], fk3ccccccc: [{ id: 'c3', ts: 1, text: 'Gipfel' }], fkxxxxxxxx: [{ id: 'c9', ts: 1, text: 'Foto fehlt noch' }] });
+    }""", tid)
+    note = lambda i: pg.evaluate("id => DB.get('photos', id).then(p => p.note)", i)
+    try:
+        # 1. Übernahme der alten Liste: Kommentare in note, nichts geht verloren, Rest bleibt in kv
+        assert pg.evaluate("FotoKommentar.migrieren()") == 2
+        assert note("fk1aaaaaaa") == "alt eins\n\nalt zwei" and note("fk2bbbbbbb") == "Hütte (Foto mit Kommentar)" and note("fk3ccccccc") == "Gipfel"
+        assert list(pg.evaluate("DB.kvGet('comments', {})").keys()) == ["fkxxxxxxxx"]
+        assert pg.evaluate("FotoKommentar.migrieren()") == 0
+        assert note("fk1aaaaaaa") == "alt eins\n\nalt zwei", "zweiter Lauf doppelt nichts"
+        # 2. Anzeige in der Vollbild-Ansicht (nur Text) und Bearbeiten
+        pg.evaluate("async () => Lightbox.open(['fk1aaaaaaa', 'fk2bbbbbbb', 'fk3ccccccc'].length && await Promise.all(['fk1aaaaaaa', 'fk2bbbbbbb', 'fk3ccccccc'].map(id => DB.get('photos', id))), 0)")
+        pg.wait_for_selector("#lb-kbtn")
+        assert pg.inner_text("#lb-kbtn .lb-kt") == "alt eins\n\nalt zwei" or "alt eins" in pg.inner_text("#lb-kbtn"), pg.inner_text("#lb-kbtn")
+        assert "Kommentar ändern" in pg.get_attribute("#lb-kbtn", "aria-label")
+        pg.click("#lb-kbtn"); pg.wait_for_selector("#kom-text")
+        assert pg.input_value("#kom-text") == "alt eins\n\nalt zwei" and pg.get_attribute("#kom-text", "maxlength") == "500" and pg.inner_text("#kom-cnt") == "18 / 500", pg.inner_text("#kom-cnt")
+        pg.fill("#kom-text", "Neu geschrieben"); assert pg.inner_text("#kom-cnt") == "15 / 500"
+        pg.click("#kom-save"); pg.wait_for_selector("#lb-kbtn")
+        assert note("fk1aaaaaaa") == "Neu geschrieben" and pg.inner_text("#lb-kbtn .lb-kt") == "Neu geschrieben"
+        # 3. Automatisch speichern beim Weiterblättern (und wieder zurück)
+        pg.click("#lb-kbtn"); pg.fill("#kom-text", "  Beim Blättern gesichert  "); pg.click(".lb button[aria-label='Nächstes Foto']")
+        pg.wait_for_function("document.querySelector('.lb-cnt').innerText === '2 / 3'")
+        pg.wait_for_function("id => DB.get('photos', id).then(p => p.note === 'Beim Blättern gesichert')", arg="fk1aaaaaaa")
+        assert pg.inner_text("#lb-kbtn .lb-kt") == "Hütte (Foto mit Kommentar)" and pg.locator("#kom-text").count() == 0, "nach dem Blättern wieder zugeklappt"
+        pg.click(".lb button[aria-label='Vorheriges Foto']"); pg.wait_for_function("document.querySelector('.lb-cnt').innerText === '1 / 3'")
+        assert pg.inner_text("#lb-kbtn .lb-kt") == "Beim Blättern gesichert"
+        # 4. Kein HTML: Text bleibt Text
+        pg.click(".lb button[aria-label='Nächstes Foto']"); pg.click("#lb-kbtn"); pg.fill("#kom-text", "<img src=x onerror=\"window.__xss=1\"><b>fett</b>"); pg.click("#kom-save")
+        pg.wait_for_selector("#lb-kbtn")
+        assert pg.inner_text("#lb-kbtn .lb-kt") == "<img src=x onerror=\"window.__xss=1\"><b>fett</b>" and pg.locator(".lb-kom img, .lb-kom b").count() == 0 and pg.evaluate("window.__xss") is None
+        # 5. Löschen mit Rückfrage: Abbrechen behält, Löschen entfernt; ohne Kommentar „Kommentar hinzufügen“
+        pg.click("#lb-kbtn"); pg.click("#kom-del"); pg.wait_for_selector(".sheet[aria-label='Kommentar löschen?']")
+        pg.click(".sheet[aria-label='Kommentar löschen?'] button:not(.pri)"); pg.wait_for_selector(".sheet", state="detached")
+        assert "onerror" in note("fk2bbbbbbb") and pg.locator("#kom-text").count() == 1, "Abbrechen behält den Kommentar"
+        pg.click("#kom-del"); pg.wait_for_selector(".sheet[aria-label='Kommentar löschen?']"); pg.click(".sheet[aria-label='Kommentar löschen?'] button.pri.danger")
+        pg.wait_for_selector(".sheet", state="detached"); pg.wait_for_selector("#lb-kbtn")
+        assert note("fk2bbbbbbb") == "" and pg.inner_text("#lb-kbtn .lb-kt") == "Kommentar hinzufügen" and pg.get_attribute("#lb-kbtn", "aria-label") == "Kommentar hinzufügen"
+        # 6. Grenze 500 Zeichen mit Zähler; Leeres Speichern löscht ohne Rückfrage nicht versehentlich Fremdes
+        pg.click("#lb-kbtn"); assert pg.locator("#kom-del").is_hidden(), "ohne Kommentar kein Löschen-Knopf"
+        pg.fill("#kom-text", "x" * 500); assert pg.inner_text("#kom-cnt") == "500 / 500" and "voll" in pg.get_attribute("#kom-cnt", "class")
+        n_el = pg.evaluate("document.querySelector('#kom-text').maxLength"); assert n_el == 500
+        pg.fill("#kom-text", "Beim Schließen gesichert")
+        # 7. Layout 390 px hell und dunkel: alles im Bild, Tippflächen mindestens 44 px, Foto bleibt sichtbar
+        def geom():
+            return pg.evaluate("""() => { const r = s => document.querySelector(s).getBoundingClientRect(), i = r('.lb-info'), t = r('#kom-text'), b = r('#kom-save'), d = r('#kom-del');
+              return { iw: i.right, il: i.left, ib: i.bottom, tt: t.top, th: t.height, bh: b.height, dh: d.height, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, tc: getComputedStyle(document.querySelector('#kom-text')).color, tb: getComputedStyle(document.querySelector('#kom-text')).backgroundColor }; }""")
+        for schema in ("light", "dark"):
+            pg.emulate_media(color_scheme=schema); pg.wait_for_timeout(150); g = geom()
+            assert g["il"] >= 0 and g["iw"] <= g["vw"] + 0.5 and g["ib"] <= g["vh"] + 0.5 and g["sw"] <= g["vw"] + 1 and g["bh"] >= 44 and g["dh"] >= 44 and g["tt"] > 150, (schema, g)
+            assert g["tc"] == "rgb(255, 255, 255)" and g["tb"] != "rgb(255, 255, 255)", (schema, g)
+        pg.emulate_media(color_scheme="light")
+        # 8. Schließen speichert
+        pg.click(".lb button[aria-label=Schließen]"); pg.wait_for_selector(".lb", state="detached")
+        pg.wait_for_function("id => DB.get('photos', id).then(p => p.note === 'Beim Schließen gesichert')", arg="fk2bbbbbbb")
+        # 9. Erzählung: Anzeige, Bearbeiten im Blatt, Löschen
+        go(pg, "#/story/" + tid, ".stl")
+        txt = pg.inner_text(".stl")
+        assert "Beim Blättern gesichert" in txt and "Beim Schließen gesichert" in txt and "Gipfel" in txt and pg.locator(".stl .scm").count() >= 3, txt
+        pg.locator(".stl .sph:has(img[src*='fk1aaaaaaa'])").click(); pg.wait_for_selector(".sheet[aria-label='Foto und Kommentar'] #kom-text")
+        assert pg.input_value("#kom-text") == "Beim Blättern gesichert"
+        pg.fill("#kom-text", "Aus der Erzählung"); pg.click("#kom-save"); pg.wait_for_selector(".sheet", state="detached")
+        assert note("fk1aaaaaaa") == "Aus der Erzählung" and "Aus der Erzählung" in pg.inner_text(".stl")
+        pg.locator(".stl .sph:has(img[src*='fk2bbbbbbb'])").click(); pg.wait_for_selector("#kom-text"); pg.fill("#kom-text", "Beim Zumachen gesichert"); zu(pg)
+        pg.wait_for_function("id => DB.get('photos', id).then(p => p.note === 'Beim Zumachen gesichert')", arg="fk2bbbbbbb")
+        pg.wait_for_function("document.querySelector('.stl').innerText.includes('Beim Zumachen gesichert')")
+        pg.locator(".stl .sph:has(img[src*='fk3ccccccc'])").click(); pg.wait_for_selector("#kom-del"); pg.click("#kom-del"); pg.click(".sheet[aria-label='Kommentar löschen?'] button.pri")
+        pg.wait_for_function("id => DB.get('photos', id).then(p => p.note === '')", arg="fk3ccccccc")
+        pg.wait_for_function("!document.querySelector('.stl').innerText.includes('Gipfel')")
+        # 10. Sicherung: Kommentar steht im Foto-Eintrag; alte Liste aus einer älteren Sicherung wird vereinigt und übernommen (nichts doppelt, nichts verloren)
+        sic = pg.evaluate("Backup.collect()")
+        assert any(p["id"] == "fk1aaaaaaa" and p["note"] == "Aus der Erzählung" for p in sic["photos"]), "Kommentar in der Sicherung"
+        pg.evaluate("""async () => { await DB.kvSet('comments', {}); await Backup.restoreKv([{ k: 'comments', v: { fk3ccccccc: [{ id: 'c3', ts: 1, text: 'Gipfel' }], fk1aaaaaaa: [{ id: 'c1', ts: 1, text: 'Aus der Erzählung' }] } }]);
+          await Backup.restoreKv([{ k: 'comments', v: { fk3ccccccc: [{ id: 'c3', ts: 1, text: 'Gipfel' }] } }]); await Tours.migrate(); }""")
+        assert note("fk3ccccccc") == "Gipfel" and note("fk1aaaaaaa") == "Aus der Erzählung", "Übernahme nach dem Einspielen, ohne Doppeltes"
+        assert pg.evaluate("DB.kvGet('comments', {})") == {}, "Liste geleert"
+        # 11. Dubletten-Zusammenführung: beide Kommentare bleiben
+        r = pg.evaluate("""async () => { const u = FotoDoppeltCalc.uebernehmen(await DB.get('photos', 'fk1aaaaaaa'), [await DB.get('photos', 'fk3ccccccc')]); return [u.foto.note, u.felder]; }""")
+        assert r == ["Aus der Erzählung\n\nGipfel", ["Kommentar"]], r
+    finally:
+        pg.emulate_media(color_scheme="light")
+        pg.evaluate("""async () => { window.__lightbox && window.__lightbox.close(); document.querySelectorAll('.sheet-back').forEach(e => e.remove()); sheet.stack = [];
+          for (const id of ['fk1aaaaaaa', 'fk2bbbbbbb', 'fk3ccccccc']) await DB.del('photos', id); await DB.kvSet('comments', {}); }""")
+        go(pg, "#/start", "#hero")
+
 def karte_2400(pg):
     """2.40.0: Aufzeichnen – „Karte groß“ (Vollbild mit kompakter Leiste, Pause/Beenden, Zurück schließt zuerst, hochkant/quer/dunkel)
     und „Karte vorladen“ (Hinweis zum Speicher, Bereich Route bzw. Umkreis, Übergabe an die Seite Offline-Karten)."""
@@ -3668,7 +3762,7 @@ def doppelt_2140(pg):
           await DB.put('photos', { id: 'dpv111111v', name: 'Video.mp4', ts: t0 + 1200000, video: true, dur: 5000, lat: null, lon: null, pos: 'none', tour: tid, src: 'kamera', w: 64, h: 36, fp: 'p1:9:v0v0', fpd: 'p1:9:vd' });
           await DB.put('photos', { id: 'dpv222222v', name: 'Video.mp4', ts: t0 + 1200000, video: true, dur: 5000, lat: null, lon: null, pos: 'none', tour: tid, src: 'kamera', w: 64, h: 36, fp: 'p1:9:v0v0', fpd: 'p1:9:vd' });
           window.__dp.prints = { dpb2222222: 'p1:4096:dddddddddddddddd', dpd4444444: 'p1:4096:dddddddddddddddd' };
-          await Comments.add('dpb2222222', 'Schöne Sicht');
+          await DB.kvSet('comments', Object.assign((await DB.kvGet('comments', {})) || {}, { dpb2222222: [{ id: 'c1', ts: Date.now(), text: 'Schöne Sicht' }] }));      // 2.41.0: alte Kommentar-Liste (kv) – Rückfall der Dubletten-Zusammenführung
           const bg = await DB.kvGet('tilebg', {}); bg[tid] = { kind: 'photo', ph: 'dpb2222222' }; await DB.kvSet('tilebg', bg); }""", [t0, tid])
         go(pg, "#/tour/" + tid, "#tphotos .strip .th")
         pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#fd-menu"); pg.click("#fd-menu")
@@ -3679,7 +3773,7 @@ def doppelt_2140(pg):
         g1 = ".fd-g[data-key=dpb2222222]"
         assert "Gleiche Datei" in pg.inner_text(g1) and pg.locator(g1 + " .fd-e").count() == 2, pg.inner_text(g1)
         assert pg.inner_text(g1 + " .fd-e[data-id=dpd4444444] .fd-st") == "Bleibt" and pg.inner_text(g1 + " .fd-e[data-id=dpb2222222] .fd-st") == "Wird gelöscht", "Vorauswahl: das mit Ort bleibt"
-        assert "mit Notiz" in pg.inner_text(g1 + " .fd-e[data-id=dpb2222222]") and "Titelfoto" in pg.inner_text(g1 + " .fd-e[data-id=dpb2222222]") and "1024 KB · 96 × 72" in pg.inner_text(g1 + " .fd-e[data-id=dpb2222222]")
+        assert "mit Kommentar" in pg.inner_text(g1 + " .fd-e[data-id=dpb2222222]") and "Titelfoto" in pg.inner_text(g1 + " .fd-e[data-id=dpb2222222]") and "1024 KB · 96 × 72" in pg.inner_text(g1 + " .fd-e[data-id=dpb2222222]")
         g2 = ".fd-g[data-key=dpc3333333]"
         assert "fast gleiches Bild" in pg.inner_text(g2) and pg.inner_text(g2 + " .fd-e[data-id=dpe5555555] .fd-st") == "Wird gelöscht", pg.inner_text(g2)
         g3 = ".fd-g[data-key=dpv111111v]"
@@ -6726,12 +6820,11 @@ def main():
         txt = pg.inner_text(".stl"); assert "Start" in txt and "Ziel" in txt and "Foto" in txt, txt
         pg.wait_for_function("document.querySelector('.stl .splc') && document.querySelector('.stl .splc').textContent.includes('Testdorf')", timeout=8000)
         assert pg.locator(".tmap .pmk").count() >= 1, "Fotostandort fehlt auf der Karte"
-        pg.locator(".stl .sph").first.click(); pg.wait_for_selector("input[placeholder^=Kommentar]")
-        pg.fill("input[placeholder^=Kommentar]", "Schöner Blick"); pg.get_by_role("button", name="Senden").click()
-        pg.wait_for_selector(".scm2"); assert "Schöner Blick" in pg.inner_text(".scm2")
+        pg.locator(".stl .sph").first.click(); pg.wait_for_selector("#kom-text")      # 2.41.0: ein Kommentar je Foto (Feld note), Speichern / Löschen mit Rückfrage
+        pg.fill("#kom-text", "Schöner Blick"); pg.click("#kom-save"); pg.wait_for_selector(".sheet", state="detached")
         pg.wait_for_selector(".stl .scm"); assert "Schöner Blick" in pg.inner_text(".stl")
-        pg.locator(".scm2 button").click(); pg.wait_for_selector(".sheet[aria-label^='Kommentar „']"); pg.click(".sheet[aria-label^='Kommentar „'] .btn.pri"); pg.wait_for_selector(".scm2", state="detached")      # 2.20.0: Löschen fragt nach
-        pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_selector(".sheet", state="detached")
+        pg.locator(".stl .sph").first.click(); pg.wait_for_selector("#kom-del"); pg.click("#kom-del"); pg.wait_for_selector(".sheet[aria-label='Kommentar löschen?']"); pg.click(".sheet[aria-label='Kommentar löschen?'] .btn.pri")
+        pg.wait_for_selector(".sheet", state="detached"); pg.wait_for_function("document.querySelectorAll('.stl .scm').length === 0")
         # Heimatort suchen und speichern
         pg.evaluate("location.hash='#/settings/persoenlich'"); pg.wait_for_selector("input[placeholder^='Ort oder Adresse']")
         pg.fill("input[placeholder^='Ort oder Adresse']", "Hamburg"); pg.get_by_role("button", name="Suchen").click()
@@ -7324,6 +7417,7 @@ def main():
         sicherung_2100(pg)
         offline_2110(pg)
         karte_2400(pg)
+        fotokommentar_2410(pg)
         rettung_2120(pg)
         fotoort_2120(pg)
         video_2120(pg)

@@ -411,6 +411,24 @@ button.li-i.vthumb{width:var(--tipp);height:var(--tipp)}.vthumb{position:relativ
 .lb-top .ico svg.ic,.sh-ctl .ico svg.ic,.lb-nav svg.ic{width:24px;height:24px}
 .lb-nav{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;cursor:pointer;z-index:2}.lb-nav.l{left:10px}.lb-nav.r{right:10px}      /* 2.35.0: runde Knöpfe wie in der Diashow (vorher Laschen 48×68 am Rand) */
 .lb-info{position:absolute;left:0;right:0;bottom:0;padding:28px 16px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,#000c);color:#fff;font-weight:500}
+/* 2.41.0: Kommentar zum Foto (Vollbild) und Editor (auch in der Erzählung) */
+.lb-info-t{min-height:1.4em}
+.lb-kom{margin:0 0 6px}.lb-kom:empty{display:none}
+.lb-kb{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--tipp);padding:6px 10px;border:1px solid rgba(255,255,255,.35);border-radius:var(--r);background:rgba(0,0,0,.45);color:#fff;font:inherit;font-size:.95rem;text-align:left;cursor:pointer}
+.lb-kb:active{background:rgba(255,255,255,.22)}
+.lb-kb .lb-ki{flex:none;display:inline-grid;place-items:center}
+.lb-kb .lb-kt{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;opacity:.9}
+.lb-kb.has .lb-kt{opacity:1;font-weight:500}
+.kom textarea{display:block;width:100%;min-height:84px;max-height:30vh}
+.kom-bar{margin:6px 0 0;flex-wrap:wrap}.kom-bar .sp{flex:1}
+.kom-cnt{font-variant-numeric:tabular-nums}.kom-cnt.voll{color:var(--danger);font-weight:600}
+.lb .kom textarea{background:rgba(0,0,0,.7);color:#fff;border-color:rgba(255,255,255,.5)}
+.lb .kom textarea::placeholder{color:rgba(255,255,255,.65)}
+.lb .kom .kom-cnt{color:rgba(255,255,255,.85)}.lb .kom .kom-cnt.voll{color:#ff9e94}
+.lb .kom .btn{background:rgba(0,0,0,.55);border-color:rgba(255,255,255,.45);color:#fff}
+.lb .kom .btn.pri{background:var(--yellow);border-color:var(--yellow);color:var(--yellow-ink)}
+.lb .kom .btn.danger{color:#ff9e94;border-color:#ff9e94}
+.scm{white-space:pre-wrap;overflow-wrap:anywhere}
 /* 2.9.0: Video im Vollbild: Vorschaubild mit großem Abspiel-Symbol und Dauer; Tippen startet den Player der App */
 .lb-vp{position:absolute;inset:0;border:0;padding:0;margin:0;background:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}.lb-vp[hidden]{display:none}
 .lb-vp img{width:100%;height:100%;object-fit:contain;display:block}

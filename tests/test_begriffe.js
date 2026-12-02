@@ -99,6 +99,7 @@ const REGELN = [
   { re: /->/, statt: '→' },
   { re: /\.\.\./, statt: '„ …“', ausser: [[/^\.\.\.$/, 'Spread-Operator']] },
   { re: /[a-zäöüß]\((e?n|e|s|er)\)/, statt: 'Mehrzahl ausschreiben (1 Foto / 2 Fotos)' },
+  { re: /Foto-Notiz|Notizen? (des|zum|zu (dem|einem|jedem)) (Foto|Video)s?\b|Foto mit Notiz|mit Notiz\b.*(Foto|Video)/, statt: 'Kommentar (ein Kommentar je Foto; „Notiz“ gehört zur Tour)' },
   { re: /Einstellungen & Sicherung|Karte aller Touren/, statt: 'Seitentitel = Name des Menüpunkts' },
 ];
 

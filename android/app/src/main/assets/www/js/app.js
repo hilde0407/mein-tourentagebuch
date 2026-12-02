@@ -172,14 +172,14 @@ async function handlePhotoQueue() {
   if (!window.MTApp) return;
   try { const q = JSON.parse(MTApp.takePhotoQueue() || '[]'); if (q.length) { await Photos.addMeta(q); await applyPinNote(q); window.dispatchEvent(new Event('photos-changed')); } } catch (e) { /* ignorieren */ }
 }
-/** Wurde das Foto über „Foto + Text“ aufgenommen, bekommt es den Kommentar als Notiz. */
+/** Wurde das Foto über „Foto mit Kommentar“ aufgenommen, ist der Text sein Kommentar (Feld `note` des Fotos; ein Kommentar je Foto, siehe FotoKommentar). */
 async function applyPinNote(q) {
   try {
     const pn = JSON.parse(sessionStorage.getItem('pinNote') || 'null');
     if (!pn || Date.now() - pn.t > 10 * 60000) return;
     const m = q.find(x => !x.video) || q[0];
     const ph = m && await DB.get('photos', m.id);
-    if (ph && pn.text) { ph.note = pn.text; await DB.put('photos', ph); }
+    if (ph && pn.text) { ph.note = FotoKommentarCalc.zusammen(ph.note, pn.text); await DB.put('photos', ph); }
     sessionStorage.removeItem('pinNote');
   } catch (e) { /* ignorieren */ }
 }

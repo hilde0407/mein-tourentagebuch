@@ -259,7 +259,7 @@ Der Seitentitel sagt, was gerade läuft: **Aufzeichnung läuft** oder **Pause**.
 * In sehr großen Ziffern die **Dauer**, darunter **Strecke**, **Höhe**, **Aufstieg** und **Abstieg**; eine kleine Zeile nennt Tempo und GPS-Qualität („GPS-Signal gut, auf 6 m genau“ bzw. „GPS-Signal wird gesucht …“).
 * **Pause:** Taste **gedrückt halten** (etwa 0,6 Sekunden, oben füllt sich ein Balken, am Ende ruckelt das Handy kurz). Kurzes Antippen tut bewusst nichts – so löst sich nichts in der Hosentasche aus. Während der Pause heißt die Taste **Weiter**; dann genügt ein Tipp. Mit Tastatur oder Bildschirmleser öffnet Enter bzw. Doppeltippen eine Rückfrage „Aufzeichnung pausieren?“.
 * **Foto** und **Video** öffnen die Kamera; die Aufnahmen werden der Tour zugeordnet. Die längste Video-Aufnahme stellst du unter **Einstellungen → Aufzeichnung, Fotos und Videos → Videos** ein.
-* **Pin setzen** merkt den Ort mit einem Kommentar; **Foto mit Text** nimmt dazu ein Foto auf, der Kommentar wird die Notiz des Fotos. Pins erscheinen später auf der Tourseite unter „Pins“.
+* **Pin setzen** merkt den Ort mit einem Kommentar; **Foto mit Text** nimmt dazu ein Foto auf, der Kommentar wird der **Kommentar** des Fotos (siehe [Kapitel 12](#k12)). Pins erscheinen später auf der Tourseite unter „Pins“.
 * **Panorama** öffnet die Kamera-App (den Modus „Panorama“ wählst du dort selbst); beim Zurückkommen fragt die App „Panorama übernehmen?“ mit Fotoauswahl. Breite Bilder kannst du später im Vollbild seitlich schieben.
 
 ![Weiter unten: Pin, Foto mit Text, Panorama, Beenden](handbuch/bilder/aufzeichnen-laeuft-unten.png)
@@ -808,7 +808,7 @@ Im Vollbild blätterst du durch Wischen. Oben stehen die Nummer („1 / 17“), 
 
 **Auf Fernseher streamen (seit 2.36.0):** Hat dein Handy Google Play Services, steht in der Diashow der Knopf **Auf Fernseher streamen** (ein Fernseher-Symbol, auf schmalen Handys in einer zweiten Zeile unter **Schließen**). Handy und Fernseher (Chromecast oder Fernseher mit Google Cast) müssen **im selben WLAN** sein, nicht im Gast-WLAN. Tippe auf den Knopf, wähle den Fernseher, und die Diashow läuft auf beiden: Jedes Foto, das du auf dem Handy siehst, zeigt auch der Fernseher; Blättern, Pause und Tempo gelten für beide. Mit **Streamen beenden** (derselbe Knopf, gelbes Symbol) oder beim Schließen der Diashow endet die Verbindung. Die Fotos liegen auf dem Handy: Dafür öffnet die App nur während des Streamens einen kleinen Server in deinem Heimnetz. Er gibt ausschließlich das gezeigte Foto und einige seiner Nachbarn in der Diashow heraus (auch bei Tausenden Fotos), unter zufälligen Adressen, verkleinert (höchstens 2000 Pixel) und ohne Ort und Aufnahmedaten; nach dem Streamen sind die Adressen gesperrt. Videos werden nicht gestreamt. Meldet die App „Kein Heimnetz-WLAN gefunden“, verbinde das Handy mit dem WLAN des Fernsehers. Steht bei einer Fehlermeldung „(Code: …)“, nenne ihn bei Rückfragen; er steht auch im Protokoll (Zeilen „Cast: …“).
 
-**Kommentare und Notizen zu Fotos** erscheinen in der **Erzählung** (siehe unten). **Panoramafotos** tragen ein kleines Panorama-Zeichen; breite Bilder lassen sich im Vollbild seitlich schieben.
+**Kommentar zum Foto (seit 2.41.0):** Unter dem Foto steht **Kommentar hinzufügen**; hat das Foto schon einen Kommentar, steht er dort (antippen zum Ändern). Du schreibst bis zu 500 Zeichen (der Zähler zeigt „12 / 500“) und tippst auf **Speichern**; **Löschen** fragt zurück. Beim Weiterblättern und Schließen speichert die App einen angefangenen Kommentar von selbst. Pro Foto gibt es einen Kommentar; ein früher in der Erzählung geschriebener Kommentar wurde übernommen, ebenso der Text von **Foto mit Text**. Er gehört zum Foto, die **Notiz** zur Tour. Der Kommentar steht in der Sicherung, und beim Aufräumen doppelter Fotos bleiben die Kommentare beider Fotos erhalten. Auch in der **Erzählung** (siehe unten) lässt er sich bearbeiten. **Panoramafotos** tragen ein kleines Panorama-Zeichen; breite Bilder lassen sich im Vollbild seitlich schieben.
 
 ### Doppelte Fotos aufräumen
 
@@ -828,7 +828,7 @@ Beim Aufzeichnen öffnet **Panorama** die Kamera-App; den Modus „Panorama“ w
 
 ### Erzählung
 
-**Tour → ⋮ → Erzählung** zeigt die Tour als **Zeitleiste**: Start, die Fotogruppen mit Uhrzeit und Abstand („09:55 · +10 Min.“) und das Ziel, dazu die Ortsnamen und eine Karte mit den Fotostandorten. Tippst du dort auf ein Foto, kannst du einen **Kommentar** („Kommentar schreiben …“) zum Foto schreiben (bis zu 200 je Foto).
+**Tour → ⋮ → Erzählung** zeigt die Tour als **Zeitleiste**: Start, die Fotogruppen mit Uhrzeit und Abstand („09:55 · +10 Min.“) und das Ziel, dazu die Ortsnamen und eine Karte mit den Fotostandorten. Tippst du dort auf ein Foto, kannst du seinen **Kommentar** schreiben, ändern oder löschen (wie in der Vollbild-Ansicht); Fotos mit Kommentar tragen ein kleines Sprechblasen-Zeichen, der Text steht unter der Fotogruppe.
 
 ![Erzählung](handbuch/bilder/erzaehlung.png)
 
@@ -1364,3 +1364,4 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.37.0** | Wanderführer importieren: Vorschau „Mögliche Doppelte“ mit Überspringen, Zusammenführen oder Trotzdem neu anlegen |
 | **2.38.0** | Wanderführer: Karte „Buchtouren auf der Karte“ je Buch (gewandert gefüllt grün, offen Umriss grau, mit Legende und Zähler) |
 | **2.39.0** | Gesichtssuche mit Google ML Kit statt des alten Android-Gesichtsfinders: weniger Falschtreffer in Landschaft, mehr kleine und seitliche Gesichter; ältere Ergebnisse werden einmal neu gesucht |
+| **2.41.0** | Kommentar zum Foto: ein Kommentar je Foto (bis 500 Zeichen) in der Vollbild-Ansicht und der Erzählung, speichert beim Weiterblättern und Schließen, Löschen mit Rückfrage; alte Kommentar-Listen werden übernommen |

@@ -1,19 +1,5 @@
 'use strict';
-/* Erzählung: die Tour als Zeitleiste (Start, Fotogruppen, Ziel) mit Ortsnamen, Fotostandorten auf der Karte und Kommentaren zu Fotos. */
-const Comments = {
-  async all() { return DB.kvGet('comments', {}); },
-  async add(pid, text) {
-    const all = await Comments.all(), l = all[pid] || (all[pid] = []);
-    if (l.length >= 200) throw new Error('Zu viele Kommentare zu diesem Foto');
-    l.push({ id: Date.now() + '' + l.length, ts: Date.now(), text });
-    await DB.kvSet('comments', all); return l;
-  },
-  async remove(pid, cid) {
-    const all = await Comments.all(); all[pid] = (all[pid] || []).filter(c => c.id !== cid);
-    if (!all[pid].length) delete all[pid];
-    await DB.kvSet('comments', all); return all[pid] || [];
-  },
-};
+/* Erzählung: die Tour als Zeitleiste (Start, Fotogruppen, Ziel) mit Ortsnamen, Fotostandorten auf der Karte und Kommentaren zu Fotos (2.41.0: ein Kommentar je Foto, Feld `note` des Fotos; Bearbeiten wie in der Vollbild-Ansicht, KommentarUI). */
 const Places = {
   last: 0,
   async name(lat, lon) {
@@ -34,7 +20,6 @@ Views['/story'] = async (root, [id]) => {
   if (!t) { root.append(topbar('Erzählung', { back: true }), UI.empty({ title: 'Diese Tour gibt es nicht mehr' })); return; }
   const pts = await Tours.points(id);
   const photos = (await DB.byIndex('photos', 'tour', id)).sort((a, b) => a.ts - b.ts);
-  let CM = await Comments.all();
   const ev = [{ ts: t.start, kind: 'start', txt: 'Start', pos: pts.length ? [pts[0].lat, pts[0].lon] : null }];
   let grp = null;
   photos.forEach(p => {
@@ -48,14 +33,14 @@ Views['/story'] = async (root, [id]) => {
   const rel = ts => { const m = Math.max(0, Math.round((ts - t.start) / 60000)); return '+' + F.dur(m * 60); };
   const mapEl = h('div', { class: 'map tmap' });
   const tl = h('div', { class: 'stl pad' });
-  const cmText = e => e.ph.flatMap(p => CM[p.id] || []).map(c => h('div', { class: 'scm' }, '💬 ' + c.text));
+  const cmText = e => e.ph.filter(p => FotoKommentarCalc.von(p)).map(p => h('div', { class: 'scm' }, '💬 ' + FotoKommentarCalc.von(p)));
   const draw = () => {
     tl.innerHTML = '';
     ev.forEach((e, i) => {
       const body = h('div', { class: 'sbody' }, h('div', { class: 'stt' }, icon(e.kind) + ' ' + (e.kind === 'ph' ? e.ph.length + (e.ph.length > 1 ? ' Fotos' : ' Foto') : e.txt)), h('div', { class: 'splc muted' }, e.place ? '📌 ' + e.place : ''));
       if (e.kind === 'ph') {
         body.append(h('div', { class: 'sph-row' }, e.ph.slice(0, 8).map(p => h('button', { class: 'sph', 'aria-label': 'Foto öffnen', onclick: ev2 => { ev2.stopPropagation(); openPhoto(p); } },
-          h('img', { src: Photos.thumb(p.id), alt: '', loading: 'lazy' }), (CM[p.id] || []).length ? h('b', null, '💬 ' + CM[p.id].length) : null)), e.ph.length > 8 ? h('span', { class: 'muted' }, '+' + (e.ph.length - 8)) : null), ...cmText(e));
+          h('img', { src: Photos.thumb(p.id), alt: '', loading: 'lazy' }), FotoKommentarCalc.von(p) ? h('b', { 'aria-label': 'mit Kommentar' }, '💬') : null)), e.ph.length > 8 ? h('span', { class: 'muted' }, '+' + (e.ph.length - 8)) : null), ...cmText(e));
       }
       const row = h('div', { class: 'stev', 'data-e': i, onclick: () => { if (e.pos) { map.setView(e.pos, 16); mapEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } },
         h('div', { class: 'stm' }, h('b', null, F.time(e.ts)), h('small', { class: 'muted' }, rel(e.ts))), body);
@@ -63,21 +48,8 @@ Views['/story'] = async (root, [id]) => {
     });
   };
   function openPhoto(p) {
-    const list = h('div'), inp = h('input', { type: 'text', maxlength: 1000, placeholder: 'Kommentar schreiben …' });
-    const fill = () => {
-      list.innerHTML = '';
-      const l = CM[p.id] || [];
-      if (!l.length) list.append(h('p', { class: 'muted' }, 'Noch keine Kommentare.'));
-      l.forEach(c => list.append(h('div', { class: 'scm2' }, h('small', { class: 'muted' }, F.date(c.ts) + ' ' + F.time(c.ts) + ' '), h('button', { class: 'ico', 'aria-label': 'Kommentar löschen', onclick: async () => { if (!await confirmBox('Kommentar „' + (c.text.length > 40 ? c.text.slice(0, 40) + ' …' : c.text) + '“ löschen?', 'Der Kommentar wird gelöscht und lässt sich nicht zurückholen.', 'Löschen')) return; await Comments.remove(p.id, c.id);      /* 2.20.0: Löschen fragt nach */ CM = await Comments.all(); fill(); draw(); } }, '🗑'), h('div', null, c.text))));
-    };
-    const send = async () => {
-      const v = inp.value.trim(); if (!v) return;
-      try { await Comments.add(p.id, v); CM = await Comments.all(); inp.value = ''; fill(); draw(); } catch (e) { toastFehler('Kommentar speichern', e); }
-    };
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
-    sheet('Foto und Kommentare', h('div', null, h('img', { src: Photos.url(p.id), alt: '', style: { width: '100%', maxHeight: '45vh', objectFit: 'contain', borderRadius: '6px' } }), list,
-      h('div', { class: 'row' }, inp, h('button', { class: 'btn pri sm', onclick: send }, 'Senden'))));
-    fill();
+    const e = KommentarUI.editor(p, { onsaved: () => sh.close() });
+    const sh = sheet('Foto und Kommentar', h('div', null, h('img', { src: Photos.url(p.id), alt: '', style: { width: '100%', maxHeight: '45vh', objectFit: 'contain', borderRadius: '6px' } }), e.el), { onclose: () => { e.flush().then(() => draw()); } });      // schließen speichert
   }
   root.append(h('header', { class: 'top' }, h('button', { class: 'ico', 'aria-label': 'Zurück', onclick: () => Nav.back() }, '←'), h('h1', null, t.name), h('span', { class: 'sp' })), mapEl,
     h('div', { class: 'pad' }, h('div', { class: 'sub' }, `${F.date(t.start)} · ${F.km(t.dist)} · ↑ ${F.m(t.up)}${t.dur ? ' · ' + F.dur(t.dur) : ''}`)), tl);

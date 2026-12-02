@@ -1,5 +1,43 @@
 'use strict';
 /* Fotos: Raster, Vollbild-Ansicht mit Diashow, Quellen (Galerie, Ordner, SMB, WebDAV/Nextcloud, Kamera). */
+/* 2.41.0: Kommentar zu einem Foto oder Video bearbeiten (Vollbild-Ansicht und Erzählung). Ein Kommentar je Foto, Text höchstens 500 Zeichen mit Zähler, gespeichert im Feld `note`
+   des Foto-Eintrags (FotoKommentar.setzen, js/store.js). Angezeigt wird er nur über textContent. Gespeichert wird mit „Speichern“ und automatisch beim Weiterblättern, Schließen
+   und Verlassen (flush); „Löschen“ fragt zurück. Rechenregeln: js/calc-fotokommentar.js. */
+const KommentarUI = {
+  /** Editor für p. opt: { onsaved(p) nach „Speichern“/„Löschen“ (Editor kann zugeklappt werden), onchange(p) nach jedem Speichern }. Gibt { el, flush(), focus() } zurück. */
+  editor(p, opt) {
+    opt = opt || {};
+    const KC = FotoKommentarCalc;
+    let saved = KC.norm(p.note);
+    const ta = h('textarea', { rows: 3, maxlength: Math.max(KC.MAX, (p.note || '').length), id: 'kom-text', 'aria-label': 'Kommentar', placeholder: 'Kommentar zum ' + (p.video ? 'Video' : 'Foto') + ' …' });
+    ta.value = p.note || '';
+    const cnt = h('small', { class: 'muted kom-cnt', id: 'kom-cnt', 'aria-live': 'polite' });
+    const del = h('button', { class: 'btn sm danger', id: 'kom-del', type: 'button' }, 'Löschen');
+    const ok = h('button', { class: 'btn sm pri', id: 'kom-save', type: 'button' }, 'Speichern');
+    const upd = () => {
+      const z = KC.zaehler(ta.value, KC.MAX); cnt.textContent = z.text; cnt.classList.toggle('voll', z.voll);
+      del.hidden = !saved && !ta.value.trim();
+    };
+    ta.addEventListener('input', upd);
+    /** Änderung speichern (still). Der Eintrag im Speicher p wird sofort gesetzt, damit die Ansicht beim Weiterblättern den neuen Stand zeigt. */
+    async function flush() {
+      const v = KC.norm(ta.value);
+      if (v === saved) return false;
+      saved = v; p.note = v;
+      try { await FotoKommentar.setzen(p.id, v); if (opt.onchange) opt.onchange(p); } catch (e) { toastFehler('Kommentar speichern', e); }
+      return true;
+    }
+    ok.addEventListener('click', async () => { const ch = await flush(); toast(ch ? (saved ? 'Kommentar gespeichert' : 'Kommentar gelöscht') : 'Kommentar unverändert'); upd(); if (opt.onsaved) opt.onsaved(p); });
+    del.addEventListener('click', async () => {
+      if (!saved) { ta.value = ''; upd(); ta.focus(); return; }      // noch nichts gespeichert: nur das Feld leeren
+      if (!await confirmBox('Kommentar löschen?', 'Der Kommentar zu diesem ' + (p.video ? 'Video' : 'Foto') + ' wird gelöscht.', 'Löschen')) return;
+      ta.value = ''; await flush(); upd(); toast('Kommentar gelöscht'); if (opt.onsaved) opt.onsaved(p);
+    });
+    upd();
+    const el = h('div', { class: 'kom', id: 'kom-ed' }, ta, h('div', { class: 'row kom-bar' }, cnt, h('span', { class: 'sp' }), del, ok));
+    return { el, flush, focus: () => { try { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) { /* egal */ } } };
+  },
+};
 const Lightbox = {
   open(list0, idx) {
     if (window.__lightbox) window.__lightbox.close();
@@ -20,7 +58,10 @@ const Lightbox = {
     const vp = h('button', { class: 'lb-vp', id: 'lb-play', 'aria-label': 'Video abspielen', hidden: true, onclick: () => playNative() }, vpImg, h('span', { class: 'lb-vp-i', html: Ico.svg('play', 46) }), vpDur);
     const viaView = new Set();      // Videos, bei denen der Player gescheitert ist: hier im <video>-Element versuchen
     let playAt = 0;
-    const info = h('div', { class: 'lb-info' });
+    const infoT = h('div', { class: 'lb-info-t' });
+    const kbar = h('div', { class: 'lb-kom', id: 'lb-kom' });      // 2.41.0: Kommentar zum Foto (Anzeige + Bearbeiten)
+    const info = h('div', { class: 'lb-info' }, kbar, infoT);
+    let ed = null;
     const err = h('div', { class: 'lb-err', id: 'lb-err', role: 'status', hidden: true });      // 2.7.1: Meldung mit „Jetzt umwandeln“ statt nur einer kurzen Einblendung
     const cnt = h('span', { class: 'lb-cnt' });
     const el = h('div', { class: 'lb', role: 'dialog', 'aria-label': 'Foto' },
@@ -31,7 +72,7 @@ const Lightbox = {
         h('button', { class: 'ico', 'aria-label': 'Schließen', title: 'Schließen', onclick: close, html: Ico.svg('close') })),
       pan, vid, vp, err, h('button', { class: 'lb-nav l', 'aria-label': 'Vorheriges Foto', title: 'Vorheriges Foto', onclick: () => step(-1), html: Ico.svg('prev') }), h('button', { class: 'lb-nav r', 'aria-label': 'Nächstes Foto', title: 'Nächstes Foto', onclick: () => step(1), html: Ico.svg('next') }), info);
     let x0 = null;
-    el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+    el.addEventListener('touchstart', e => { x0 = e.target.closest && e.target.closest('.lb-kom') ? null : e.touches[0].clientX; }, { passive: true });      // 2.41.0: Wischen im Kommentarfeld blättert nicht
     el.addEventListener('touchend', e => { if (x0 == null) return; if (el.classList.contains('panofit') && e.target.closest && e.target.closest('.lb-pan')) { x0 = null; return; } const d = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(d) > 50) step(d < 0 ? 1 : -1); });
     const appB = el.querySelector('#lb-app');
     async function extern() { try { vid.pause(); await Native.call('openVideo', { id: list[i].id }); } catch (e) { toast('Video lässt sich nicht öffnen.'); } }
@@ -151,12 +192,30 @@ const Lightbox = {
       if (!p.video) { img.hidden = false; pan.hidden = false; img.src = Photos.url(p.id); }
       setPano(!p.video && PanoCalc.ist(p));
       cnt.textContent = (i + 1) + ' / ' + list.length;
-      info.textContent = (p.ts ? F.date(p.ts) + ' · ' + F.time(p.ts) : '') + (p.tourName ? ' · ' + p.tourName : '');
+      infoT.textContent = (p.ts ? F.date(p.ts) + ' · ' + F.time(p.ts) : '') + (p.tourName ? ' · ' + p.tourName : '');
+      zeigeKom(p);
       [list[(i + 1) % list.length], list[(i + list.length - 1) % list.length]].filter(q => !q.video).forEach(q => { const pre = new Image(); pre.src = Photos.url(q.id); });
     }
-    function step(d) { i = (i + d + list.length) % list.length; show(); }
+    /** 2.41.0: Kommentar unter dem Foto: ohne Kommentar der Knopf „Kommentar hinzufügen“, sonst der Text (nur textContent) – Antippen öffnet das Feld. */
+    function zeigeKom(p, edit) {
+      sichern(); kbar.innerHTML = '';
+      const t = FotoKommentarCalc.norm(p.note);
+      if (edit) {
+        if (timer) toggle();      // Diashow anhalten, solange geschrieben wird
+        ed = KommentarUI.editor(p, { onsaved: () => { if (list[i] === p) zeigeKom(p); } });
+        kbar.append(ed.el); ed.focus(); layoutErr(); return;
+      }
+      const txt = h('span', { class: 'lb-kt' }); txt.textContent = t || 'Kommentar hinzufügen';
+      kbar.append(h('button', { class: 'lb-kb' + (t ? ' has' : ''), id: 'lb-kbtn', type: 'button', 'aria-label': t ? 'Kommentar ändern: ' + t : 'Kommentar hinzufügen', onclick: () => zeigeKom(p, true) }, h('span', { class: 'lb-ki', html: Ico.svg('chat', 18) }), txt));
+      layoutErr();
+    }
+    /** Meldung des Players über dem Kommentar und der Infozeile halten */
+    function layoutErr() { try { err.style.bottom = (info.offsetHeight + 8) + 'px'; } catch (e) { /* egal */ } }
+    /** Offenen Kommentar speichern (Weiterblättern, Schließen) */
+    function sichern() { const e = ed; ed = null; if (e) e.flush(); }
+    function step(d) { sichern(); i = (i + d + list.length) % list.length; show(); }
     function toggle() { if (timer) { clearInterval(timer); timer = null; $('#lbp').innerHTML = Ico.svg('play'); } else { timer = setInterval(() => { if (!(list[i].video && !vid.paused && !vid.ended)) step(1); }, 4000); $('#lbp').innerHTML = Ico.svg('pause'); } }
-    function close() { freeBlob(); if (timer) clearInterval(timer); try { vid.pause(); } catch (e) { /* egal */ } window.removeEventListener('video-state', onState); window.removeEventListener('video-converted', onDone); el.remove(); window.__lightbox = null; }
+    function close() { sichern(); freeBlob(); if (timer) clearInterval(timer); try { vid.pause(); } catch (e) { /* egal */ } window.removeEventListener('video-state', onState); window.removeEventListener('video-converted', onDone); el.remove(); window.__lightbox = null; }
     async function details() {
       const p = list[i], tour = p.tour ? await DB.get('tours', p.tour) : null, V = !!p.video;
       const s = sheet(V ? 'Video' : 'Foto', h('div', null,

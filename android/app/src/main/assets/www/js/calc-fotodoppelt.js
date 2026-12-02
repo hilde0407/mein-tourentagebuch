@@ -135,15 +135,17 @@
   }
 
   /* ---------- Übernahme ---------- */
+  const KK = () => (typeof module !== 'undefined' && module.exports ? require('./calc-fotokommentar.js') : root.FotoKommentarCalc);
   const leer = v => v == null || (typeof v === 'string' && !v.trim());
-  /** Angaben der gelöschten Fotos auf das behaltene übertragen, wo es selbst nichts hat. Gibt { foto (neu), felder: ['Ort', 'Tour', 'Notiz', …] } zurück.
+  /** Angaben der gelöschten Fotos auf das behaltene übertragen, wo es selbst nichts hat. Gibt { foto (neu), felder: ['Ort', 'Tour', 'Kommentar', …] } zurück.
       Die Abdrücke der gelöschten wandern in fpx mit, damit ein späterer Import derselben Datei als „schon vorhanden“ gilt. */
   function uebernehmen(keep, drops) {
     const f = Object.assign({}, keep), felder = [];
     for (const d of drops) {
       if (f.lat == null && d.lat != null) { f.lat = d.lat; f.lon = d.lon; f.pos = d.pos || 'exif'; if (d.camShift != null) f.camShift = d.camShift; if (d.tzOff != null) f.tzOff = d.tzOff; if (!felder.includes('Ort')) felder.push('Ort'); }
       if (!f.tour && d.tour) { f.tour = d.tour; felder.push('Tour'); }
-      for (const [k, l] of [['note', 'Notiz'], ['caption', 'Bildunterschrift'], ['stars', 'Bewertung']]) if (leer(f[k]) && !leer(d[k])) { f[k] = d[k]; felder.push(l); }
+      if (!leer(d.note)) { const z = KK().zusammen(f.note, d.note); if (z !== KK().norm(f.note)) { f.note = z; if (!felder.includes('Kommentar')) felder.push('Kommentar'); } }      // 2.41.0: ein Kommentar je Foto – beide bleiben, wenn sie verschieden sind
+      for (const [k, l] of [['caption', 'Bildunterschrift'], ['stars', 'Bewertung']]) if (leer(f[k]) && !leer(d[k])) { f[k] = d[k]; felder.push(l); }
     }
     const fpx = new Set(f.fpx || []);
     drops.forEach(d => [d.fp, d.fpd].concat(d.fpx || []).forEach(x => { if (x && x !== f.fp && x !== f.fpd) fpx.add(x); }));

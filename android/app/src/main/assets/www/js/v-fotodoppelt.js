@@ -1,6 +1,6 @@
 'use strict';
 /* Doppelte Fotos (2.14.0): gleiche Fotos und Videos finden, Gruppen nebeneinander zeigen, Auswahl ändern, nach Rückfrage löschen.
-   Vor dem Löschen gehen Ort, Tour, Notiz, Kommentare und die Titelfoto-Wahl auf das behaltene Foto über (wo dort nichts steht).
+   Vor dem Löschen gehen Ort, Tour, Kommentar und die Titelfoto-Wahl auf das behaltene Foto über (wo dort nichts steht).
    Die Regeln stehen ohne Oberfläche in js/calc-fotodoppelt.js; der Abdruck gespeicherter Dateien kommt aus der Hülle (photoPrints, MediaPrint.java). */
 const FotoDup = {
   /** Grauraster des Vorschaubilds (für „fast gleiches Bild“): auf 64 × 64 weich verkleinert, je 8 × 8 Punkte gemittelt → 8 × 8 Grauwerte. null, wenn es nicht lädt. */
@@ -143,8 +143,8 @@ Views['/fotodoppelt'] = async (root, [tid]) => {
       h('small', null, t ? t.name : 'Keiner Tour zugeordnet'),
       h('small', { class: 'fd-n' }, [p.size ? F.size(p.size) : '', p.w && p.h ? p.w + ' × ' + p.h : ''].filter(Boolean).join(' · ') || ' '),
       h('small', { class: 'fd-n' }, [p.name, quelle].filter(Boolean).join(' · ')),
-      [p.lat != null ? 'mit Ort' : '', String(p.note || '').trim() ? 'mit Notiz' : '', r.titel.has(p.id) ? 'Titelfoto' : ''].some(Boolean)
-        ? h('small', { class: 'fd-hat' }, [p.lat != null ? 'mit Ort' : '', String(p.note || '').trim() ? 'mit Notiz' : '', r.titel.has(p.id) ? 'Titelfoto' : ''].filter(Boolean).join(' · ')) : null,
+      [p.lat != null ? 'mit Ort' : '', String(p.note || '').trim() ? 'mit Kommentar' : '', r.titel.has(p.id) ? 'Titelfoto' : ''].some(Boolean)
+        ? h('small', { class: 'fd-hat' }, [p.lat != null ? 'mit Ort' : '', String(p.note || '').trim() ? 'mit Kommentar' : '', r.titel.has(p.id) ? 'Titelfoto' : ''].filter(Boolean).join(' · ')) : null,
       h('label', { class: 'sw fd-cb' }, cb, h('span', null, 'Löschen')));
   };
   r.gruppen.forEach(g => {
@@ -164,7 +164,7 @@ Views['/fotodoppelt'] = async (root, [tid]) => {
     const s = FotoDoppeltCalc.summe(r.gruppen, r.groessen);
     if (!s.fotos) return;
     if (!await confirmBox('Doppelte Fotos löschen?', FotoDoppeltCalc.summeText(s) + '. Gelöscht werden Datei, Vorschaubild und Eintrag im Tourentagebuch (Originale in Galerie, Ordner oder auf dem Rechner bleiben). '
-      + 'Ort, Tour, Notiz, Kommentare und die Wahl als Titelfoto gehen vorher auf das behaltene Foto über, wo dort nichts steht. Das lässt sich nicht rückgängig machen.', 'Löschen')) return;
+      + 'Ort, Tour, Kommentar und die Wahl als Titelfoto gehen vorher auf das behaltene Foto über (Kommentare beider Fotos bleiben erhalten), wo dort nichts steht. Das lässt sich nicht rückgängig machen.', 'Löschen')) return;
     let stopp = false, e;
     try { e = await PhotoSources.progress('Doppelte Fotos löschen', u => FotoDup.loeschen(r.gruppen, r.groessen, u, () => stopp), { cancel: () => { stopp = true; }, note: '' }); }
     catch (x) { toastFehler('Löschen', x, 6000); return; }
