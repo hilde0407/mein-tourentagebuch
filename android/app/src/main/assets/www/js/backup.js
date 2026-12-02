@@ -7,13 +7,13 @@
    Ältere Sicherungen ohne diese Angaben laden unverändert. */
 const Backup = {
   /** Nicht in die Sicherung: Zugangsdaten (auch die Sitzung bei „Meine Touren“, kv „mt“) und Zwischenspeicher. */
-  SKIP: ['komoot', 'strava', 'zepp', 'mt', 'smb', 'webdav', 'heroMap', 'tilebg', 'lastBackup', 'backupSnooze', 'calcVer', 'calcNote', 'posVer', 'skiVer', 'abgleich', 'guideMatch', 'mtOffen', 'recRoute', 'autoBackupDay', 'dupBasis', 'dupSpaeter', 'importSkip', 'folderZu'],
+  SKIP: ['komoot', 'strava', 'zepp', 'mt', 'smb', 'webdav', 'heroMap', 'tilebg', 'lastBackup', 'backupSnooze', 'calcVer', 'calcNote', 'posVer', 'skiVer', 'abgleich', 'guideMatch', 'mtOffen', 'recRoute', 'autoBackupDay', 'dupBasis', 'dupSpaeter', 'importSkip', 'folderZu', 'mtFotoAuto', 'mtAbgleichLog'],
   /** Diese Einträge werden beim Einspielen zurückgeholt, wenn es sie auf dem Gerät noch nicht gibt (Planung und Notizen einer Tour: die Sicherung gilt). */
   RESTORE_KEYS: ['goals', 'goals2', 'comments', 'places', 'tripHidden', 'tripNames', 'tripPeriod', 'tripRegion', 'tripSet', 'dupIgnore'],
   RESTORE_PREFIX: ['plan:', 'pn:'],
   /** Einstellungen, die zum Gerät gehören und beim Einspielen nie übernommen werden: automatische Sicherung (braucht den Ordner dieses Geräts, 2.10.0)
       und die Entscheidung „Mit Meine Touren zusammenarbeiten“ (2.15.0: ein frisches Gerät fragt selbst; eine eigene Entscheidung bleibt). */
-  GERAET: ['backupAuto', 'mtAktiv', 'mtWahl', 'flugStufe', 'flugVideo'],      // 2.16.0: flugStufe hängt vom Handy ab; 2.17.0: flugVideo (Auflösung je nach Kodierer) ebenso
+  GERAET: ['backupAuto', 'mtAktiv', 'mtWahl', 'mtFotoAuto', 'mtFotoAutoOk', 'flugStufe', 'flugVideo'],      // 2.16.0: flugStufe hängt vom Handy ab; 2.17.0: flugVideo (Auflösung je nach Kodierer) ebenso
 
   /** Inhalt der Sicherung (reines Objekt, noch nicht gepackt). */
   async collect() {

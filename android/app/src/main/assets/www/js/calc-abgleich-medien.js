@@ -1,6 +1,6 @@
 'use strict';
 /* Rechenlogik ohne Oberfläche für den Abgleich von Notizen, Fotos und Videos mit Meine Touren (2.18.0). Netz und Oberfläche: js/abgleich-medien.js.
-   Server-Seite: Meine Touren 3.57.0 (GET /api/tours/{id}/tagebuch, POST /api/tours/{id}/notiz, …/photo, …/video).
+   Server-Seite: Meine Touren 3.57.0 (GET /api/tours/{id}/tagebuch, POST /api/tours/{id}/notiz, …/photo, …/video); ab 3.94.0 auch Kommentare zu Fotos (POST …/kommentare).
 
    Notiz – es geht nie etwas verloren, ein leerer Text löscht nie:
      Senden  = Regel des Servers (serverMerge, gleiche Fälle wie notiz_merge in tagebuch_abgleich.py): Server-Text, Leerzeile,
@@ -11,6 +11,12 @@
      Beides  = senden, danach gilt hier die Notiz, die der Server zurückgibt (sie enthält den Text der App immer vollständig).
    Gemerkt wird je Tour: noteMt (Text der App beim letzten Abgleich, auch von „Aus Meine Touren holen“ gesetzt), mtNotizBasis (Stempel „geaendert“ des Servers),
    mtStand (Kennzahl „stand“ der Übersicht). Je Foto: mtPid (Foto-Kennung in Meine Touren), mtGeloescht (Server meldete „in Meine Touren gelöscht“).
+   Kommentare zu Fotos (2.42.0, Server ab 3.94.0; Regel kRegel = komm_regel in app/tagebuch_abgleich.py, Beispiele wortgleich in beiden Tests):
+     Zuordnung Foto ↔ Foto: 1. mtPid (Foto-Kennung in Meine Touren, vom Foto-Abgleich gemerkt), 2. Kennung „ref“ = Foto-Nr hier, 3. gleiche Aufnahme (Zeit ± 2 s, Name),
+               nur wenn beide Seiten eindeutig sind. Videos haben dort keinen Kommentar und bleiben außen vor.
+     Dort zählt der neueste eigene Kommentar des Fotos (nie der eines Gastes). Gemerkt wird je Foto kBasis = Text, über den beide beim letzten Abgleich einig waren.
+     gleich / nur eine Seite hat etwas Neues → die andere übernimmt es; beide verschieden → zusammengeführt (Text von Meine Touren, Leerzeile, Text von hier; steht einer im anderen,
+     gilt der längere); leer löscht NUR, wenn die andere Seite genau kBasis hat (eindeutige Löschung), sonst wird der vorhandene Text übertragen; über 500 Zeichen → nichts, gemeldet.
    Läuft im Browser (globales `MedienCalc`) und in Node (tests/test_calc.js). */
 (function (root) {
   const NOTIZ_MAX = 20000;                     // Zeichen, wie NOTIZ_MAX des Servers
@@ -183,6 +189,8 @@
       if (g.geloescht) p.push(g.geloescht + ' dort gelöscht – nicht wieder aufgenommen');
     }
     if (e.videos) p.push(e.videos + (e.videos === 1 ? ' Video übertragen' : ' Videos übertragen'));
+    const kt = kommentarText(e.kommentare); if (kt) p.push(kt);
+    if (e.rest) p.push(e.rest + (e.rest === 1 ? ' Foto folgt' : ' Fotos folgen') + ' beim nächsten Mal');
     if (e.fehler && e.fehler.length) p.push(e.fehler.length + ' nicht übertragen: ' + e.fehler[0]);
     if (e.stopped) p.push('abgebrochen – der Rest bleibt, wie er war');
     return p.join(' · ') || 'Nichts zu tun – alles ist gleich';
@@ -192,6 +200,7 @@
     if (!ueb) return false;                                     // Tour am Server unbekannt
     if (t.mtStand == null || t.mtStand !== ueb.stand) return true;
     if (norm(t.note) !== norm(t.noteMt == null ? '' : t.noteMt)) return true;
+    if ((lokal || []).some(p => !p.video && p.mtPid != null && kNorm(p.note) !== kNorm(p.kBasis))) return true;      // 2.42.0: Kommentar hier seit dem letzten Abgleich geändert
     return (lokal || []).some(p => p.mtPid == null && !p.mtGeloescht && (!p.video || (o && o.videos)));
   }
   /** Kennung der Tour in Meine Touren (mtId oder srcId „mt:<id>“), sonst null. */
@@ -206,6 +215,132 @@
     if (p.video) { f.bestaetigt = '1'; if (p.dur > 0) f.dur_ms = String(Math.round(p.dur)); }
     else if (force) f.force = '1';
     return f;
+  }
+
+
+  /* ---------------- 2.42.0: Kommentare zu Fotos ---------------- */
+  const KOMM_MAX = 500;                        // Zeichen, wie KOMM_MAX des Servers
+  const KOMM_BATCH = 200;                      // Fotos je Aufruf von POST …/kommentare
+  /** Wie komm_norm des Servers: keine Steuerzeichen außer Zeilenumbruch, Tabulator → Leerzeichen, Leerraum am Zeilenende weg, höchstens eine Leerzeile, getrimmt. */
+  function kNorm(s) {
+    let t = String(s == null ? '' : s).replace(/[^\n\t -~\u0080-￿]/g, '').replace(/\t/g, ' ');
+    t = t.split('\n').map(z => z.replace(/[\s\u0085]+$/, '')).join('\n');
+    while (t.includes('\n\n\n')) t = t.replace(/\n\n\n/g, '\n\n');
+    return t.replace(/^[\s\u0085]+|[\s\u0085]+$/g, '');
+  }
+  /** Regel für den Kommentar eines Fotos (komm_regel des Servers). hier = Tagebuch, dort = Meine Touren, basis = gemeinsamer Stand oder null.
+      Gibt { status, hier, dort } zurück: was danach an beiden Stellen steht. Stati: gleich, zum_server, zum_tagebuch, zusammengefuehrt, server_geloescht, tagebuch_geloescht, zu_lang. */
+  function kRegel(hier, dort, basis) {
+    const a = kNorm(hier), s = kNorm(dort), b = basis == null ? null : kNorm(basis);
+    const zu = (st, text) => laenge(text) <= KOMM_MAX ? { status: st, hier: text, dort: text } : { status: 'zu_lang', hier: a, dort: s };
+    if (a === s) return { status: 'gleich', hier: a, dort: s };
+    if (!s) return b && a === b ? { status: 'server_geloescht', hier: '', dort: '' } : zu('zum_server', a);
+    if (!a) return b && s === b ? { status: 'tagebuch_geloescht', hier: '', dort: '' } : zu('zum_tagebuch', s);
+    if (b != null) { if (a === b) return zu('zum_tagebuch', s); if (s === b) return zu('zum_server', a); }
+    if (a.includes(s)) return zu('zum_server', a);
+    if (s.includes(a)) return zu('zum_tagebuch', s);
+    return zu('zusammengefuehrt', s + '\n\n' + a);
+  }
+  /** Fotos hier ↔ Fotos dort (nur Fotos, keine Videos). Gibt [{ p, x }] zurück. Eindeutig oder gar nicht: gleiche Aufnahme gilt nur, wenn beide Seiten genau einen Treffer haben. */
+  function fotoPaare(lokal, rf) {
+    const paare = [], frei = new Map((rf || []).filter(x => !x.video).map(x => [x.id, x])), offen = [];
+    for (const p of (lokal || []).filter(p => !p.video)) {
+      const x = p.mtPid != null ? frei.get(p.mtPid) : null;
+      if (x) { paare.push({ p, x }); frei.delete(x.id); } else offen.push(p);
+    }
+    const rest = [];
+    for (const p of offen) {
+      const x = [...frei.values()].find(y => y.ref && y.ref === p.id);
+      if (x) { paare.push({ p, x }); frei.delete(x.id); } else rest.push(p);
+    }
+    const xs = [...frei.values()], treffer = p => xs.filter(x => gleicheAufnahme(p, x));
+    for (const p of rest) {
+      const t = treffer(p);
+      if (t.length === 1 && rest.filter(q => gleicheAufnahme(q, t[0])).length === 1 && frei.has(t[0].id)) { paare.push({ p, x: t[0] }); frei.delete(t[0].id); }
+    }
+    return paare;
+  }
+  /** Plan für die Kommentare einer Tour. lokal: Fotos hier; r: Antwort von GET /tagebuch. Ohne Merkmal „kommentare“ (Server vor 3.94.0) ist nichts zu tun – und aus dem Fehlen
+      eines Kommentars wird nie auf „gelöscht“ geschlossen. Gibt { aktiv, alt, hier: [lokal ändern], senden: [an den Server], zaehl: {…}, n } zurück.
+      hier: { p, text, status }; senden: { p, id, text, basis, status }; n = Zahl der Fotos, bei denen etwas zu tun ist. */
+  function kommentarPlan(lokal, r) {
+    const z = { gleich: 0, geholt: 0, gesendet: 0, zusammen: 0, geloescht: 0, zuLang: 0 };
+    const res = { aktiv: !!(r && r.kommentare === 1), alt: !!(r && r.kommentare !== 1), hier: [], senden: [], merken: [], zaehl: z, n: 0 };
+    if (!res.aktiv) return res;
+    for (const { p, x } of fotoPaare(lokal, r.fotos)) {
+      const hier = kNorm(p.note), basis = p.kBasis == null ? null : kNorm(p.kBasis), k = kRegel(hier, typeof x.kommentar === 'string' ? x.kommentar : '', basis);
+      if (k.status === 'gleich') { if (basis !== hier && !(basis == null && hier === '')) res.merken.push({ p, text: hier }); z.gleich++; }
+      else if (k.status === 'zu_lang') z.zuLang++;
+      else if (k.status === 'zum_tagebuch') res.hier.push({ p, text: k.hier, status: k.status });
+      else if (k.status === 'server_geloescht') res.hier.push({ p, text: '', status: k.status });
+      else res.senden.push({ p, id: x.id, text: hier, basis, status: k.status });
+    }
+    res.n = res.hier.length + res.senden.length;
+    return res;
+  }
+  /** Was bei einer Wahl ('holen' | 'senden' | 'beides' | 'nichts') mit den Kommentaren geschieht. darf: Schreibrechte in Meine Touren. Zusammenführen und Senden brauchen beides/senden. */
+  function kommentarAuswahl(plan, wahl, darf) {
+    const h = wahl === 'holen' || wahl === 'beides', s = (wahl === 'senden' || wahl === 'beides') && darf !== false;
+    const out = { hier: h ? plan.hier : [], senden: s ? plan.senden : [] };
+    out.n = out.hier.length + out.senden.length; return out;
+  }
+  /** Antwort von POST …/kommentare in die Zähler (z) und je Foto in { p, text } (zu übernehmen) oder null. */
+  function kommentarErgebnis(z, e) {
+    const st = e && e.status;
+    if (st === 'zum_server') z.gesendet++; else if (st === 'zum_tagebuch') z.geholt++; else if (st === 'zusammengefuehrt') z.zusammen++;
+    else if (st === 'server_geloescht' || st === 'tagebuch_geloescht') z.geloescht++; else if (st === 'zu_lang') z.zuLang++;
+    return ['gleich', 'zum_server', 'zum_tagebuch', 'zusammengefuehrt', 'server_geloescht', 'tagebuch_geloescht'].includes(st) ? { text: kNorm(e.text) } : null;
+  }
+  /** „3 Kommentare geholt · 2 gesendet · 1 zusammengeführt“ (leer, wenn nichts war). */
+  function kommentarText(z) {
+    if (!z) return '';
+    const p = [], k = n => n + (n === 1 ? ' Kommentar' : ' Kommentare');
+    if (z.geholt) p.push(k(z.geholt) + ' geholt');
+    if (z.gesendet) p.push((p.length ? z.gesendet : k(z.gesendet)) + ' gesendet');
+    if (z.zusammen) p.push((p.length ? z.zusammen : k(z.zusammen)) + ' zusammengeführt');
+    if (z.geloescht) p.push((p.length ? z.geloescht : k(z.geloescht)) + ' gelöscht');
+    if (z.zuLang) p.push(z.zuLang + ' zu lang (über 500 Zeichen) – unverändert');
+    return p.join(' · ');
+  }
+  /** Hinweis zu Kommentaren, die an beiden Stellen verschieden und zusammen zu lang sind (bleiben unverändert). */
+  const kommentarZuLang = n => n + (n === 1 ? ' Kommentar ist' : ' Kommentare sind') + ' an beiden Stellen verschieden und zusammen über ' + KOMM_MAX + ' Zeichen – bitte an einer Stelle kürzen.';
+  /** Zeile zur Vorschau: „2 Kommentare holen · 1 senden“ (leer, wenn nichts zu tun). */
+  function kommentarVorschau(a) {
+    if (!a || !a.n) return '';
+    const k = n => n + (n === 1 ? ' Kommentar' : ' Kommentare'), p = [];
+    if (a.hier.length) p.push(k(a.hier.length) + ' hier ändern');
+    if (a.senden.length) p.push((p.length ? a.senden.length : k(a.senden.length)) + ' in Meine Touren ändern');
+    return p.join(' · ');
+  }
+
+  /* ---------------- 2.42.0: automatischer Abgleich der Fotos und Kommentare ---------------- */
+  const AUTO_ABSTAND = 6 * 3600000;            // höchstens alle 6 Stunden
+  const AUTO_NEUVERSUCH = 3600000;             // nach einem Fehlversuch (kein WLAN, Fehler, Abbruch) frühestens nach 1 Stunde
+  const AUTO_MAX = 60 * 1024 * 1024;           // Fotos je Lauf höchstens so viel (geschätzt); der Rest folgt beim nächsten Lauf
+  /** Ist ein automatischer Lauf fällig? o: { an (Schalter und Zusammenarbeit), verbunden, live (Aufzeichnung läuft), wlan, st ({ t, versuch }), now }. Gibt { ja, grund } zurück. */
+  function autoFaellig(o) {
+    if (!o.an) return { ja: false, grund: 'aus' };
+    if (!o.verbunden) return { ja: false, grund: 'keineVerbindung' };
+    if (o.live) return { ja: false, grund: 'aufzeichnung' };
+    if (!o.wlan) return { ja: false, grund: 'kein-wlan' };
+    const st = o.st || {}, now = o.now == null ? Date.now() : o.now;
+    if (st.t && now - st.t < AUTO_ABSTAND) return { ja: false, grund: 'zu-frueh' };
+    if (st.versuch && (!st.t || st.versuch > st.t) && now - st.versuch < AUTO_NEUVERSUCH) return { ja: false, grund: 'zu-frueh' };      // nur ein Versuch ohne anschließenden Erfolg bremst
+    return { ja: true, grund: '' };
+  }
+  /** Fotos einer Auswahl (auswahl()) auf höchstens max Bytes kürzen (mindestens ein Foto, wenn überhaupt eines da ist). Videos nie. Gibt { a, rest } zurück; rest = zurückgestellte Fotos. */
+  function autoBegrenzen(a, max, schon) {
+    let b = schon || 0, rest = 0, n0 = 0;
+    const nimm = (liste, sz) => liste.filter(x => { const g = sz(x); if (n0 > 0 && b + g > max) { rest++; return false; } b += g; n0++; return true; });
+    const holen = nimm(a.holen, schaetzHolen), senden = nimm(a.senden, schaetzSenden);
+    const out = Object.assign({}, a, { holen, senden, videosHolen: [], videosSenden: [] });
+    out.bytes = holen.reduce((x, y) => x + schaetzHolen(y), 0) + senden.reduce((x, y) => x + schaetzSenden(y), 0); out.videoBytes = 0;
+    out.n = holen.length + senden.length; out.wlan = out.bytes >= WLAN_AB;
+    return { a: out, rest, bytes: b };
+  }
+  /** Eintrag im Protokoll („Zuletzt abgeglichen“): { t, auto, text } – höchstens 20, neueste zuerst. */
+  function protokollMit(liste, eintrag, max) {
+    return [eintrag].concat(Array.isArray(liste) ? liste : []).filter(e => e && typeof e.text === 'string').slice(0, max || 20);
   }
 
   /* ---------------- 2.18.1: Auftrag für die Hülle ---------------- */
@@ -236,7 +371,8 @@
   /** Stand der Hülle → lässt sich der Auftrag fortsetzen? (vom System beendet oder zu lange ohne WLAN, noch nicht alles erledigt) */
   function fortsetzbar(st) { return !!(st && st.da && !st.running && (st.ende == null || st.ende === 'wlan') && +st.fertig < +st.n); }
 
-  const api = { NOTIZ_MAX, laenge, VIDEO_MAX, VIDEO_TOUR_MAX, FOTO_PX, HOLEN_PX, WLAN_AB, norm, trennzeile, datum, serverMerge, holenMerge, notizLage, notizText,
+  const api = { KOMM_MAX, KOMM_BATCH, kNorm, kRegel, fotoPaare, kommentarPlan, kommentarAuswahl, kommentarErgebnis, kommentarText, kommentarVorschau, kommentarZuLang,
+    AUTO_ABSTAND, AUTO_NEUVERSUCH, AUTO_MAX, autoFaellig, autoBegrenzen, protokollMit, NOTIZ_MAX, laenge, VIDEO_MAX, VIDEO_TOUR_MAX, FOTO_PX, HOLEN_PX, WLAN_AB, norm, trennzeile, datum, serverMerge, holenMerge, notizLage, notizText,
     gleicheAufnahme, fotoPlan, auswahl, mb, fotoText, videoFrage, zaehle, ergebnisText, brauchtAbruf, mtId, offset, sendeFelder, auftrag, fortsetzbar };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MedienCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

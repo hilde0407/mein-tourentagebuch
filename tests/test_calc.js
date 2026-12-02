@@ -1906,6 +1906,93 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     && !M.fortsetzbar({ da: true, running: false, ende: 'relogin', fertig: 1, n: 9 }) && !M.fortsetzbar(null) && !M.fortsetzbar([]), 'nicht fortsetzbar');
 })();
 
+/* ---------- 2.42.0 Kommentare zu Fotos abgleichen und automatischer Abgleich (calc-abgleich-medien.js) ----------
+   Der Vertrag (VERTRAG, BEISPIEL_*) steht wortgleich in tests/test_tagebuch_kommentare_394.py von Meine Touren 3.94.0; ändert sich dort etwas, muss es hier mit. */
+(() => {
+  const M = require(W + 'calc-abgleich-medien.js');
+  const VERTRAG = [
+    [['Schön hier', 'Schön hier', null], ['gleich', 'Schön hier', 'Schön hier']],
+    [['', '', null], ['gleich', '', '']],
+    [['Gipfel 🏔', 'Gipfel 🏔', 'Alt'], ['gleich', 'Gipfel 🏔', 'Gipfel 🏔']],
+    [['Aussicht', '', null], ['zum_server', 'Aussicht', 'Aussicht']],
+    [['', 'Gipfelkreuz', null], ['zum_tagebuch', 'Gipfelkreuz', 'Gipfelkreuz']],
+    [['Neu am Handy', 'Alt', 'Alt'], ['zum_server', 'Neu am Handy', 'Neu am Handy']],
+    [['Alt', 'Neu im Browser', 'Alt'], ['zum_tagebuch', 'Neu im Browser', 'Neu im Browser']],
+    [['Handy', 'Browser', 'Alt'], ['zusammengefuehrt', 'Browser\n\nHandy', 'Browser\n\nHandy']],
+    [['Handy', 'Browser', null], ['zusammengefuehrt', 'Browser\n\nHandy', 'Browser\n\nHandy']],
+    [['Aussicht und mehr', 'Aussicht', null], ['zum_server', 'Aussicht und mehr', 'Aussicht und mehr']],
+    [['Aussicht', 'Aussicht und mehr', null], ['zum_tagebuch', 'Aussicht und mehr', 'Aussicht und mehr']],
+    [['Alt', '', 'Alt'], ['server_geloescht', '', '']],
+    [['Neu', '', 'Alt'], ['zum_server', 'Neu', 'Neu']],
+    [['Alt', '', null], ['zum_server', 'Alt', 'Alt']],
+    [['', 'Alt', 'Alt'], ['tagebuch_geloescht', '', '']],
+    [['', 'Neu', 'Alt'], ['zum_tagebuch', 'Neu', 'Neu']],
+    [['', 'Alt', null], ['zum_tagebuch', 'Alt', 'Alt']],
+    [['a'.repeat(300), 'b'.repeat(300), 'c'], ['zu_lang', 'a'.repeat(300), 'b'.repeat(300)]],
+    [['A  \r\nB\t\n\n\n\nC', 'A\nB\n\nC', null], ['gleich', 'A\nB\n\nC', 'A\nB\n\nC']],
+  ];
+  const BEISPIEL_FOTO = { id: 812, taken_ts: 1782892800, lat: 47.5, lng: 11.25, size: 412345, v: '3f9a', video: false, fp: 'c3c3', sha1: '9b1e', ref: 'a1aaaaaaaaaaaaaaaaaa', name: 'IMG_1.jpg', kommentar: 'Blick zum Gipfel' };
+  const BEISPIEL_ANFRAGE = { fotos: [{ id: 812, text: 'Blick zum Gipfel, nachmittags', basis: 'Blick zum Gipfel' }, { id: 814, text: '', basis: 'Rast' }, { id: 999, text: 'x', basis: null }] };
+  const BEISPIEL_ANTWORT = { ergebnis: [{ id: 812, status: 'zum_server', text: 'Blick zum Gipfel, nachmittags' }, { id: 814, status: 'tagebuch_geloescht', text: '' }, { id: 999, status: 'unbekannt', text: '' }] };
+
+  for (const [a, e] of VERTRAG) { const r = M.kRegel(...a); A.deepStrictEqual([r.status, r.hier, r.dort], e, JSON.stringify(a)); n++; }
+  A.strictEqual(M.kNorm('Zeile\u0000 1  \r\nZeile 2\t'), 'Zeile 1\nZeile 2'); n++;      // wie komm_norm des Servers
+  A.strictEqual(M.kNorm(null), ''); n++;
+  // Beispiel-Nutzlast: Plan aus dem Beispielfoto → Anfrage; Antwort → Zähler
+  const p812 = { id: 'a1aaaaaaaaaaaaaaaaaa', ts: 1782892800000, name: 'IMG_1.jpg', note: 'Blick zum Gipfel, nachmittags', kBasis: 'Blick zum Gipfel' };
+  const p814 = { id: 'a2', ts: 1782893400000, name: 'x.jpg', mtPid: 814, note: '', kBasis: 'Rast' };
+  let pl = M.kommentarPlan([p812, p814], { kommentare: 1, fotos: [BEISPIEL_FOTO, { id: 814, taken_ts: 1782893400, ref: null, name: null, kommentar: 'Rast' }] });
+  A.deepStrictEqual(pl.senden.map(e => ({ id: e.id, text: e.text, basis: e.basis })).sort((a, b) => a.id - b.id), BEISPIEL_ANFRAGE.fotos.slice(0, 2)); n++;
+  const z = { gleich: 0, geholt: 0, gesendet: 0, zusammen: 0, geloescht: 0, zuLang: 0 };
+  A.deepStrictEqual(BEISPIEL_ANTWORT.ergebnis.map(e => M.kommentarErgebnis(z, e)), [{ text: 'Blick zum Gipfel, nachmittags' }, { text: '' }, null]); n++;
+  A.deepStrictEqual(z, { gleich: 0, geholt: 0, gesendet: 1, zusammen: 0, geloescht: 1, zuLang: 0 }); n++;
+  // Zuordnung: mtPid, Kennung, gleiche Aufnahme (nur eindeutig), Videos nie
+  const rf = [{ id: 1, taken_ts: 100, ref: 'A', name: 'a.jpg' }, { id: 2, taken_ts: 200, ref: null, name: null }, { id: 3, taken_ts: 300, ref: null, name: null }, { id: 4, taken_ts: 300, ref: null, name: null }, { id: 5, taken_ts: 400, video: true }];
+  const lo = [{ id: 'p1', ts: 100000 }, { id: 'A', ts: 1 }, { id: 'p2', ts: 200000, mtPid: 2 }, { id: 'p3', ts: 300000 }, { id: 'v', ts: 400000, video: true }, { id: 'p9', ts: 900000 }];
+  const fp = M.fotoPaare(lo, rf).map(e => e.p.id + '>' + e.x.id).sort();
+  A.deepStrictEqual(fp, ['A>1', 'p2>2'], 'p3 passt auf zwei Fotos dort (nicht eindeutig) – keine Zuordnung; p1 hat Zeit von Foto 1, aber dieses ist schon über die Kennung vergeben'); n++;
+  A.deepStrictEqual(M.fotoPaare([{ id: 'q', ts: 300000, name: 'q.jpg' }, { id: 'r', ts: 100000 }], [{ id: 3, taken_ts: 300, name: null }, { id: 1, taken_ts: 100, name: null }]).map(e => e.p.id + '>' + e.x.id).sort(), ['q>3', 'r>1'], 'gleiche Aufnahme, eindeutig'); n++;
+  A.deepStrictEqual(M.fotoPaare([{ id: 'q', ts: 300000 }, { id: 'r', ts: 300500 }], [{ id: 3, taken_ts: 300 }]), [], 'zwei Fotos hier auf eines dort: keine Zuordnung'); n++;
+  // Plan: Server vor 3.94.0 (kein Merkmal) tut nichts und schließt nie auf „gelöscht“
+  pl = M.kommentarPlan([{ id: 'x', mtPid: 1, note: 'Text', kBasis: 'Text' }], { fotos: [{ id: 1, ref: null }] });
+  ok(!pl.aktiv && pl.alt && pl.n === 0 && !pl.hier.length && !pl.senden.length, 'alter Server');
+  pl = M.kommentarPlan([{ id: 'x', mtPid: 1, note: 'Text', kBasis: 'Text' }], { kommentare: 1, fotos: [{ id: 1, kommentar: '' }] });
+  ok(pl.hier.length === 1 && pl.hier[0].status === 'server_geloescht' && pl.hier[0].text === '', 'neuer Server: dort gelöscht (Basis gleich) → hier auch');
+  pl = M.kommentarPlan([{ id: 'x', mtPid: 1, note: '', kBasis: null }, { id: 'y', mtPid: 2, note: '', kBasis: null }], { kommentare: 1, fotos: [{ id: 1, kommentar: '' }, { id: 2, kommentar: '' }] });
+  ok(pl.n === 0 && pl.merken.length === 0 && pl.zaehl.gleich === 2, 'beide leer, nie abgeglichen: nichts zu merken, nichts zu tun');
+  pl = M.kommentarPlan([{ id: 'x', mtPid: 1, note: 'A', kBasis: null }], { kommentare: 1, fotos: [{ id: 1, kommentar: 'A' }] });
+  ok(pl.n === 0 && pl.merken.length === 1 && pl.merken[0].text === 'A', 'gleich: Basis merken');
+  pl = M.kommentarPlan([{ id: 'x', mtPid: 1, note: 'a'.repeat(300), kBasis: 'c' }], { kommentare: 1, fotos: [{ id: 1, kommentar: 'b'.repeat(300) }] });
+  ok(pl.n === 0 && pl.zaehl.zuLang === 1, 'zu lang');
+  // Auswahl nach Wahl und Rechten
+  pl = { hier: [1, 2], senden: [3], n: 3 };
+  A.deepStrictEqual([M.kommentarAuswahl(pl, 'holen', true).n, M.kommentarAuswahl(pl, 'senden', true).n, M.kommentarAuswahl(pl, 'beides', true).n, M.kommentarAuswahl(pl, 'beides', false).n, M.kommentarAuswahl(pl, 'nichts', true).n], [2, 1, 3, 2, 0]); n++;
+  A.strictEqual(M.kommentarVorschau(M.kommentarAuswahl(pl, 'beides', true)), '2 Kommentare hier ändern · 1 in Meine Touren ändern'); n++;
+  A.strictEqual(M.kommentarVorschau({ hier: [], senden: [3], n: 1 }), '1 Kommentar in Meine Touren ändern'); n++;
+  A.strictEqual(M.kommentarVorschau({ hier: [], senden: [], n: 0 }), ''); n++;
+  A.strictEqual(M.kommentarText({ geholt: 1, gesendet: 2, zusammen: 1, geloescht: 3, zuLang: 1 }), '1 Kommentar geholt · 2 gesendet · 1 zusammengeführt · 3 gelöscht · 1 zu lang (über 500 Zeichen) – unverändert'); n++;
+  A.strictEqual(M.kommentarText({ geholt: 0, gesendet: 1 }), '1 Kommentar gesendet'); n++;
+  A.strictEqual(M.kommentarText({ geholt: 0, gesendet: 0 }), ''); n++;
+  A.strictEqual(M.ergebnisText({ holen: 2, kommentare: { geholt: 1, gesendet: 1 }, rest: 3 }), '2 Fotos geholt · 1 Kommentar geholt · 1 gesendet · 3 Fotos folgen beim nächsten Mal'); n++;
+  // brauchtAbruf: ein hier geänderter Kommentar eines verknüpften Fotos erzwingt das Lesen
+  const t0 = { mtStand: 's1', note: '', noteMt: '' };
+  ok(!M.brauchtAbruf(t0, { stand: 's1' }, [{ id: 'a', mtPid: 1, note: 'x', kBasis: 'x' }, { id: 'v', video: true, note: 'y' }], {}), 'unverändert');
+  ok(M.brauchtAbruf(t0, { stand: 's1' }, [{ id: 'a', mtPid: 1, note: 'neu', kBasis: 'x' }], {}), 'Kommentar hier geändert');
+  ok(!M.brauchtAbruf(t0, { stand: 's1' }, [{ id: 'a', mtPid: 1, note: '', kBasis: undefined }], {}), 'ohne Kommentar nichts');
+  // automatischer Lauf: fällig nur bei An, Verbindung, keiner Aufzeichnung, WLAN, 6 Stunden Abstand (1 Stunde nach Fehlversuch)
+  const N = 1e12, f = o => M.autoFaellig(Object.assign({ an: true, verbunden: true, live: false, wlan: true, st: null, now: N }, o)).grund;
+  A.deepStrictEqual([f({}), f({ an: false }), f({ verbunden: false }), f({ live: true }), f({ wlan: false }), f({ st: { t: N - 5 * 3600000 } }), f({ st: { t: N - 7 * 3600000 } }), f({ st: { t: N - 7 * 3600000, versuch: N - 1800000 } }), f({ st: { t: N - 7 * 3600000, versuch: N - 3700000 } }), f({ st: { t: N - 7 * 3600000, versuch: N - 7 * 3600000 - 1000 } }), f({ st: { versuch: N - 600000 } })],
+    ['', 'aus', 'keineVerbindung', 'aufzeichnung', 'kein-wlan', 'zu-frueh', '', 'zu-frueh', '', '', 'zu-frueh']); n++;
+  // Begrenzung: höchstens 60 MB Fotos je Lauf, mindestens ein Foto, Videos nie
+  const fo = i => ({ id: i, size: 900000 }), lok = i => ({ id: 'l' + i, size: 2500000, w: 1000, h: 1000 });
+  const a0 = { holen: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(fo), senden: Array.from({ length: 30 }, (_, i) => lok(i)), videosHolen: [{ id: 'v' }], videosSenden: [{ id: 'w' }], bytes: 0, videoBytes: 5, n: 0, wlan: true };
+  let b = M.autoBegrenzen(a0, M.AUTO_MAX, 0);
+  ok(b.a.bytes <= M.AUTO_MAX && b.a.holen.length === 10 && b.a.senden.length > 0 && b.rest > 0 && b.a.holen.length + b.a.senden.length + b.rest === 40 && !b.a.videosHolen.length && !b.a.videosSenden.length && b.a.videoBytes === 0 && b.a.n === b.a.holen.length + b.a.senden.length, 'Begrenzung: ' + JSON.stringify([b.a.holen.length, b.a.senden.length, b.rest, b.a.bytes]));
+  b = M.autoBegrenzen({ holen: [fo(1)], senden: [], bytes: 0, n: 1 }, 100, 5e9); ok(b.a.holen.length === 1 && b.rest === 0, 'mindestens ein Foto, wenn das Kontingent schon verbraucht ist (sonst käme nie etwas an)');
+  A.deepStrictEqual(M.protokollMit([{ t: 1, auto: false, text: 'a' }, { t: 0 }, null], { t: 2, auto: true, text: 'b' }, 2).map(e => e.text), ['b', 'a']); n++;
+  A.deepStrictEqual(M.protokollMit(null, { t: 2, auto: true, text: 'b' }).map(e => e.text), ['b']); n++;
+})();
+
 /* ---------- 2.28.1 Fotos mit Personen (calc-personen.js): Gilt „mit Person“, wann neu geprüft wird, Handwahl, Diagnose, Zusammenspiel mit Komoot-Paket und Bild teilen ---------- */
 (() => {
   const PC = require(W + 'calc-personen.js'), K = require(W + 'calc-komoot.js'), T = require(W + 'calc-teilen.js');

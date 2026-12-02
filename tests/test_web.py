@@ -4039,17 +4039,35 @@ AB_SERVER = """(cfg) => {
   /* 2.18.0: Meine Touren 3.57.0 nachgestellt – GET /api/tours/{id}/tagebuch, GET /api/tagebuch/uebersicht, POST /api/tours/{id}/notiz (Regel wie notiz_merge in
      tagebuch_abgleich.py, hier unabhängig nachgeschrieben), /api/tours (Liste), /api/record/upload (fürs Senden mit Pins); dazu die Hülle: mtNetz, Auftrag
      (mtAbgleichStart/Stand/Fortsetzen/Cancel/Verwerfen, 2.18.1), deletePhoto. Alles wird mitgeschrieben (window.__ab). */
-  const A = window.__ab = { log: [], calls: [], notizPosts: [], uploads: [], wifi: true, tours: cfg.tours, geloescht: new Set(cfg.geloescht || []), darf: true, nextId: 900, vnext: 50 };
+  const A = window.__ab = { log: [], calls: [], notizPosts: [], kommPosts: [], komm: false, uploads: [], wifi: true, tours: cfg.tours, geloescht: new Set(cfg.geloescht || []), darf: true, nextId: 900, vnext: 50 };
   const norm = s => String(s || '').replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n').replace(/[ \\t]+\\n/g, '\\n').trim();
   const json = (st, o) => ({ status: st, headers: {}, body: JSON.stringify(o) });
-  const stand = t => 's' + (t.notiz.geaendert || 0) + '-' + t.fotos.map(f => f.id).join('.') + '-' + t.videos.map(v => v.id).join('.');
+  const kn = s => { let t = String(s || '').replace(/[^\\n\\t\\u0020-\\u007e\\u0080-\\uffff]/g, '').replace(/\\t/g, ' ').split('\\n').map(z => z.replace(/\\s+$/, '')).join('\\n'); while (t.includes('\\n\\n\\n')) t = t.replace(/\\n\\n\\n/g, '\\n\\n'); return t.trim(); };
+  /* 2.42.0 (Meine Touren 3.94.0, nur mit A.komm; sonst verhält sich der Server wie vor 3.94.0): Regel für Kommentare zu Fotos, hier unabhängig nachgeschrieben (komm_regel) */
+  const kr = (a, s, b) => { a = kn(a); s = kn(s); b = b == null ? null : kn(b); const zu = (st, t) => [...t].length <= 500 ? [st, t, t] : ['zu_lang', a, s];
+    if (a === s) return ['gleich', a, s];
+    if (!s) return b && a === b ? ['server_geloescht', '', ''] : zu('zum_server', a);
+    if (!a) return b && s === b ? ['tagebuch_geloescht', '', ''] : zu('zum_tagebuch', s);
+    if (b !== null && a === b) return zu('zum_tagebuch', s);
+    if (b !== null && s === b) return zu('zum_server', a);
+    if (a.includes(s)) return zu('zum_server', a);
+    if (s.includes(a)) return zu('zum_tagebuch', s);
+    return zu('zusammengefuehrt', s + '\\n\\n' + a); };
+  const stand = t => 's' + (t.notiz.geaendert || 0) + '-' + t.fotos.map(f => f.id).join('.') + '-' + t.videos.map(v => v.id).join('.') + (A.komm && t.fotos.some(f => f.kommentar) ? '-c' + t.fotos.filter(f => f.kommentar).map(f => f.id + ':' + f.kommentar).join('.') : '');
   window.__mtStub = o => {
     const u = new URL(o.url), m = (o.method || 'GET').toUpperCase(), path = u.pathname; A.log.push(m + ' ' + path + u.search);
     if ((o.headers || {}).Cookie !== 'kh_session=SITZUNG-2180') return json(401, { detail: 'Nicht angemeldet' });
     let x;
     if (m === 'GET' && path === '/api/tagebuch/uebersicht') { const out = {}; (u.searchParams.get('ids') || '').split(',').forEach(id => { const t = A.tours[id]; if (t) out[id] = { fotos: t.fotos.length, videos: t.videos.length, notiz_geaendert: t.notiz.geaendert, notiz: !!t.notiz.text, stand: stand(t) }; }); return json(200, out); }
     if (m === 'GET' && (x = path.match(/^\\/api\\/tours\\/([^/]+)\\/tagebuch$/))) { const t = A.tours[decodeURIComponent(x[1])]; if (!t) return json(404, { detail: 'Tour nicht gefunden' });
-      return json(200, { tour: { id: x[1], name: 'T', start_ts: 1 }, notiz: t.notiz, fotos: t.fotos, videos: t.videos, grenzen: { foto_mb: 40, video_mb: 200, video_tour_mb: 1024, breite_max: 2400, notiz_zeichen: 20000, heic: false }, darf_schreiben: A.darf }); }
+      const fotos = t.fotos.map(f => { const g = Object.assign({}, f); if (A.komm) g.kommentar = g.kommentar || ''; else delete g.kommentar; return g; });
+      return json(200, Object.assign({ tour: { id: x[1], name: 'T', start_ts: 1 }, notiz: t.notiz, fotos, videos: t.videos, grenzen: { foto_mb: 40, video_mb: 200, video_tour_mb: 1024, breite_max: 2400, notiz_zeichen: 20000, heic: false }, darf_schreiben: A.darf }, A.komm ? { kommentare: 1 } : {})); }
+    if (m === 'POST' && (x = path.match(/^\\/api\\/tours\\/([^/]+)\\/kommentare$/))) {
+      if (!A.komm) return json(404, { detail: 'Not Found' });
+      const t = A.tours[decodeURIComponent(x[1])], b = JSON.parse(o.body); A.kommPosts.push(b);
+      if (!A.darf) return json(403, { detail: 'Dieser Zugang darf nur ansehen' });
+      return json(200, { ergebnis: b.fotos.map(e => { const f = t.fotos.find(y => y.id === e.id); if (!f) return { id: e.id, status: 'unbekannt', text: '' };
+        const [st, a2, s2] = kr(e.text, f.kommentar || '', e.basis); if (st === 'zum_server' || st === 'zusammengefuehrt' || st === 'tagebuch_geloescht') f.kommentar = s2; return { id: e.id, status: st, text: a2 }; }) }); }
     if (m === 'POST' && (x = path.match(/^\\/api\\/tours\\/([^/]+)\\/notiz$/))) {
       const t = A.tours[decodeURIComponent(x[1])], b = JSON.parse(o.body); A.notizPosts.push(b);
       if (!A.darf) return json(403, { detail: 'Dieser Zugang darf nur ansehen' });
@@ -4350,6 +4368,156 @@ def abgleich_2180(pg):
           await DB.del('kv', 'mtAbgleichLauf');
           if (vor.mt == null) await DB.del('kv', 'mt'); else await DB.kvSet('mt', vor.mt); await Set_.set('mtWlan', vor.wlan); await Set_.set('mtMitNotiz', vor.mitNotiz); Set_.v.mtAktiv = true; await Set_.set('mtWahl', 'ja'); Tours.invalidate(); }""", [ids, vor])
     return bad
+
+
+def abgleich_2420(pg):
+    """2.42.0 A/B: Kommentare zu Fotos abgleichen (Server ab Meine Touren 3.94.0, nachgestellt) und automatischer Abgleich der Fotos und Kommentare.
+    A: Zuordnung (Kennung, Fotonummer mtPid), Vorschau, nur Holen/Senden/Beides, Konflikt untereinander ohne Verlust, Löschen nur bei gleicher Basis, zu lang bleibt, alter Server
+    (ohne „kommentare“) tut nichts, Betrachter holt nur, zweiter Lauf „nichts zu tun“. B: Rückfrage beim ersten Mal, still danach, Protokoll, Schalter in den Einstellungen,
+    aus = kein Netzaufruf, kein WLAN = nichts, höchstens alle 6 Stunden; Layout hell/dunkel. Stubs werden zurückgesetzt."""
+    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    bad = []
+    vor = pg.evaluate("async () => ({ mt: await DB.kvGet('mt', null), wlan: Set_.get('mtWlan'), auto: Set_.get('mtFotoAuto'), ok: Set_.get('mtFotoAutoOk'), mtauto: await DB.kvGet('mtFotoAuto', null), log: await DB.kvGet('mtAbgleichLog', null) })")
+    T = 1782892800
+    srv = lambda id, ref, extra=None: dict({"id": id, "taken_ts": T + id, "lat": 47.5, "lng": 11.25, "size": 400000, "v": f"v{id}", "video": False, "fp": None, "sha1": None, "ref": ref, "name": None, "kommentar": ""}, **(extra or {}))
+    cfg = {"tours": {
+        "k2420": {"notiz": {"text": "", "geaendert": None}, "videos": [], "fotos": [
+            srv(901, "k1aaaaaaaaaaaaaaaaaa", {"kommentar": "Blick zum Gipfel"}), srv(902, "k2aaaaaaaaaaaaaaaaaa"), srv(903, "k3aaaaaaaaaaaaaaaaaa", {"kommentar": "Server neu"}),
+            srv(904, "k4aaaaaaaaaaaaaaaaaa"), srv(905, "k5aaaaaaaaaaaaaaaaaa", {"kommentar": "Alt5"}), srv(906, None, {"kommentar": "Per Nummer"}), srv(908, "k8aaaaaaaaaaaaaaaaaa", {"kommentar": "b" * 300})]},
+        "k2421": {"notiz": {"text": "", "geaendert": None}, "videos": [], "fotos": [srv(951, None, {"kommentar": "Auto-Kommentar"}), srv(952, None)]}}, "geloescht": []}
+    pg.evaluate(NETZ_WACHE); pg.evaluate(AB_SERVER, cfg)
+    pg.evaluate("window.__ab.komm = true")
+    ids = pg.evaluate("""async (T) => {
+      await DB.kvSet('mt', { base: 'https://mt.test', name: 'Volker', role: 'user', token: 'SITZUNG-2180', since: Date.now() }); await Set_.set('mtWlan', true);
+      const pts = (t0, n) => Array.from({ length: n }, (_, i) => ({ lat: 47.5 + i * 0.0002, lon: 11.25 + i * 0.0002, ele: 900 + i, t: t0 + i * 30000 }));
+      const K = (await Tours.add({ name: 'Kommentar-Tour', sport: 'hike', pts: pts(T * 1000, 80), src: 'file', force: true })).tour; Object.assign(K, { mtId: 'k2420' }); await Tours.save(K);
+      const A = (await Tours.add({ name: 'Auto-Tour', sport: 'hike', pts: pts((T + 86400 * 2) * 1000, 60), src: 'file', force: true })).tour; Object.assign(A, { mtId: 'k2421', mtStand: 'alt' }); await Tours.save(A);
+      const ph = (id, n, tour, extra) => DB.put('photos', Object.assign({ id, name: id + '.jpg', ts: T * 1000 + n * 600000, lat: 47.5, lon: 11.25, w: 4000, h: 3000, src: 'galerie', tour, pos: 'exif', note: '', size: 2500000 }, extra || {}));
+      await ph('k1aaaaaaaaaaaaaaaaaa', 1, K.id); await ph('k2aaaaaaaaaaaaaaaaaa', 2, K.id, { note: 'Rast am See' });
+      await ph('k3aaaaaaaaaaaaaaaaaa', 3, K.id, { note: 'Handy neu', kBasis: 'Alt' }); await ph('k4aaaaaaaaaaaaaaaaaa', 4, K.id, { note: 'Alt4', kBasis: 'Alt4' });
+      await ph('k5aaaaaaaaaaaaaaaaaa', 5, K.id, { note: '', kBasis: 'Alt5' }); await ph('k6aaaaaaaaaaaaaaaaaa', 6, K.id, { mtPid: 906 });
+      await ph('k7aaaaaaaaaaaaaaaaaa', 7, K.id, { note: 'Nur hier' }); await ph('k8aaaaaaaaaaaaaaaaaa', 8, K.id, { note: 'a'.repeat(300), kBasis: 'c' });
+      await ph('k9aaaaaaaaaaaaaaaaaa', 100, A.id, { note: 'Von hier' });
+      Tours.invalidate(); return { K: K.id, A: A.id }; }""", T)
+    foto = lambda i: pg.evaluate("id => DB.get('photos', id)", i)
+    srvk = lambda t, i: pg.evaluate("([t, i]) => window.__ab.tours[t].fotos.find(f => f.id === i).kommentar", [t, i])
+    menue = lambda k: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", ids[k]), pg.wait_for_selector(".tourp h1"), pg.click("button[aria-label=Aktionen]"), pg.wait_for_selector(".sheet .menu"))
+    try:
+        # --- 1. Vorschau und Abgleich: Zuordnung per Kennung (k1–k5, k8), Fotonummer (k6) und nach dem Senden (k7) ---
+        menue("K"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
+        assert pg.inner_text("#ab-f-zahl") == "0 neue Fotos dort · 1 neu hier · 7 schon vorhanden", pg.inner_text("#ab-f-zahl")
+        assert pg.inner_text("#ab-f-komm") == "Kommentare zu Fotos: 3 Kommentare hier ändern · 3 in Meine Touren ändern. 1 Kommentar ist an beiden Stellen verschieden und zusammen über 500 Zeichen – bitte an einer Stelle kürzen.", pg.inner_text("#ab-f-komm")
+        bad += sheet_check_open(pg, "Abgleich mit Kommentaren")
+        pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Abgleich mit Kommentaren dunkel"); pg.emulate_media(color_scheme="light")
+        pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']")
+        txt = pg.inner_text(".sheet[aria-label='Jetzt abgleichen?']"); assert "1 Foto senden" in txt and "6 Kommentare abgleichen" in txt, txt
+        pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        erg = pg.inner_text("#ab-ergebnis-t")
+        assert erg == "1 Foto gesendet · 2 Kommentare geholt · 2 gesendet · 1 zusammengeführt · 2 gelöscht · 1 zu lang (über 500 Zeichen) – unverändert", erg
+        assert pg.locator("#ab-konflikt-k").count() == 1 and "untereinander" in pg.inner_text("#ab-konflikt-k"), "Hinweis zum Konflikt"
+        bad += sheet_check_open(pg, "Ergebnis mit Kommentaren")
+        pg.click("#ab-fertig"); pg.wait_for_selector(".sheet", state="detached")
+        n = lambda i: foto(i)["note"]; b = lambda i: foto(i).get("kBasis")
+        assert (n("k1aaaaaaaaaaaaaaaaaa"), b("k1aaaaaaaaaaaaaaaaaa")) == ("Blick zum Gipfel",) * 2, "dort neu: geholt"
+        assert (n("k2aaaaaaaaaaaaaaaaaa"), b("k2aaaaaaaaaaaaaaaaaa"), srvk("k2420", 902)) == ("Rast am See",) * 3, "hier neu: gesendet"
+        merged = "Server neu\n\nHandy neu"
+        assert (n("k3aaaaaaaaaaaaaaaaaa"), b("k3aaaaaaaaaaaaaaaaaa"), srvk("k2420", 903)) == (merged,) * 3, "beide geändert: untereinander, an beiden Stellen, nichts verloren"
+        assert (n("k4aaaaaaaaaaaaaaaaaa"), b("k4aaaaaaaaaaaaaaaaaa"), srvk("k2420", 904)) == ("", "", ""), "dort gelöscht (Basis gleich): hier auch weg"
+        assert (n("k5aaaaaaaaaaaaaaaaaa"), b("k5aaaaaaaaaaaaaaaaaa"), srvk("k2420", 905)) == ("", "", ""), "hier gelöscht (Basis gleich): dort auch weg"
+        assert (n("k6aaaaaaaaaaaaaaaaaa"), srvk("k2420", 906)) == ("Per Nummer",) * 2, "Zuordnung über mtPid"
+        k7 = foto("k7aaaaaaaaaaaaaaaaaa"); assert k7["mtPid"] == 900 and k7["kBasis"] == "Nur hier" and srvk("k2420", 900) == "Nur hier", k7
+        assert (n("k8aaaaaaaaaaaaaaaaaa"), srvk("k2420", 908), b("k8aaaaaaaaaaaaaaaaaa")) == ("a" * 300, "b" * 300, "c"), "zu lang: nichts geändert"
+        posts = pg.evaluate("window.__ab.kommPosts"); assert len(posts) == 1 and sorted(posts[0]["fotos"], key=lambda e: e["id"]) == [
+            {"id": 900, "text": "Nur hier", "basis": None}, {"id": 902, "text": "Rast am See", "basis": None}, {"id": 903, "text": "Handy neu", "basis": "Alt"}, {"id": 905, "text": "", "basis": "Alt5"}], posts
+        assert tour_stand_ok(pg, ids["K"], "k2420"), "Stand neu gemerkt"
+        leise()
+        # --- 2. Zweiter Abgleich: nichts zu tun; nur eine Seite ändert → nur das geht; ohne Merkmal „kommentare“ (alter Server) geschieht nichts ---
+        pg.evaluate("window.__ab.kommPosts.length = 0")
+        menue("K"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
+        assert pg.inner_text("#ab-f-komm") == "Kommentare zu Fotos: nichts zu tun. 1 Kommentar ist an beiden Stellen verschieden und zusammen über 500 Zeichen – bitte an einer Stelle kürzen.", pg.inner_text("#ab-f-komm")
+        pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached")
+        pg.evaluate("""async () => { const p = await DB.get('photos', 'k1aaaaaaaaaaaaaaaaaa'); p.note = 'Blick zum Gipfel, nachmittags'; await DB.put('photos', p); window.__ab.tours.k2420.fotos.find(f => f.id === 906).kommentar = ''; }""")
+        menue("K"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
+        assert pg.inner_text("#ab-f-komm") .startswith("Kommentare zu Fotos: 1 Kommentar hier ändern · 1 in Meine Touren ändern."), pg.inner_text("#ab-f-komm")      # k6: dort gelöscht → hier weg; k1 → senden
+        pg.evaluate("window.__ab.komm = false")      # Server vor 3.94.0
+        pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached")
+        menue("K"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
+        assert "Meine Touren ab Version 3.94.0" in pg.inner_text("#ab-f-komm"), pg.inner_text("#ab-f-komm")
+        pg.click("#ab-go"); toast_text(pg, "Nichts zu tun"); leise()
+        pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached")
+        assert pg.evaluate("window.__ab.kommPosts") == [] and n("k6aaaaaaaaaaaaaaaaaa") == "Per Nummer" and srvk("k2420", 901) == "Blick zum Gipfel", "alter Server: nichts gesendet, nichts gelöscht"
+        pg.evaluate("window.__ab.komm = true")
+        # --- 3. Betrachter: Kommentare nur holen ---
+        pg.evaluate("async () => { window.__ab.darf = false; const a = await DB.kvGet('mt', null); a.role = 'viewer'; await DB.kvSet('mt', a); }")
+        menue("K"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
+        assert pg.inner_text("#ab-f-komm").startswith("Kommentare zu Fotos: 1 Kommentar hier ändern."), pg.inner_text("#ab-f-komm")
+        pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        assert pg.inner_text("#ab-ergebnis-t") == "1 Kommentar gelöscht · 1 zu lang (über 500 Zeichen) – unverändert" and n("k6aaaaaaaaaaaaaaaaaa") == "" and srvk("k2420", 901) == "Blick zum Gipfel" and pg.evaluate("window.__ab.kommPosts") == [], pg.inner_text("#ab-ergebnis-t")
+        pg.click("#ab-fertig"); pg.wait_for_selector(".sheet", state="detached")
+        pg.evaluate("async () => { window.__ab.darf = true; const a = await DB.kvGet('mt', null); a.role = 'user'; await DB.kvSet('mt', a); }"); leise()
+        # nur Kommentare (kein Foto, keine Notiz): geht ohne Auftrag der Hülle
+        pg.evaluate("window.__ab.calls.length = 0")
+        menue("K"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
+        pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        assert pg.inner_text("#ab-ergebnis-t") == "1 Kommentar gesendet · 1 zu lang (über 500 Zeichen) – unverändert" or "1 Kommentar gesendet" in pg.inner_text("#ab-ergebnis-t"), pg.inner_text("#ab-ergebnis-t")
+        assert srvk("k2420", 901) == "Blick zum Gipfel, nachmittags" and not any(c[0] == "mtAbgleichStart" for c in pg.evaluate("window.__ab.calls")), "kein Auftrag in der Hülle"
+        pg.click("#ab-fertig"); pg.wait_for_selector(".sheet", state="detached"); leise()
+        pg.evaluate("async id => { await Tours.remove(id, { stein: false }); Tours.invalidate(); }", ids["K"])
+
+        # --- 4. Automatisch (B): nur mit Zusammenarbeit und Schalter, WLAN, höchstens alle 6 Stunden; erste Rückfrage; Protokoll ---
+        pg.evaluate("""async () => { for (const k of ['mtFotoAuto', 'mtAbgleichLog']) await DB.del('kv', k); await Set_.set('mtFotoAuto', true); await Set_.set('mtFotoAutoOk', false); window.__netlog.length = 0; window.__ab.calls.length = 0; window.__ab.log.length = 0; }""")
+        pg.evaluate("async () => { Set_.v.mtAktiv = false; }")      # Zusammenarbeit aus: nichts, auch kein Netz
+        assert pg.evaluate("MedienAbgleich.auto()") is None and pg.evaluate("window.__netlog") == [] and pg.evaluate("window.__ab.calls") == []
+        pg.evaluate("async () => { Set_.v.mtAktiv = true; await Set_.set('mtFotoAuto', false); }")      # Schalter aus: nichts
+        assert pg.evaluate("MedienAbgleich.auto()") is None and pg.evaluate("window.__netlog") == []
+        pg.evaluate("async () => { await Set_.set('mtFotoAuto', true); window.__ab.wifi = false; }")      # kein WLAN: nichts, und der Versuch zählt nicht
+        assert pg.evaluate("MedienAbgleich.auto()") is None and pg.evaluate("window.__netlog") == [] and pg.evaluate("DB.kvGet('mtFotoAuto', null)") is None
+        pg.evaluate("window.__ab.wifi = true")
+        pg.evaluate("() => { MedienAbgleich.auto(); }"); pg.wait_for_selector(".sheet[aria-label='Fotos und Kommentare abgleichen?']", timeout=30000)
+        fr = pg.inner_text("#ab-auto-frage"); assert "2 Fotos holen" in fr and "1 Foto senden" in fr and "nur im WLAN" in fr and "nie Videos" in fr, fr
+        bad += sheet_check_open(pg, "Rückfrage automatisch")
+        pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Rückfrage automatisch dunkel"); pg.emulate_media(color_scheme="light")
+        assert pg.evaluate("window.__ab.calls.filter(c => c[0] === 'mtAbgleichStart').length") == 0, "vor der Antwort nichts übertragen"
+        pg.click("#ab-auto-ja"); pg.wait_for_function("() => document.querySelector('#toast') && /Fotos und Kommentare abgeglichen/.test(document.querySelector('#toast').textContent)", timeout=30000)
+        tt = pg.inner_text("#toast"); assert tt == "Fotos und Kommentare abgeglichen: 2 Fotos geholt · 1 Foto gesendet · 1 Kommentar geholt · 1 gesendet", tt
+        assert pg.evaluate("Set_.get('mtFotoAutoOk')") is True and pg.evaluate("DB.kvGet('mtFotoAuto', null).then(s => s && s.t > 0)")
+        assert foto("h951aaaaaaaa")["note"] == "Auto-Kommentar" and pg.evaluate("window.__ab.tours.k2421.fotos.find(f => f.ref === 'k9aaaaaaaaaaaaaaaaaa').kommentar") == "Von hier", "Kommentare beider Seiten"
+        lg = pg.evaluate("DB.kvGet('mtAbgleichLog', [])"); assert len(lg) == 1 and lg[0]["auto"] is True and lg[0]["text"].startswith("2 Fotos geholt"), lg
+        # gleich wieder: zu früh – nichts, kein Netz
+        pg.evaluate("window.__netlog.length = 0"); assert pg.evaluate("MedienAbgleich.auto()") is None and pg.evaluate("window.__netlog") == [], "höchstens alle 6 Stunden"
+        # nach 7 Stunden: fällig, aber nichts Neues → still, kein Eintrag im Protokoll, Zeit gemerkt
+        pg.evaluate("async () => { const s = await DB.kvGet('mtFotoAuto', null); s.t -= 7 * 3600000; s.versuch -= 7 * 3600000; await DB.kvSet('mtFotoAuto', s); }")
+        r7 = pg.evaluate("MedienAbgleich.auto()"); lg7 = pg.evaluate("DB.kvGet('mtAbgleichLog', [])")
+        assert r7 is None and len(lg7) == 1, (r7, lg7)
+        assert pg.evaluate("DB.kvGet('mtFotoAuto', null).then(s => Date.now() - s.t < 60000)"), pg.evaluate("DB.kvGet('mtFotoAuto', null)")
+        # „Nicht automatisch“ schaltet den Schalter aus
+        pg.evaluate("""async () => { await DB.del('kv', 'mtFotoAuto'); await Set_.set('mtFotoAutoOk', false); window.__ab.tours.k2421.fotos.push({ id: 960, taken_ts: 1782892800 + 999, lat: null, lng: null, size: 1, v: 'n', video: false, fp: null, sha1: null, ref: null, name: null, kommentar: '' }); }""")
+        pg.evaluate("() => { MedienAbgleich.auto(); }"); pg.wait_for_selector("#ab-auto-nein", timeout=30000); pg.click("#ab-auto-nein")
+        assert "ausgeschaltet" in toast_text(pg, "ausgeschaltet") and pg.evaluate("Set_.get('mtFotoAuto')") is False and not foto("h960aaaaaaaa")
+        # --- 5. Einstellungen: Schalter, Erklärung, Protokoll; 390 px hell und dunkel ---
+        go(pg, "#/settings/zusammenarbeit", "#set-mt-foto"); leise()
+        assert not pg.is_checked("#set-mt-foto input") and "Aus: nichts passiert von allein" in pg.inner_text("#set-mt-foto-t") and "Zuletzt abgeglichen" in pg.inner_text("#set-mt-log")
+        pg.click("#set-mt-log summary"); assert "(automatisch): 2 Fotos geholt" in pg.inner_text("#set-mt-log-l"), pg.inner_text("#set-mt-log")
+        pg.click("#set-mt-foto"); assert pg.evaluate("Set_.get('mtFotoAuto')") is True
+        bad += layout_check(pg, ["#/settings/zusammenarbeit"])
+        pg.emulate_media(color_scheme="dark"); bad += layout_check(pg, ["#/settings/zusammenarbeit"], widths=((390, 100),)); pg.emulate_media(color_scheme="light")
+        # Zusammenarbeit aus: die Karte zeigt den Schalter nicht
+        pg.evaluate("async () => { Set_.v.mtAktiv = false; Nav.render(); }"); pg.wait_for_timeout(300); assert pg.locator("#set-mt-foto").count() == 0
+        pg.evaluate("async () => { Set_.v.mtAktiv = true; Nav.render(); }")
+    finally:
+        pg.evaluate(AB_SERVER_AUS); pg.evaluate(NETZ_WACHE_AUS)
+        pg.evaluate("""async ([ids, vor]) => { for (const k of Object.keys(ids)) await Tours.remove(ids[k], { stein: false });
+          for (const p of await DB.all('photos')) if (/^(k\\da{18}|h9\\d\\daaaaaaaa)$/.test(p.id)) await DB.del('photos', p.id);
+          await DB.del('kv', 'mtAbgleichLauf');
+          for (const [k, v] of [['mtFotoAuto', vor.mtauto], ['mtAbgleichLog', vor.log]]) { if (v == null) await DB.del('kv', k); else await DB.kvSet(k, v); }
+          if (vor.mt == null) await DB.del('kv', 'mt'); else await DB.kvSet('mt', vor.mt); await Set_.set('mtWlan', vor.wlan); await Set_.set('mtFotoAuto', vor.auto === undefined ? true : vor.auto); await Set_.set('mtFotoAutoOk', vor.ok === true);
+          Set_.v.mtAktiv = true; await Set_.set('mtWahl', 'ja'); Tours.invalidate(); }""", [ids, vor])
+    return bad
+
+
+def tour_stand_ok(pg, tid, mt):
+    """Der gemerkte Stand der Tour passt zum Stand, den der (nachgestellte) Server jetzt meldet."""
+    return pg.evaluate("""async ([tid, mt]) => { const t = await DB.get('tours', tid); const r = window.__mtStub({ url: 'https://mt.test/api/tagebuch/uebersicht?ids=' + mt, headers: { Cookie: 'kh_session=SITZUNG-2180' } }); return t.mtStand === JSON.parse(r.body)[mt].stand; }""", [tid, mt])
 
 
 def kp_jpg(w, h, farbe, gps=True):
@@ -7426,7 +7594,7 @@ def main():
         fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg) + fuehrer_2380(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
-        ab_bad = abgleich_2180(pg)
+        ab_bad = abgleich_2180(pg) + abgleich_2420(pg)
         kp_bad = komootpaket_2180(pg) + personen_2281(pg)      # 2.28.1: Personen-Erkennung nachgestellt, Korrektur von Hand, Diagnose
         sg_bad = statgruppen_2190(pg) + aktivitaeten_2190(pg)
         up_bad = update_2210(pg)

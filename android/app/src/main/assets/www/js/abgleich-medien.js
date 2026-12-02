@@ -1,7 +1,10 @@
 'use strict';
 /* 2.18.0: Notizen, Fotos und (auf Wunsch) Videos mit Meine Touren abgleichen – in beide Richtungen, nur auf Knopfdruck, mit Vorschau „was ist neu“.
    Tourseite → Aktionen → „Mit Meine Touren abgleichen …“ (eine Tour) und Touren importieren → Meine Touren → „Notizen und Fotos abgleichen …“ (alle verbundenen Touren).
-   Server: Meine Touren ab 3.57.0 (GET /api/tours/{id}/tagebuch, GET /api/tagebuch/uebersicht, GET …/tagebuch/photo|video, POST …/notiz|photo|video).
+   Server: Meine Touren ab 3.57.0 (GET /api/tours/{id}/tagebuch, GET /api/tagebuch/uebersicht, GET …/tagebuch/photo|video, POST …/notiz|photo|video); ab 3.94.0 auch POST …/kommentare.
+   2.42.0: Kommentare zu Fotos werden mit abgeglichen (nach den Fotos, ohne die Hülle: nur kleine Texte) und – bei eingeschalteter Zusammenarbeit und Schalter „Fotos und Kommentare
+   automatisch abgleichen“ (Vorgabe an) – beim Öffnen der App im WLAN von selbst abgeglichen (MedienAbgleich.auto: höchstens alle 6 Stunden, Fotos höchstens 60 MB je Lauf, nie Videos,
+   nie Notizen; beim ersten Mal mit Rückfrage). Regeln: js/calc-abgleich-medien.js.
    Regeln und Rechnung: js/calc-abgleich-medien.js (MedienCalc). Übertragung: seit 2.18.1 als Auftrag in der Hülle (MtAbgleich.java im Vordergrunddienst
    MtAbgleichService, Schritte in MtMedien.java / MtTransfer.java) – läuft auch bei ausgeschaltetem Bildschirm weiter.
    Bei Aus („Mit Meine Touren zusammenarbeiten“) gibt es nichts davon: kein Eintrag, kein Knopf, kein Netzaufruf (jede Funktion prüft MT.aktiv() zuerst). */
@@ -39,6 +42,12 @@ const MedienAbgleich = {
       Object.assign(out, JSON.parse(r.body) || {});
     }
     return out;
+  },
+  /** POST mit JSON und Sitzung (nur Abgleich). 401 → Sitzung abgelaufen. */
+  async post(acc, path, json) {
+    const r = await Import.MT.http(acc.base, path, { method: 'POST', token: acc.token, json });
+    if (r.status === 401) throw await Import.MT.expired(acc);
+    return r;
   },
   async lokal(tid) { return (await DB.byIndex('photos', 'tour', tid)).sort((a, b) => (a.ts || 0) - (b.ts || 0)); },
   async konto() {
@@ -79,10 +88,16 @@ const MedienAbgleich = {
   /** Abschnitt „Fotos“ (und Videos): Zahlen, Größen, Wahl, gelöschte, Videos-Schalter. o.change() bei jeder Änderung. */
   fotoTeil(plan, darf, o) {
     const st = { wahl: darf ? 'beides' : 'holen', force: false, videos: false };
+    const kplan = (o && o.kplan) || null;
     const box = h('div', { id: 'ab-fotos' }), info = h('p', { id: 'ab-f-zahl' }), groesse = h('p', { class: 'muted small', id: 'ab-f-mb' }), segBox = h('div'), vid = h('div', { id: 'ab-v-box' });
+    const komm = h('p', { class: 'muted small', id: 'ab-f-komm' });
     const zeig = () => {
       const a = MedienCalc.auswahl(plan, st.wahl, st);
       info.textContent = MedienCalc.fotoText(plan);
+      const ka = kplan ? MedienCalc.kommentarAuswahl(kplan, st.wahl, darf && plan.darfSchreiben) : null;
+      komm.textContent = !kplan ? '' : kplan.alt ? 'Kommentare zu Fotos: dafür braucht es Meine Touren ab Version 3.94.0.'
+        : (MedienCalc.kommentarVorschau(ka) ? 'Kommentare zu Fotos: ' + MedienCalc.kommentarVorschau(ka) + '.' : 'Kommentare zu Fotos: nichts zu tun.')
+          + (kplan.zaehl.zuLang ? ' ' + MedienCalc.kommentarZuLang(kplan.zaehl.zuLang) : '');
       groesse.textContent = a.n ? 'Übertragen werden etwa ' + MedienCalc.mb(a.bytes + a.videoBytes) + ' (' + a.n + (a.n === 1 ? ' Datei' : ' Dateien') + ').' : 'Bei dieser Wahl wird nichts übertragen.';
       vid.innerHTML = '';
       const nv = plan.videosHolen.length + plan.videosSenden.length;
@@ -100,13 +115,13 @@ const MedienAbgleich = {
       const opts = [['holen', 'Holen'], ['senden', 'Senden'], ['beides', 'Beides'], ['nichts', 'Nichts']].filter(x => darf || (x[0] !== 'senden' && x[0] !== 'beides'));
       segBox.append(UI.seg(opts, st.wahl, k => { st.wahl = k; seg(); zeig(); }, { label: 'Fotos abgleichen', cls: 'ab-seg' }));
     };
-    box.append(h('h3', { class: 'sub' }, 'Fotos'), info, groesse);
+    box.append(h('h3', { class: 'sub' }, 'Fotos'), info, groesse, komm);
     seg(); box.append(segBox);
     if (plan.geloescht.length && darf) box.append(UI.toggle('In Meine Touren gelöschte trotzdem senden (' + plan.geloescht.length + ')', false, v => { st.force = !!v; plan.senden = plan.senden.filter(p => !p.mtGeloescht).concat(v ? plan.geloescht : []); zeig(); }, { id: 'ab-force' }),
       h('p', { class: 'muted small' }, 'Diese Fotos wurden in Meine Touren gelöscht. Ohne diesen Schalter kommen sie nicht zurück.'));
     if (plan.dortGeloescht.length) box.append(h('p', { class: 'muted small', id: 'ab-f-dortweg' }, anz(plan.dortGeloescht.length, 'Foto', 'Fotos') + ' gibt es in Meine Touren nicht mehr – sie bleiben hier und werden nicht erneut gesendet.'));
     box.append(vid); zeig();
-    return { el: box, st, auswahl: () => MedienCalc.auswahl(plan, st.wahl, st) };
+    return { el: box, st, auswahl: () => MedienCalc.auswahl(plan, st.wahl, st), kauswahl: () => kplan ? MedienCalc.kommentarAuswahl(kplan, st.wahl, darf && plan.darfSchreiben) : { hier: [], senden: [], n: 0 } };
   },
   hinweisBetrachter() { return h('p', { class: 'warn small', id: 'ab-viewer' }, 'Dieses Konto darf nur ansehen. Holen geht, Senden nicht. Zum Senden brauchst du ein Konto mit Schreibrechten.'); },
 
@@ -123,20 +138,20 @@ const MedienAbgleich = {
     catch (e) { s.close(); toastFehler('Abgleich', e, 8000); if (e.relogin && after) after(); return null; }
     const cur = (await DB.get('tours', t.id)) || t;
     const darf = r.darf_schreiben !== false && acc.role !== 'viewer';
-    const lage = MedienCalc.notizLage(cur, r.notiz || {}), plan = MedienCalc.fotoPlan(lokal, r, {});
+    const lage = MedienCalc.notizLage(cur, r.notiz || {}), plan = MedienCalc.fotoPlan(lokal, r, {}), kplan = MedienCalc.kommentarPlan(lokal, r);
     if (!darf) plan.darfSchreiben = false;
     const go = h('button', { class: 'btn pri', id: 'ab-go' }, 'Abgleichen');
     const nt = MedienAbgleich.notizTeil(lage, darf, darf ? lage.vorschlag : (lage.vorschlag === 'holen' || lage.vorschlag === 'beides' ? 'holen' : 'nichts'));
     const wlan = UI.toggle('Nur über WLAN (große Mengen und Videos)', Set_.get('mtWlan') !== false, v => Set_.set('mtWlan', !!v), { id: 'ab-wlan' });
-    const ft = MedienAbgleich.fotoTeil(plan, darf, {});
+    const ft = MedienAbgleich.fotoTeil(plan, darf, { kplan });
     body.innerHTML = '';
     if (!darf) body.append(MedienAbgleich.hinweisBetrachter());      // 2.18.1: append(null) schrieb „null“ ins Blatt
     body.append(nt.el, ft.el, wlan,
       h('p', { class: 'muted small' }, 'Es wird nur übertragen, was du hier wählst – erst nach „Abgleichen“ und einer Rückfrage. Notizen werden zusammengeführt, nie überschrieben.'),
       h('div', { class: 'row end wrap' }, h('button', { class: 'btn', id: 'ab-abbr', onclick: () => s.close() }, 'Abbrechen'), go));
     go.onclick = async () => {
-      const item = { t: cur, id, r, lage, notiz: nt.wahl(), a: ft.auswahl(), force: ft.st.force };
-      if (item.notiz === 'nichts' && !item.a.n) { toast('Nichts zu tun – es ist nichts ausgewählt oder alles gleich.'); return; }
+      const item = { t: cur, id, r, lage, notiz: nt.wahl(), a: ft.auswahl(), force: ft.st.force, wahl: ft.st.wahl, darf: darf && plan.darfSchreiben, k: kplan, kA: ft.kauswahl() };
+      if (item.notiz === 'nichts' && !item.a.n && !item.kA.n) { toast('Nichts zu tun – es ist nichts ausgewählt oder alles gleich.'); return; }
       if (!await MedienAbgleich.bestaetigen([item])) return;
       s.close();
       await MedienAbgleich.mitFortschritt(acc, [item], after);
@@ -148,11 +163,12 @@ const MedienAbgleich = {
   async bestaetigen(items) {
     const nh = items.reduce((x, i) => x + i.a.holen.length, 0), ns = items.reduce((x, i) => x + i.a.senden.length, 0);
     const vids = items.flatMap(i => i.a.videosHolen.concat(i.a.videosSenden)), nn = items.filter(i => i.notiz !== 'nichts').length;
-    const mb = items.reduce((x, i) => x + i.a.bytes + i.a.videoBytes, 0);
+    const mb = items.reduce((x, i) => x + i.a.bytes + i.a.videoBytes, 0), nk = items.reduce((x, i) => x + ((i.kA && i.kA.n) || 0), 0);
     const teile = [];
     if (nn) teile.push(nn === 1 && items.length === 1 ? 'Notiz: ' + { holen: 'holen', senden: 'senden', beides: 'in beide Richtungen' }[items[0].notiz] : anz(nn, 'Notiz', 'Notizen'));
     if (nh) teile.push(anz(nh, 'Foto', 'Fotos') + ' holen');
     if (ns) teile.push(anz(ns, 'Foto', 'Fotos') + ' senden');
+    if (nk) teile.push(anz(nk, 'Kommentar', 'Kommentare') + ' abgleichen');
     if (vids.length) teile.push(MedienCalc.videoFrage(vids));
     return confirmBox(vids.length ? 'Auch Videos übertragen?' : 'Jetzt abgleichen?', teile.join(' · ') + (mb ? ' – etwa ' + MedienCalc.mb(mb) + '.' : '.'), vids.length ? 'Ja, mit Videos' : 'Abgleichen');
   },
@@ -164,8 +180,9 @@ const MedienAbgleich = {
      wiederholbar ohne Schaden (gleiche Kennungen werden verknüpft, nicht doppelt angelegt). Unterbrochen (Dienst vom System beendet) → „Abgleich fortsetzen?“. */
   LAUF: 'mtAbgleichLauf',
   _ix: null, _frage: false,
-  neuRes: () => ({ notiz: null, konflikt: false, holen: 0, uebersprungen: 0, gesendet: null, videos: 0, fehler: [], stopped: false }),
-  async mitFortschritt(acc, items, after) {
+  neuRes: () => ({ notiz: null, konflikt: false, holen: 0, uebersprungen: 0, gesendet: null, videos: 0, kommentare: null, fehler: [], stopped: false, auto: false, rest: 0 }),
+  async mitFortschritt(acc, items, after, opts) {
+    opts = opts || {};
     if (MedienAbgleich._busy) { toast('Abgleich läuft schon'); return null; }
     if (!MT.aktiv()) return null;
     if (items.some(i => i.a.wlan) && Set_.get('mtWlan') !== false) {
@@ -173,7 +190,8 @@ const MedienAbgleich = {
       if (!wifi) { toast('Kein WLAN. Für große Mengen und Videos bitte mit einem WLAN verbinden – oder „Nur über WLAN“ ausschalten (Videos nur im WLAN).', 9000); return null; }
     }
     MedienAbgleich._busy = true;
-    const res = MedienAbgleich.neuRes();
+    const res = MedienAbgleich.neuRes(); res.auto = !!opts.auto; res.rest = opts.rest || 0;
+    const kTours = items.filter(i => i.wahl && i.wahl !== 'nichts' && ((i.kA && i.kA.n) || (i.a && i.a.n))).map(i => ({ tour: i.t.id, mt: String(i.id), wahl: i.wahl, darf: i.darf !== false }));
     let job;
     try {
       for (const it of items) {      // Notiz holen braucht kein Netz: gleich hier (dann ist sie auch bei einem Abbruch schon da)
@@ -189,7 +207,12 @@ const MedienAbgleich = {
       job = { jobId: 'ab' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), titel: 'Mit Meine Touren abgleichen', wifiOnly: Set_.get('mtWlan') !== false,
         wlanFotos: items.some(i => i.a.wlan), tasks: MedienCalc.auftrag(items, acc.base) };
     } catch (e) { MedienAbgleich._busy = false; toastFehler('Abgleich', e, 8000); if (after) after(); return null; }
-    await DB.kvSet(MedienAbgleich.LAUF, { jobId: job.jobId, ab: 0, res });
+    if (!job.tasks.length) {      // 2.42.0: nur Kommentare (oder Notiz holen): kein Auftrag in der Hülle nötig
+      try { await MedienAbgleich.kommentare(acc, kTours, res); } catch (e) { res.fehler.push(e.message); if (e.relogin) { MedienAbgleich._busy = false; toastFehler('Abgleich', e, 9000); if (after) after(); return null; } }
+      MedienAbgleich._busy = false; Tours.invalidate(); window.dispatchEvent(new Event('photos-changed'));
+      return MedienAbgleich.ergebnis(res, after);
+    }
+    await DB.kvSet(MedienAbgleich.LAUF, { jobId: job.jobId, ab: 0, res, kTours });
     let st;
     try { st = await Native.json('mtAbgleichStart', Object.assign({ cookie: MedienAbgleich.cookie(acc) }, job)); } catch (e) { st = { started: false, error: e.message }; }
     if (!st || !st.started) {
@@ -325,6 +348,11 @@ const MedienAbgleich = {
     if (!st || !st.da) return null;
     const res = (st.lauf && st.lauf.res) || MedienAbgleich.neuRes();
     if (MedienCalc.fortsetzbar(st)) return MedienAbgleich.fortsetzenFragen(acc, st, after);
+    const kt = st.lauf && st.lauf.kTours;      // 2.42.0: nach den Fotos die Kommentare (auch der eben geholten und gesendeten Fotos); bei Abbruch und Fehlern nicht
+    if (kt && kt.length && acc && (st.ende === 'fertig' || st.ende == null)) {
+      try { await MedienAbgleich.kommentare(acc, kt, res); } catch (e) { res.fehler.push(e.message); if (e.relogin) st.ende = 'relogin'; }
+      Tours.invalidate(); window.dispatchEvent(new Event('photos-changed'));
+    }
     try { await Native.json('mtAbgleichVerwerfen'); } catch (e) { /* bleibt liegen, wird beim nächsten Start neu angelegt */ }
     await DB.del('kv', MedienAbgleich.LAUF);
     if (st.ende === 'relogin') { const e = acc ? await Import.MT.expired(acc) : new Error('Die Anmeldung bei Meine Touren ist abgelaufen. Bitte neu anmelden.'); toastFehler('Abgleich', e, 9000); if (after) after(); return null; }
@@ -332,9 +360,27 @@ const MedienAbgleich = {
     if (st.ende === 'abgebrochen') res.stopped = true;
     return MedienAbgleich.ergebnis(res, after);
   },
-  ergebnis(res, after) {
+  /** Protokoll: was wurde abgeglichen (kv „mtAbgleichLog“, höchstens 20, neueste zuerst; Mehr → Einstellungen → Zusammenarbeit) und bei automatischen Läufen der Zeitpunkt. */
+  async protokoll(res) {
+    try {
+      const text = MedienCalc.ergebnisText(res.auto && res.kommentare ? Object.assign({}, res, { kommentare: Object.assign({}, res.kommentare, { zuLang: 0 }) }) : res), nichts = text.indexOf('Nichts zu tun') === 0;
+      if (!nichts) await DB.kvSet('mtAbgleichLog', MedienCalc.protokollMit(await DB.kvGet('mtAbgleichLog', []), { t: Date.now(), auto: !!res.auto, text }, 20));
+      if (res.auto) { const st = (await DB.kvGet('mtFotoAuto', null)) || {}; if (!res.stopped && !res.fehler.length) st.t = Date.now(); await DB.kvSet('mtFotoAuto', st); }
+    } catch (e) { console.error('Abgleich-Protokoll', e); }
+  },
+  async ergebnis(res, after) {
+    await MedienAbgleich.protokoll(res);
+    if (res.auto && res.kommentare) res = Object.assign({}, res, { kommentare: Object.assign({}, res.kommentare, { zuLang: 0 }) });      // bei Läufen von selbst nicht jedes Mal wiederholen: steht in der Vorschau von Hand
+    if (res.auto && !res.fehler.length && !res.stopped) {      // still von selbst gelaufen: nur eine kurze Meldung, und nur wenn etwas passiert ist
+      const text = MedienCalc.ergebnisText(res);
+      if (text.indexOf('Nichts zu tun') !== 0) toast('Fotos und Kommentare abgeglichen: ' + text, 7000);
+      if (after) after();
+      return res;
+    }
     const s = sheet(res.stopped ? 'Abgleich abgebrochen' : 'Abgeglichen', h('div', { id: 'ab-ergebnis' }, h('p', { id: 'ab-ergebnis-t' }, MedienCalc.ergebnisText(res)),
       res.konflikt ? h('p', { class: 'muted small', id: 'ab-konflikt' }, 'Die Notiz war an beiden Stellen geändert. Beide Fassungen sind erhalten – getrennt durch eine Zeile mit Datum.') : null,
+      res.kommentare && res.kommentare.zusammen ? h('p', { class: 'muted small', id: 'ab-konflikt-k' }, 'Bei ' + anz(res.kommentare.zusammen, 'Kommentar', 'Kommentaren') + ' war der Text an beiden Stellen geändert. Beide Fassungen stehen jetzt untereinander an beiden Stellen.') : null,
+      res.kommentare && res.kommentare.alt ? h('p', { class: 'muted small', id: 'ab-komm-alt' }, 'Kommentare zu Fotos wurden nicht abgeglichen: Dafür braucht es Meine Touren ab Version 3.94.0.') : null,
       h('div', { class: 'row end' }, h('button', { class: 'btn pri', id: 'ab-fertig', onclick: () => s.close() }, 'Fertig'))), { onclose: () => { if (after) after(); } });
     return res;
   },
@@ -388,7 +434,122 @@ const MedienAbgleich = {
     return neu.status === 'uebernommen' || neu.status === 'zusammengefuehrt' ? { status: neu.status === 'uebernommen' ? 'geholt' : 'zusammengefuehrt' } : neu;
   },
 
+
+  /* ---------------------------------------------------------------- Kommentare zu Fotos (2.42.0) ---------------------------------------------------------------- */
+  /** Kommentar eines Fotos hier setzen – nur, wenn er seit dem Lesen nicht hier geändert wurde (dann bleibt die neuere Eingabe und der nächste Abgleich entscheidet neu).
+      erwartet: Text, der beim Planen hier stand; text: neuer Text (null = nur den gemeinsamen Stand merken); basis: der gemeinsame Stand danach. Gibt true zurück, wenn gespeichert wurde. */
+  async kommentarSetzen(pid, erwartet, text, basis) {
+    const q = await DB.get('photos', pid); if (!q) return false;
+    if (text !== null && FotoKommentarCalc.norm(q.note) !== FotoKommentarCalc.norm(erwartet)) return false;
+    if (text !== null) q.note = text;
+    q.kBasis = basis; await DB.put('photos', q); return true;
+  },
+  /** Kommentare zu Fotos abgleichen, nach den Fotos. liste: [{ tour, mt, wahl, darf }] (je Tour frisch von Meine Touren gelesen). Zählt in res.kommentare; Fehler in res.fehler.
+      Hier (ohne Netz): übernehmen, was dort neu ist, Löschungen dort nachvollziehen. Senden: nur geänderte Kommentare, höchstens KOMM_BATCH je Aufruf; der Server wendet die Regel noch einmal
+      auf seinen aktuellen Stand an und sagt zurück, was danach gilt – das übernehmen wir. Ohne Merkmal „kommentare“ (Server vor 3.94.0) geschieht nichts. */
+  async kommentare(acc, liste, res) {
+    if (!MT.aktiv()) return res;
+    const z = res.kommentare = res.kommentare || { gleich: 0, geholt: 0, gesendet: 0, zusammen: 0, geloescht: 0, zuLang: 0 };
+    const getan = [];
+    for (const k of liste || []) {
+      if (!k || k.wahl === 'nichts') continue;
+      let r;
+      try { r = await MedienAbgleich.lese(acc, k.mt); }
+      catch (e) { if (e.relogin) throw e; res.fehler.push(e.message); continue; }
+      const plan = MedienCalc.kommentarPlan(await MedienAbgleich.lokal(k.tour), r);
+      if (!plan.aktiv) { z.alt = true; continue; }
+      z.zuLang += plan.zaehl.zuLang;
+      for (const m of plan.merken) await MedienAbgleich.kommentarSetzen(m.p.id, m.text, null, m.text);
+      const a = MedienCalc.kommentarAuswahl(plan, k.wahl, k.darf);
+      for (const e of a.hier) {
+        if (await MedienAbgleich.kommentarSetzen(e.p.id, FotoKommentarCalc.norm(e.p.note), e.text, e.text)) MedienCalc.kommentarErgebnis(z, { status: e.status, text: e.text });
+      }
+      for (let i = 0; i < a.senden.length; i += MedienCalc.KOMM_BATCH) {
+        const teil = a.senden.slice(i, i + MedienCalc.KOMM_BATCH);
+        let j;
+        try {
+          const x = await MedienAbgleich.post(acc, MedienAbgleich.pfad(k.mt, '/kommentare'), { fotos: teil.map(e => ({ id: e.id, text: e.text, basis: e.basis })) });
+          MedienAbgleich.pruefe(x, 'Kommentare senden');
+          j = JSON.parse(x.body);
+        } catch (e) { if (e.relogin) throw e; res.fehler.push(e.message); continue; }
+        for (const y of (j && j.ergebnis) || []) {
+          const e = teil.find(t => t.id === y.id); if (!e) continue;
+          const u = MedienCalc.kommentarErgebnis(z, y);
+          if (u) await MedienAbgleich.kommentarSetzen(e.p.id, e.text, u.text, u.text);
+        }
+      }
+      getan.push(k.mt);
+    }
+    if (getan.length) {      // der Stand dort hat sich durch unsere Änderungen verschoben: neu merken, sonst liest der nächste Lauf alles noch einmal
+      try {
+        const ueb = await MedienAbgleich.uebersicht(acc, getan);
+        for (const k of liste) { const t = await DB.get('tours', k.tour); if (t && ueb[k.mt]) { t.mtStand = ueb[k.mt].stand; await Tours.save(t); } }
+      } catch (e) { /* bleibt alt: beim nächsten Mal wird die Tour eben gelesen */ }
+    }
+    return res;
+  },
+
   /* ---------------------------------------------------------------- Alle verbundenen Touren ---------------------------------------------------------------- */
+  /** Für alle verbundenen Touren lesen, wo sich etwas unterscheidet (nur lesend). upd: Fortschritt (i, n, Name) oder null. Gibt [{ t, id, r, lage, plan, kplan }] zurück. */
+  async sammeln(acc, tours, upd, o) {
+    const ueb = await MedienAbgleich.uebersicht(acc, tours.map(t => MedienCalc.mtId(t))), out = [];
+    for (let i = 0; i < tours.length; i++) {
+      const t = tours[i], id = MedienCalc.mtId(t), lokal = await MedienAbgleich.lokal(t.id);
+      if (upd) upd(i + 1, tours.length, t.name);
+      if (!MedienCalc.brauchtAbruf(t, ueb[id], lokal, { videos: !(o && o.videos === false) })) continue;
+      const r = await MedienAbgleich.lese(acc, id);
+      const lage = MedienCalc.notizLage(t, r.notiz || {}), plan = MedienCalc.fotoPlan(lokal, r, {}), kplan = MedienCalc.kommentarPlan(lokal, r);
+      if (r.darf_schreiben === false || acc.role === 'viewer') plan.darfSchreiben = false;
+      const leer = lage.fall === 'gleich' && !plan.holen.length && !plan.senden.length && !plan.videosHolen.length && !plan.videosSenden.length && !kplan.n;
+      if (leer) { if (ueb[id]) { t.mtStand = ueb[id].stand; await Tours.save(t); } continue; }
+      out.push({ t, id, r, lage, plan, kplan });
+    }
+    return out;
+  },
+  /** Automatisch beim Öffnen (Zusammenarbeit an und Schalter „Fotos und Kommentare automatisch abgleichen“, Vorgabe an): neue Fotos in beide Richtungen und Kommentare zu Fotos,
+      nur im WLAN, höchstens alle 6 Stunden (nach einem Fehlversuch frühestens nach 1 Stunde), nie während einer Aufzeichnung, höchstens 60 MB Fotos je Lauf (der Rest folgt),
+      nie Videos und nie Notizen (die gleicht man von Hand ab). Beim ersten Mal fragt die App einmal. Bei Aus: kein Netzaufruf. Gibt das Ergebnis oder null zurück. */
+  async auto() {
+    try {
+      if (!MT.aktiv() || Set_.get('mtFotoAuto') === false) return null;
+      if (MedienAbgleich._busy || MedienAbgleich._frage || (Import.Alles && Import.Alles.busy) || !Native.available()) return null;
+      if (Tours.migP) await Tours.migP.catch(() => {});
+      const acc = await MT.konto(), st = (await DB.kvGet('mtFotoAuto', null)) || {};
+      let wifi = false; try { wifi = !!(await Native.json('mtNetz')).wifi; } catch (e) { wifi = false; }
+      if (!MedienCalc.autoFaellig({ an: true, verbunden: !!acc, live: Home.live(), wlan: wifi, st, now: Date.now() }).ja) return null;
+      const tours = (await Tours.list()).filter(t => MedienCalc.mtId(t) && t.status !== 'planned');
+      if (!tours.length) return null;
+      await DB.kvSet('mtFotoAuto', Object.assign({}, st, { versuch: Date.now() }));
+      let sam; try { sam = await MedienAbgleich.sammeln(acc, tours, null, { videos: false }); } catch (e) { console.error('Automatischer Foto-Abgleich', e); return null; }
+      const items = []; let bytes = 0, rest = 0;
+      for (const i of sam) {
+        const darf = i.plan.darfSchreiben, wahl = darf ? 'beides' : 'holen';
+        const b = MedienCalc.autoBegrenzen(MedienCalc.auswahl(i.plan, wahl, { videos: false }), MedienCalc.AUTO_MAX, bytes);
+        bytes = b.bytes; rest += b.rest;
+        const kA = MedienCalc.kommentarAuswahl(i.kplan, wahl, darf);
+        if (b.a.n || kA.n) items.push({ t: i.t, id: i.id, r: i.r, lage: i.lage, notiz: 'nichts', a: b.a, force: false, wahl, darf, k: i.kplan, kA });
+      }
+      if (!items.length) { await DB.kvSet('mtFotoAuto', { t: Date.now() }); return null; }
+      if (Set_.get('mtFotoAutoOk') !== true && !(await MedienAbgleich.autoFragen(items))) return null;
+      return await MedienAbgleich.mitFortschritt(acc, items, null, { auto: true, rest });
+    } catch (e) { console.error('Automatischer Foto-Abgleich', e); return null; }
+  },
+  /** Einmalige Rückfrage vor dem ersten automatischen Lauf. Ja → künftig still (Schalter in den Einstellungen); Nein → Schalter aus. */
+  autoFragen(items) {
+    const nh = items.reduce((x, i) => x + i.a.holen.length, 0), ns = items.reduce((x, i) => x + i.a.senden.length, 0), nk = items.reduce((x, i) => x + i.kA.n, 0);
+    const mb = items.reduce((x, i) => x + i.a.bytes, 0), teile = [];
+    if (nh) teile.push(anz(nh, 'Foto', 'Fotos') + ' holen'); if (ns) teile.push(anz(ns, 'Foto', 'Fotos') + ' senden'); if (nk) teile.push(anz(nk, 'Kommentar', 'Kommentare') + ' abgleichen');
+    MedienAbgleich._frage = true;
+    return new Promise(ok => {
+      let done = false;
+      const w = v => async () => { done = true; s.close(); if (v) await Set_.set('mtFotoAutoOk', true); else { await Set_.set('mtFotoAuto', false); toast('Automatischer Abgleich ist ausgeschaltet. Einschalten: Mehr → Einstellungen → Zusammenarbeit.', 7000); } MedienAbgleich._frage = false; ok(v); };
+      const s = sheet('Fotos und Kommentare abgleichen?', h('div', { id: 'ab-auto-frage' },
+        h('p', { id: 'ab-auto-t' }, 'Weil die Zusammenarbeit mit Meine Touren eingeschaltet ist, gleicht die App neue Fotos und Kommentare zu Fotos der verbundenen Touren künftig beim Öffnen von selbst ab – nur im WLAN, nie Videos.'),
+        h('p', { class: 'muted small', id: 'ab-auto-z' }, 'Jetzt: ' + teile.join(' · ') + (mb ? ', etwa ' + MedienCalc.mb(mb) : '') + '.'),
+        h('div', { class: 'row end wrap' }, h('button', { class: 'btn', id: 'ab-auto-nein', onclick: w(false) }, 'Nicht automatisch'), h('button', { class: 'btn pri', id: 'ab-auto-ja', onclick: w(true) }, 'Abgleichen'))),
+        { onclose: () => { if (!done) { MedienAbgleich._frage = false; ok(false); } } });
+    });
+  },
   async alle(after) {
     if (!MT.aktiv()) return null;
     if (MedienAbgleich._busy) { toast('Abgleich läuft schon'); return null; }
@@ -397,21 +558,7 @@ const MedienAbgleich = {
     if (!tours.length) { toast('Keine Tour ist mit Meine Touren verbunden. Hol oder sende zuerst Touren.', 7000); return null; }
     let items;
     try {
-      items = await PhotoSources.progress('Was ist neu?', async upd => {
-        const ueb = await MedienAbgleich.uebersicht(acc, tours.map(t => MedienCalc.mtId(t))), out = [];
-        for (let i = 0; i < tours.length; i++) {
-          const t = tours[i], id = MedienCalc.mtId(t), lokal = await MedienAbgleich.lokal(t.id);
-          upd(i + 1, tours.length, t.name);
-          if (!MedienCalc.brauchtAbruf(t, ueb[id], lokal, { videos: true })) continue;
-          const r = await MedienAbgleich.lese(acc, id);
-          const lage = MedienCalc.notizLage(t, r.notiz || {}), plan = MedienCalc.fotoPlan(lokal, r, {});
-          if (r.darf_schreiben === false || acc.role === 'viewer') plan.darfSchreiben = false;
-          const leer = lage.fall === 'gleich' && !plan.holen.length && !plan.senden.length && !plan.videosHolen.length && !plan.videosSenden.length;
-          if (leer) { if (ueb[id]) { t.mtStand = ueb[id].stand; await Tours.save(t); } continue; }
-          out.push({ t, id, r, lage, plan });
-        }
-        return out;
-      }, { note: 'Es wird nur gelesen. Übertragen wird erst nach deiner Auswahl.' });
+      items = await PhotoSources.progress('Was ist neu?', upd => MedienAbgleich.sammeln(acc, tours, upd), { note: 'Es wird nur gelesen. Übertragen wird erst nach deiner Auswahl.' });
     } catch (e) { toastFehler('Abgleich', e, 8000); if (e.relogin && after) after(); return null; }
     if (!items.length) { toast('Alles ist gleich – nichts abzugleichen.', 5000); return null; }
     const darf = items.every(i => i.plan.darfSchreiben);
@@ -419,11 +566,12 @@ const MedienAbgleich = {
     const sum = h('p', { class: 'muted small', id: 'ab-a-mb' }), segBox = h('div'), vbox = h('div');
     const fuer = i => {
       const nw = st.wahl === 'beides' ? i.lage.vorschlag : st.wahl === 'holen' ? (['holen', 'beides'].includes(i.lage.vorschlag) || i.lage.fall === 'nurDort' ? 'holen' : 'nichts') : (['senden', 'beides'].includes(i.lage.vorschlag) || i.lage.fall === 'nurHier' ? 'senden' : 'nichts');
-      return { t: i.t, id: i.id, r: i.r, lage: i.lage, notiz: i.lage.zuLang.includes(nw) || (!i.plan.darfSchreiben && nw !== 'holen') ? 'nichts' : nw, a: MedienCalc.auswahl(i.plan, st.wahl, st), force: false };
+      return { t: i.t, id: i.id, r: i.r, lage: i.lage, notiz: i.lage.zuLang.includes(nw) || (!i.plan.darfSchreiben && nw !== 'holen') ? 'nichts' : nw, a: MedienCalc.auswahl(i.plan, st.wahl, st), force: false,
+        wahl: st.wahl, darf: i.plan.darfSchreiben, k: i.kplan, kA: MedienCalc.kommentarAuswahl(i.kplan, st.wahl, i.plan.darfSchreiben) };
     };
     const zeig = () => {
-      const l = items.map(fuer), n = l.reduce((x, i) => x + i.a.n, 0), mb = l.reduce((x, i) => x + i.a.bytes + i.a.videoBytes, 0);
-      sum.textContent = n || l.some(i => i.notiz !== 'nichts') ? 'Bei dieser Wahl: ' + anz(l.filter(i => i.notiz !== 'nichts').length, 'Notiz', 'Notizen') + ', ' + anz(n, 'Datei', 'Dateien') + ', etwa ' + MedienCalc.mb(mb) + '.' : 'Bei dieser Wahl wird nichts übertragen.';
+      const l = items.map(fuer), n = l.reduce((x, i) => x + i.a.n, 0), mb = l.reduce((x, i) => x + i.a.bytes + i.a.videoBytes, 0), nk = l.reduce((x, i) => x + i.kA.n, 0);
+      sum.textContent = n || nk || l.some(i => i.notiz !== 'nichts') ? 'Bei dieser Wahl: ' + anz(l.filter(i => i.notiz !== 'nichts').length, 'Notiz', 'Notizen') + ', ' + anz(n, 'Datei', 'Dateien') + ', ' + anz(nk, 'Kommentar', 'Kommentare') + ', etwa ' + MedienCalc.mb(mb) + '.' : 'Bei dieser Wahl wird nichts übertragen.';
       segBox.innerHTML = '';
       segBox.append(UI.seg([['holen', 'Holen'], ['senden', 'Senden'], ['beides', 'Beides']].filter(x => darf || x[0] === 'holen'), st.wahl, k => { st.wahl = k; zeig(); }, { label: 'Richtung', cls: 'ab-seg' }));
       const nv = items.reduce((x, i) => x + i.plan.videosHolen.length + i.plan.videosSenden.length, 0);
@@ -431,7 +579,7 @@ const MedienAbgleich = {
       if (nv) vbox.append(UI.toggle('Videos einbeziehen (' + nv + ')', st.videos, v => { st.videos = !!v; zeig(); }, { id: 'ab-videos' }),
         h('p', { class: 'muted small' }, 'Vorgabe aus. Nur im WLAN, höchstens 200 MB je Video.'));
     };
-    const liste = UI.list(items.map(i => UI.row({ title: i.t.name, sub: [F.dshort(i.t.start), MedienCalc.notizText(i.lage), MedienCalc.fotoText(i.plan)].filter(Boolean).join(' · ') })), { id: 'ab-a-liste' });
+    const liste = UI.list(items.map(i => UI.row({ title: i.t.name, sub: [F.dshort(i.t.start), MedienCalc.notizText(i.lage), MedienCalc.fotoText(i.plan), MedienCalc.kommentarVorschau({ hier: i.kplan.hier, senden: i.kplan.senden, n: i.kplan.n })].filter(Boolean).join(' · ') })), { id: 'ab-a-liste' });
     const go = h('button', { class: 'btn pri', id: 'ab-a-go' }, 'Abgleichen');
     const s = sheet('Notizen und Fotos abgleichen', h('div', { id: 'ab-alle' },
       darf ? null : MedienAbgleich.hinweisBetrachter(),
@@ -440,7 +588,7 @@ const MedienAbgleich = {
       h('p', { class: 'muted small' }, 'Bei „Beides“ gilt je Tour der Vorschlag der Vorschau. Notizen werden zusammengeführt, nie überschrieben. Einzelne Touren kannst du auch auf ihrer Tourseite abgleichen.'),
       h('div', { class: 'row end wrap' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Abbrechen'), go)));
     go.onclick = async () => {
-      const l = items.map(fuer).filter(i => i.notiz !== 'nichts' || i.a.n);
+      const l = items.map(fuer).filter(i => i.notiz !== 'nichts' || i.a.n || i.kA.n);
       if (!l.length) { toast('Bei dieser Wahl gibt es nichts zu übertragen.'); return; }
       if (!await MedienAbgleich.bestaetigen(l)) return;
       s.close(); await MedienAbgleich.mitFortschritt(acc, l, after);

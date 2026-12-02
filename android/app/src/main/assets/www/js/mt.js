@@ -57,6 +57,20 @@ const MT = {
   einstellung() {
     return h('section', { class: 'card set-k', id: 'set-mt-box' }, h('h3', { id: 'set-mt-h' }, 'Meine Touren'),      // 2.19.0: Karte wie alle Einstellungen
       h('p', { class: 'muted small set-t' }, 'Nur nötig, wenn du den eigenen Server „Meine Touren“ nutzt. Ohne diese Option bleibt Mein Tourentagebuch ganz für sich.'),
-      UI.toggle('Mit Meine Touren zusammenarbeiten', MT.aktiv(), v => MT.setzen(v), { id: 'set-mt' }));
+      UI.toggle('Mit Meine Touren zusammenarbeiten', MT.aktiv(), v => MT.setzen(v), { id: 'set-mt' }),
+      MT.aktiv() ? MT.fotoAuto() : null);
+  },
+  /** 2.42.0: Fotos und Kommentare automatisch abgleichen (nur bei Zusammenarbeit): Schalter, Erklärung und Protokoll der letzten Abgleiche. */
+  fotoAuto() {
+    const log = h('div', { id: 'set-mt-log' });
+    DB.kvGet('mtAbgleichLog', []).then(l => {
+      const z = (Array.isArray(l) ? l : []).slice(0, 8);
+      log.append(h('details', { class: 'ab-det', id: 'set-mt-log-d' }, h('summary', null, 'Zuletzt abgeglichen' + (z.length ? '' : ' – noch nichts')),
+        z.length ? h('ul', { class: 'small', id: 'set-mt-log-l' }, z.map(e => h('li', null, F.dshort(e.t) + ' ' + new Date(e.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + (e.auto ? ' (automatisch)' : '') + ': ' + e.text))) : null));
+    }).catch(() => {});
+    return h('div', { id: 'set-mt-foto-box' },
+      UI.toggle('Fotos und Kommentare automatisch abgleichen', Set_.get('mtFotoAuto') !== false, v => Set_.set('mtFotoAuto', !!v), { id: 'set-mt-foto' }),
+      h('p', { class: 'muted small', id: 'set-mt-foto-t' }, 'Beim Öffnen der App, nur im WLAN und höchstens alle 6 Stunden: Neue Fotos der verbundenen Touren gehen in beide Richtungen, ebenso die Kommentare zu Fotos (ein Kommentar je Foto; Gäste-Kommentare bleiben in Meine Touren). Höchstens 60 MB Fotos je Lauf, der Rest folgt beim nächsten Mal. Videos und Notizen nie von selbst – die gleichst du auf der Tourseite ab. Aus: nichts passiert von allein.'),
+      log);
   },
 };

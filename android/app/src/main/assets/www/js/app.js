@@ -130,6 +130,7 @@ async function boot() {
   setTimeout(() => Update.start(), 8000);      // 2.21.0: neue Version? höchstens alle 12 Stunden, still
   setTimeout(() => Backup.auto().then(r => { if (r && Nav.cur === '/start' && $('#backupnote')) Nav.render(); }), 12000);      // 2.10.0: automatische Tagessicherung in den Ordner (nur wenn eingeschaltet)
   setTimeout(() => Medien.status().then(s => { if (s && s.running) Medien.follow(); }), 2500);      // 2.10.0: läuft noch eine Medien-Sicherung (Oberfläche neu geladen)? Fortschritt zeigen
+  setTimeout(() => MedienAbgleich.auto().catch(e => console.error('Abgleich', e)), 20000);      // 2.42.0: Fotos und Kommentare automatisch abgleichen (nur mit Zusammenarbeit, WLAN, höchstens alle 6 Stunden)
   setTimeout(() => MedienAbgleich.pruefeOffen().catch(e => console.error('Abgleich', e)), 3000);      // 2.18.1: lief beim letzten Mal ein Abgleich mit Meine Touren? (Ergebnisse übernehmen, fortsetzen?)
   setTimeout(() => Senden.nachholen().catch(e => console.error('Senden', e)), 9000);      // 2.5.0: vorgemerkte Aufzeichnungen noch einmal versuchen (nur wenn eingeschaltet)      // 2.2.0: still im Hintergrund, nach dem Start und nach der Neuberechnung; nur wenn eingeschaltet
   setTimeout(() => { handleShared(); handlePhotoQueue(); checkUnsaved(); Videos.poll(); Videos.prefs(); Pano.check(); }, 600);      // Videos.prefs: 2.9.0 Einstellungen für Aufnahme und Galerie an die Hülle      // Pano.check: auch nach Prozessende während der Kamera      // Videos.poll: Ergebnisse, die fertig wurden, während die App zu war
