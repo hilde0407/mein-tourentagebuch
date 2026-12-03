@@ -757,7 +757,7 @@ const Import = {
 /* ---------------- 2.24.1: Doppelt-Prüfung beim Import – Liste der Übersprungenen, Frage zu gelöschten Touren ----------------
    Die Prüfung selbst steht in js/calc-importdup.js und läuft in Tours.add (js/store.js) und – vor dem Laden einer Strecke – in den Importen von Komoot, Strava, Zepp und Meine Touren.
    Was beim Import übersprungen wird (schon vorhanden oder früher gelöscht), sammelt der Puffer und kommt am Ende des Imports in kv „importSkip“ (neueste zuerst, höchstens 100;
-   nicht in der Sicherung): Mehr → Import → Aufräumen → „Beim Import übersprungen“. */
+   nicht in der Sicherung): Mehr → Aufräumen → „Beim Import übersprungen“. */
 const ImportLog = {
   puffer: [], tiefe: 0, MAX: 100,
   info(o, st) { return { name: (o.name && o.name.trim()) || Tours.autoName(o.sport, st && st.start), start: (st && st.start) || o.start || 0, dist: o.dist || (st && st.dist) || 0 }; },

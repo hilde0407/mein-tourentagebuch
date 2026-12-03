@@ -256,7 +256,8 @@ def szenen(pg, nur):
           const x = Geo.gpx(t.name, t.sport, pts); const r = await ImportLog.lauf(() => Import.fromData('rundweg-beispielsee.gpx', new TextEncoder().encode(x), 'file')); toast(Import.describe(r), 9000); return Import.describe(r); }""")
         print("Import:", r); pg.wait_for_timeout(400); shot(pg, "import-meldung", nur, meldung=True)
         leise(pg)
-        pg.click("#imp-skip"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("import-uebersprungen"); sheet_zu(pg)
+        go(pg, "#/aufraeumen", "#au-liste", 800)      # 2.44.0: „Beim Import übersprungen“ steht unter Mehr → Aufräumen
+        pg.click("#au-skip"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("import-uebersprungen"); sheet_zu(pg)
     szene(importieren)
 
     # ---- 6. Wanderführer ----
@@ -411,7 +412,7 @@ def szenen(pg, nur):
           delete c.stars; await DB.put('tours', c); await DB.put('tracks', Object.assign({}, trk, { id })); Tours.invalidate(); }""")
         pg.evaluate("DB.kvSet('backupSnooze', Date.now() + 7 * 86400000)")      # 2.43.0: nur ein Hinweis gleichzeitig – die Sicherung steht im Rang davor
         go(pg, "#/start", "#hero", 1500); zeige(pg, "#dupnote", "center"); S("start-doppelt")
-        go(pg, "#/import", ".list", 1200); zeige(pg, "#imp-dup", "center"); S("import-aufraeumen")
+        go(pg, "#/aufraeumen", "#au-liste", 1200); zeige(pg, "#au-dup", "center"); S("import-aufraeumen")      # 2.44.0: eigene Seite Mehr → Aufräumen
         go(pg, "#/doppelt", ".dup", 1500); S("doppelt")
         pg.evaluate("async () => { await Tours.remove('dupkomoot0001', { stein: false }); Tours.invalidate(); }")
     szene(doppelt)

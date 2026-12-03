@@ -192,15 +192,15 @@ def videos_271(pg):
     leise(); pg.evaluate("__vfin({ ok: true, w: 640, h: 480, dur: 2000 })")
     assert "Video fertig" in toast_text(pg, "Video fertig")
 
-    # 5. Foto-Quellen: „Vorhandene Videos umwandeln“ – nichts zu tun
-    go(pg, "#/sources", "#src-vconv")
+    # 5. Aufräumen (2.44.0; vorher Foto-Quellen): „Vorhandene Videos umwandeln“ – nichts zu tun
+    go(pg, "#/aufraeumen", "#au-vconv")
     pg.evaluate("__vs.scan = { all: 4, n: 0, ids: [] }")
-    leise(); pg.click("#src-vconv")
+    leise(); pg.click("#au-vconv")
     assert "schon ab" in toast_text(pg, "schon ab")
     # … drei HEVC-Videos: zählen, nachfragen, „1 von 3“ → „2 von 3 · 50 %“, Abbrechen, Zusammenfassung
     ids = ["d1b2c3d4e5f6a7b8c9dv", "d2b2c3d4e5f6a7b8c9dv", "d3b2c3d4e5f6a7b8c9dv"]
     pg.evaluate("ids => { __vs.scan = { all: 6, n: 3, ids }; }", ids)
-    leise(); pg.click("#src-vconv")
+    leise(); pg.click("#au-vconv")
     pg.wait_for_selector(".sheet[aria-label='Videos umwandeln?']")
     assert "3 Videos sind im Format HEVC" in pg.inner_text(".sheet[aria-label='Videos umwandeln?']")
     pg.click(".sheet[aria-label='Videos umwandeln?'] button.pri")
@@ -213,7 +213,7 @@ def videos_271(pg):
     pg.wait_for_selector(".sheet[aria-label='Videos umwandeln']", state="detached")
     assert not pg.evaluate("__vs.cur") and not pg.evaluate("__vs.todo.length")
     # … ohne Abbruch bis zum Ende, ein Video scheitert
-    leise(); pg.click("#src-vconv"); pg.wait_for_selector(".sheet[aria-label='Videos umwandeln?']"); pg.click(".sheet[aria-label='Videos umwandeln?'] button.pri")
+    leise(); pg.click("#au-vconv"); pg.wait_for_selector(".sheet[aria-label='Videos umwandeln?']"); pg.click(".sheet[aria-label='Videos umwandeln?'] button.pri")
     pg.wait_for_function("() => /^1 von 3/.test((document.querySelector('#vc-txt') || {}).textContent || '')")
     pg.evaluate("__vfin({ ok: true })"); pg.evaluate("__vfin({ ok: false, msg: 'HDR-Video' })"); leise(); pg.evaluate("__vfin({ ok: true })")
     msg = toast_text(pg, "umgewandelt")
@@ -1800,7 +1800,7 @@ def doppelte(pg):
     d = pg.evaluate(DUP_DATEN); n0 = pg.evaluate("Tours.list().then(l => l.length)"); assert n0 == len(vorher) + 4
     key = lambda a, b: "|".join(sorted([d[a], d[b]]))
     box = lambda a, b: f"section.dup[data-key='{key(a, b)}']"
-    pg.evaluate("location.hash = '#/import'"); pg.wait_for_selector("#imp-dup"); pg.click("#imp-dup"); pg.wait_for_selector("#dup-n")
+    pg.evaluate("location.hash = '#/aufraeumen'"); pg.wait_for_selector("#au-dup"); pg.click("#au-dup"); pg.wait_for_selector("#dup-n")
     assert pg.inner_text("#dup-n") == "2 mögliche doppelte Touren" and pg.evaluate("document.querySelector('#dup-n').textContent") == "2\u00a0mögliche doppelte Touren" and pg.locator("section.dup").count() == 2, pg.inner_text("#view")
     assert pg.evaluate("Tours.list().then(l => l.length)") == n0, "Ansehen ändert nichts"
     kz = pg.inner_text(box("K", "Z")); m = pg.locator(box("K", "Z") + " .dup-m").all_inner_texts()
@@ -2436,7 +2436,7 @@ def alles(pg):
     assert ohne_dup(toast) == "Touren geholt: 3 neue Touren", toast
     assert pg.locator("#sum, #prog-stop, .sheet").count() == 0, "still: kein Blatt"
     assert pg.evaluate("__al.calls.map(c => c[0]).join()") == "zepp,komoot,mt" and pg.evaluate("Import.Alles.auto()") is None, "danach 24 Stunden Ruhe"
-    pg.wait_for_function("() => /heute \\d\\d:\\d\\d · 3 neue Touren/.test(document.querySelector('#lastsync').textContent)")
+    pg.wait_for_function("() => /heute \\d\\d:\\d\\d · 3 neue Touren/.test((document.querySelector('#lastsync') || {}).textContent || '')")      # (null-sicher: die Startseite kann gerade neu gezeichnet werden)
     # Aufzeichnung startet mitten im automatischen Abgleich: er hört an der nächsten Stelle auf
     pg.evaluate("async () => { __al.calls = []; __al.mode = { zepp: { slow: true } }; await DB.kvSet('abgleich', { t: Date.now() - 30 * 3600000, neu: 0, fehler: 0, versuch: Date.now() - 30 * 3600000 }); }")
     pg.evaluate("() => { window.__autoP = Import.Alles.auto(); }"); pg.wait_for_function("__al.calls.length === 1"); pg.evaluate("window.__rec.state = 'recording'")
@@ -2573,7 +2573,8 @@ def jahr(pg):
     assert pg.locator("#jahr-eintrag, #jahr-hoch").count() == 1, "Startseite hat den Eintrag (ruhig, als Knopf in „Dieses Jahr“ oder als schmaler Eintrag)"
     pg.evaluate("Set_.set('homeShow', { jahr: false })"); go(pg, "#/start", "#hero"); assert pg.locator("#jahr-eintrag, #jahr-gross, #jahr-hoch").count() == 0, "in den Einstellungen ausschaltbar"
     pg.evaluate("Set_.set('homeShow', {})")
-    go(pg, "#/mehr", "#m-jahr"); pg.click("#m-jahr"); pg.wait_for_selector("#jahr"); assert pg.evaluate("document.querySelector(\"#tabs a[data-p='/mehr']\").classList.contains('on') && !document.querySelector('#tabs').classList.contains('hide')")
+    # 2.44.0: der Weg führt über den Knopf „Jahresrückblick“ in der Statistik-Übersicht (nicht mehr über Mehr)
+    go(pg, "#/stats", "#st-jahr"); pg.click("#st-jahr"); pg.wait_for_selector("#jahr"); assert pg.evaluate("document.querySelector(\"#tabs a[data-p='/mehr']\").classList.contains('on') && !document.querySelector('#tabs').classList.contains('hide')")
     # 8. Gestaltung: kein Querrollen, Tippflächen, 360–430 px, 130 % Schrift (Seite, Leerzustand, Jahr mit allen Abschnitten)
     go(pg, "#/jahr/2019", "#jahr-orte"); pg.click("#jahr-zahlenliste summary") if pg.evaluate("!document.querySelector('#jahr-zahlenliste').open") else None
     bad = layout_check(pg, ["#/jahr/2019", "#/jahr/2018", "#/jahr/2031", "#/jahr"])
@@ -3341,9 +3342,9 @@ def statistik_2130(pg):
             ['vg4', 'hike', d(2015, 2, 2), 25000, 1200, 28800, 25000, 2100], ['vg5', 'bike', d(2015, 6, 2), 50000, 600, 9000, 8000, 700], ['vg6', 'hike', d(2015, 8, 2), 5000, 100, 3600, 3000, 900]];
           for (const [id, sport, start, dist, up, dur, moving, maxAlt] of T) await DB.put('tours', { id, name: 'Vergleich ' + id, sport, start, end: start + dur * 1000, dist, up, down: up, dur, moving, maxAlt, src: 'file', status: 'done' });
           Tours.invalidate(); await Set_.set('bestN', 1); Ausw.vgl = { a: 2016, b: 2015, m: 'dist' }; }""")
-        go(pg, "#/stats", ".chips")
-        pg.click("#st-tabs [role=tab]:has-text('Vergleich')"); pg.wait_for_selector("#vgl-diff")
-        assert pg.locator("select[aria-label=Zeitraum]").count() == 0 and pg.locator("#st-sport-f").count() == 1, "eigene Jahre, Sportart bleibt"
+        go(pg, "#/stats/vergleich", "#vgl-diff")      # 2.44.0: „Vergleich“ ist ein Abschnitt der Übersicht; die alte Adresse springt dorthin
+        assert pg.locator("#st-tabs .tabbtn.on").inner_text() == "Übersicht" and pg.locator("#st-sec-vergleich #vgl-diff").count() == 1, "Abschnitt in der Übersicht"
+        assert pg.locator("#vgl select[aria-label=Zeitraum]").count() == 0 and pg.locator("#st-sport-f").count() == 1, "eigene Jahre, Sportart bleibt"
         assert pg.input_value("#vgl-a") == "2016" and pg.input_value("#vgl-b") == "2015"
         d = pg.inner_text("#vgl-diff"); assert d.startswith("−25 % Strecke") and "2016: 60,0 km" in d and "2015: 80,0 km" in d, d
         f = pg.inner_text("#vgl .facts"); assert "Touren" in f and "±0 Touren" in f and "Aufstieg" in f and "−300 m (−16 %)" in f, f
@@ -3841,8 +3842,8 @@ def doppelt_2140(pg):
         go(pg, "#/tour/" + tid, "#tphotos .strip .th")
         srcs = pg.eval_on_selector_all("#tphotos .strip .th img", "l => l.map(i => i.getAttribute('src'))")
         assert srcs == ["/thumb/dpd4444444.jpg", "/thumb/dpc3333333.jpg", "/thumb/dpv111111v.jpg", "/thumb/dpv222222v.jpg"], srcs
-        # 6. Eingänge: Foto-Quellen und Import → Aufräumen; ohne Doppelte der leere Zustand
-        go(pg, "#/sources", "#src-dup"); go(pg, "#/import", "#imp-fotodup")
+        # 6. Eingang: Mehr → Aufräumen (2.44.0: nicht mehr zusätzlich in Foto-Quellen und Import); ohne Doppelte der leere Zustand
+        go(pg, "#/aufraeumen", "#au-fotodup")
         pg.evaluate("DB.del('photos', 'dpv222222v')")
         go(pg, "#/fotodoppelt/" + tid, ".empty"); assert "Keine doppelten Fotos gefunden" in pg.inner_text("#view")
         return bad
@@ -5137,8 +5138,8 @@ def doppelt_2230(pg):
       return ids; }""")
     # 1. Stand in Aufräumen – zählt alles Offene (unabhängig von „neu“): K+Z, X+Y, die Dreifache = 3 mögliche doppelte Touren
     pg.evaluate("DB.kvSet('dupBasis', Date.now() + 3600000)")      # nichts davon ist „neu“
-    go(pg, "#/import", "#imp-dup"); pg.wait_for_function("() => document.querySelector('#imp-dup').dataset.n !== undefined")
-    t = pg.inner_text("#imp-dup small"); assert t.startswith("3" + nbsp + "mögliche doppelte Touren"), t
+    go(pg, "#/aufraeumen", "#au-dup"); pg.wait_for_function("() => document.querySelector('#au-dup').dataset.n !== undefined")
+    t = pg.inner_text("#au-dup small"); assert t.startswith("3" + nbsp + "mögliche doppelte Touren"), t
     seite(); assert note() == 0, "keine neue Tour darunter: kein Hinweis"
     # 2. Hinweis: alle drei Fälle haben neue Touren
     pg.evaluate("DB.kvSet('dupBasis', 1)"); seite(); assert note() == 1
@@ -5187,11 +5188,11 @@ def doppelt_2230(pg):
     pg.evaluate("DB.kvSet('dupSpaeter', [])"); seite(); assert pg.inner_text("#dupnote").startswith("2" + nbsp + "mögliche doppelte Touren")
     pg.click("#dup-banner-go"); pg.wait_for_selector("section.dup"); pg.locator(f"section.dup[data-key='{'|'.join(sorted([d['K'], d['Z']]))}'] button[data-a=keep]").click()
     pg.wait_for_function("document.querySelectorAll('section.dup').length === 1"); seite(); assert pg.inner_text("#dupnote").startswith("1" + nbsp + "mögliche doppelte Tour unter")
-    go(pg, "#/import", "#imp-dup"); pg.wait_for_function("() => /^1/.test(document.querySelector('#imp-dup small').textContent)")
+    go(pg, "#/aufraeumen", "#au-dup"); pg.wait_for_function("() => /^1/.test(document.querySelector('#au-dup small').textContent)")
     # 8. Nichts mehr offen: Hinweis verschwindet von selbst, Aufräumen sagt „Keine doppelten Touren“
     pg.evaluate("async (keep) => { for (const t of await Tours.list()) if (!keep.includes(t.id)) await Tours.remove(t.id, { stein: false }); for (const i of [1, 2]) await DB.del('photos', 'dupfoto' + i); await DB.del('kv', 'dupIgnore'); await DB.del('kv', 'dupSpaeter'); await DB.kvSet('dupBasis', 1); }", vorher)
     seite(); assert note() == 0
-    go(pg, "#/import", "#imp-dup"); pg.wait_for_function("() => /^Keine doppelten Touren/.test(document.querySelector('#imp-dup small').textContent)")
+    go(pg, "#/aufraeumen", "#au-dup"); pg.wait_for_function("() => /^Keine doppelten Touren/.test(document.querySelector('#au-dup small').textContent)")
     bad += layout_check(pg, ["#/import"], widths=((360, 100), (390, 100), (430, 100), (360, 130)))
     pg.evaluate("b => DB.kvSet('dupBasis', b)", basis0); hinweis_alle(pg)
     assert pg.evaluate("Tours.list().then(l => l.length)") == len(vorher)
@@ -5613,17 +5614,17 @@ def wellen_2240_mittel(pg):
     for w, fs in ((360, 130), (390, 100), (430, 100)):
         pg.set_viewport_size({"width": w, "height": 800})
         pg.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
-        for tab in ("kalender", "auswertung", "vergleich", "rekorde", "ziele", "fitness"):
+        for tab in ("kalender", "auswertung", "rekorde", "ueber"):      # 2.44.0: vier Reiter; bei 100 % Schrift sind alle vier ohne Wischen sichtbar
             go(pg, "#/stats/" + tab, "#st-tabs"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(150)
-            r = pg.evaluate("() => { const b = document.querySelector('#st-tabs [role=tab][aria-selected=true]'), v = document.querySelector('#view').getBoundingClientRect(), x = b.getBoundingClientRect(); return [b.dataset.tab, Math.round(x.left), Math.round(x.right), Math.round(v.right), document.querySelector('#st-tabs').getAttribute('role'), document.querySelectorAll('#st-tabs [role=tab]').length]; }")
-            assert r[0] == tab and r[1] >= 0 and r[2] <= r[3] + 1 and r[4] == "tablist" and r[5] == 7, (w, fs, tab, r)
+            r = pg.evaluate("() => { const b = document.querySelector('#st-tabs [role=tab][aria-selected=true]'), v = document.querySelector('#view').getBoundingClientRect(), x = b.getBoundingClientRect(), bar = document.querySelector('#st-tabs'); return [b.dataset.tab, Math.round(x.left), Math.round(x.right), Math.round(v.right), bar.getAttribute('role'), document.querySelectorAll('#st-tabs [role=tab]').length, bar.scrollWidth <= bar.clientWidth + 1]; }")
+            assert r[0] == tab and r[1] >= 0 and r[2] <= r[3] + 1 and r[4] == "tablist" and r[5] == 4 and (fs > 100 or r[6]), (w, fs, tab, r)
     pg.evaluate("document.getElementById('fs-test').textContent = ''"); pg.set_viewport_size({"width": 390, "height": 800})
-    # M4: ohne jede Tour derselbe Leerzustand auf allen Reitern (außer Ziele) – mit Weg zu Aufzeichnung und Import; mit Touren nur der Hinweis auf Jahr/Sportart
+    # M4: ohne jede Tour derselbe Leerzustand auf allen Reitern (die Übersicht zeigt darunter den Abschnitt „Ziele“) – mit Weg zu Aufzeichnung und Import; mit Touren nur der Hinweis auf Jahr/Sportart
     pg.evaluate("window.__list0 = Tours.list; Tours.list = async () => []; 0")
-    for tab in ("ueber", "rekorde", "vergleich", "kalender", "auswertung", "fitness"):
+    for tab in ("ueber", "rekorde", "vergleich", "kalender", "auswertung", "fitness"):      # (vergleich und fitness: alte Adressen)
         go(pg, "#/stats/" + tab, "#st-tabs"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_selector(".st-leer")
         t = pg.inner_text("#view"); assert "Noch keine Touren" in t and "Touren importieren" in t and "Aufzeichnung starten" in t and "anderes Jahr" not in t and "0 aktive Tage" not in t and "Geburtsjahr" not in t, (tab, t)
-    go(pg, "#/stats/ziele", "#st-tabs"); pg.wait_for_function("() => !Nav._busy"); assert pg.locator(".st-leer").count() == 0
+    go(pg, "#/stats/ziele", "#st-tabs"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_selector("#st-sec-ziele #goals"); assert pg.locator("#st-sec-ziele #goaladd").count() == 1      # 2.44.0: „Ziele“ (Abschnitt der Übersicht) geht auch ohne Touren
     pg.evaluate("Tours.list = window.__list0; Tours.invalidate(); 0")
     go(pg, "#/stats/rekorde", "#st-tabs"); pg.wait_for_function("() => !Nav._busy"); assert pg.locator(".st-leer").count() == 0
     # M2: Planung – ungesicherte Punkte: Rückfrage beim Zurückgehen (Pfeil und Android-Zurücktaste), „Abbrechen“ bleibt, „Verwerfen“ verlässt
@@ -5725,7 +5726,7 @@ def wellen_2240_klein(pg):
       for (let i = 0; i < n; i++) { const st = base + i * 86400000 * 1.5; arr.push({ id: 'perf' + i, name: 'Perf Tour ' + i, sport: 'hike', status: 'done', start: st, end: st + 3600000, dur: 3600, moving: 3000, dist: 5000 + i, up: 100, down: 100, lat: 47, lon: 11, bbox: [46.9, 10.9, 47.1, 11.1], src: 'file', srcId: 'perf' + i, note: '', fav: false, hidden: false, timed: true, created: 0, calcV: Tours.CALC });
         trk.push({ id: 'perf' + i, lat: [47, 47.01], lon: [11, 11.01], ele: [1000, 1010], t: [st, st + 3600000], seg: [0, 0] }); }
       await DB.putMany('tours', arr); await DB.putMany('tracks', trk); Tours.invalidate(); window.__rows = 0; const r0 = UI.tourRow; UI.tourRow = function () { window.__rows++; return r0.apply(this, arguments); }; window.__tourRow0 = r0; }""")
-    TourUI_reset = "TourUI.zeilen = 100; TourUI.filter.q = ''; TourUI.filter.sport = ''; TourUI.filter.fav = false; TourUI.filter.planned = false; TourUI.filter.year = ''; TourUI.filter.region = ''; TourUI.filter.stars = ''"
+    TourUI_reset = "TourUI.zeilen = 100; TourUI.filter.q = ''; TourUI.filter.sport = ''; TourUI.filter.fav = false; TourUI.filter.year = ''; TourUI.filter.region = ''; TourUI.filter.stars = ''"
     pg.evaluate(TourUI_reset); go(pg, "#/start", "#view > *"); pg.wait_for_function("() => !Nav._busy"); pg.evaluate("window.__rows = 0"); go(pg, "#/", "a.tour"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(600)
     assert pg.locator("a.tour").count() == 100 and pg.evaluate("window.__rows") == 100, (pg.locator("a.tour").count(), pg.evaluate("window.__rows"))
     N = pg.evaluate("Tours.list().then(l => l.filter(t => t.status !== 'planned' && !t.hidden).length)"); assert N > 200
@@ -5841,7 +5842,7 @@ def ordner_2250(pg):
     assert pg.evaluate("ids => Promise.all(ids.map(i => DB.get('tours', i))).then(l => l.map(t => !!t && !t.folder))", ids) == [True, True, True], "Touren bleiben, ohne Ordner"
     assert pg.locator(".gp-ordner[data-ordner='Berge']").count() == 0
     # Verweis auf der Seite „Aufzeichnen“
-    go(pg, "#/rec", "#goplan"); assert pg.locator("#go-geplant").count() == 1 and "Geplante Touren" in pg.inner_text("#go-geplant")
+    go(pg, "#/rec", "#go-geplant"); assert pg.locator("#go-geplant").count() == 1 and pg.locator("#goplan").count() == 0 and pg.inner_text("#go-geplant").startswith("Planen")      # 2.44.0: ein Eintrag „Planen“ statt zwei
     assert "Außerdem" in pg.inner_text("#view"); pg.click("#go-geplant"); pg.wait_for_selector("#gp-list"); assert pg.evaluate("location.hash") == "#/geplant"
     pg.evaluate("""async () => { for (const t of (await Tours.list()).filter(t => /^(Ordner |Gamma neu)/.test(t.name))) await Tours.remove(t.id, { stein: false });
       await DB.kvSet('folders', []); await DB.kvSet('folderZu', []); Tours.invalidate(); }""")
@@ -6405,8 +6406,8 @@ def planung_doppelt_2243(pg):
     pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(300)
     assert pg.evaluate("ids => Promise.all(ids.map(i => DB.get('tours', i))).then(l => l.filter(Boolean).length)", ids) == 1, "eine gelöscht"
     assert pg.evaluate("Dup.find().then(r => r.gruppen.filter(g => g.members.some(t => t.status === 'planned')).length)") == 0, "keine Gruppe mehr"
-    # Liste „Geplant“: Löschen je Zeile (gleiche Rückfrage), nach Neuaufbau weg
-    go(pg, "#/", "#touradd"); pg.evaluate("TourUI.filter.planned = true; Nav.render()"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_selector(".trow")
+    # Seite „Planen“ (2.44.0; vorher Chip „Geplant“ als Filter der Tourenliste): Löschen je Zeile (gleiche Rückfrage), nach Neuaufbau weg
+    go(pg, "#/geplant", "#gp-list .trow"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_selector(".trow")
     nz = pg.locator(".trow").count(); assert nz >= 2
     bad += ["Liste Geplant: " + m for m in pg.evaluate(LAYOUT_JS)]
     rest = pg.evaluate("ids => Promise.all(ids.map(i => DB.get('tours', i))).then(l => l.filter(Boolean)[0])", ids)
@@ -6414,13 +6415,13 @@ def planung_doppelt_2243(pg):
     z.click(); pg.wait_for_selector(".sheet[aria-label='Geplante Tour „%s“ löschen?']" % rest["name"]); pg.click(".sheet .btn.pri.danger")
     assert toast_text(pg, "gelöscht") == "Geplante Tour gelöscht"; pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(300)
     assert pg.locator(".trow").count() == nz - 1 and pg.evaluate("id => DB.get('tours', id).then(Boolean)", rest["id"]) is False
-    # Seite „Geplante Touren“ (Mehr → Unterwegs): alle geplanten Touren, Doppelte gekennzeichnet, Löschen je Zeile und für mehrere
+    # Seite „Planen“ (Mehr → Unterwegs; bis 2.43.0 „Geplante Touren“): alle geplanten Touren, Doppelte gekennzeichnet, Löschen je Zeile und für mehrere
     g3 = pg.evaluate("""async () => { const mk = i => Array.from({ length: 20 }, (_, k) => ({ lat: 43.2 + i * 0.1 + k * 0.001, lon: 7.3 + k * 0.001, ele: 300, t: null })), out = [];
       for (const [nm, i] of [['Alt Plan Gp1', 0], ['Alt Plan Gp2', 0], ['Alt Plan Gp3', 2]]) out.push((await Tours.add({ name: nm, sport: 'hike', pts: mk(i), status: 'planned', src: 'plan', bewusst: true })).tour.id);
       return out; }""")
-    go(pg, "#/mehr", "#m-geplant"); assert "Geplante Touren" in pg.inner_text("#m-geplant")
+    go(pg, "#/mehr", "#m-geplant"); assert pg.inner_text("#m-geplant").startswith("Planen") and pg.locator("#m-plan").count() == 0      # 2.44.0: ein Eintrag „Planen“
     pg.click("#m-geplant"); pg.wait_for_selector("#gp-list .trow"); pg.wait_for_function("() => !Nav._busy")
-    assert pg.inner_text("header.top h1, header.top .t, header.top").count("Geplante Touren") >= 1
+    assert pg.inner_text("header.top h1").strip() == "Planen" and pg.inner_text("#gp-neu").strip() == "Neue Tour planen"
     zl = lambda i: pg.locator(f"#gp-list .trow[data-id='{i}']")
     assert all(zl(i).count() == 1 for i in g3)
     assert "mögliche doppelte Tour" in zl(g3[0]).inner_text() and "mögliche doppelte Tour" in zl(g3[1]).inner_text() and "mögliche doppelte Tour" not in zl(g3[2]).inner_text(), "Doppelte gekennzeichnet"
@@ -6442,7 +6443,7 @@ def planung_doppelt_2243(pg):
     assert zl(g3[2]).count() == 0 and not pg.evaluate("id => DB.get('tours', id).then(Boolean)", g3[2])
     # aufräumen: die Probe-Touren gehen, die Steine auch (andere Prüfungen sollen nicht stolpern)
     pg.evaluate("""async () => { for (const t of (await Tours.list()).filter(t => /^(Doppelplan|Alt Plan)/.test(t.name))) await Tours.remove(t.id, { stein: false });
-      await Tours.steineFrei((await Tours.steine()).filter(s => /^(Doppelplan|Alt Plan)/.test(s.n))); TourUI.filter.planned = false; Tours.invalidate(); }""")
+      await Tours.steineFrei((await Tours.steine()).filter(s => /^(Doppelplan|Alt Plan)/.test(s.n))); Tours.invalidate(); }""")
     pg.evaluate("() => { Import.fetchBuf = window.__fb1; MTApp.takeShared = window.__ts1; }")
     print("2.24.3: geplante Touren doppelt: Import übersprungen, Doppelt-Gruppe, Löschen ok")
     return bad
@@ -6481,8 +6482,8 @@ def loeschen_import_2241(pg):
     # nach Neuladen der Oberfläche: weiterhin weg, auch in der Liste „Geplant“
     pg.reload(); pg.wait_for_selector("#tabs a"); pg.wait_for_function("() => !Nav._busy")
     assert pg.evaluate("id => Promise.all([DB.get('tours', id), Tours.list()]).then(([t, l]) => !t && !l.some(x => x.id === id))", plan), "nach Neuladen weg"
-    go(pg, "#/", "#touradd"); pg.evaluate("TourUI.filter.planned = true; Nav.render()"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(300)
-    assert "Plan Löschprobe" not in pg.inner_text("#view"); pg.evaluate("TourUI.filter.planned = false")
+    go(pg, "#/geplant", "#gp-neu"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(300)
+    assert "Plan Löschprobe" not in pg.inner_text("#view")
     # ---------- 2. Planung selbst ----------
     p2 = pg.evaluate("""async () => { const pts = Array.from({ length: 12 }, (_, i) => ({ lat: 46.3 + i * 0.001, lon: 10.2 + i * 0.001, ele: 700, t: null }));
       return (await Tours.add({ name: 'Plan im Planer', sport: 'hike', pts, status: 'planned', src: 'plan', bewusst: true })).tour.id; }""")
@@ -6491,7 +6492,7 @@ def loeschen_import_2241(pg):
     assert pg.evaluate("() => { const s = document.querySelector('.ppanel .btn.pri').getBoundingClientRect(), d = document.querySelector('#plan-del').getBoundingClientRect(); return d.top > s.bottom; }"), "unter der Speichern-Zeile"
     pg.click("#plan-del"); pg.wait_for_selector(".sheet[aria-label='Geplante Tour „Plan im Planer“ löschen?']")
     pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached"); assert pg.evaluate("id => DB.get('tours', id).then(Boolean)", p2)
-    pg.click("#plan-del"); pg.wait_for_selector(".sheet .btn.pri.danger"); pg.click(".sheet .btn.pri.danger"); pg.wait_for_function("location.hash === '#/'")
+    pg.click("#plan-del"); pg.wait_for_selector(".sheet .btn.pri.danger"); pg.click(".sheet .btn.pri.danger"); pg.wait_for_function("location.hash === '#/geplant'")      # 2.44.0: zurück zur Seite Planen
     assert toast_text(pg, "gelöscht") == "Geplante Tour gelöscht" and not pg.evaluate("id => DB.get('tours', id).then(Boolean)", p2)
     pg.wait_for_timeout(500); assert pg.locator(".sheet").count() == 0, "keine zweite Rückfrage „Planung verwerfen?“: " + pg.evaluate("[...document.querySelectorAll('.sheet')].map(s => s.getAttribute('aria-label'))").__repr__()
     # eine neue, noch nicht gespeicherte Planung hat keinen Löschknopf (dafür „Leeren“)
@@ -6561,18 +6562,19 @@ def loeschen_import_2241(pg):
     assert h == [[1, 0], [0, 1], [1, 0], [0, 1]], h      # die geplante Tour zählt neben der gemachten ohne Zeit als eigene Tour, aber nicht doppelt
     # ---------- 5. Dateien über den Import (Auswahlfenster), Abschlussmeldung, Liste, früher gelöscht ----------
     pg.evaluate("t => { window.__pick = [{ name: 'import.gpx', url: t }]; }", b64_gpx(t0 + 7 * 86400000, lat=44.1, lon=7.5, name="Import Probe"))
-    go(pg, "#/import", "#imp-dup"); datei = lambda: pg.get_by_text("Dateien (GPX, FIT, TCX, ZIP)").first.click()
+    go(pg, "#/import", "#all-go, #imp-aufraeumen"); datei = lambda: pg.get_by_text("Dateien (GPX, FIT, TCX, ZIP)").first.click()
     pg.wait_for_function(LEISE, timeout=30000); datei(); assert "1 Tour importiert" in toast_text(pg, "importiert")
     pg.wait_for_function(LEISE, timeout=30000); datei(); assert ohne_dup(toast_text(pg, "übersprungen")) == "1 übersprungen, schon vorhanden"
     assert anzahl() == pg.evaluate("Tours.list().then(l => l.length)") and pg.evaluate("Tours.list().then(l => l.filter(t => /Import Probe/.test(t.name)).length)") == 1, "zweimal dieselbe Datei: eine Tour"
     pg.wait_for_function(LEISE, timeout=30000)
     # Liste „Beim Import übersprungen“ unter Aufräumen
-    go(pg, "#/import", "#imp-skip"); t = pg.inner_text("#imp-skip"); assert "Beim Import übersprungen" in t and "zuletzt" in t and "schon vorhanden oder früher gelöscht" in t, t
-    pg.click("#imp-skip"); pg.wait_for_selector(".sheet[aria-label='Beim Import übersprungen']"); pg.wait_for_selector("#skip-list .li")
+    go(pg, "#/aufraeumen", "#au-skip"); t = pg.inner_text("#au-skip"); assert "Beim Import übersprungen" in t and "zuletzt" in t and "schon vorhanden oder früher gelöscht" in t, t
+    pg.click("#au-skip"); pg.wait_for_selector(".sheet[aria-label='Beim Import übersprungen']"); pg.wait_for_selector("#skip-list .li")
     zeilen = pg.locator("#skip-list .li").all_inner_texts(); assert any("Import Probe" in z and "schon vorhanden" in z for z in zeilen), zeilen
     bad += sheet_check_open(pg, "Beim Import übersprungen"); zu(pg)
     # früher gelöscht: Import von Hand fragt, Abbrechen lässt die Tour gelöscht, „Importieren“ legt sie an
     pg.evaluate("async () => { const t = (await Tours.list()).find(t => /Import Probe/.test(t.name)); await Tours.loesche(t.id); }")
+    go(pg, "#/import", "#imp-aufraeumen")      # 2.44.0: die Liste „Beim Import übersprungen“ liegt unter Aufräumen – zurück zur Importseite
     datei(); assert "1 früher gelöscht, nicht wieder importiert" in toast_text(pg, "früher gelöscht")
     pg.wait_for_selector(".sheet[aria-label='Gelöschte Tour importieren?']"); assert "„Import Probe“" in pg.inner_text(".sheet[aria-label='Gelöschte Tour importieren?']")
     pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached")
@@ -7280,7 +7282,7 @@ def oberflaeche_2430(pg):
         p.evaluate("async () => { await Set_.set('mtWahl', 'nein'); await Set_.set('homeLat', 47.4); await Set_.set('homeLon', 11.2); __off.areas = []; __off.bytes = 0; Offline.gebiete = null; }")
         geh(p, "#/rec", ".bigstart"); p.wait_for_selector("#rec-karte")
         m = p.evaluate("""() => { const v = document.querySelector('#view'), q = s => document.querySelector(s), u = s => q(s).getBoundingClientRect().bottom, o = s => q(s).getBoundingClientRect().top, tabs = q('#tabs').getBoundingClientRect().top;
-          return { hoehe: v.scrollHeight, sicht: v.clientHeight, tabs, sport: o('#rec-wahl'), name: o('.rec input[type=text]'), start: o('.bigstart'), route: o('#rec-route'), karte: u('#rec-karte'), ausserdem: o('#goplan'), geplant: u('#go-geplant'), baks: u('#baks'), akku: u('#rec-akku'),
+          return { hoehe: v.scrollHeight, sicht: v.clientHeight, tabs, sport: o('#rec-wahl'), name: o('.rec input[type=text]'), start: o('.bigstart'), route: o('#rec-route'), karte: u('#rec-karte'), ausserdem: o('#go-geplant'), geplant: u('#go-geplant'), baks: u('#baks'), akku: u('#rec-akku'),
             ueber: [...document.querySelectorAll('.rec .sec h3')].map(h => h.textContent), imBlatt: document.querySelectorAll('#gpxroute, #rec-vorladen, #rec-offverw, .rec .routebox').length, zeilen: [...document.querySelectorAll('#rec-zeilen .li')].map(e => [e.id, e.innerText.trim(), e.getAttribute('aria-haspopup'), Math.round(e.getBoundingClientRect().height)]) }; }""")
         assert m["ueber"] == ["Sportart", "Außerdem"] and m["imBlatt"] == 0, ("keine offenen Abschnitte „Route mit Ansagen“ und „Karte vorladen“ mehr", m)
         assert m["sport"] < m["name"] < m["start"] < m["route"] < m["karte"] < m["ausserdem"], ("Reihenfolge: Sportart, Name, Start, zwei Zeilen, Außerdem", m)
@@ -7374,6 +7376,130 @@ def oberflaeche_2430(pg):
         ctx.close()
     assert not fehler, "Seitenfehler in oberflaeche_2430:\n" + "\n".join(fehler)
     print("Oberfläche 2.43.0: Startseite (ein Hinweis, Dezember/Januar), Tourseite (drei Wege, Sterne, Notiz), Aufzeichnen (Zeilen mit Zustand) – in Ordnung")
+    return sorted(set(bad))
+
+
+def menue_2440(pg):
+    """2.44.0, Oberfläche Paket 2 (T1–T3). Läuft in einem eigenen Browser-Kontext (eigene Daten).
+    T1 „Planen“: Mehr hat einen Eintrag „Planen“ (kein „Tour planen“/„Geplante Touren“), die Seite zeigt oben den Hauptknopf „Neue Tour planen“ und die Liste (Ordner, Umbenennen, Löschen),
+       der Editor kehrt dorthin zurück; Aufzeichnen → Außerdem hat einen Eintrag; der Chip „Geplant“ der Tourenliste führt auf die Seite (geplante Touren stehen nur dort).
+    T2 Statistik: vier Reiter, alle ohne Wischen sichtbar (360/390/430 px); alte Adressen (vergleich, ziele, fitness, bestwerte) landen im richtigen Reiter und Abschnitt; Knopf „Jahresrückblick“.
+    T3 Aufräumen: eine Seite mit vier Zeilen; „Touren importieren“ und „Foto-Quellen“ zeigen sie nicht mehr.
+    Hell und dunkel, layout_check. Gibt Layoutfehler zurück."""
+    import datetime, io as _io
+    from PIL import Image as _Im
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    _b = _io.BytesIO(); _Im.new("RGB", (256, 256), (228, 233, 224)).save(_b, "PNG"); kachel = _b.getvalue()
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=kachel, content_type="image/png", headers={"access-control-allow-origin": "*"}))
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); p.wait_for_timeout(200)
+    def in_beiden(routen, wo, breiten=((360, 100), (390, 100), (430, 100), (360, 130))):
+        out = []
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch); p.wait_for_timeout(100)
+            out += [f"{wo} ({'hell' if sch == 'light' else 'dunkel'}): " + m for m in layout_check(p, routen, widths=breiten)]
+        p.emulate_media(color_scheme="light"); p.set_viewport_size({"width": 390, "height": 844})
+        return out
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a")
+        jahr = datetime.date.today().year - 1; t0 = int(datetime.datetime(jahr, 9, 12, 8, 0).timestamp() * 1000); TAG = 86400000
+        p.evaluate("""async ([a, b]) => { const enc = s => new TextEncoder().encode(s);
+          for (const [n, g] of [['a.gpx', a], ['b.gpx', b]]) { const r = await Import.fromData(n, enc(g), 'file'); if (r.added !== 1) throw new Error('Import ' + n + ': ' + JSON.stringify(r)); }
+          const mk = i => Array.from({ length: 30 }, (_, k) => ({ lat: 47.30 + i * 0.1 + k * 0.0006, lon: 11.40 + k * 0.0005, ele: 900 + k * 4 }));
+          for (const [nm, i] of [['Plan Eins', 0], ['Plan Zwei', 3]]) await Tours.add({ name: nm, sport: 'hike', pts: mk(i), src: 'plan', status: 'planned', force: true }); Tours.invalidate(); }""",
+          [gpx(t0, n=200, name="Hüttenrunde am Wank"), gpx(t0 + 20 * TAG, n=120, lat=47.2, name="Zweite Tour")])
+        # ---------- T1 Mehr: je Eintrag genau einmal ----------
+        geh("#/mehr", "#m-settings")
+        titel = p.evaluate("[...document.querySelectorAll('#view .li b')].map(b => b.textContent.trim())")
+        for n in ("Planen", "Statistik", "Aufräumen", "Touren importieren", "Foto-Quellen"): assert titel.count(n) == 1, (n, titel)
+        for n in ("Jahresrückblick", "Tour planen", "Geplante Touren"): assert n not in titel, (n, titel)
+        assert p.inner_text("#m-geplant small").strip() == "Touren zeichnen, geplante Touren ordnen" and p.get_attribute("#m-geplant", "href") == "#/geplant"
+        assert p.get_attribute("#m-aufraeumen", "href") == "#/aufraeumen" and "Jahresrückblick" in p.inner_text("#m-stats small")
+        assert p.locator("#m-plan, #m-jahr").count() == 0
+        # ---------- T1 Planen: Hauptknopf, Liste, Ordner, Umbenennen, Löschen ----------
+        p.click("#m-geplant"); p.wait_for_selector("#gp-list .trow"); p.wait_for_function("() => !Nav._busy")
+        assert p.inner_text("header.top h1").strip() == "Planen" and p.locator("#gp-list .trow").count() == 2
+        assert p.locator("#gp-neu.btn.pri").count() == 1 and p.inner_text("#gp-neu").strip() == "Neue Tour planen" and p.get_attribute("#gp-neu", "href") == "#/plan"
+        assert p.evaluate("() => document.querySelector('#view .pad').firstElementChild.id") == "gp-neu", "der Hauptknopf steht oben"
+        assert p.locator("#view .btn.pri").count() == 1, "nur ein gelber Hauptknopf"
+        assert p.evaluate("() => { const a = getComputedStyle(document.querySelector('#gp-neu')).backgroundColor; return a !== 'rgba(0, 0, 0, 0)' && a !== 'transparent'; }"), "gelb gefüllt"
+        assert p.evaluate("document.querySelector(\"#tabs a[data-p='/mehr']\").classList.contains('on')"), "Reiter Mehr bleibt markiert"
+        ws = lambda: p.wait_for_function("() => !Nav._busy") or p.wait_for_timeout(250)
+        p.click("#gp-ordner-neu"); p.wait_for_selector(".sheet input[type=text]"); p.fill(".sheet input", "Berge"); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached"); ws()
+        p.wait_for_selector(".gp-ordner[data-ordner='Berge']")
+        z = p.locator("#gp-list .trow").first; zid = z.get_attribute("data-id")
+        z.locator("[data-a=more]").click(); p.wait_for_selector("#gp-m-move"); p.click("#gp-m-move"); p.wait_for_selector("#gp-ziel-0"); p.click("#gp-ziel-0"); ws()
+        p.wait_for_function("async id => (await DB.get('tours', id)).folder === 'Berge'", arg=zid); ws(); p.wait_for_selector(".gp-ordner[data-ordner='Berge'] .trow"), "in den Ordner verschoben"
+        p.locator(f"#gp-list .trow[data-id='{zid}'] [data-a=more]").click(); p.wait_for_selector("#gp-m-ren"); p.click("#gp-m-ren"); p.wait_for_selector(".sheet input[type=text]")
+        p.fill(".sheet input", "Umbenannte Planung"); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached"); ws()
+        p.wait_for_function("async id => (await DB.get('tours', id)).name === 'Umbenannte Planung'", arg=zid); ws()
+        p.click(".gp-ordner[data-ordner='Berge'] [data-a=ren-ordner]"); p.wait_for_selector(".sheet input[type=text]"); p.fill(".sheet input", "Gipfel"); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached"); ws()
+        p.wait_for_function("async id => (await DB.get('tours', id)).folder === 'Gipfel'", arg=zid); ws(); p.wait_for_selector(".gp-ordner[data-ordner='Gipfel']")
+        p.locator(f"#gp-list .trow[data-id='{zid}'] [data-a=del]").click(); p.wait_for_selector(".sheet .btn.pri.danger"); p.click(".sheet .btn.pri.danger"); p.wait_for_function("async id => !(await DB.get('tours', id))", arg=zid); ws()
+        p.wait_for_function("() => document.querySelectorAll('#gp-list .trow').length === 1"); assert not p.evaluate("id => DB.get('tours', id).then(Boolean)", zid), "gelöscht"
+        # Editor: der Hauptknopf führt hin, der Zurück-Pfeil zurück auf „Planen“ (mit und ohne Verlauf)
+        p.click("#gp-neu"); p.wait_for_selector(".pmap"); assert p.evaluate("location.hash") == "#/plan"
+        p.click("header.top button[aria-label=Zurück]"); p.wait_for_selector("#gp-neu"); assert p.evaluate("location.hash") == "#/geplant"
+        geh("#/plan", ".pmap"); p.evaluate("Nav.depth = 0"); p.click("header.top button[aria-label=Zurück]"); p.wait_for_selector("#gp-neu"); assert p.evaluate("location.hash") == "#/geplant", "ohne Verlauf: zur Seite Planen"
+        # Tourenliste: der Chip „Geplant“ führt auf die Seite; geplante Touren stehen nicht in der Liste
+        geh("#/", "#f-geplant"); assert p.inner_text("#f-geplant").startswith("Geplant") and "Plan " not in p.inner_text("#view")
+        p.click("#f-geplant"); p.wait_for_selector("#gp-neu"); assert p.evaluate("location.hash") == "#/geplant"
+        # Aufzeichnen → Außerdem: ein Eintrag; Startseite: „Tour planen“ führt wie bisher in den Editor
+        geh("#/rec", "#go-geplant"); assert p.locator("#goplan").count() == 0 and p.inner_text("#go-geplant b").strip() == "Planen"
+        p.click("#go-geplant"); p.wait_for_selector("#gp-neu")
+        geh("#/start", "#startplan"); assert p.get_attribute("#startplan", "href") == "#/plan"
+        # ---------- T2 Statistik: vier Reiter ohne Wischen, alte Adressen, Jahresrückblick ----------
+        for w in (360, 390, 430):
+            p.set_viewport_size({"width": w, "height": 844}); geh("#/stats", "#st-tabs")
+            r = p.evaluate("() => { const bar = document.querySelector('#st-tabs'), v = document.querySelector('#view').getBoundingClientRect(); const bs = [...bar.querySelectorAll('[role=tab]')]; return { t: bs.map(b => b.textContent.trim()), alle: bs.every(b => { const x = b.getBoundingClientRect(); return x.left >= 0 && x.right <= v.right + 1; }), quer: bar.scrollWidth > bar.clientWidth + 1 }; }")
+            assert r["t"] == ["Übersicht", "Bestwerte", "Auswertung", "Kalender"] and r["alle"] and not r["quer"], (w, r)
+        p.set_viewport_size({"width": 390, "height": 844})
+        geh("#/stats", "#st-jahr")
+        assert p.inner_text("#st-jahr").strip() == "Jahresrückblick" and p.get_attribute("#st-jahr", "href") == "#/jahr/" + str(jahr), p.get_attribute("#st-jahr", "href")
+        assert p.locator("#st-sec-vergleich #vgl").count() == 1 and p.locator("#st-sec-ziele #goals").count() == 1 and "Zahlen je Monat (aufsummiert)" in p.inner_text("#vgl-tabelle summary")
+        assert p.locator("#st-sec-vergleich h3").inner_text().strip() == "Vergleich zweier Jahre" and p.locator("#st-sec-ziele h3").inner_text().strip() == "Ziele"
+        p.select_option("#st-year", "all"); p.wait_for_function("() => document.querySelector('#st-jahr').getAttribute('href') === '#/jahr'")
+        p.select_option("#st-year", str(jahr)); p.click("#st-jahr"); p.wait_for_selector("#jahr"); assert p.evaluate("location.hash") == "#/jahr/" + str(jahr)
+        geh("#/jahr", "#jahr"); geh("#/stats/rekorde", "#bestwerte"); assert p.locator("#st-jahr").count() == 0, "Knopf nur in der Übersicht"
+        for adr, reiter, abschnitt, sel in (("#/stats/vergleich", "Übersicht", "vergleich", "#vgl-diff"), ("#/stats/ziele", "Übersicht", "ziele", "#goals"), ("#/stats/fitness", "Auswertung", "fitness", "#fitness"),
+                                             ("#/stats/bestwerte", "Bestwerte", None, "#bestwerte"), ("#/stats/rekorde", "Bestwerte", None, "#bestwerte"), ("#/stats/kalender", "Kalender", None, ".st-sec, .cal, #view .pad"),
+                                             ("#/stats/auswertung", "Auswertung", None, "table.cstat"), ("#/stats/ueber/ziele", "Übersicht", "ziele", "#goals"), ("#/stats/auswertung/fitness", "Auswertung", "fitness", "#fitness"), ("#/stats/unsinn", "Übersicht", None, ".kpis")):
+            geh(adr, "#st-tabs " + (".tabbtn.on" if False else "")); p.wait_for_selector(sel); p.wait_for_timeout(500)
+            assert p.locator("#st-tabs .tabbtn.on").inner_text().strip() == reiter, (adr, p.locator("#st-tabs .tabbtn.on").inner_text())
+            if abschnitt:
+                top = p.evaluate("id => document.querySelector('#st-sec-' + id).getBoundingClientRect().top", abschnitt); assert 0 <= top < 600, (adr, "Abschnitt in Sicht", top)
+            assert p.inner_text("#view").strip() and "undefined" not in p.inner_text("#view") and "null" not in p.inner_text("#view"), adr
+        geh("#/stats/auswertung", "#st-sec-fitness"); assert p.locator("#st-sec-fitness #fitness").count() == 1 and "Statistik nach Sportart" in p.inner_text("#view")
+        # Startseite: „Ziele ändern“ springt zum Abschnitt „Ziele“
+        p.evaluate("async () => { await Goals.save([{ id: 'mn1', period: 'year', year: new Date().getFullYear(), metric: 'km', target: 500, sport: '' }]); }")
+        geh("#/start", "#year .ylink"); p.click("#year .ylink"); p.wait_for_selector("#st-sec-ziele #goals .ygoal"); assert p.locator("#st-tabs .tabbtn.on").inner_text().strip() == "Übersicht"
+        # ---------- T3 Aufräumen ----------
+        geh("#/aufraeumen", "#au-liste")
+        assert p.inner_text("header.top h1").strip() == "Aufräumen"
+        assert p.evaluate("[...document.querySelectorAll('#au-liste .li b')].map(b => b.textContent.trim())") == ["Doppelte Touren prüfen", "Doppelte Fotos prüfen", "Beim Import übersprungen", "Vorhandene Videos umwandeln"]
+        assert p.get_attribute("#au-dup", "href") == "#/doppelt" and p.get_attribute("#au-fotodup", "href") == "#/fotodoppelt"
+        p.wait_for_function("() => document.querySelector('#au-dup').dataset.n !== undefined"); assert p.locator("#au-skip small").inner_text().strip()
+        p.click("#au-skip"); p.wait_for_selector(".sheet[aria-label='Beim Import übersprungen']"); p.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); p.wait_for_selector(".sheet", state="detached")
+        geh("#/import", "#imp-aufraeumen"); t = p.inner_text("#view")
+        for n in ("Doppelte Touren prüfen", "Doppelte Fotos prüfen", "Beim Import übersprungen", "Videos umwandeln"): assert n not in t, ("Importseite ohne", n)
+        assert p.get_attribute("#imp-aufraeumen", "href") == "#/aufraeumen" and p.locator("#imp-dup, #imp-skip, #imp-fotodup").count() == 0
+        geh("#/sources", "#view .li"); t = p.inner_text("#view"); assert "Doppelte Fotos prüfen" not in t and "Vorhandene Videos umwandeln" not in t and p.locator("#src-dup, #src-vconv").count() == 0
+        assert "Fotos hinzufügen" in t and "Gemerkte Ordner jetzt importieren" in t
+        p.click("#tabs a[data-p='/mehr']") if False else geh("#/mehr", "#m-aufraeumen"); p.click("#m-aufraeumen"); p.wait_for_selector("#au-liste")
+        assert p.evaluate("document.querySelector(\"#tabs a[data-p='/mehr']\").classList.contains('on')")
+        # ---------- Gestaltung: 360–430 px, 130 % Schrift, hell und dunkel ----------
+        bad += in_beiden(["#/mehr", "#/geplant", "#/stats", "#/stats/ziele", "#/stats/auswertung", "#/stats/rekorde", "#/stats/kalender", "#/aufraeumen", "#/import", "#/sources"], "Paket 2")
+        p.evaluate("DB.kvSet('folders', [])")
+    finally:
+        ctx.close()
+    assert not fehler, "Seitenfehler in menue_2440:\n" + "\n".join(fehler)
+    print("Oberfläche 2.44.0: Planen (eine Seite), Statistik (vier Reiter, alte Adressen, Jahresrückblick), Aufräumen (vier Zeilen) – in Ordnung")
     return sorted(set(bad))
 
 
@@ -7533,7 +7659,7 @@ def main():
             pg.locator(".home .chips .chip").first.click(); pg.wait_for_timeout(200)
             assert pg.locator(".year .kpi b").first.inner_text() == big0 and pg.locator(".year .ygoal").count() == 2
         pg.click(".year .ylink"); pg.wait_for_function("location.hash==='#/stats/ziele'")
-        pg.wait_for_selector("#goals .ygoal"); assert pg.locator("#st-tabs .tabbtn.on").inner_text() == "Ziele"
+        pg.wait_for_selector("#st-sec-ziele #goals .ygoal"); assert pg.locator("#st-tabs .tabbtn.on").inner_text() == "Übersicht"      # 2.44.0: „Ziele“ ist ein Abschnitt der Übersicht
         pg.evaluate("DB.kvSet('goals', {})"); pg.evaluate("location.hash='#/start'"); pg.wait_for_selector("#yset")
         # Foto-Quellen: Galerie zu Tour
         pg.evaluate("window.__gts = %d; window.__gallery=[{uri:'content://m/1',ts:%d,name:'q'}]" % (t0 + 100000, t0 + 100000))
@@ -7574,7 +7700,7 @@ def main():
         assert len(nl) >= 3 and nl[0][1] > 0 and any(x[0] == 100 for x in nl), nl
         pg.get_by_role("button", name="Wetter holen").click(); pg.wait_for_selector("text=Touren mit Wetterdaten", timeout=15000)
         assert "an Regentagen" in pg.inner_text("#view") and "Kälteste Tour" in pg.inner_text("#view")
-        pg.get_by_role("tab", name="Ziele", exact=True).click(); pg.wait_for_selector("#goaladd")
+        pg.get_by_role("tab", name="Übersicht", exact=True).click(); pg.wait_for_selector("#st-sec-ziele #goaladd")      # 2.44.0: „Ziele“ ist ein Abschnitt der Übersicht
 
         pg.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=500, body="x", headers={"access-control-allow-origin": "*"}))
         # Reisen & Alben: Reise aus 4 weit entfernten Tagen erkennen, Tags vergeben, Album-Seite
@@ -7948,10 +8074,10 @@ def main():
         assert min(t[2] for t in tabs) >= 64 and [t[3] for t in tabs] == [False, False, True, False, False], tabs
         disc = pg.evaluate("(() => { const r = document.querySelector('#tabs a.rec .ti').getBoundingClientRect(); return [r.width, r.height]; })()")
         assert min(disc) >= 48, disc
-        # Jede bisherige Funktion bleibt erreichbar: „Mehr“ führt zu Planen, Karte, Reisen, Statistik, Import, Foto-Quellen, Einstellungen
+        # Jede bisherige Funktion bleibt erreichbar: „Mehr“ führt zu Planen, Karte, Reisen, Statistik, Import, Foto-Quellen, Aufräumen, Einstellungen
         pg.click("#tabs a[data-p='/mehr']"); pg.wait_for_selector("#m-settings")
         hrefs = pg.evaluate("[...document.querySelectorAll('#view a.li')].map(a => a.getAttribute('href'))")
-        assert hrefs == ["#/plan", "#/geplant", "#/map", "#/offline", "#/fuehrer", "#/reisen", "#/stats", "#/jahr", "#/import", "#/sources", "#/settings"], hrefs
+        assert hrefs == ["#/geplant", "#/map", "#/offline", "#/fuehrer", "#/reisen", "#/stats", "#/import", "#/sources", "#/aufraeumen", "#/settings"], hrefs      # 2.44.0: Planen, Statistik (mit Jahresrückblick) und Aufräumen je einmal
         # Reisen liegt unter „Mehr“; die Leiste bleibt dort sichtbar und „Mehr“ markiert, auf Arbeitsseiten verschwindet sie
         pg.click("#m-reisen"); pg.wait_for_selector("text=Mehrtagestouren"); pg.wait_for_function("document.querySelector(\"#tabs a[data-p='/mehr']\").classList.contains('on') && !document.querySelector('#tabs').classList.contains('hide')", timeout=10000)
         anyid = pg.evaluate("Tours.list().then(l => l[0].id)")
@@ -8101,6 +8227,7 @@ def main():
         bad += ad_bad + li_bad
         bad += zentriert_2350(pg)      # 2.35.0: Symbole in Schaltflächen mittig (360 px und Desktop)
         bad += cast_2360(pg)      # 2.36.0: Diashow auf den Fernseher streamen (Cast-Knopf mit nachgebauter Brücke)
+        bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)
         bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)
         # … auch in den wichtigsten Blättern (Filter, Neue Tour, die drei Wege der Tour) und während einer Aufzeichnung
         pg.evaluate("location.hash = '#/'"); pg.wait_for_selector("#filterbtn"); pg.click("#filterbtn"); pg.wait_for_selector(".sheet-back.on"); pg.wait_for_timeout(250); bad += ["Filter: " + m for m in pg.evaluate(LAYOUT_JS)]; pg.click("#filterok"); pg.wait_for_selector(".sheet", state="detached")

@@ -1,8 +1,8 @@
 'use strict';
-/* Geplante Touren (2.24.3): alle geplanten Touren an einem Ort – je Zeile „Löschen“ (gleiche Rückfrage wie auf der Tourseite), Mehrfachauswahl, mögliche Doppelte gekennzeichnet.
+/* Planen (2.44.0; vorher „Geplante Touren“, 2.24.3): EINE Seite für die Planung – oben der gelbe Hauptknopf „Neue Tour planen“ (öffnet den Editor #/plan, der hierher zurückkehrt), darunter alle geplanten Touren an einem Ort – je Zeile „Löschen“ (gleiche Rückfrage wie auf der Tourseite), Mehrfachauswahl, mögliche Doppelte gekennzeichnet.
    2.25.0: Ordner (anlegen, umbenennen, löschen, einklappen), Touren umbenennen und in Ordner verschieben (je Zeile und für mehrere). Die Rechenlogik steht in js/calc-ordner.js;
    die Zugehörigkeit steht an der Tour (Feld „folder“), die Ordnerliste in kv „folders“, eingeklappte Ordner in kv „folderZu“ (nur dieses Gerät).
-   Erreichbar unter Mehr → Geplante Touren (und aus der Planung). Die Erkennung der Doppelten steht in js/calc-doppelt.js (Grund „form“). */
+   Erreichbar unter Mehr → Planen, Aufzeichnen → Außerdem → Planen und über den Chip „Geplant“ in der Tourenliste (die Adresse bleibt #/geplant). Die Erkennung der Doppelten steht in js/calc-doppelt.js (Grund „form“). */
 /** 2.25.0: Ordner und Namen für geplante Touren (Speicherung: Tour.folder, kv „folders“, kv „folderZu“). */
 const Ordner = {
   async liste() { return OrdnerCalc.alle(await DB.kvGet('folders', []), await Tours.list()); },
@@ -66,10 +66,11 @@ const Ordner = {
 };
 Views['/geplant'] = async root => {
   const body = h('div', { class: 'pad' }), wahl = new Set();
-  root.append(topbar('Geplante Touren', { back: true, actions: [h('a', { class: 'btn sm hbtn', id: 'gp-neu', href: '#/plan' }, 'Tour planen')] }), body);
+  root.append(topbar('Planen', { back: true }), body);
+  body.append(h('a', { class: 'btn pri gp-neu', id: 'gp-neu', href: '#/plan', html: Ico.svg('route') + '<span>Neue Tour planen</span>' }));      // 2.44.0: der eine Hauptknopf der Seite
   const all = await Tours.list(), ts = all.filter(t => t.status === 'planned').sort((a, b) => (b.created || b.start || 0) - (a.created || a.start || 0));
   const ordnerAlle = OrdnerCalc.alle(await DB.kvGet('folders', []), all);      // auch Ordner ohne Tour (und Ordner anderer, nicht geplanter Touren)
-  if (!ts.length && !ordnerAlle.length) { body.append(UI.empty({ icon: 'route', title: 'Noch keine geplante Tour', text: 'Zeichne eine Strecke auf der Karte oder öffne eine GPX-Datei von außen und wähle „Geplant“.', actions: [h('a', { class: 'btn pri', href: '#/plan' }, 'Tour planen')] })); return; }
+  if (!ts.length && !ordnerAlle.length) { body.append(UI.empty({ icon: 'route', title: 'Noch keine geplante Tour', text: 'Zeichne mit „Neue Tour planen“ eine Strecke auf der Karte oder öffne eine GPX-Datei von außen und wähle „Geplant“.' })); return; }
   const zu = new Set((await DB.kvGet('folderZu', [])) || []);
   const ign = (await DB.kvGet('dupIgnore', [])) || [], dupIds = new Set();
   for (const g of Doppelt.gruppen(all, { ignore: ign })) if (g.keep.status === 'planned') g.members.forEach(t => dupIds.add(t.id));
@@ -79,7 +80,7 @@ Views['/geplant'] = async root => {
   /* 2.28.0: „schon gelaufen“ je geplanter Tour (leise nachgerechnet, die Liste steht sofort); Filter „Noch nie gelaufen“ blendet Strecken aus, die schon gelaufen sind. */
   const schon = new Map(); let nurNeu = false, schonFertig = false;
   const kopf = h('p', { id: 'gp-n' }), leiste = h('div', { class: 'row wrap gp-bar' }), liste = h('div', { class: 'list', id: 'gp-list' });
-  body.append(kopf, nDup ? h('p', { class: 'muted small', id: 'gp-dup' }, nDup + ' ' + (nDup === 1 ? 'Tour ist' : 'Touren sind') + ' als „mögliche doppelte Tour“ gekennzeichnet. Zusammenführen unter Mehr → Touren importieren → Doppelte Touren prüfen.') : null, leiste, liste);
+  body.append(kopf, nDup ? h('p', { class: 'muted small', id: 'gp-dup' }, nDup + ' ' + (nDup === 1 ? 'Tour ist' : 'Touren sind') + ' als „mögliche doppelte Tour“ gekennzeichnet. Zusammenführen unter Mehr → Aufräumen → Doppelte Touren prüfen.') : null, leiste, liste);
   const neu = () => { Tours.invalidate(); Nav.render(); };
   const zeichneLeiste = () => {
     leiste.innerHTML = '';

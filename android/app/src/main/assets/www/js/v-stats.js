@@ -1,27 +1,53 @@
 'use strict';
-Views['/stats'] = async (root, [tab0]) => {
+/* Statistik (2.44.0): vier Reiter statt sieben – Übersicht, Bestwerte, Auswertung, Kalender (alle vier passen ohne Wischen auf den Bildschirm).
+   Aus „Vergleich“ und „Ziele“ wurden Abschnitte unter der Übersicht, „Fitness“ ist ein Abschnitt der Auswertung; der Jahresrückblick hängt als Knopf neben der Jahresauswahl.
+   Adressen: #/stats/<reiter>[/<abschnitt>]; die alten Adressen bleiben gültig (STATS_ALT): vergleich → Übersicht, Abschnitt „Vergleich“; ziele → Übersicht, Abschnitt „Ziele“;
+   fitness → Auswertung, Abschnitt „Fitness“; bestwerte → Bestwerte. Ein Abschnitt wird nach dem Aufbau in Sicht gerollt. */
+const STATS_REITER = ['ueber', 'rekorde', 'auswertung', 'kalender'];
+const STATS_ALT = { vergleich: ['ueber', 'vergleich'], ziele: ['ueber', 'ziele'], fitness: ['auswertung', 'fitness'], bestwerte: ['rekorde', null] };
+Views['/stats'] = async (root, [tab0, sec0]) => {
   const all = (await Tours.list()).filter(Jahr.zaehlt);      // gleiche Filterregel und Kennzahlen wie der Jahresrückblick (calc-jahr.js)
   const years = [...new Set(all.map(t => new Date(t.start).getFullYear()))].sort((a, b) => b - a);
-  let year = years[0] || new Date().getFullYear(), sport = '', tab = ['ueber', 'rekorde', 'vergleich', 'kalender', 'auswertung', 'ziele', 'fitness'].includes(tab0) ? tab0 : tab0 === 'bestwerte' ? 'rekorde' : 'ueber';
+  let tab = 'ueber', ziel = ['vergleich', 'ziele', 'fitness'].includes(sec0) ? sec0 : null;
+  if (STATS_REITER.includes(tab0)) tab = tab0; else if (STATS_ALT[tab0]) { tab = STATS_ALT[tab0][0]; ziel = STATS_ALT[tab0][1] || ziel; }
+  if (!(tab === 'ueber' && ['vergleich', 'ziele'].includes(ziel)) && !(tab === 'auswertung' && ziel === 'fitness')) ziel = null;
+  let year = years[0] || new Date().getFullYear(), sport = '';
   const gr = StatGruppen.aktuell();      // 2.19.0: eigene Statistik-Gruppen (Einstellungen → Sportarten → Statistik-Gruppen)
   const body = h('div', { class: 'pad' });
   root.append(topbar('Statistik', { back: true }), body);
-  const draw = () => {
+  /** Abschnitt mit Überschrift (und Hinweis) und festem Anker; füllt `fn(el)` (darf ein Versprechen liefern). */
+  const abschnitt = (id, titel, sub, fn) => { const el = h('section', { class: 'st-sec', id: 'st-sec-' + id }, ...(titel ? Ausw.sec(titel, sub) : [])); body.append(el); return fn(el); };
+  const draw = async () => {
     body.innerHTML = '';
+    const warte = [];
     const sel = h('select', { 'aria-label': 'Zeitraum', id: 'st-year', onchange: e => { year = e.target.value === 'all' ? 'all' : +e.target.value; draw(); } }, h('option', { value: 'all', selected: year === 'all' }, 'Gesamte Zeit'), years.map(y => h('option', { value: y, selected: y === year }, y)));
     // 2.19.0: jede Sportart einzeln (nach Kategorien), dazu die selbst angelegten Statistik-Gruppen; keine festen Gruppen mehr („Ski (alle Arten)“ entfällt)
     // 2.20.0: Chips statt Auswahlliste – dasselbe Muster „Sportart filtern“ wie Karte und Tourenliste (UI.sportChips), nur Sportarten mit Touren
     if (!StatGruppen.gueltig(sport, gr)) sport = '';
-    const reiter = UI.reiter([['ueber', 'Übersicht'], ['rekorde', 'Bestwerte'], ['vergleich', 'Vergleich'], ['kalender', 'Kalender'], ['auswertung', 'Auswertung'], ['ziele', 'Ziele'], ['fitness', 'Fitness']], tab, k => { tab = k; draw(); }, { id: 'st-tabs', label: 'Statistik' });
-    if (!all.length && tab !== 'ziele') { body.append(reiter, Ausw.leerKeine()); reiter.zeige(); return; }      // 2.24.0: noch gar keine Touren – auf allen Reitern (außer Ziele) derselbe Leerzustand mit Weg zu Aufzeichnung und Import
+    const reiter = UI.reiter([['ueber', 'Übersicht'], ['rekorde', 'Bestwerte'], ['auswertung', 'Auswertung'], ['kalender', 'Kalender']], tab, k => { tab = k; ziel = null; draw(); }, { id: 'st-tabs', label: 'Statistik', cls: 'vier' });
+    const zielSec = () => ziel ? body.querySelector('#st-sec-' + ziel) : null;
+    const rolle = () => { const z = zielSec(); if (z) z.scrollIntoView({ block: 'start' }); };
+    if (!all.length && tab !== 'ueber') { body.append(reiter, Ausw.leerKeine()); reiter.zeige(); return; }      // 2.24.0: noch gar keine Touren – derselbe Leerzustand mit Weg zu Aufzeichnung und Import
     const ss = UI.chips(UI.sportChips(StatGruppen.chipAuswahl(all.map(t => t.sport), gr), sport, k => { sport = k; draw(); }), { id: 'st-sport-f' });
     ss.setAttribute('role', 'group'); ss.setAttribute('aria-label', 'Sportart');
-    if (tab === 'vergleich') body.append(ss);      // 2.13.0: der Vergleich wählt seine zwei Jahre selbst; die Sportart gilt
-    else if (tab !== 'ziele' && tab !== 'fitness') body.append(h('div', { class: 'row' }, sel), ss);      // Zeitraum und Sportart gelten dort nicht: Ziele haben ihr eigenes Jahr und ihre eigene Sportart
+    const jahrKnopf = h('a', { class: 'btn sm st-jahrbtn', id: 'st-jahr', href: year === 'all' ? '#/jahr' : '#/jahr/' + year, html: Ico.svg('calendar', 18) + '<span>Jahresrückblick</span>' });
+    if (all.length) body.append(h('div', { class: 'row st-zeit' }, sel, tab === 'ueber' ? jahrKnopf : null), ss);      // 2.44.0: der Jahresrückblick hängt in der Übersicht neben der Jahresauswahl
     const ts = all.filter(t => (year === 'all' || new Date(t.start).getFullYear() === year) && Sports.passt(sport, t.sport, gr));
     body.append(reiter); reiter.zeige();      // 2.24.0: den gewählten Reiter in Sicht holen (bisher fand die Suche den Chip „Alle Sportarten“ der Sportart-Leiste statt des Reiters)
-    if (tab !== 'ueber') { const r = Ausw[tab](body, ts, { all, year, sport }); return r; }
-    if (!ts.length) { body.append(Ausw.leerZeitraum()); return; }
+    if (tab === 'auswertung') {
+      Ausw.auswertung(body, ts, { all, year, sport });
+      warte.push(abschnitt('fitness', null, null, el => Ausw.fitness(el, ts, { all, year, sport })));      // 2.44.0: „Fitness“ ist ein Abschnitt am Ende der Auswertung (gilt unabhängig von Zeitraum und Sportart)
+    } else if (tab !== 'ueber') { Ausw[tab](body, ts, { all, year, sport }); }
+    else {
+      if (!all.length) body.append(Ausw.leerKeine());
+      else if (!ts.length) body.append(Ausw.leerZeitraum());
+      else uebersicht(ts);
+      if (all.length) abschnitt('vergleich', 'Vergleich zweier Jahre', 'Strecke, Aufstieg, Dauer und Touren von zwei Jahren gegeneinander. Die Sportart oben gilt, den Zeitraum wählst du hier selbst.', el => Ausw.vergleich(el, ts, { all, year, sport }));
+      warte.push(abschnitt('ziele', 'Ziele', 'Jahres- und Wochenziele mit Prognose. Zeitraum und Sportart oben gelten hier nicht.', el => Ausw.ziele(el, ts, { all, year, sport })));
+    }
+    if (ziel) { rolle(); await Promise.all(warte.filter(Boolean)).catch(() => {}); rolle(); ziel = null; }
+  };
+  const uebersicht = ts => {
     const k = Jahr.kennzahlen(ts);
     body.append(h('div', { class: 'kpis' },
       kpi(k.n, 'Touren'), kpi(F.km(k.dist), 'Strecke'), kpi(F.m(k.up), 'Aufstieg'), kpi(F.dur(k.zeit), 'Dauer'), kpi(k.tage, 'Aktive Tage'),

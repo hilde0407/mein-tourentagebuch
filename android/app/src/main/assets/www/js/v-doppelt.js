@@ -9,7 +9,7 @@ const Dup = {
     (await DB.all('photos')).forEach(p => { if (p.tour) fotos[p.tour] = (fotos[p.tour] || 0) + 1; });
     return { gruppen: Doppelt.gruppen(all, { ignore: ign, fotos, hand: Dup.hand }), fotos, ign };
   },
-  /** Stand ohne Fotos (billig): alle offenen Gruppen. Für „Mehr → Import → Aufräumen“. */
+  /** Stand ohne Fotos (billig): alle offenen Gruppen. Für „Mehr → Aufräumen“. */
   async stand() {
     const all = await Tours.list(), ign = (await DB.kvGet('dupIgnore', [])) || [];
     return Doppelt.stand(Doppelt.gruppen(all, { ignore: ign, hand: Dup.hand }));

@@ -237,7 +237,7 @@ Views['/rec'] = async root => {
       else routeBox.append(h('p', { class: 'muted' }, 'Mit einer Route sagt die App Abbiegungen an und warnt, wenn du vom Weg abkommst.'),
         h('div', { class: 'col' }, h('button', { class: 'btn', id: 'gpxroute', onclick: pickGpx }, h('span', { html: Ico.svg('folder', 20) }), 'GPX-Datei vom Handy wählen'),
           planned.length ? h('select', { id: 'rroute-plan', 'aria-label': 'Geplante Tour als Route', onchange: async e => { const t = planned.find(x => x.id === e.target.value); if (t) { await startWith0(t); routeZu(); } } }, h('option', { value: '' }, 'Geplante Tour wählen …'), planned.map(t => h('option', { value: t.id }, t.name + ' · ' + F.km(t.dist))))
-            : h('p', { class: 'muted small' }, 'Noch keine geplante Tour. Unter „Tour planen“ lässt sich eine zeichnen.')));
+            : h('p', { class: 'muted small' }, 'Noch keine geplante Tour. Unter „Planen“ lässt sich eine zeichnen.')));
     };
     /** Schnell: GPX-Datei vom Handy direkt als Route mit Ansagen verwenden (ohne sie erst zu importieren). */
     async function pickGpx() {
@@ -312,8 +312,7 @@ Views['/rec'] = async root => {
       h('p', { class: 'muted small rec-hinw' }, 'Läuft auch bei ausgeschaltetem Bildschirm weiter.'),
       routeWarn, zeilen,
       UI.section('Außerdem', UI.list([
-        UI.row({ icon: 'route', title: 'Tour planen', sub: 'Route zeichnen und mit Ansagen nachgehen', href: '#/plan', id: 'goplan' }),
-        UI.row({ icon: 'list', title: 'Geplante Touren', sub: 'In Ordnern ordnen und umbenennen', href: '#/geplant', id: 'go-geplant' }),
+        UI.row({ icon: 'route', title: 'Planen', sub: 'Route zeichnen und mit Ansagen nachgehen, geplante Touren ordnen', href: '#/geplant', id: 'go-geplant' }),      // 2.44.0: ein Eintrag statt zwei
         UI.row({ icon: 'save', title: 'Gesicherte Aufzeichnungen', sub: 'Die letzten zehn Aufzeichnungen zurückholen', onclick: backups, id: 'baks' }),
         UI.row({ icon: 'battery', title: 'Akku-Einstellungen', sub: RecRescue.akkuZeile(), onclick: () => MTApp.openBatterySettings(), id: 'rec-akku' })]))));
   }

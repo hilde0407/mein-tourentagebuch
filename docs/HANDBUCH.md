@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.34.0; Kapitel 4, 5, 6 und 7 (Startseite, Aufzeichnen vor dem Start, Tourseite) auf Stand 2.43.0 – die Bilder dieser Kapitel zeigen noch den Stand davor**
+**Für Anwenderinnen und Anwender · Stand: Version 2.34.0; Kapitel 3, 4, 5, 6 und 7 (Startseite, Aufzeichnen vor dem Start, Tourseite) auf Stand 2.43.0, Kapitel 3 (Mehr), 7 (Planen), 8 (Aufräumen), 12 und 14 (Statistik) auf Stand 2.44.0 – die Bilder dieser Kapitel zeigen noch den Stand davor**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -22,7 +22,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 4. [Die Startseite](#k4)
 5. [Aufzeichnen](#k5)
 6. [Touren und die Tourseite](#k6)
-7. [Tour planen und Geplante Touren](#k7)
+7. [Planen: Tour planen und geplante Touren](#k7)
 8. [Touren importieren](#k8)
 9. [Wanderführer](#k9)
 10. [Zusammenarbeit mit „Meine Touren“](#k10)
@@ -54,7 +54,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 * **Wanderführer** anlegen (Bücher mit GPX-Dateien) und sehen, welche Buchtouren du schon gewandert bist.
 * **Fotos und Videos** automatisch den Touren zuordnen, Diashow, Erzählung, Orte aus der Tour ergänzen, doppelte Fotos aufräumen.
 * **Karte** mit allen Touren, **Offline-Karten** für unterwegs ohne Netz, **3D-Flug** über die Tour.
-* **Statistik**, **Bestwerte**, **Jahresvergleich**, **Kalender**, **Ziele**, **Fitness-Einordnung** und der **Jahresrückblick**.
+* **Statistik** mit vier Reitern (**Übersicht** mit Jahresvergleich und Zielen, **Bestwerte**, **Auswertung** mit der Fitness-Einordnung, **Kalender**) und der **Jahresrückblick**.
 * **Teilen und Exportieren**: Tour als PDF oder Bild, GPX, Komoot-Paket; Jahresrückblick als PDF oder Bild.
 * **Sicherung** der Touren (Datei `.mtl`) und der Fotos und Videos (ZIP), auf Wunsch automatisch.
 * Optional: Zusammenarbeit mit der Server-App **„Meine Touren“**.
@@ -73,7 +73,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 | Stichwort an einer Tour | **Schlagwort** („Schlagwörter & Alben“) |
 | Messwerte | **Strecke**, **Aufstieg**, **Dauer**, **Bewegungszeit** (Dauer ohne Pausen) |
 | Beste Werte | **Bestwerte** |
-| Tour, die noch bevorsteht | **geplante Tour** (Funktion „Planung“, „Tour planen“) |
+| Tour, die noch bevorsteht | **geplante Tour** (Funktion „Planung“; Seite „Planen“, Knopf „Neue Tour planen“) |
 | Daten vom Dienst oder von der Uhr abrufen | **holen** („Touren holen“) |
 | Daten aus einer Datei | **importieren** |
 | Vorhandenes vergleichen und angleichen | **abgleichen** (nur mit Meine Touren und Komoot) |
@@ -157,9 +157,9 @@ Hier liegt alles, was nicht in die Leiste passt – in drei Gruppen:
 
 | Gruppe | Einträge |
 | --- | --- |
-| **Unterwegs** | **Tour planen**, **Geplante Touren**, **Karte**, **Offline-Karten**, **Wanderführer** |
-| **Rückblick** | **Reisen & Alben**, **Statistik**, **Jahresrückblick** |
-| **Daten** | **Touren importieren**, **Foto-Quellen**, **Einstellungen** |
+| **Unterwegs** | **Planen** (Touren zeichnen, geplante Touren ordnen), **Karte**, **Offline-Karten**, **Wanderführer** |
+| **Rückblick** | **Reisen & Alben**, **Statistik** (mit dem Jahresrückblick) |
+| **Daten** | **Touren importieren**, **Foto-Quellen**, **Aufräumen**, **Einstellungen** |
 
 Unten steht, wie viele Touren und Fotos im Tagebuch sind – „alles nur auf diesem Handy“.
 
@@ -219,7 +219,7 @@ Die Aufzeichnung läuft in einem **Vordergrunddienst**: Sie schreibt auch bei au
 
 ![Alle Sportarten nach Kategorien](handbuch/bilder/aufzeichnen-sportarten.png)
 
-Unter dem Startknopf stehen zwei **Zeilen mit Zustand** und der Abschnitt **Außerdem** (Tour planen, Geplante Touren, Gesicherte Aufzeichnungen, Akku-Einstellungen). Seit 2.43.0 passt die Seite damit fast ganz auf einen Bildschirm:
+Unter dem Startknopf stehen zwei **Zeilen mit Zustand** und der Abschnitt **Außerdem** (Planen, Gesicherte Aufzeichnungen, Akku-Einstellungen). Seit 2.43.0 passt die Seite damit fast ganz auf einen Bildschirm:
 
 * **Route: keine gewählt** – oder, sobald eine Route gewählt ist, **Route: Hüttenrunde · 12,3 km**. Ein Tipp öffnet das Blatt **Route mit Ansagen** (nächster Abschnitt).
 * **Karte vorladen** – oder **Karte geladen (12.09.2026)**, wenn für die gewählte Route (sonst für deinen Heimatort bzw. Standort) schon eine Offline-Karte vorliegt; das Datum ist das der neuesten passenden Karte. Ein Tipp öffnet das Blatt **Karte vorladen**: Es lädt die Wanderkarte für unterwegs ohne Netz – um die gewählte Route, sonst um deinen Ort. Ein Hinweis sagt, ob dort schon eine Offline-Karte vorliegt und wie viel Speicher alle Offline-Karten belegen. **Karte vorladen** öffnet die Seite Offline-Karten mit dem passenden Ausschnitt (Größe und Kachelzahl siehst du vor dem Laden, das Laden lässt sich abbrechen), **Offline-Karten verwalten** führt zum Löschen (siehe [Kapitel 11](#k11)).
@@ -298,7 +298,7 @@ Danach speichert die App die Aufzeichnung als Tour („Tour gespeichert“), ord
 ![Tourenliste](handbuch/bilder/touren.png)
 
 * **Suche:** „Touren suchen …“ sucht im Namen (und in Schlagwörtern).
-* **Chips:** **Lieblingstouren**, **Geplant**, **Mehrfach gelaufen** (erscheint, sobald du eine Strecke mehr als einmal gemacht hast; [Strecken und Wiederholungen](#strecken)) und die **Sportarten** (nach Kategorien: Zu Fuß, Rad, Winter …). „Alle Sportarten“ hebt den Filter auf. Darunter steht die Summe: „12 Touren · 245 km · ↑ 6.248 m“.
+* **Chips:** **Lieblingstouren**, **Geplant ›** (kein Filter: der Chip öffnet die Seite **Planen** – geplante Touren stehen nur dort, [Kapitel 7](#k7)), **Mehrfach gelaufen** (erscheint, sobald du eine Strecke mehr als einmal gemacht hast; [Strecken und Wiederholungen](#strecken)) und die **Sportarten** (nach Kategorien: Zu Fuß, Rad, Winter …). „Alle Sportarten“ hebt den Filter auf. Darunter steht die Summe: „12 Touren · 245 km · ↑ 6.248 m“.
 * **Filter:** Hinter dem Knopf **Filter** liegen die selten gebrauchten Auswahlen **Jahr** („Gesamte Zeit“), **Bewertung** („ab 3 Sternen“ …) und – sobald Touren in mindestens zwei Gebieten liegen – **Region**. Dazu die **Sortierung**: **Neueste zuerst** oder **Häufigkeit** (meistgemachte Strecken zuerst, mit den Überschriften „5-mal gemacht“ und „Nur einmal gemacht“) und der Schalter **Wiederholungen bündeln**. **Zurücksetzen** stellt Suche und Filter zurück, **Fertig** schließt das Blatt.
 * **Wiederholungen bündeln:** Hast du dieselbe Strecke mehrmals gemacht (auch in Gegenrichtung), steht sie in der Liste nur einmal: mit dem Namen und den Zahlen der neuesten Tour, „4-mal gemacht · zuletzt Sa., 03.10.2026 · Wandern“ und dem Kennzeichen „4×“. Ein Tipp klappt die einzelnen Touren auf (Datum, Strecke, Aufstieg, Dauer; weicht der Name ab, steht er darunter); ein Tipp auf eine Tour öffnet sie wie sonst. Gezählt werden nur Touren, die bei der aktuellen Suche und den Filtern in der Liste stehen; ist es nur eine, steht sie wie gewohnt als eigene Zeile. Ausschalten: **Filter → Wiederholungen bündeln** (die Auswahl bleibt gespeichert). Löschen und andere Aktionen gelten immer nur für eine einzelne Tour, nie für das ganze Bündel.
 * **Weitere nicht in der Liste:** Sind durch Suche oder Filter nicht alle Touren der Strecke zu sehen, sagt es das Kennzeichen: „2× (1 weitere nicht in der Liste)“, auf dem Handy kurz „+1 ausgeblendet“. Der Tooltip des Kennzeichens (am Rechner beim Darüberfahren mit der Maus) und die Sprachausgabe nennen die Daten der ausgeblendeten Touren, höchstens fünf, dann „und 2 weitere“; ein abweichender Tourname steht in Klammern dahinter. Sind alle Touren der Strecke sichtbar, steht nichts dazu. Das gilt für gebündelte Zeilen und – bei ausgeschaltetem Bündeln oder nur einer sichtbaren Tour – für einzelne Zeilen.
@@ -402,11 +402,13 @@ Bei einer Tour aus einem Wanderführer kommt unter **Bearbeiten** **Name aus Wan
 
 <a id="k7"></a>
 
-## 7. Tour planen und Geplante Touren
+## 7. Planen: Tour planen und geplante Touren
+
+Seit 2.44.0 gibt es **eine** Seite **Planen** (**Mehr → Planen**, auch **Aufzeichnen → Außerdem → Planen** und der Chip **Geplant ›** oben in der Tourenliste). Oben steht der gelbe Knopf **Neue Tour planen**, darunter die Liste der geplanten Touren ([unten](#planen-liste)). Geplante Touren stehen nur dort, nicht mehr zusätzlich als Filter in der Tourenliste. **Tour planen** auf Start und im Blatt **Neue Tour** (＋) öffnet wie bisher gleich den Editor.
 
 ### Tour planen
 
-**Mehr → Tour planen** (oder **Tour planen** auf Start). Die Planung zeichnet eine Route auf der Karte, rechnet sie nach und speichert sie als **geplante Tour**.
+**Planen → Neue Tour planen** (oder **Tour planen** auf Start). Der Zurück-Pfeil führt zur Seite **Planen**. Die Planung zeichnet eine Route auf der Karte, rechnet sie nach und speichert sie als **geplante Tour**.
 
 ![Tour planen](handbuch/bilder/plan.png)
 
@@ -436,9 +438,11 @@ Die Tourseite einer geplanten Tour zeigt unter dem Namen dieselben drei Knöpfe 
 
 ![Passt die Tour zu mir?](handbuch/bilder/tour-geplant-unten.png)
 
-### Geplante Touren (Ordner, Umbenennen, doppelte)
+<a id="planen-liste"></a>
 
-**Mehr → Geplante Touren** (auch unter **Aufzeichnen → Außerdem**) sammelt alle geplanten Touren, auch die aus Komoot, aus Dateien oder aus einem Wanderführer. Oben rechts steht **Tour planen**.
+### Die Liste der geplanten Touren (Ordner, Umbenennen, doppelte)
+
+Die Seite **Planen** sammelt unter dem Knopf **Neue Tour planen** alle geplanten Touren, auch die aus Komoot, aus Dateien oder aus einem Wanderführer.
 
 ![Geplante Touren](handbuch/bilder/geplant.png)
 
@@ -446,7 +450,7 @@ Die Tourseite einer geplanten Tour zeigt unter dem Namen dieselben drei Knöpfe 
 * **Einzelne Tour:** Das Menü **⋯ Weitere Aktionen** je Zeile bietet **Umbenennen …**, **In Ordner verschieben …** und **Aus Ordner entfernen**; der Papierkorb löscht die geplante Tour (mit Rückfrage).
 * **Mehrere Touren:** Hake Touren an (oder **Alle** / **Keine**). Dann erscheinen **In Ordner verschieben …**, **Aus Ordner entfernen** und **n Touren löschen …** (rot).
 * **Schon gelaufen:** Zeilen, deren Strecke du schon gemacht hast, tragen „schon gelaufen: Mo., 12.05.2025“ (bei mehreren „(+ 1)“). Der Schalter **Noch nie gelaufen** zeigt nur die übrigen; er erscheint erst, wenn mindestens eine Strecke schon gelaufen ist („Alle geplanten Touren bist du schon gelaufen.“, wenn nichts übrig bleibt). Die Liste steht sofort; Kennzeichen und Schalter kommen, sobald die App fertig gerechnet hat.
-* **Doppelte:** Gibt es mögliche doppelte Touren, steht oben ein Satz dazu; er führt zu **Mehr → Touren importieren → Doppelte Touren prüfen** ([Kapitel 8](#k8)).
+* **Doppelte:** Gibt es mögliche doppelte Touren, steht oben ein Satz dazu; der Weg zum Zusammenführen steht unter **Mehr → Aufräumen → Doppelte Touren prüfen** ([Kapitel 8](#k8)).
 
 ![Ordner](handbuch/bilder/geplant-ordner.png)
 
@@ -468,7 +472,9 @@ Die Ordner liegen in deiner Sicherung; die Ordner einer Sicherung und die vorhan
 
 ![Touren importieren](handbuch/bilder/import.png)
 
-![Weitere Wege und Aufräumen](handbuch/bilder/import-unten.png)
+![Weitere Wege](handbuch/bilder/import-unten.png)
+
+Unter den Quellen steht eine Zeile **Aufräumen ›**; sie führt zur eigenen Seite **Mehr → Aufräumen** (siehe unten). Dort – und nur dort – stehen seit 2.44.0 auch **Doppelte Touren prüfen**, **Doppelte Fotos prüfen**, **Beim Import übersprungen** und **Vorhandene Videos umwandeln**.
 
 Bei eingeschalteter Zusammenarbeit mit Meine Touren steht oben der große Knopf **Touren holen** (holt aus allen verbundenen Quellen nacheinander) und der Schalter **Beim Öffnen automatisch Touren holen** ([Kapitel 10](#k10)).
 
@@ -525,7 +531,7 @@ Ausgeblendete Touren zählen als vorhanden. Der Name spielt nie eine Rolle.
 
 ### Beim Import übersprungen
 
-**Beim Import übersprungen** (unter **Aufräumen**) zeigt die letzten 100 Touren, die die App nicht angelegt hat, mit dem Grund: „schon vorhanden als „…“ (gleiche Startzeit)“ oder „früher gelöscht“. **Liste leeren** räumt die Liste auf.
+**Mehr → Aufräumen → Beim Import übersprungen** zeigt die letzten 100 Touren, die die App nicht angelegt hat, mit dem Grund: „schon vorhanden als „…“ (gleiche Startzeit)“ oder „früher gelöscht“. **Liste leeren** räumt die Liste auf.
 
 ![Beim Import übersprungen](handbuch/bilder/import-uebersprungen.png)
 
@@ -535,7 +541,7 @@ Was die automatische Prüfung nicht sicher erkennt, meldet die App danach als **
 
 ![Hinweis auf Start](handbuch/bilder/start-doppelt.png)
 
-**Mehr → Touren importieren → Aufräumen → Doppelte Touren prüfen** zeigt jede Gruppe mit dem Grund („gleiche Startzeit“) und beiden Touren nebeneinander. Die App schlägt vor, welche **bleibt** (mehr Daten, sonst die früher angelegte) und welche **gelöscht wird**; Namen, Puls, Fotos und Schlagwörter der gelöschten Tour gehen auf die bleibende über, wo dort nichts steht. Du entscheidest:
+**Mehr → Aufräumen → Doppelte Touren prüfen** zeigt jede Gruppe mit dem Grund („gleiche Startzeit“) und beiden Touren nebeneinander. Die App schlägt vor, welche **bleibt** (mehr Daten, sonst die früher angelegte) und welche **gelöscht wird**; Namen, Puls, Fotos und Schlagwörter der gelöschten Tour gehen auf die bleibende über, wo dort nichts steht. Du entscheidest:
 
 * **Zusammenführen** – fragt einmal nach und führt zusammen (die Kennungen der gelöschten Tour bleiben als Alias erhalten, sodass sie nicht wieder importiert wird).
 * **Andere behalten** – du tauschst, welche Tour bleibt.
@@ -543,9 +549,20 @@ Was die automatische Prüfung nicht sicher erkennt, meldet die App danach als **
 
 ![Doppelte Touren prüfen](handbuch/bilder/doppelt.png)
 
-Dieselbe Tour dreimal (Uhr, Komoot, Strava) ist **eine** Karte „Dieselbe Tour liegt 3 Mal vor“. Der Eintrag **Doppelte Touren prüfen** unter **Aufräumen** nennt den Stand („1 mögliche doppelte Tour“ oder „Keine doppelten Touren“).
+Dieselbe Tour dreimal (Uhr, Komoot, Strava) ist **eine** Karte „Dieselbe Tour liegt 3 Mal vor“. Die Zeile **Doppelte Touren prüfen** auf der Seite **Aufräumen** nennt den Stand („1 mögliche doppelte Tour“ oder „Keine doppelten Touren“).
 
 ![Aufräumen](handbuch/bilder/import-aufraeumen.png)
+
+### Die Seite „Aufräumen“
+
+**Mehr → Daten → Aufräumen** sammelt alles zum Aufräumen an einem Ort – nichts davon geschieht von selbst:
+
+| Zeile | Was sie tut |
+| --- | --- |
+| **Doppelte Touren prüfen** | zeigt den Stand und führt zur Prüfung (oben) |
+| **Doppelte Fotos prüfen** | sucht gleiche Fotos und Videos ([Kapitel 12](#k12)) |
+| **Beim Import übersprungen** | die Liste der letzten 100 nicht angelegten Touren (oben) |
+| **Vorhandene Videos umwandeln** | HEVC-Videos in H.264 ([Kapitel 12](#k12)); nur in der App |
 
 <a id="k9"></a>
 
@@ -822,7 +839,7 @@ Im Vollbild blätterst du durch Wischen. Oben stehen die Nummer („1 / 17“), 
 
 ### Doppelte Fotos aufräumen
 
-**Mehr → Foto-Quellen → Doppelte Fotos prüfen** (oder **Mehr → Touren importieren → Aufräumen**, oder an der Tour **Bearbeiten → Doppelte Fotos prüfen**) sucht gleiche Fotos und Videos. Je Gruppe stehen die Fotos nebeneinander (Vorschaubild, Zeit, Tour, Größe, Pixel, Quelle, „mit Ort / mit Notiz / Titelfoto“). Es sind drei Arten: **Gleiche Datei**, **Gleicher Name, gleiche Zeit und Größe** und **Gleiche Zeit, fast gleiches Bild – bitte vergleichen**. Vorgewählt zum Löschen ist das jeweils schwächere Foto; du kannst die Auswahl je Foto ändern, eines je Gruppe bleibt immer. **Gelöscht wird nur nach Rückfrage**; vorher gehen Ort, Tour, Notiz, Kommentare und Titelfoto-Wahl auf das behaltene Foto über. Originale in Galerie und Ordnern bleiben unberührt. Nicht erkannt werden bearbeitete, gedrehte oder zugeschnittene Fotos.
+**Mehr → Aufräumen → Doppelte Fotos prüfen** (oder an der Tour **Bearbeiten → Doppelte Fotos prüfen**) sucht gleiche Fotos und Videos. Je Gruppe stehen die Fotos nebeneinander (Vorschaubild, Zeit, Tour, Größe, Pixel, Quelle, „mit Ort / mit Notiz / Titelfoto“). Es sind drei Arten: **Gleiche Datei**, **Gleicher Name, gleiche Zeit und Größe** und **Gleiche Zeit, fast gleiches Bild – bitte vergleichen**. Vorgewählt zum Löschen ist das jeweils schwächere Foto; du kannst die Auswahl je Foto ändern, eines je Gruppe bleibt immer. **Gelöscht wird nur nach Rückfrage**; vorher gehen Ort, Tour, Notiz, Kommentare und Titelfoto-Wahl auf das behaltene Foto über. Originale in Galerie und Ordnern bleiben unberührt. Nicht erkannt werden bearbeitete, gedrehte oder zugeschnittene Fotos.
 
 ### Videos
 
@@ -830,7 +847,7 @@ Im Vollbild blätterst du durch Wischen. Oben stehen die Nummer („1 / 17“), 
 * In **ⓘ Details** eines Videos stehen **Abspielen**, **In Video-App öffnen**, **Umwandeln (HEVC → H.264)**, **Zuschneiden** und **Löschen**.
 * **Zuschneiden** ändert die Bild- und Tonspur nicht (ohne Neu-Kodierung): Du stellst Anfang und Ende ein; weil ein Video nur an einem Schlüsselbild beginnen kann, nimmt die App das letzte davor und sagt es („Schnitt bei 0:02,0 (nächstes Schlüsselbild davor)“). Du speicherst **als neues Video** (Vorgabe) oder ersetzt das Original (mit Rückfrage).
 * **Aufgenommene Videos auch in der Galerie speichern** (Einstellungen → Aufzeichnung, Fotos und Videos → Videos, ab Android 10): legt eine Kopie in Movies/Tourentagebuch ab. **Vorhandene Videos in die Galerie kopieren** holt Älteres nach.
-* **HEVC-Videos beim Aufnehmen automatisch umwandeln** und **Vorhandene Videos umwandeln** (unter Foto-Quellen): Manche Handys nehmen in HEVC auf, das nicht jeder Player abspielt; in H.264 spielt es überall.
+* **HEVC-Videos beim Aufnehmen automatisch umwandeln** und **Vorhandene Videos umwandeln** (unter **Mehr → Aufräumen**): Manche Handys nehmen in HEVC auf, das nicht jeder Player abspielt; in H.264 spielt es überall.
 
 ### Panorama
 
@@ -872,13 +889,21 @@ Ein **Schlagwort** ist ein Stichwort an einer Tour. **Tour → Bearbeiten → Sc
 
 ## 14. Statistik und Auswertungen
 
-**Mehr → Statistik.** Oben wählst du das **Jahr** („Gesamte Zeit“ oder ein Jahr) und die **Sportart** (Chips). Die Reiter wechseln die Sicht: **Übersicht**, **Bestwerte**, **Vergleich**, **Kalender**, **Auswertung**, **Ziele**, **Fitness**.
+**Mehr → Statistik.** Oben wählst du das **Jahr** („Gesamte Zeit“ oder ein Jahr) und die **Sportart** (Chips). Vier Reiter wechseln die Sicht, alle vier passen ohne Wischen auf den Bildschirm: **Übersicht**, **Bestwerte**, **Auswertung**, **Kalender**. Bis 2.43.0 waren es sieben; **Vergleich** und **Ziele** sind jetzt Abschnitte unter der Übersicht, **Fitness** ein Abschnitt der Auswertung. Die alten Adressen funktionieren weiter und springen zum richtigen Reiter und Abschnitt.
+
+| Bis 2.43.0 | Seit 2.44.0 |
+| --- | --- |
+| Reiter **Vergleich** | **Übersicht** → Abschnitt **Vergleich zweier Jahre** |
+| Reiter **Ziele** (auch „Ziele ändern“ auf Start) | **Übersicht** → Abschnitt **Ziele** |
+| Reiter **Fitness** | **Auswertung** → Abschnitt **Fitness-Einordnung** (am Ende) |
+| **Mehr → Jahresrückblick** | Knopf **Jahresrückblick** oben in der **Übersicht**, neben der Jahresauswahl (im Dezember und Januar weiter auch auf Start) |
+| Reiter Bestwerte, Auswertung, Kalender | unverändert |
 
 ![Statistik: Übersicht](handbuch/bilder/statistik.png)
 
 ### Übersicht
 
-Strecke, Aufstieg, Zahl der Touren, Dauer, **aktive Tage** und die mittlere Strecke je Tour; **Strecke je Monat** als Säulen; **Sportarten** als Balken. Gibt es Pulsdaten, stehen darunter **Puls**, **Zonen** und die Touren mit dem höchsten Durchschnittspuls.
+Oben stehen **Jahr** und der Knopf **Jahresrückblick** (öffnet den Rückblick des gewählten Jahres, bei „Gesamte Zeit“ den vorgeschlagenen). Dann Strecke, Aufstieg, Zahl der Touren, Dauer, **aktive Tage** und die mittlere Strecke je Tour; **Strecke je Monat** als Säulen; **Sportarten** als Balken. Gibt es Pulsdaten, stehen darunter **Puls**, **Zonen** und die Touren mit dem höchsten Durchschnittspuls. Darunter folgen die Abschnitte **Vergleich zweier Jahre** und **Ziele** (beide unabhängig vom Zeitraum oben; der Vergleich beachtet die Sportart).
 
 ![Statistik, weiter unten](handbuch/bilder/statistik-unten.png)
 
@@ -892,17 +917,11 @@ Bestwerte (**Längste Strecke**, **Größter Aufstieg**, **Längste Dauer**, **H
 
 ![Lieblingsstrecken](handbuch/bilder/statistik-lieblinge.png)
 
-### Vergleich
+### Übersicht: Vergleich zweier Jahre
 
 Vergleicht zwei Jahre („2026 gegen 2025“, beide wählbar) nach **Strecke**, **Aufstieg**, **Dauer** oder **Touren**: eine große Differenz („+50 % Strecke“), die Summen und ein Liniendiagramm je Monat, aufsummiert (gewähltes Jahr durchgezogen, Vergleichsjahr gestrichelt). Ist eines der Jahre das laufende, wird das andere bis zum gleichen Kalendertag gezählt.
 
 ![Vergleich](handbuch/bilder/statistik-vergleich.png)
-
-### Kalender
-
-Ein Jahreskalender: Jeder Tag mit Tour ist eingefärbt – je dunkler, desto weiter. Ein Tipp auf einen Tag zeigt die Touren.
-
-![Kalender](handbuch/bilder/statistik-kalender.png)
 
 ### Auswertung
 
@@ -915,17 +934,23 @@ Ein Jahreskalender: Jeder Tag mit Tour ist eingefärbt – je dunkler, desto wei
 
 ![Auswertung, weiter unten](handbuch/bilder/statistik-auswertung2.png)
 
-### Ziele
+### Übersicht: Ziele
 
-Unter **Ziele** legst du mit **Ziel hinzufügen** **Jahresziele** und **Wochenziele** fest: Messgröße (Strecke, Meter Aufstieg, Stunden oder Touren), Zielwert, Zeitraum und Sportart (oder „Alle Sportarten“). Der Balken zeigt den Stand, ein Strich zeigt, wo du heute stehen müsstest („Im Soll“, „Knapp“, „Ziel erreicht“); die Prognose zum Jahresende gibt es ab dem 14. Tag des Jahres. Ein Ziel gilt für die gewählte Sportart – nicht für ähnliche. Die Ziele erscheinen auch auf **Start**.
+Im Abschnitt **Ziele** (auch über „Ziele ändern“ auf Start) legst du mit **Ziel hinzufügen** **Jahresziele** und **Wochenziele** fest: Messgröße (Strecke, Meter Aufstieg, Stunden oder Touren), Zielwert, Zeitraum und Sportart (oder „Alle Sportarten“). Der Balken zeigt den Stand, ein Strich zeigt, wo du heute stehen müsstest („Im Soll“, „Knapp“, „Ziel erreicht“); die Prognose zum Jahresende gibt es ab dem 14. Tag des Jahres. Ein Ziel gilt für die gewählte Sportart – nicht für ähnliche. Die Ziele erscheinen auch auf **Start**.
 
 ![Ziele](handbuch/bilder/statistik-ziele.png)
 
-### Fitness
+### Auswertung: Fitness-Einordnung
 
-Die **Fitness-Einordnung** vergleicht deine letzten 12 Wochen mit dem, was für dein Alter üblich und empfohlen ist (**Umfang**, **Regelmäßigkeit**, **Intensität**, zusammen „51 von 100“, mit Trend). Dafür braucht die App dein **Geburtsjahr** (nur das Jahr; es bleibt auf dem Handy und kommt in keine Diashow und keinen Export) und für die Intensität deinen **Maximalpuls**. **So wird gerechnet** klappt die Erklärung auf. Es ist eine Orientierung, **keine medizinische Aussage**. Auf Start erscheint sie nur, wenn du sie unter **Persönliches und Startseite** einschaltest.
+Am Ende der **Auswertung** steht die **Fitness-Einordnung**; sie vergleicht deine letzten 12 Wochen mit dem, was für dein Alter üblich und empfohlen ist (**Umfang**, **Regelmäßigkeit**, **Intensität**, zusammen „51 von 100“, mit Trend). Dafür braucht die App dein **Geburtsjahr** (nur das Jahr; es bleibt auf dem Handy und kommt in keine Diashow und keinen Export) und für die Intensität deinen **Maximalpuls**. **So wird gerechnet** klappt die Erklärung auf. Es ist eine Orientierung, **keine medizinische Aussage**. Auf Start erscheint sie nur, wenn du sie unter **Persönliches und Startseite** einschaltest.
 
 ![Fitness](handbuch/bilder/statistik-fitness.png)
+
+### Kalender
+
+Ein Jahreskalender: Jeder Tag mit Tour ist eingefärbt – je dunkler, desto weiter. Ein Tipp auf einen Tag zeigt die Touren.
+
+![Kalender](handbuch/bilder/statistik-kalender.png)
 
 ### Statistik-Gruppen und Favoriten-Sportarten
 
@@ -933,7 +958,7 @@ Jede Sportart steht in der Statistik für sich. Unter **Einstellungen → Sporta
 
 ### Jahresrückblick
 
-**Mehr → Jahresrückblick** (im Dezember und Januar auch groß auf Start) zeigt dein Tourenjahr: Strecke, Touren, Aufstieg, Dauer und aktive Tage, den Vergleich **Gegenüber** dem Vorjahr, den Anteil je Sportart, **Höhepunkte** (längste Tour, höchster Punkt, längste Serie, aktivster Monat, schönste Tour nach deinen Sternen), **Monate im Vergleich** und die Fotos des Jahres. Oben wählst du das Jahr. Unten kannst du das Jahr **Als Bild teilen** (ohne Tournamen und Orte) oder **Als PDF exportieren** ([Kapitel 15](#k15)).
+**Mehr → Statistik → Übersicht → Jahresrückblick** (im Dezember und Januar auch groß auf Start, die Adresse `#/jahr` bleibt) zeigt dein Tourenjahr: Strecke, Touren, Aufstieg, Dauer und aktive Tage, den Vergleich **Gegenüber** dem Vorjahr, den Anteil je Sportart, **Höhepunkte** (längste Tour, höchster Punkt, längste Serie, aktivster Monat, schönste Tour nach deinen Sternen), **Monate im Vergleich** und die Fotos des Jahres. Oben wählst du das Jahr. Unten kannst du das Jahr **Als Bild teilen** (ohne Tournamen und Orte) oder **Als PDF exportieren** ([Kapitel 15](#k15)).
 
 ![Jahresrückblick](handbuch/bilder/jahr.png)
 
@@ -1162,7 +1187,7 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 
 ### Touren und Import
 
-**Die Tour wurde beim Import übersprungen.** Sieh unter **Touren importieren → Aufräumen → Beim Import übersprungen** nach: Dort steht der Grund („schon vorhanden als …“ oder „früher gelöscht“). Eine Tour, die du gelöscht hast, holt die App aus Komoot, Strava, Zepp und Meine Touren nicht wieder; sie lässt sich nur aus einer Sicherung zurückholen oder als **Datei** importieren.
+**Die Tour wurde beim Import übersprungen.** Sieh unter **Mehr → Aufräumen → Beim Import übersprungen** nach: Dort steht der Grund („schon vorhanden als …“ oder „früher gelöscht“). Eine Tour, die du gelöscht hast, holt die App aus Komoot, Strava, Zepp und Meine Touren nicht wieder; sie lässt sich nur aus einer Sicherung zurückholen oder als **Datei** importieren.
 
 **Dieselbe Strecke steht mehrfach in der Liste (oder gar nicht gebündelt).** Gleiche Strecken (mindestens 90 % Deckung in beide Richtungen) bündelt die Liste zu einer Zeile; schalte es unter **Filter → Wiederholungen bündeln** ein oder aus. Steht „(1 weitere nicht in der Liste)“ dabei, verbirgt eine Suche oder ein Filter eine Tour dieser Strecke – **Suche und Filter zurücksetzen** zeigt sie. Ein Teilstück oder eine deutlich längere Tour zählt nicht als dieselbe Strecke ([Kapitel 6](#strecken)). Mehrfach gemachte Touren sind keine „möglichen doppelten Touren“; die sind dieselbe Tour mehrfach vorhanden.
 
@@ -1170,7 +1195,7 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 
 **Ein Wanderführer steht doppelt da.** Auf der Seite **Wanderführer** weist ein Hinweis darauf; **Bücher zusammenführen …** zeigt vorher, was passiert, und lässt sich mit **Rückgängig** zurücknehmen ([Kapitel 9](#k9)).
 
-**Eine Tour liegt doppelt vor.** **Mehr → Touren importieren → Aufräumen → Doppelte Touren prüfen** ([Kapitel 8](#k8)).
+**Eine Tour liegt doppelt vor.** **Mehr → Aufräumen → Doppelte Touren prüfen** ([Kapitel 8](#k8)).
 
 **Der Aufstieg ist anders als bei Komoot oder auf der Uhr.** Die App rechnet den Aufstieg selbst. **Tour → Bearbeiten → Höhe korrigieren …** (Geländemodell oder Uhr) oder **Kennzahlen neu berechnen** helfen; bei Zusammenarbeit mit Meine Touren hält der Schalter **Zahlen aus Meine Touren übernehmen** beide Apps gleich.
 
@@ -1186,7 +1211,7 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 
 **Ein Video lässt sich nicht abspielen.** Es ist vermutlich HEVC. Wähle **In Video-App öffnen** oder **Umwandeln (HEVC → H.264)**.
 
-**Fotos sind doppelt.** **Mehr → Foto-Quellen → Doppelte Fotos prüfen** ([Kapitel 12](#k12)).
+**Fotos sind doppelt.** **Mehr → Aufräumen → Doppelte Fotos prüfen** ([Kapitel 12](#k12)).
 
 ### Sicherung und Updates
 
@@ -1376,3 +1401,4 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.39.0** | Gesichtssuche mit Google ML Kit statt des alten Android-Gesichtsfinders: weniger Falschtreffer in Landschaft, mehr kleine und seitliche Gesichter; ältere Ergebnisse werden einmal neu gesucht |
 | **2.41.0** | Kommentar zum Foto: ein Kommentar je Foto (bis 500 Zeichen) in der Vollbild-Ansicht und der Erzählung, speichert beim Weiterblättern und Schließen, Löschen mit Rückfrage; alte Kommentar-Listen werden übernommen |
 | **2.43.0** | Oberfläche aufgeräumt (Paket 1): Startseite mit höchstens einem Hinweiskasten und ohne doppelte Jahreszahlen, „Aufzeichnung starten“ nur im Willkommen; Tourseite mit den drei Wegen Ansehen, Bearbeiten, Teilen & Export statt des Menüs „⋮“, Sterne und Notiz kompakt; Aufzeichnen vor dem Start mit zwei Zeilen „Route: …“ und „Karte vorladen“ |
+| **2.44.0** | Oberfläche aufgeräumt (Paket 2): eine Seite **Planen** (Knopf „Neue Tour planen“ und die Liste der geplanten Touren) statt zwei; Statistik mit vier Reitern (Übersicht mit Vergleich und Ziele, Bestwerte, Auswertung mit Fitness, Kalender), Jahresrückblick als Knopf in der Übersicht; eine Seite **Aufräumen** (Mehr → Daten) für doppelte Touren und Fotos, beim Import Übersprungenes und Videos umwandeln |

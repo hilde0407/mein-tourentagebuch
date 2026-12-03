@@ -1,6 +1,6 @@
 'use strict';
 /* zeilen: wie viele Touren die Liste gerade zeigt (2.24.0: zuerst 100, dann „Weitere Touren anzeigen“; bleibt beim Zurückkehren aus einer Tour erhalten) */
-const TourUI = { filter: { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' }, zeilen: 100, SCHRITT: 100, offen: new Set() };
+const TourUI = { filter: { q: '', sport: '', fav: false, mehrfach: false, year: '', region: '', stars: '', sort: '' }, zeilen: 100, SCHRITT: 100, offen: new Set() };
 /* 2.31.0: Wiederholungen bündeln. TourUI.offen: welche Bündel aufgeklappt sind (Kennung der neuesten Tour der Strecke; bleibt beim Neuaufbau und beim Zurückkehren erhalten).
    Der Schalter „Wiederholungen bündeln“ steht im Filter-Blatt, gespeichert als Einstellung `tourBuendeln` (Vorgabe an). */
 TourUI.buendeln = () => Set_.get('tourBuendeln') !== false;
@@ -182,7 +182,7 @@ Views['/'] = async root => {
     chips.innerHTML = '';
     const chip = (label, on, fn) => chips.append(UI.chip(label, on, fn));
     chip('★ Lieblingstouren', F_.fav, () => { F_.fav = !F_.fav; draw(); });      // 2.20.0: „Favoriten“ heißen nur noch die Favoriten-Sportarten
-    chip('Geplant', F_.planned, () => { F_.planned = !F_.planned; draw(); });
+    chips.append(h('a', { class: 'chip', id: 'f-geplant', href: '#/geplant', 'aria-label': 'Geplant – Seite „Planen“ öffnen' }, 'Geplant ›'));      // 2.44.0: kein Filter mehr, sondern der Weg zur Seite „Planen“ (geplante Touren stehen nur dort)
     if (malN.size || F_.mehrfach) chips.append(mehrChip());      // 2.29.0: erscheint, sobald es eine mehrfach gemachte Strecke gibt
     // 2.19.1: dieselbe Auswahl wie auf der Karte (StatGruppen.chipAuswahl): „Alle Sportarten“, Statistik-Gruppen, dann Sportarten mit Touren nach Kategorien, mit Farbpunkt
     const grS = StatGruppen.aktuell();
@@ -192,7 +192,7 @@ Views['/'] = async root => {
     fbtn.innerHTML = Ico.svg('filter') + '<span>Filter</span>' + (nf ? '<i>' + nf + '</i>' : '');
     fbtn.setAttribute('aria-label', nf ? 'Filter, ' + nf + ' gesetzt' : 'Filter');
     const ql = F_.q.trim().toLowerCase();
-    const ts = all.filter(t => (F_.planned ? t.status === 'planned' : t.status !== 'planned') && StatGruppen.passt(F_.sport, t.sport, grS) && (!F_.fav || t.fav) && (!F_.mehrfach || malN.has(t.id))
+    const ts = all.filter(t => t.status !== 'planned' && StatGruppen.passt(F_.sport, t.sport, grS) && (!F_.fav || t.fav) && (!F_.mehrfach || malN.has(t.id))
       && (!F_.year || String(new Date(t.start).getFullYear()) === String(F_.year)) && (!F_.region || Reisen.regionOf(t, cells) === F_.region) && (!F_.stars || Abgleich.sterne(t) >= +F_.stars) && (!ql || (t.name + ' ' + (t.note || '') + ' ' + Sports.label(t.sport)).toLowerCase().includes(ql)));
     sichtbar = new Set(ts.map(t => t.id));      // 2.32.0
     list.innerHTML = '';
@@ -209,11 +209,10 @@ Views['/'] = async root => {
       sum.textContent += (sum.textContent ? ' · ' : '') + 'Häufigkeit wird berechnet …';
     }
     if (!ts.length) {
-      if (!all.length) list.append(welcomeHero());
-      else if (F_.mehrfach && !ql && !F_.sport && !F_.fav && !F_.planned && !nf) list.append(UI.empty({ icon: 'loop', title: 'Noch keine Strecke mehrfach gelaufen', text: 'Sobald du eine Strecke zum zweiten Mal gehst oder fährst, erscheint sie hier.', actions: [h('button', { class: 'btn', id: 'mehr-reset', onclick: () => { F_.mehrfach = false; draw(); } }, 'Filter zurücksetzen')] }));
-      else if (F_.planned && !ql && !F_.sport && !F_.fav && !nf) list.append(UI.empty({ icon: 'route', title: 'Noch keine geplante Tour', text: 'Zeichne eine Route auf der Karte. Sie lässt sich später mit Ansagen nachgehen.', actions: [h('a', { class: 'btn pri', href: '#/plan' }, 'Tour planen')] }));
+      if (!all.some(t => t.status !== 'planned')) list.append(welcomeHero());      // 2.44.0: nur geplante Touren zählen hier nicht
+      else if (F_.mehrfach && !ql && !F_.sport && !F_.fav && !nf) list.append(UI.empty({ icon: 'loop', title: 'Noch keine Strecke mehrfach gelaufen', text: 'Sobald du eine Strecke zum zweiten Mal gehst oder fährst, erscheint sie hier.', actions: [h('button', { class: 'btn', id: 'mehr-reset', onclick: () => { F_.mehrfach = false; draw(); } }, 'Filter zurücksetzen')] }));
       else list.append(UI.empty({ icon: 'search', title: 'Keine Tour gefunden', text: 'Zu dieser Suche und diesen Filtern passt keine Tour.',
-        actions: [h('button', { class: 'btn', onclick: () => { Object.assign(F_, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' }); q.value = ''; yearSel.value = ''; regSel.value = ''; starSel.value = ''; sortSel.value = ''; draw(); } }, 'Suche und Filter zurücksetzen')] }));
+        actions: [h('button', { class: 'btn', onclick: () => { Object.assign(F_, { q: '', sport: '', fav: false, mehrfach: false, year: '', region: '', stars: '', sort: '' }); q.value = ''; yearSel.value = ''; regSel.value = ''; starSel.value = ''; sortSel.value = ''; draw(); } }, 'Suche und Filter zurücksetzen')] }));
       return;
     }
     // 2.31.0: Touren einer Strecke, die in dieser Liste mindestens zweimal sichtbar sind, stehen als ein Bündel da (Zahlen der neuesten Tour, aufklappbar)
@@ -237,10 +236,7 @@ Views['/'] = async root => {
         if (kopf) { const mt = alleTouren(g.ts); list.append(h('h3', { class: 'month' }, g.mo, h('small', null, (mt.length === 1 ? '1 Tour' : mt.length + ' Touren') + ' · ' + F.km(mt.reduce((a, x) => a + x.dist, 0))))); }
         if (e.bundle) { list.append(buendelZeile(e.bundle)); continue; }
         const zeile = UI.tourRow(t, { io, photos: pc[t.id], stage: stageOf[t.id], mal: malN.get(t.id), malHid: fehlen(t) });
-        /* 2.24.3: geplante Touren lassen sich auch aus der Liste löschen (gleiche Rückfrage und Meldung wie auf der Tourseite) */
-        if (t.status !== 'planned') list.append(zeile);
-        else list.append(h('div', { class: 'trow', 'data-id': t.id }, zeile,
-          h('button', { class: 'ico trow-del', 'aria-label': 'Geplante Tour „' + t.name + '“ löschen', title: 'Löschen', html: Ico.svg('trash'), onclick: async () => { if (await TourUI.loeschen(t)) { Tours.invalidate(); Nav.render(); } } })));
+        list.append(zeile);      // 2.44.0: geplante Touren stehen nicht mehr in dieser Liste, sondern auf der Seite „Planen“ (dort auch Löschen)
       }
       TourUI.zeilen = Math.max(TourUI.zeilen, gezeigt);
       if (gezeigt < items.length) { moreBtn.textContent = 'Weitere Touren anzeigen (' + restTouren(gezeigt) + ')'; list.append(moreBtn); }

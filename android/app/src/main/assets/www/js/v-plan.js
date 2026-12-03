@@ -96,7 +96,7 @@ Views['/plan'] = async (root, [editId]) => {
       h('button', { class: 'btn sm', onclick: exportGpx }, '📤 Als GPX exportieren')),
     h('div', { class: 'row' }, h('button', { class: 'btn pri grow', onclick: save }, editing ? 'Änderungen speichern' : 'Tour speichern'), h('button', { class: 'btn grow', onclick: saveAndGo }, '● Speichern & starten')),
     // 2.24.1: eine geplante Tour lässt sich auch hier löschen – gleicher Knopf, gleiche Rückfrage wie in der Tourseite (Bearbeiten → „Tour löschen …“)
-    ...(editing ? [h('div', { class: 'row', style: { marginTop: '18px' } }, h('button', { class: 'btn danger grow', id: 'plan-del', onclick: async () => { if (await TourUI.loeschen(editing)) { gesichert = stand(); Nav.sperre = null; Nav.go('/'); } } }, '🗑️ Tour löschen …'))] : []));      // (nicht append(null): das schreibt „null“ auf die Seite, 2.24.0 H1)
+    ...(editing ? [h('div', { class: 'row', style: { marginTop: '18px' } }, h('button', { class: 'btn danger grow', id: 'plan-del', onclick: async () => { if (await TourUI.loeschen(editing)) { gesichert = stand(); Nav.sperre = null; Nav.go('/geplant'); } } }, '🗑️ Tour löschen …'))] : []));      // (nicht append(null): das schreibt „null“ auf die Seite, 2.24.0 H1)
   void chips; void profileName;
 
   async function pointsOrWarn() { const p = allPts(); if (p.length < 2) { toast('Bitte mindestens zwei Punkte setzen.'); return null; } return p; }
