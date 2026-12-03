@@ -184,8 +184,11 @@ def szenen(pg, nur):
     rollen(pg, 520); S("tour-mitte")
     rollen(pg, 1100); S("tour-unten")
     rollen(pg, 0)
-    pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("tour-menue")
-    pg.evaluate("document.querySelector('.sheet').scrollTop = 600"); pg.wait_for_timeout(300); S("tour-menue2"); sheet_zu(pg)
+    # 2.43.0: drei Wege statt des Menüs „⋮“ – „Bearbeiten“ und „Teilen & Export“ als Bilder, „Ansehen“ und das Blatt „Höhe korrigieren“ dazu
+    pg.click("#tw-bearbeiten"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); S("tour-menue"); sheet_zu(pg)
+    pg.click("#tw-teilen"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); S("tour-menue2"); sheet_zu(pg)
+    pg.click("#tw-ansehen"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); S("tour-ansehen"); sheet_zu(pg)
+    pg.click("#tw-bearbeiten"); pg.click("#tw-hoehe"); pg.wait_for_selector("#ele-dem"); pg.wait_for_timeout(500); S("tour-hoehe"); sheet_zu(pg)
 
     def szene(f):
         try: f()
@@ -223,11 +226,13 @@ def szenen(pg, nur):
     # ---- 4. Aufzeichnen ----
     def aufzeichnen():
         go(pg, "#/rec", ".bigstart", 800); S("aufzeichnen")
-        rollen(pg, 700); S("aufzeichnen-unten"); rollen(pg, 0)
+        rollen(pg, 700); S("aufzeichnen-unten"); rollen(pg, 0)      # 2.43.0: die Seite ist kurz – das Bild zeigt ihr Ende mit „Außerdem“
+        pg.click("#rec-karte"); pg.wait_for_selector("#rec-vorladen"); pg.wait_for_timeout(500); S("aufzeichnen-karte"); sheet_zu(pg)
         pg.click("#rec-mehr"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(400); S("aufzeichnen-sportarten"); sheet_zu(pg)
         t = tour_id(pg, "Seenrunde")
         pg.evaluate("async id => { const t = (await DB.all('tours')).find(x => x.id === id); startWith(t, await Tours.points(id)); }", t)
-        pg.wait_for_selector("#rroutesel", timeout=8000); pg.wait_for_timeout(800); S("aufzeichnen-route")
+        pg.wait_for_selector("#rec-route[data-route='1']", timeout=8000); pg.wait_for_timeout(500); S("aufzeichnen-route-zeile")      # 2.43.0: Zeile „Route: Name · km“, der Rest im Blatt
+        pg.click("#rec-route"); pg.wait_for_selector("#rroutesel", timeout=8000); pg.wait_for_timeout(800); S("aufzeichnen-route"); sheet_zu(pg)
         # laufende Aufzeichnung
         pg.evaluate("""() => { const o = MTApp.points; MTApp.points = () => JSON.stringify(Array.from({ length: 40 }, (_, i) => [47.5 + i * 0.0004 + 0.0006 * Math.sin(i / 4), 10.3 + i * 0.0006])); }""")
         pg.click(".bigstart"); pg.wait_for_selector(".bigtime"); pg.wait_for_timeout(500)
@@ -278,7 +283,7 @@ def szenen(pg, nur):
         pg.click("button.fu-t.open >> nth=0"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(1500); S("fuehrer-buchtour"); sheet_zu(pg)
         t = tour_id(pg, "Rundweg")
         go(pg, "#/tour/" + t, ".tourp", 2000); rollen(pg, 420); S("tour-buch")
-        rollen(pg, 0); pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("tour-menue-buch"); sheet_zu(pg)
+        rollen(pg, 0); pg.click("#tw-bearbeiten"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); S("tour-menue-buch"); sheet_zu(pg)
         go(pg, "#/fuehrer", ".fu-book", 800)
         pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
         zeige(pg, "#fu-namen"); pg.wait_for_timeout(300); S("fuehrer-namen-banner")
@@ -404,6 +409,7 @@ def szenen(pg, nur):
         pg.evaluate("""async () => { const t = (await DB.all('tours')).find(x => x.name.startsWith('Gipfelrunde Musterkopf')); const trk = await DB.get('tracks', t.id);
           const id = 'dupkomoot0001'; const c = Object.assign({}, t, { id, name: 'Gipfelrunde Musterkopf (Komoot)', src: 'komoot', srcId: 'komoot:123456', created: Date.now(), start: t.start + 90000, abdruck: [], stars: 0 });
           delete c.stars; await DB.put('tours', c); await DB.put('tracks', Object.assign({}, trk, { id })); Tours.invalidate(); }""")
+        pg.evaluate("DB.kvSet('backupSnooze', Date.now() + 7 * 86400000)")      # 2.43.0: nur ein Hinweis gleichzeitig – die Sicherung steht im Rang davor
         go(pg, "#/start", "#hero", 1500); zeige(pg, "#dupnote", "center"); S("start-doppelt")
         go(pg, "#/import", ".list", 1200); zeige(pg, "#imp-dup", "center"); S("import-aufraeumen")
         go(pg, "#/doppelt", ".dup", 1500); S("doppelt")
@@ -451,7 +457,7 @@ def szenen(pg, nur):
         pg.click("#imp-mt"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("import-mt-sheet"); sheet_zu(pg)
         t = tour_id(pg, "Rundweg")
         go(pg, "#/tour/" + t, ".tourp", 2000)
-        pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); pg.evaluate("document.querySelector('.sheet').scrollTop = 99999"); pg.wait_for_timeout(300); S("tour-menue-mt"); sheet_zu(pg)
+        pg.click("#tw-teilen"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); pg.evaluate("document.querySelector('.sheet').scrollTop = 99999"); pg.wait_for_timeout(300); S("tour-menue-mt"); sheet_zu(pg)
         go(pg, "#/fuehrer", ".fu-book", 1200); zeige(pg, "#fu-xfer", "center"); S("fuehrer-mt")
         go(pg, "#/mehr", "#m-settings", 800); S("mehr-mt")
         pg.evaluate("""async () => { Set_.v.mtAktiv = false; await Set_.set('mtWahl', 'nein'); await DB.del('kv', 'mt'); }""")

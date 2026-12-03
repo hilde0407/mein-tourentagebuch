@@ -221,7 +221,7 @@ Views['/reisen'] = async root => {
       body.append(h('details', null, h('summary', null, 'Erkennung anpassen'), num('days', 'Mindestzahl Tage einer Reise', 2)));
     } else {
       const m = Reisen.tags(all), list = [...m.entries()].map(([g, ts]) => [g, Reisen.sum(ts.slice().sort((a, b) => a.start - b.start))]).sort((a, b) => b[1].last - a[1].last);
-      body.append(h('p', { class: 'muted small' }, 'Alben entstehen aus Schlagwörtern, die du einer Tour gibst (Tour öffnen → ⋮ → „Schlagwörter & Alben …“).'));
+      body.append(h('p', { class: 'muted small' }, 'Alben entstehen aus Schlagwörtern, die du einer Tour gibst (Tour öffnen → Bearbeiten → „Schlagwörter & Alben …“).'));
       if (!list.length) body.append(UI.empty({ icon: 'tag', title: 'Noch keine Alben', text: 'Gib einer Tour ein Schlagwort – alle Touren mit demselben Schlagwort bilden ein Album.' }));
       body.append(h('div', { class: 'list' }, list.map(([g, r]) => h('a', { class: 'li', href: '#/album/' + encodeURIComponent(g) },
         Reisen.icon(r, '🏷️'), h('span', { class: 'li-t' }, h('b', null, g), h('small', null, `${anz(r.tours.length, 'Tour', 'Touren')} · ${F.km(r.km)} · ${Reisen.range(r.first, r.last)}`))))));

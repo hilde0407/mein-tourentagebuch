@@ -2,14 +2,20 @@
 /* Startseite: die letzte Tour groß, die drei Hauptaktionen, das laufende Jahr, die letzten Touren.
    Die Seite besteht aus Bausteinen. Ein weiterer Baustein (Ziele, Serie, Fitness …) wird so angemeldet:
      Home.add('serie', 30, async ctx => UI.section('Serie', …));      // ctx: { all, now, year }
-   Die Zahl bestimmt die Reihenfolge (Aufmacher 0, Aktionen 10, Dieses Jahr 20, Letzte Touren 40, An diesem Tag 50).
-   Gibt ein Baustein null zurück, erscheint er nicht. */
+   Die Zahl bestimmt die Reihenfolge (Aufmacher 0, Hinweis 5, Aktionen 10, Dieses Jahr 20, Letzte Touren 40, An diesem Tag 50).
+   Gibt ein Baustein null zurück, erscheint er nicht.
+   2.43.0: Hinweiskästen (Aufzeichnung, Update, Sicherung, mögliche Doppelte, Neuberechnung, Frage zu Meine Touren) melden sich mit Home.hinweis an –
+   unter dem Aufmacher steht immer höchstens EINER, nach fester Rangfolge (docs/LEITFADEN-BEGRIFFE.md, Abschnitt 4: „Startseite: höchstens ein Hinweiskasten“). */
 const Home = {
   blocks: [],
   /** meta (optional): {label, sub, def} macht den Baustein in den Einstellungen („Startseite“) ein- und ausschaltbar; def = Vorgabe (an oder aus). */
   add(id, order, fn, meta) { Home.blocks = Home.blocks.filter(b => b.id !== id); Home.blocks.push({ id, order, fn, meta }); Home.blocks.sort((a, b) => a.order - b.order); },
   /** Zeigt die Startseite diesen Baustein? Bausteine ohne meta immer. */
   shown(b) { if (!b.meta) return true; const v = (Set_.get('homeShow') || {})[b.id]; return v == null ? !!b.meta.def : !!v; },
+  /** 2.43.0: Hinweiskasten anmelden. rang: kleiner = wichtiger (10 Aufzeichnung, 20 Update, 30 Sicherung, 40 mögliche doppelte Touren, 50 Neuberechnung, 60 Frage zu Meine Touren).
+      fn(ctx) liefert den Kasten oder null. Gezeigt wird nur der erste, der etwas liefert; ist er erledigt oder weggetippt (der Kasten nimmt sich selbst von der Seite), rückt der nächste nach. */
+  hinweise: [],
+  hinweis(id, rang, fn) { Home.hinweise = Home.hinweise.filter(x => x.id !== id); Home.hinweise.push({ id, rang, fn }); Home.hinweise.sort((x, y) => x.rang - y.rang); },
 
   /** Läuft gerade eine Aufzeichnung (oder ist sie pausiert)? */
   live() { try { const st = window.MTApp ? JSON.parse(MTApp.status()) : {}; return (st.state === 'recording' || st.state === 'paused') && !AufnahmeCalc.unterbrochen(st); } catch (e) { return false; } },
@@ -62,18 +68,47 @@ Home.add('hero', 0, async ({ all }) => {
   return hero;
 });
 
-/* ---- 2.12.0: Unterbrochene Aufzeichnung – deutlicher Hinweis gleich unter dem Aufmacher (Fortsetzen / Als Tour speichern / Verwerfen) ---- */
-Home.add('recrescue', 5, async () => {
-  const st = RecRescue.status();
-  return st && AufnahmeCalc.unterbrochen(st) ? RecRescue.box(st) : null;
+/* ---- 2.43.0: Der eine Hinweiskasten gleich unter dem Aufmacher. Rangfolge: Aufzeichnung (unterbrochen / noch nicht gespeichert) > Update > Sicherung >
+   mögliche doppelte Touren > Hinweis nach der Neuberechnung > Frage zu Meine Touren. Der nächste erscheint, sobald der gezeigte erledigt oder weggetippt ist. ---- */
+Home.add('hinweis', 5, async ctx => {
+  const wrap = h('div', { id: 'home-hinweis' });
+  let laeuft = false;
+  const fuelle = async () => {
+    if (laeuft) return; laeuft = true;
+    try {
+      delete wrap.dataset.hinweis;
+      for (const hw of Home.hinweise) {
+        let el = null;
+        try { el = await hw.fn(ctx); } catch (e) { console.error('Hinweis ' + hw.id, e); }      // ein kaputter Hinweis verdeckt nicht die folgenden
+        if (el) { wrap.dataset.hinweis = hw.id; wrap.append(el); return; }
+      }
+    } finally { laeuft = false; }
+  };
+  await fuelle();
+  if (!wrap.firstChild) return null;
+  new MutationObserver(() => { if (wrap.isConnected && !wrap.firstChild) fuelle(); }).observe(wrap, { childList: true });
+  return wrap;
 });
 
-/* ---- Die drei Hauptaktionen ---- */
+/* ---- 2.12.0: Unterbrochene Aufzeichnung – deutlicher Hinweis gleich unter dem Aufmacher (Fortsetzen / Als Tour speichern / Verwerfen).
+   2.43.0: dazu die beendete, noch nicht gespeicherte Aufzeichnung (bisher nur unter „Aufzeichnen“ zu sehen) – beides vor allen anderen Hinweisen. ---- */
+Home.hinweis('aufzeichnung', 10, async () => {
+  const st = RecRescue.status();
+  if (!st) return null;
+  if (AufnahmeCalc.unterbrochen(st)) return RecRescue.box(st);
+  if (st.state === 'finished' || (st.unsent && st.state === 'idle')) return UI.banner([h('b', null, 'Aufzeichnung noch nicht gespeichert'),
+    h('div', { class: 'muted small' }, 'Eine beendete Aufzeichnung liegt noch auf dem Handy. Speichere sie als Tour oder verwirf sie.')],
+    [h('a', { class: 'btn sm pri', id: 'recoffen-go', href: '#/rec' }, 'Aufzeichnung öffnen')], { id: 'recoffen' });
+  return null;
+});
+
+/* ---- Die Hauptaktionen. 2.43.0: Der gelbe Knopf „Aufzeichnung starten“ steht nur noch im Leerzustand (welcomeHero) – mit Touren sitzt der gelbe
+   Aufzeichnen-Knopf direkt darunter in der unteren Leiste. Läuft eine Aufzeichnung, bleibt das rote Schild „Aufzeichnung läuft – öffnen“. ---- */
 Home.add('actions', 10, async () => {
   const qs = await Import.Alles.quellen().catch(() => []);      // „Alles abgleichen“ nur, wenn mindestens eine Quelle verbunden ist – als ruhige Zweitaktion, ohne Gelb
   const last = qs.length ? await DB.kvGet('abgleich', null) : null;
   return h('div', { class: 'home-acts' },
-    Home.live() ? UI.sign('Aufzeichnung läuft – öffnen', { href: '#/rec', id: 'startrec', cls: 'live' }) : UI.sign('Aufzeichnung starten', { href: '#/rec', id: 'startrec' }),
+    Home.live() ? UI.sign('Aufzeichnung läuft – öffnen', { href: '#/rec', id: 'startrec', cls: 'live' }) : null,
     h('div', { class: 'acts' },
       h('a', { class: 'btn', id: 'startplan', href: '#/plan', html: Ico.svg('route') + '<span>Tour planen</span>' }),
       h('a', { class: 'btn', id: 'startimport', href: '#/import', html: Ico.svg('download') + '<span>Touren importieren</span>' })),
@@ -81,11 +116,11 @@ Home.add('actions', 10, async () => {
       h('small', { class: 'muted', id: 'lastsync' }, Abgleich.zeile(last) || 'Noch nicht abgeglichen')) : null);
 });
 
-/* ---- 2.15.0: ruhige Frage „Nutzt du auch Meine Touren?“ – solange nicht entschieden (keine Blockade, jederzeit änderbar) ---- */
-Home.add('mtfrage', 8, async () => MT.frageBox());
+/* ---- 2.15.0: ruhige Frage „Nutzt du auch Meine Touren?“ – solange nicht entschieden (keine Blockade, jederzeit änderbar); 2.43.0: letzter Rang der Hinweise ---- */
+Home.hinweis('mtfrage', 60, async () => MT.frageBox());
 
 /* ---- Einmaliger Hinweis nach der Neuberechnung (Version 2.0.1) ---- */
-Home.add('calcnote', 11, async () => {
+Home.hinweis('calcnote', 50, async () => {
   const n = await DB.kvGet('calcNote', null);
   if (!n) return null;
   const parts = [];
@@ -100,7 +135,7 @@ Home.add('calcnote', 11, async () => {
 
 /* ---- Sicherungs-Erinnerung: ruhiger Hinweis, wenn es Touren gibt und die letzte Sicherung zu alt ist (Schwelle in den Einstellungen) ---- */
 /* 2.10.0: Touren (.mtl) und Fotos/Videos (Medien-Sicherung der Hülle) getrennt gezählt; gezeigt wird nur eine Zeile, die ältere (SicherungCalc.erinnerung). */
-Home.add('backup', 12, async ({ all, now }) => {
+Home.hinweis('backup', 30, async ({ all, now }) => {
   const tage = Set_.get('backupDays');
   const m = +tage > 0 ? await Medien.status() : null;
   const r = SicherungCalc.erinnerung({ touren: all.length, letzteTouren: await DB.kvGet('lastBackup', null), medienNeu: m ? m.neu : 0, medienBytes: m ? m.neuBytes : 0,
@@ -159,7 +194,10 @@ Home.add('year', 20, async ({ all, now, year: yr }) => {
   };
   mine = Ziele.fuerJahr(await Goals.list(), yr, yr).sort((a, b) => (a.period === 'week') - (b.period === 'week'));
   draw();
-  return UI.section('Dieses Jahr', [chips, box, goalBox], { cls: 'year', id: 'year', link: '#/stats', linkText: 'Statistik' });
+  // 2.43.0: Im Dezember (und im Januar, solange das Vorjahr leer ist) führt der Knopf von hier zum Jahresrückblick – die Zahlen stehen nur einmal da (kein zweiter Block „Dein Jahr …“).
+  const jv = Jahr.vorschlag(all, now), jb = Home.blocks.find(b => b.id === 'jahr');
+  const rueck = jv.hervor && jv.year === yr && (!jb || Home.shown(jb)) ? h('a', { class: 'btn jahr-knopf', id: 'jahr-hoch', href: '#/jahr/' + yr }, 'Jahresrückblick ansehen') : null;
+  return UI.section('Dieses Jahr', [chips, box, goalBox, rueck], { cls: 'year', id: 'year', link: '#/stats', linkText: 'Statistik' });
 }, { label: 'Dieses Jahr und Ziele', sub: 'Strecke, Touren, Aufstieg, Monate, Ziele', def: true });
 
 /* ---- Wochen-Serie: Wochen in Folge mit mindestens einer Tour (standardmäßig aus; einschaltbar unter Einstellungen → Persönliches und Startseite → Startseite) ---- */

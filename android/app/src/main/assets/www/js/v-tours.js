@@ -292,10 +292,10 @@ Views['/tour'] = async (root, [id]) => {
   const mapEl = h('div', { class: 'map tmap under' });
   const body = h('div', { class: 'tourp' });
   const title = h('h1', null, t.name);
-  // Die Knöpfe schweben auf der Karte; der Titel steht darunter auf dem Papier
+  // Zurück und Lieblingstour schweben auf der Karte; der Titel steht darunter auf dem Papier.
+  // 2.43.0: Das Sammelmenü „⋮“ gibt es nicht mehr – alle Aktionen liegen hinter den drei Knöpfen unter dem Titel: Ansehen, Bearbeiten, Teilen & Export (wie in Meine Touren).
   root.append(h('header', { class: 'top over' }, h('button', { class: 'ico', 'aria-label': 'Zurück', onclick: () => Nav.back() }, '←'), h('span', { class: 'sp' }),
-    h('button', { class: 'ico', 'aria-label': 'Lieblingstour', 'aria-pressed': t.fav ? 'true' : 'false', onclick: async e => { t.fav = !t.fav; await Tours.save(t); fav.textContent = t.fav ? '★' : '☆'; e.currentTarget.setAttribute('aria-pressed', t.fav ? 'true' : 'false'); toast(t.fav ? 'Als Lieblingstour gemerkt' : 'Keine Lieblingstour mehr'); } }, h('span', { id: 'fav' }, t.fav ? '★' : '☆')),
-    h('button', { class: 'ico', 'aria-label': 'Aktionen', onclick: actions }, '⋮')), mapEl, body);
+    h('button', { class: 'ico', 'aria-label': 'Lieblingstour', 'aria-pressed': t.fav ? 'true' : 'false', onclick: async e => { t.fav = !t.fav; await Tours.save(t); fav.textContent = t.fav ? '★' : '☆'; e.currentTarget.setAttribute('aria-pressed', t.fav ? 'true' : 'false'); toast(t.fav ? 'Als Lieblingstour gemerkt' : 'Keine Lieblingstour mehr'); } }, h('span', { id: 'fav' }, t.fav ? '★' : '☆'))), mapEl, body);
   const fav = $('#fav');
   let buchTreffer = [];      // 2.27.0: Buchtouren, denen diese Tour folgt (höchstens zwei)
   async function rename() { const n = await askText('Name der Tour', 'Name', t.name, 'Speichern'); if (n == null || !n.trim()) return; const r = OrdnerCalc.pruefeTour(n); if (r.fehler) { toastFehler('Umbenennen', r.fehler); return; } t.name = r.name; await Tours.save(t); title.textContent = t.name; }      // 2.25.0: gleiche Prüfung wie auf der Seite „Geplante Touren“ (Länge)
@@ -323,20 +323,67 @@ Views['/tour'] = async (root, [id]) => {
     return h('p', { class: 'muted small', id: 'mtinfo' }, o.join(' '));
   }
   /** Eigene Bewertung (2.2.0): fünf Sterne zum Antippen; derselbe Stern noch einmal nimmt sie zurück. Aus Meine Touren übernommene Sterne stehen hier ebenfalls
-      (kein zweiter Satz mehr) – bis man sie in der App von Hand ändert. Tinte statt Gelb: Gelb gehört der Hauptaktion der Seite. */
+      (kein zweiter Satz mehr) – bis man sie in der App von Hand ändert. Tinte statt Gelb: Gelb gehört der Hauptaktion der Seite.
+      2.43.0: kompakt in einer Zeile unter der Datumszeile (kleinere Sterne, Tippfläche je Stern weiter 48 px), ohne den sichtbaren Text „Noch nicht bewertet“ –
+      der Stand steht für Bildschirmleser in #ratecap (aria-live); sichtbar bleibt nur der Zusatz „aus Meine Touren“. Die Knöpfe bleiben dieselben Elemente (Fokus bleibt). */
   function rateBox() {
-    const wrap = h('div', { class: 'rate', id: 'rate', role: 'radiogroup', 'aria-label': 'Deine Bewertung' }), cap = h('small', { class: 'muted', id: 'ratecap', 'aria-live': 'polite' });
+    const wrap = h('div', { class: 'rate', id: 'rate', role: 'radiogroup', 'aria-label': 'Deine Bewertung' });
+    const cap = h('span', { class: 'vh', id: 'ratecap', 'aria-live': 'polite' }), her = h('small', { class: 'muted', id: 'ratesrc' });
+    const stars = [1, 2, 3, 4, 5].map(i => h('button', { class: 'star', role: 'radio', 'aria-label': i + (i === 1 ? ' Stern' : ' Sterne'), 'data-n': i,
+      onclick: async () => { Abgleich.sterneSetzen(t, i); await Tours.save(t); draw(); } }));
     const draw = () => {
-      const n = Abgleich.sterne(t);
-      wrap.innerHTML = '';
-      for (let i = 1; i <= 5; i++) wrap.append(h('button', { class: 'star' + (i <= n ? ' on' : ''), role: 'radio', 'aria-checked': i === n ? 'true' : 'false', 'aria-label': i + (i === 1 ? ' Stern' : ' Sterne'), 'data-n': i,
-        html: Ico.svg(i <= n ? 'star' : 'staro', 26), onclick: async () => { Abgleich.sterneSetzen(t, i); await Tours.save(t); draw(); } }));
-      cap.textContent = n ? n + ' von 5' + MTCalc.sterneZusatz(t, mtAn) : 'Noch nicht bewertet';
-      wrap.append(cap);
+      const n = Abgleich.sterne(t), zus = MTCalc.sterneZusatz(t, mtAn);
+      stars.forEach((b, k) => { const i = k + 1; b.classList.toggle('on', i <= n); b.setAttribute('aria-checked', i === n ? 'true' : 'false'); b.innerHTML = Ico.svg(i <= n ? 'star' : 'staro', 24); });
+      cap.textContent = n ? n + ' von 5' + zus : 'Noch nicht bewertet';
+      her.textContent = n ? zus.replace(/^\s*·\s*/, '') : ''; her.hidden = !her.textContent;
     };
+    wrap.append(...stars, her, cap);
     draw();
     return wrap;
   }
+  /** 2.43.0: Die drei Wege zu allen Aktionen der Tour – gleiche Wörter und Reihenfolge wie in Meine Touren. Jeder Knopf öffnet ein kurzes Blatt. */
+  function wegeBox() {
+    const k = (id, ico, text, fn) => h('button', { type: 'button', class: 'tweg', id, 'aria-haspopup': 'dialog', onclick: fn }, h('span', { class: 'tweg-i', html: Ico.svg(ico, 22) }), h('span', { class: 'tweg-t' }, text));
+    return h('div', { class: 'twege', id: 'twege', role: 'group', 'aria-label': 'Aktionen der Tour' },
+      k('tw-ansehen', 'eye', 'Ansehen', wegAnsehen), k('tw-bearbeiten', 'pencil', 'Bearbeiten', wegBearbeiten), k('tw-teilen', 'share', 'Teilen & Export', wegTeilen));
+  }
+  /** 2.43.0: Notiz zur Tour – eingeklappt eine schmale Zeile („Notiz hinzufügen“ bzw. der Anfang der Notiz, einzeilig gekürzt); Antippen klappt das Feld auf (Fokus ins Feld),
+      nochmal Antippen, „Speichern“ oder das Verlassen der Seite speichert und klappt zu. Gleiches Muster wie der Kommentar zum Foto (KommentarUI) und wie in Meine Touren. */
+  const Notiz = (() => {
+    const ta = h('textarea', { rows: 3, id: 'tnote', 'aria-label': 'Notiz', placeholder: 'Was war besonders an dieser Tour?' });
+    ta.value = t.note || '';
+    const txt = h('span', { class: 'tnote-t' });
+    const kopf = h('button', { type: 'button', class: 'tnote-kopf', id: 'tnote-kopf', 'aria-expanded': 'false', 'aria-controls': 'tnote-feld' },
+      h('span', { class: 'tnote-i', html: Ico.svg('note', 20) }), txt, h('span', { class: 'tnote-c', 'aria-hidden': 'true', html: Ico.svg('next', 18) }));
+    const feld = h('div', { class: 'tnote-feld', id: 'tnote-feld', hidden: true }, UI.autoHoehe(ta),
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn sm pri', id: 'tnote-save', onclick: () => zu() }, 'Speichern')));
+    const zeile = () => {
+      const kurz = String(t.note || '').replace(/\s+/g, ' ').trim(), offen = !feld.hidden;
+      txt.textContent = offen ? 'Notiz' : kurz || 'Notiz hinzufügen';
+      kopf.classList.toggle('has', !!kurz && !offen);
+      kopf.setAttribute('aria-label', offen ? 'Notiz speichern und zuklappen' : kurz ? 'Notiz ändern: ' + kurz.slice(0, 120) : 'Notiz hinzufügen');
+    };
+    /** Änderung speichern; leise = ohne Meldung (Verlassen der Seite, App in den Hintergrund). Gibt true zurück, wenn sich etwas geändert hat. */
+    const sichern = async leise => {
+      const v = ta.value;
+      if (v === (t.note || '')) return false;
+      t.note = v;
+      try { await Tours.save(t); if (!leise) toast('Notiz gespeichert'); } catch (e) { toastFehler('Notiz speichern', e); }
+      return true;
+    };
+    const auf = () => {
+      feld.hidden = false; kopf.setAttribute('aria-expanded', 'true'); zeile();
+      try { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) { /* egal */ }
+      try { feld.scrollIntoView({ block: 'nearest' }); } catch (e) { /* egal */ }
+    };
+    const zu = async () => { feld.hidden = true; kopf.setAttribute('aria-expanded', 'false'); zeile(); await sichern(); zeile(); };
+    kopf.addEventListener('click', () => { if (feld.hidden) auf(); else zu(); });
+    ta.addEventListener('change', () => { sichern().then(zeile); });      // Feld verlassen (Tastatur zu, woandershin getippt): gespeichert, bleibt offen
+    zeile();
+    return { el: h('div', { class: 'tnote', id: 'tnote-box' }, kopf, feld), sichern };
+  })();
+  const notizWeg = () => { if (document.hidden) Notiz.sichern(true); };      // App in den Hintergrund: nichts Getipptes verlieren
+  document.addEventListener('visibilitychange', notizWeg);
   // Die drei wichtigsten Zahlen groß, alles Weitere leise darunter
   const main = UI.figs([[F.km(t.dist), 'Strecke'], ['↑ ' + F.m(t.up), 'Aufstieg'], [t.dur ? F.dur(t.dur) : '–', 'Dauer']], { big: true, cls: 'tmain' });
   const more = UI.facts([['Abstieg', F.m(t.down)], ['Bewegungszeit', t.moving ? F.dur(t.moving) : '–'], ['Ø Tempo', t.moving ? F.speed(t.dist, t.moving) : '–'],
@@ -380,7 +427,6 @@ Views['/tour'] = async (root, [id]) => {
   /** 2.29.0: Gemachte Tour – wie oft habe ich diese Strecke gemacht? Ruhiger Hinweis „Diese Strecke hast du 3-mal gemacht“, Tipp öffnet die Liste aller Touren der Strecke. Ohne weitere Treffer unsichtbar. */
   const malBox = h('div', { id: 'mal-box' });
   if (t.status !== 'planned') StreckenUI.hinweis(malBox, t).catch(() => {});
-  const note = h('textarea', { rows: 3, 'aria-label': 'Notiz', placeholder: 'Was war besonders an dieser Tour?', onchange: async e => { t.note = e.target.value; await Tours.save(t); toast('Notiz gespeichert'); } }, t.note || '');
   const src = t.src && t.src !== 'file' ? (Tours.QUELLE[t.src] || t.src) : '';
   // Hilfen aus „Meine Touren“: gelaufene Tour → Rückblick bzw. Plan und Ergebnis; geplante Tour → Passt die Tour zu mir?, Notizen & Quellen
   const done = (await Tours.list()).filter(x => x.status !== 'planned' && !x.hidden), planned = t.status === 'planned';
@@ -393,17 +439,20 @@ Views['/tour'] = async (root, [id]) => {
   body.append(...[title,
     h('div', { class: 'sub' }, F.date(t.start) + (t.timed ? ' · ' + F.time(t.start) + '–' + F.time(t.end) : '') + ' · ' + Sports.label(t.sport), src ? h('span', { id: 'tsrc' }, ' · ' + src) : null),      // Quelle (ehrliche Herkunft, auch „Meine Touren“ bei Aus – ohne Verweis-Knöpfe)
     mtAn && t.mtSent && t.src !== 'mt' ? h('div', { class: 'sub muted small', id: 'mtsent' }, 'An Meine Touren gesendet am ' + F.date(t.mtSent)) : null,
+    t.status === 'planned' ? null : rateBox(),      // 2.43.0: Bewertung kompakt in der Kopfzeile, darunter die drei Wege
+    wegeBox(),
     stageBox,
     Fix.suspicious(t) && !t.elevFix && !t.elevSrc ? UI.banner('Der Aufstieg wirkt zu hoch (' + F.m(t.up) + ' auf ' + F.km(t.dist) + ').', [h('button', { class: 'btn pri sm', id: 'fixbanner', onclick: fixEle }, 'Höhe korrigieren')]) : null,
     t.status === 'planned' ? UI.banner('Geplante Tour', [h('a', { class: 'btn pri sm', href: '#/plan/' + t.id }, 'Im Planer öffnen'), h('button', { class: 'btn sm', onclick: () => startWith(t, pts) }, '● Mit Ansagen starten')]) : null,
     schonBox, malBox,
     (t.tags || []).length ? h('div', { class: 'chips wrap' }, t.tags.map(g => h('a', { class: 'chip', href: '#/album/' + encodeURIComponent(g) }, g))) : null,
-    t.status === 'planned' ? null : rateBox(), main, more, mtInfo(), imBuch,
+    main, more, mtInfo(), imBuch,
+    Notiz.el,      // 2.43.0: Notiz gleich unter den Zahlen (dort sucht man sie nach einer Tour zuerst), eingeklappt eine Zeile
     ranBy ? h('a', { class: 'banner', id: 'ranby', href: '#/tour/' + ranBy.id }, 'Gelaufen am ' + F.date(ranBy.start) + ': ' + ranBy.name) : null,
     ...helpPlan,
     UI.section('Höhenprofil', [prof, profInfo]), t.hrAvg ? pulsBlock() : null,
     UI.section('Fotos', [strip, noPhotos, ortBox], { id: 'tphotos', action: h('div', { class: 'row' }, showBtn, h('button', { class: 'btn sm', onclick: addPhotos }, '＋ Fotos')) }),
-    pinList(), helpDone, UI.section('Notiz', UI.autoHoehe(note))].filter(Boolean));
+    pinList(), helpDone].filter(Boolean));
   title.addEventListener('click', rename);
   drawStrip();
   // 2.14.0: Fotos gelöscht (Lightbox, Doppelte Fotos), einer anderen Tour zugeordnet oder neu hinzugekommen → Leiste und Kartenpunkte frisch aus der Datenbank
@@ -435,44 +484,68 @@ Views['/tour'] = async (root, [id]) => {
   }
 
   async function addPhotos() { PhotoSources.sheet(t, async () => { photos = (await DB.byIndex('photos', 'tour', id)).sort((a, b) => a.ts - b.ts); drawStrip(); drawPhotos(); }); }
-  /* 2.20.0: Reihenfolge wie im Leitfaden (Regel 8) – Bearbeiten (mit „Schlagwörter & Alben …“), Strecke und Höhen, Ansehen, Teilen, Exportieren, Löschen zuletzt (rot);
-     Punkte, die einen weiteren Dialog öffnen, enden auf „ …“. */
-  function actions() {
+  /* 2.43.0: Drei Wege statt eines langen Menüs (Leitfaden Regel 8): „Ansehen“, „Bearbeiten“ (ganz unten abgesetzt „Tour löschen …“), „Teilen & Export“.
+     Punkte, die einen weiteren Dialog öffnen, enden auf „ …“. Jede frühere Funktion des Menüs „⋮“ ist hier erreichbar (Tabelle: docs/versionen/2.43.0.md). */
+  function wegBlatt(titel, bauen) {
+    let s = null;
     const it = (ico, tx, fn, sub, rid) => UI.row({ icon: ico, title: tx, sub, id: rid, onclick: () => { s.close(); fn(); } });
-    const grp = (name, rows) => [h('h3', { class: 'sub' }, name), UI.list(rows.filter(Boolean), { cls: 'menu' })];
-    const s = sheet(t.name, h('div', null,
-      grp('Bearbeiten', [
-        it('pencil', 'Umbenennen …', rename),
-        it('bulb', 'Namensvorschläge …', suggestNames),
+    const grp = (name, rows) => { rows = rows.filter(Boolean); return rows.length ? [name ? h('h3', { class: 'sub' }, name) : null, UI.list(rows, { cls: 'menu' })] : []; };
+    s = sheet(titel, h('div', { class: 'twblatt' }, [].concat(bauen(it, grp, () => s.close())).flat(3)));
+    return s;
+  }
+  function wegAnsehen() {
+    wegBlatt('Ansehen', (it, grp) => grp('', [
+      it('flight', '3D-Flug über die Tour', () => Nav.go('/flug/' + id), null, 'tw-flug'),
+      it('book', 'Erzählung', () => Nav.go('/story/' + id), null, 'tw-story'),
+      it('compass', 'Als Route nachgehen (mit Ansagen)', () => startWith(t, pts), null, 'tw-route'),
+      t.status !== 'planned' && !t.plan ? it('route', 'Mit Planung vergleichen …', () => TourHelp.linkSheet(t), null, 'tw-vergleich') : null]));
+  }
+  function wegBearbeiten() {
+    wegBlatt('Bearbeiten', (it, grp, zu) => [
+      grp('Name und Sportart', [
+        it('pencil', 'Umbenennen …', rename, null, 'tw-name'),
+        it('bulb', 'Namensvorschläge …', suggestNames, null, 'tw-vorschlag'),
         buchTreffer.some(m => !NamenCalc.gleichName(NamenCalc.vorschlag(m.title, m.teil), t.name)) ? it('book', 'Name aus Wanderführer übernehmen …', () => Buecher.namenEinzeln(t, buchTreffer, () => Nav.render()), null, 'fu-menu-name') : null,
         NamenCalc.kannZurueck(t) ? it('undo', 'Alten Namen wiederherstellen', async () => { try { const n = await Buecher.namenZurueck([t.id]); toast(n ? 'Name wiederhergestellt' : 'Der Name wurde inzwischen geändert'); Nav.render(); } catch (e) { toastFehler('Wiederherstellen', e); } }, t.nameAlt ? '„' + t.nameAlt + '“' : null, 'fu-menu-undo') : null,
-        it('tag', 'Sportart ändern …', changeSport),
-        it('bag', 'Schlagwörter & Alben …', () => Reisen.editTags(t, () => Nav.render())),
-        t.status !== 'planned' && !t.plan ? it('route', 'Mit Planung vergleichen …', () => TourHelp.linkSheet(t)) : null,
+        it('tag', 'Sportart ändern …', changeSport, null, 'tw-sport'),
+        it('bag', 'Schlagwörter & Alben …', () => Reisen.editTags(t, () => Nav.render()), null, 'tw-tags')]),
+      grp('Fotos', [
         t.timed && t.status !== 'planned' ? it('pin', 'Orte der Fotos aus der Tour ergänzen …', fotoOrt, null, 'fotoort-menu') : null,
         photos.length > 1 ? it('photo', 'Doppelte Fotos prüfen', () => Nav.go('/fotodoppelt/' + id), null, 'fd-menu') : null,
-        it('camera', 'Fotos aus der Galerie suchen', async () => { const n = await PhotoSources.galleryForTours([t]); toast(n === 1 ? '1 Foto gefunden' : n + ' Fotos gefunden'); photos = (await DB.byIndex('photos', 'tour', id)).sort((a, b) => a.ts - b.ts); drawStrip(); drawPhotos(); })]),
-      grp('Strecke und Höhen', [
-        it('peak', 'Höhe korrigieren', fixEle, t.elevFix ? 'aus dem Geländemodell (schon korrigiert – neu berechnen)' : 'aus dem Geländemodell', 'ele-dem'),
-        it('watch', 'Höhe korrigieren', zeppEle, t.elevSrc ? 'aus der Uhr (Zepp, schon korrigiert – erneut holen)' : 'aus der Uhr (Zepp)', 'ele-uhr'),
-        it('wrench', 'GPS-Track korrigieren', () => Nav.go('/fix/' + id)),
-        t.elevFix || t.elevSrc ? it('undo', 'Originalhöhen wiederherstellen', async () => { Object.assign(t, await Fix.restoreEle(t)); toast('Originalhöhen wiederhergestellt'); Nav.render(); }) : null,
-        it('refresh', 'Kennzahlen neu berechnen', async () => { Object.assign(t, await Tours.recalc(id, { eigen: true })); toast('Kennzahlen neu berechnet'); Nav.render(); })]),
-      grp('Ansehen', [
-        it('flight', '3D-Flug über die Tour', () => Nav.go('/flug/' + id)),
-        it('book', 'Erzählung', () => Nav.go('/story/' + id)),
-        it('compass', 'Als Route nachgehen (mit Ansagen)', () => startWith(t, pts))]),
+        it('camera', 'Fotos aus der Galerie suchen', async () => { const n = await PhotoSources.galleryForTours([t]); toast(n === 1 ? '1 Foto gefunden' : n + ' Fotos gefunden'); photos = (await DB.byIndex('photos', 'tour', id)).sort((a, b) => a.ts - b.ts); drawStrip(); drawPhotos(); }, null, 'tw-galerie')]),
+      grp('Strecke und Höhe', [
+        pts.length >= 5 ? it('peak', 'Höhe korrigieren …', hoeheQuelle, t.elevFix ? 'schon korrigiert (aus dem Geländemodell)' : t.elevSrc ? 'schon korrigiert (aus der Uhr)' : null, 'tw-hoehe') : null,
+        it('wrench', 'GPS-Track korrigieren', () => Nav.go('/fix/' + id), null, 'tw-fix'),
+        it('refresh', 'Kennzahlen neu berechnen', async () => { Object.assign(t, await Tours.recalc(id, { eigen: true })); toast('Kennzahlen neu berechnet'); Nav.render(); }, null, 'tw-neu')]),
+      h('div', { class: 'row twdel' }, h('button', { class: 'btn danger grow', id: 'tour-del', onclick: async () => { zu(); if (await TourUI.loeschen(t)) Nav.go('/'); } }, h('span', { html: Ico.svg('trash', 20) }), 'Tour löschen …'))]);
+  }
+  function wegTeilen() {
+    wegBlatt('Teilen & Export', (it, grp) => [
       grp('Teilen', [
         it('photo', 'Als Bild teilen …', () => TourBild.dialog(t), null, 'tb-menu'),
-        photos.some(p => !p.video) ? it('film', 'Diashow teilen', () => Show.share(t, pts, photos)) : null,
-        it('link', 'Zusammenfassung teilen', () => { const txt = `${t.name}\n${F.date(t.start)} · ${F.km(t.dist)} · ↑ ${F.m(t.up)} · ${F.dur(t.dur)}`; if (window.MTApp) MTApp.shareText(txt); else navigator.clipboard && navigator.clipboard.writeText(txt); })]),
+        photos.some(p => !p.video) ? it('film', 'Diashow teilen', () => Show.share(t, pts, photos), null, 'tw-diashow') : null,
+        it('link', 'Zusammenfassung teilen', () => { const txt = `${t.name}\n${F.date(t.start)} · ${F.km(t.dist)} · ↑ ${F.m(t.up)} · ${F.dur(t.dur)}`; if (window.MTApp) MTApp.shareText(txt); else navigator.clipboard && navigator.clipboard.writeText(txt); }, null, 'tw-text')]),
       grp('Exportieren', [
-        it('file', 'Als PDF exportieren', () => PdfUI.tour(t)),
-        it('share', 'Als GPX exportieren', exportGpx),
+        it('file', 'Als PDF exportieren', () => PdfUI.tour(t), null, 'tw-pdf'),
+        it('share', 'Als GPX exportieren', exportGpx, null, 'tw-gpx'),
         it('download', 'Komoot-Paket …', () => KomootPaket.dialog(t), null, 'kp-menu'),      // 2.18.0: Export zum Selbst-Hochladen – unabhängig von Meine Touren
         SendenCalc.sichtbar(t, mtAcc) ? it('server', 'An Meine Touren senden …', () => Senden.dialog(t, () => Nav.render()), null, 'mt-senden-tour') : null,
-        MedienAbgleich.sichtbar(t, mtAcc) ? it('swap', 'Mit Meine Touren abgleichen …', () => MedienAbgleich.tour(t, () => Nav.render()), null, 'mt-abgleich-tour') : null]),
-      h('div', { class: 'row', style: { marginTop: '18px' } }, h('button', { class: 'btn danger grow', id: 'tour-del', onclick: async () => { s.close(); if (await TourUI.loeschen(t)) Nav.go('/'); } }, '🗑️ Tour löschen …'))));
+        MedienAbgleich.sichtbar(t, mtAcc) ? it('swap', 'Mit Meine Touren abgleichen …', () => MedienAbgleich.tour(t, () => Nav.render()), null, 'mt-abgleich-tour') : null])]);
+  }
+  /** 2.43.0: EIN Eintrag „Höhe korrigieren …“ – erst hier wählt man die Quelle. Angeboten wird nur, was möglich ist: das Geländemodell für jede Strecke,
+      die Uhr nur für eine gemachte Tour mit Zeiten und mit eingerichtetem Zepp-Zugang; „Originalhöhen wiederherstellen“ nur nach einer Korrektur. */
+  async function hoeheQuelle() {
+    const zepp = await DB.kvGet('zepp', null).catch(() => null);
+    const uhr = !!(zepp && zepp.token) && !!t.timed && t.status !== 'planned';
+    let s = null;
+    const it = (ico, tx, fn, sub, rid) => UI.row({ icon: ico, title: tx, sub, id: rid, onclick: () => { s.close(); fn(); } });
+    s = sheet('Höhe korrigieren', h('div', { class: 'twblatt', id: 'tw-hoehe-blatt' },
+      h('p', { class: 'muted small' }, 'Woher sollen die Höhen kommen? Die bisherigen Höhen bleiben gemerkt und lassen sich wiederherstellen.'),
+      UI.list([
+        it('peak', 'Aus dem Geländemodell', fixEle, t.elevFix ? 'schon korrigiert – neu berechnen (Internet nötig)' : 'Höhe des Geländes an jedem Punkt der Strecke (Internet nötig)', 'ele-dem'),
+        uhr ? it('watch', 'Aus der Uhr (Zepp)', zeppEle, t.elevSrc ? 'schon korrigiert – erneut holen' : 'Barometer-Höhen der passenden Zepp-Tour', 'ele-uhr') : null,
+        t.elevFix || t.elevSrc ? it('undo', 'Originalhöhen wiederherstellen', async () => { Object.assign(t, await Fix.restoreEle(t)); toast('Originalhöhen wiederhergestellt'); Nav.render(); }, null, 'ele-orig') : null].filter(Boolean), { cls: 'menu' }),
+      uhr ? null : h('p', { class: 'muted small', id: 'ele-uhr-fehlt' }, t.status === 'planned' || !t.timed ? 'Höhen aus der Uhr gibt es nur für gemachte Touren mit Zeiten.' : 'Höhen aus der Uhr stehen zur Wahl, sobald Zepp eingerichtet ist (Mehr → Touren importieren → Zepp).')));
   }
   async function suggestNames() {
     const box = h('div', { class: 'list menu' });
@@ -514,7 +587,7 @@ Views['/tour'] = async (root, [id]) => {
     try { const r = await Native.json('saveFile', { name, mime: 'application/gpx+xml', text: Geo.gpx(t.name, t.sport, pts, wp) }); toast('GPX exportiert: ' + r); }
     catch (e) { const a = h('a', { href: URL.createObjectURL(new Blob([Geo.gpx(t.name, t.sport, pts)], { type: 'application/gpx+xml' })), download: name }); document.body.append(a); a.click(); a.remove(); }
   }
-  return () => { window.removeEventListener('photos-changed', reloadPhotos); MapKit.abbauen(map); };
+  return () => { document.removeEventListener('visibilitychange', notizWeg); Notiz.sichern(true); window.removeEventListener('photos-changed', reloadPhotos); MapKit.abbauen(map); };      // 2.43.0: offene Notiz beim Verlassen speichern
 };
 
 /** Route an die Hülle geben (Sprachansagen) und zur Aufzeichnung wechseln. */

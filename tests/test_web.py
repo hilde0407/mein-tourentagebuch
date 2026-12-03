@@ -612,7 +612,7 @@ def rettung_2120(pg):
         assert txt.startswith("Aufzeichnung vom ") and "wurde unterbrochen (1.234 Punkte, 12,3 km)" in txt, txt
         assert "vor 25 Minuten" in pg.inner_text("#rr-sub") and "die Lücke markiert" in pg.inner_text("#rr-sub"), pg.inner_text("#rr-sub")
         assert pg.is_visible("#rr-weiter") and pg.is_visible("#rr-save") and pg.is_visible("#rr-drop")
-        assert "läuft" not in pg.inner_text("#startrec"), "unterbrochen ist keine laufende Aufnahme"
+        assert pg.locator("#startrec").count() == 0, "unterbrochen ist keine laufende Aufnahme (2.43.0: ohne laufende Aufzeichnung kein Schild auf der Startseite)"
         bad = layout_check(pg, ["#/start", "#/rec"], widths=((360, 100), (390, 100), (360, 130)))
         assert not bad, "\n".join(bad)
         go(pg, "#/start", "#recrescue")
@@ -679,7 +679,7 @@ def fotoort_2120(pg):
         # 1. Tourseite: Hinweis „Fotos ohne Ort“ mit Knopf; Menüeintrag
         go(pg, "#/tour/" + tid, "#fotoort-btn")
         assert pg.inner_text("#fotoort-hint").startswith("3 Fotos ohne Ort"), pg.inner_text("#fotoort-hint")
-        pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#fotoort-menu"); zu(pg)
+        pg.click("#tw-bearbeiten"); pg.wait_for_selector("#fotoort-menu"); zu(pg)
         # 2. Blatt: ohne Verschiebung liegt Foto 1 (eine Stunde vor dem Start) außerhalb, Foto 2 auf der Spur; Foto mit eigenem Ort fehlt
         pg.click("#fotoort-btn"); pg.wait_for_selector(sh)
         assert pg.locator("#fo-list .li").count() == 3 and pg.locator("#fo-list .li[data-id=fo3aaaaaaa]").count() == 0
@@ -726,7 +726,7 @@ def fotoort_2120(pg):
         zu(pg); pg.evaluate("window.__lightbox && window.__lightbox.close()")
         # 7. Rückgängig: ein Schritt, alte Werte genau zurück
         go(pg, "#/tour/" + tid, "#tphotos")
-        pg.click("header.top button[aria-label=Aktionen]"); pg.click("#fotoort-menu"); pg.wait_for_selector(sh + " #fo-undo")
+        pg.click("#tw-bearbeiten"); pg.click("#fotoort-menu"); pg.wait_for_selector(sh + " #fo-undo")
         leise(); pg.click("#fo-undo"); pg.wait_for_selector(".sheet[aria-label='Rückgängig machen?']"); pg.click(".sheet[aria-label='Rückgängig machen?'] button.pri")
         assert "Zurückgenommen" in toast_text(pg, "Zurückgenommen")
         p2c = pg.evaluate("DB.get('photos', 'fo2aaaaaaa')")
@@ -1085,7 +1085,8 @@ def karte_2400(pg):
     try:
         pg.evaluate("window.__rec.state = 'idle'; window.__rec.unsent = false; window.__routeName = ''; window.__routePts = ''; DB.kvSet('recRoute', null); Set_.set('homeLat', 47.4); Set_.set('homeLon', 11.2); __off.areas = []; __off.bytes = 0; Offline.gebiete = null")
         # 1. Karte vorladen ohne Route: Hinweis, Umkreis um den Heimatort, Übergabe an die Seite Offline-Karten
-        go(pg, "#/rec", "#rec-vorladen")
+        go(pg, "#/rec", "#rec-karte"); assert pg.inner_text("#rec-karte").strip() == "Karte vorladen" and pg.locator("#rec-vorladen").count() == 0      # 2.43.0: eine Zeile mit Zustand, der Inhalt liegt im Blatt
+        pg.click("#rec-karte"); pg.wait_for_selector(".sheet[aria-label='Karte vorladen'] #rec-vorladen")
         pg.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Noch keine Offline-Karte')")
         assert pg.get_attribute("#rec-offverw", "href") == "#/offline" and "Offline-Karten verwalten" in pg.inner_text("#rec-offverw")
         assert "Karte vorladen" in pg.inner_text("#rec-vorladen")
@@ -1094,9 +1095,12 @@ def karte_2400(pg):
         assert "Kacheln" in pg.inner_text("#off-est") and pg.locator("#off-start").is_enabled(), pg.inner_text("#off-est")
         # 2. Mit Route: Bereich um die Route, Name der Route
         pg.evaluate("window.__routeName = 'Gipfelweg'; window.__routePts = '47.40,11.20;47.42,11.22;47.44,11.24'")
-        go(pg, "#/rec", "#rec-vorladen")
+        go(pg, "#/rec", "#rec-karte")
         pg.evaluate("__off.areas = [{ id: 'a1', src: 'topo', name: 'Test', have: 40, tiles: 40, complete: true, zmin: 10, zmax: 15, kind: 'rect', bytes: 3145728, date: 1700000000000, bbox: [47.3, 11.1, 47.5, 11.3], cover: OfflineCalc.abdeckung(OfflineCalc.rechteck({ s: 47.39, w: 11.19, n: 47.45, e: 11.25 }, 12, 12)) }]; __off.bytes = 3145728; Offline.gebiete = null")
-        go(pg, "#/rec", "#rec-vorladen")
+        go(pg, "#/rec", "#rec-karte")
+        pg.wait_for_function("document.querySelector('#rec-karte').innerText.trim() === 'Karte geladen (' + F.dshort(1700000000000) + ')'")      # Zustand in der Zeile: Karte für die Route vorhanden, mit Datum
+        assert pg.inner_text("#rec-route").strip().startswith("Route: Gipfelweg · ") and "km" in pg.inner_text("#rec-route"), pg.inner_text("#rec-route")
+        pg.click("#rec-karte"); pg.wait_for_selector("#rec-vorladen")
         pg.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Für die Route ist eine Offline-Karte vorhanden')")
         assert "belegen 3,0 MB" in pg.inner_text("#rec-offhint"), pg.inner_text("#rec-offhint")
         pg.click("#rec-vorladen"); pg.wait_for_function("location.hash === '#/offline'"); pg.wait_for_selector("#off-est"); pg.wait_for_timeout(300)
@@ -1416,7 +1420,7 @@ def neue_funktionen(pg):
     pg.evaluate("async id => { const t = await DB.get('tours', id), p = await Tours.points(id); await Tours.remove(id, { stein: false }); await Tours.add({ id, name: t.name, sport: t.sport, pts: p, status: 'planned', src: 'plan' }); }", plan)
     assert pg.evaluate("PlanMeta.get(%s).then(m => m.note.startsWith('Parkplatz'))" % json.dumps(plan))
     # --- 6. Plan und Ergebnis: manuell verknüpfen, und aus einer Aufzeichnung heraus ---
-    pg.evaluate("id => { location.hash = '#/tour/' + id }", big); pg.wait_for_selector("#rueckblick"); pg.click("header.top button[aria-label=Aktionen]"); pg.get_by_text("Mit Planung vergleichen …").click(); pg.wait_for_selector(".sheet .li")
+    pg.evaluate("id => { location.hash = '#/tour/' + id }", big); pg.wait_for_selector("#rueckblick"); pg.click("#tw-ansehen"); pg.get_by_text("Mit Planung vergleichen …").click(); pg.wait_for_selector(".sheet .li")
     pg.locator(".sheet .li", has_text="Plan Hochtour").click(); pg.wait_for_selector("#planergebnis")
     pe = pg.inner_text("#planergebnis"); assert "geplant" in pe and "geschätzt" in pe and ("mehr" in pe or "weniger" in pe or "wie geplant" in pe), pe
     assert pg.locator("#rueckblick").count() == 0, "mit Plan zeigt nur „Plan und Ergebnis“, nichts doppelt"
@@ -1760,7 +1764,9 @@ def uhr_hoehen(pg):
     assert r["r5"]["eleUhr"] == 1 and r["s5"]["src"] == "zepp" and "Höhen bei 1 Tour von der Uhr übernommen" in pg.evaluate("r => Import.describe(r)", r["r5"]), (r["r5"], r["s5"])
     # Tourseite: Uhr-Höhen sind zurückholbar; Schalter im Zepp-Blatt (Vorgabe an) wird gemerkt und an den Import gegeben
     pg.evaluate("async id => { const t = await DB.get('tours', id), trk = await DB.get('tracks', id); await Fix.zeppEleWith(t, trk, { token: 'x' }, { trackid: String(1750000000 + 86400) }, { auto: true }); location.hash = '#/tour/' + id; }", r["ids"]["A"])
-    pg.wait_for_selector("header.top button[aria-label=Aktionen]"); pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("text=Originalhöhen wiederherstellen"); assert pg.get_by_text("aus der Uhr (Zepp, schon korrigiert").count() == 1
+    pg.wait_for_selector("#tw-bearbeiten"); pg.click("#tw-bearbeiten"); pg.wait_for_selector("#tw-hoehe"); assert "schon korrigiert (aus der Uhr)" in pg.inner_text("#tw-hoehe")      # 2.43.0: EIN Eintrag „Höhe korrigieren …“, die Quelle fragt das nächste Blatt
+    pg.click("#tw-hoehe"); pg.wait_for_selector("#ele-orig"); assert "Originalhöhen wiederherstellen" in pg.inner_text("#ele-orig") and "Aus dem Geländemodell" in pg.inner_text("#ele-dem")
+    assert pg.locator("#ele-uhr").count() == 0 and "sobald Zepp eingerichtet ist" in pg.inner_text("#ele-uhr-fehlt"), "ohne Zepp-Zugang wird die Uhr nicht angeboten"
     pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_selector(".sheet", state="detached")
     pg.evaluate("async () => { await DB.kvSet('zepp', { token: 'x', viaToken: true }); window.__zsums = []; location.hash = '#/import'; }"); pg.wait_for_selector("#imp-mt")
     pg.get_by_text("Zepp / Amazfit").click(); pg.wait_for_selector("#zp-ele"); assert pg.locator("#zp-ele input").is_checked() and "Originalhöhen wiederherstellen" in pg.inner_text(".sheet")
@@ -1896,7 +1902,8 @@ def neue_layout(pg, ids):
     bad += sheet_check(pg, "Link hinzufügen", lambda: (go(tour("plan"), "#pn-addlink"), pg.evaluate("document.querySelector('#pn-addlink').click()")))
     bad += sheet_check(pg, "Mit Planung vergleichen", lambda: (go(tour("big"), "#rueckblick"), pg.evaluate("DB.get('tours', location.hash.split('/')[2]).then(t => TourHelp.linkSheet(t))")))
     bad += sheet_check(pg, "Ziel", lambda: (go("#/stats/ziele", "#goaladd"), pg.evaluate("document.querySelector('#goaladd').click()")))
-    bad += sheet_check(pg, "Aktionen (gelaufene Tour)", lambda: (go(tour("big"), "header.top button[aria-label=Aktionen]"), pg.click("header.top button[aria-label=Aktionen]")))
+    for wg, nm in (("ansehen", "Ansehen"), ("bearbeiten", "Bearbeiten"), ("teilen", "Teilen & Export")):      # 2.43.0: drei Wege statt des Menüs „⋮“
+        bad += sheet_check(pg, nm + " (gelaufene Tour)", lambda: (go(tour("big"), "#tw-" + wg), pg.click("#tw-" + wg)))
     pg.evaluate("async () => { await DB.del('kv', 'goals2'); }")
     return sorted(set(bad))
 
@@ -1909,6 +1916,15 @@ def toast_text(pg, rx, t=20000):
 
 def zu(pg):
     pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_selector(".sheet", state="detached")
+
+def hinweis_allein(pg, hid):
+    """2.43.0: Auf der Startseite steht höchstens EIN Hinweiskasten (Rangfolge: Aufzeichnung > Update > Sicherung > mögliche Doppelte > Neuberechnung > Frage zu Meine Touren).
+    Szenarien, die einen einzelnen Hinweis prüfen, melden für ihre Dauer nur diesen an – sonst verdeckt ihn ein wichtigerer aus einem früheren Szenario (z. B. die fällige Sicherung).
+    Die Rangfolge selbst prüft oberflaeche_2430. Zurück mit hinweis_alle()."""
+    pg.evaluate("id => { window.__hw0 = window.__hw0 || Home.hinweise; Home.hinweise = window.__hw0.filter(x => x.id === id); if (!Home.hinweise.length) throw new Error('Hinweis ' + id + ' gibt es nicht'); }", hid)
+
+def hinweis_alle(pg):
+    pg.evaluate("() => { if (window.__hw0) { Home.hinweise = window.__hw0; window.__hw0 = null; } }")
 
 def go(pg, h, sel):
     pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); pg.wait_for_selector(sel); pg.wait_for_timeout(200)
@@ -1974,13 +1990,16 @@ def aufnahme_270(pg):
     # Gemerkte Route: wählen, App neu starten (die Hülle hat die Route verloren), Aufnahme öffnen → Route wieder da und auf der Karte
     plan = pg.evaluate("""async () => { const pts = Array.from({ length: 40 }, (_, i) => ({ lat: 47.30 + i * 0.0006, lon: 11.40 + i * 0.0005, ele: 900 + i * 4 }));
       return (await Tours.add({ name: 'Nachgehen R', sport: 'hike', pts, src: 'plan', status: 'planned', force: true })).tour.id; }""")
-    go(pg, "#/rec", "select[aria-label='Geplante Tour als Route']")
-    pg.select_option("select[aria-label='Geplante Tour als Route']", plan); pg.wait_for_selector("#rroutesel")
+    go(pg, "#/rec", "#rec-route"); assert pg.inner_text("#rec-route").strip() == "Route: keine gewählt"      # 2.43.0: Zeile mit Zustand, die Auswahl liegt im Blatt „Route mit Ansagen“
+    pg.click("#rec-route"); pg.wait_for_selector(".sheet[aria-label='Route mit Ansagen'] select[aria-label='Geplante Tour als Route']")
+    pg.select_option("select[aria-label='Geplante Tour als Route']", plan); pg.wait_for_selector(".sheet", state="detached"); pg.wait_for_selector("#rec-route[data-route='1']")
+    assert pg.inner_text("#rec-route").strip().startswith("Route: Nachgehen R · ") and "km" in pg.inner_text("#rec-route"), pg.inner_text("#rec-route")
+    pg.click("#rec-route"); pg.wait_for_selector("#rroutesel"); assert "Nachgehen R" in pg.inner_text("#rroutesel") and pg.locator("#rroute-del").count() == 1; zu(pg)
     assert pg.evaluate("id => DB.kvGet('recRoute', null).then(r => !!r && r.id === id && r.kind === 'tour')", plan)
-    pg.evaluate("location.hash = '#/start'"); pg.wait_for_selector("#startrec")
+    pg.evaluate("location.hash = '#/start'"); pg.wait_for_selector("#startplan")
     pg.reload(); pg.wait_for_selector("#tabs a")
     assert pg.evaluate("RecRoute.native()") is None, "nach dem Neustart hat die (nachgestellte) Hülle keine Route"
-    go(pg, "#/rec", ".bigstart"); pg.wait_for_selector("#rroutesel"); assert "Nachgehen R" in pg.inner_text("#rroutesel")
+    go(pg, "#/rec", ".bigstart"); pg.wait_for_selector("#rec-route[data-route='1']"); assert "Nachgehen R" in pg.inner_text("#rec-route")
     assert pg.evaluate("__calls.some(c => c[0] === 'route' && c[1] === 'Nachgehen R')"), "Route wieder an die Hülle gegeben"
     pg.click(".bigstart"); pg.wait_for_selector(".bigtime"); pg.wait_for_selector("#rroute:not([hidden])")
     assert "Nachgehen R" in pg.inner_text("#rroute") and int(pg.get_attribute(".rmap", "data-route") or 0) > 1, "Route auf der Aufnahmekarte"
@@ -1997,14 +2016,14 @@ def aufnahme_270(pg):
     pg.evaluate("g => { window.__gpx = g }", gpx(t0 + 86400000 * 3, n=30, lat=46.8, name=""))
     schieben(pg, 1.0); pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=8000); rec2 = pg.evaluate("location.hash.split('/')[2]")
     assert pg.evaluate("RecRoute.native()") is None, "die Hülle hat die Route beim Beenden gelöscht (wie Navi.clear)"
-    go(pg, "#/rec", ".bigstart"); pg.wait_for_selector("#rroutesel"); assert "Nachgehen R" in pg.inner_text("#rroutesel"), "Route für die nächste Aufzeichnung wieder da"
+    go(pg, "#/rec", ".bigstart"); pg.wait_for_selector("#rec-route[data-route='1']"); assert "Nachgehen R" in pg.inner_text("#rec-route"), "Route für die nächste Aufzeichnung wieder da"
     # Mit dieser Route aufgezeichnet und gespeichert: danach gilt sie als erledigt
     pg.click(".bigstart"); pg.wait_for_selector(".bigtime"); pg.evaluate("g => { window.__gpx = g }", gpx(t0 + 86400000 * 4, n=30, lat=46.9, name=""))
     schieben(pg, 1.0); pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=8000); rec3 = pg.evaluate("location.hash.split('/')[2]")
     assert pg.evaluate("DB.kvGet('recRoute', null)") is None, "nach der Tour mit der Route ist die Auswahl erledigt"
     # Gewählte Tour inzwischen gelöscht: deutlicher Hinweis statt stillem Verschwinden
     pg.evaluate("id => DB.kvSet('recRoute', { kind: 'tour', id, name: 'Nachgehen R', ts: Date.now() })", plan); pg.evaluate("id => Tours.remove(id, { stein: false })", plan)
-    go(pg, "#/start", "#startrec"); pg.reload(); pg.wait_for_selector("#tabs a")
+    go(pg, "#/start", "#startplan"); pg.reload(); pg.wait_for_selector("#tabs a")
     go(pg, "#/rec", ".bigstart"); pg.wait_for_selector("#rroutegone"); assert "Nachgehen R" in pg.inner_text("#rroutegone") and "nicht mehr" in pg.inner_text("#rroutegone")
     pg.click("#rroutegone-ok"); pg.wait_for_selector("#rroutegone", state="detached"); assert pg.evaluate("DB.kvGet('recRoute', null)") is None
     # Aufräumen
@@ -2042,9 +2061,9 @@ def winter(pg):
     pg.evaluate("async () => { await DB.kvSet('skiVer', 0); await DB.kvSet('calcNote', null); }")
     m = pg.evaluate("Tours.migrate().then(r => r && r.ski)"); assert m >= 4, m
     assert pg.evaluate("DB.kvGet('calcNote').then(n => n.ski)") == m and pg.evaluate("Tours.migrate().then(r => r && r.ski || 0)") == 0 and pg.evaluate("DB.kvGet('skiVer')") == 1, "gezählt wird einmal"
-    go(pg, "#/start", "#calcnote"); tx = pg.inner_text("#calcnote")
+    hinweis_allein(pg, "calcnote"); go(pg, "#/start", "#calcnote"); tx = pg.inner_text("#calcnote")
     assert "Ski (allgemein)" in tx and "Meine Touren" in tx and "Schneeschuh" in tx and str(m) in tx, tx
-    pg.click("#calc-ok"); pg.wait_for_selector("#calcnote", state="detached")
+    pg.click("#calc-ok"); pg.wait_for_selector("#calcnote", state="detached"); hinweis_alle(pg)
     pg.evaluate("""async () => { await DB.kvSet('mt', { base: 'https://mt.test', name: 'Tagebuch', role: 'viewer', token: 'SITZUNG-BETRACHTER-BEISPIEL' }); window.__mt.sessions.add('SITZUNG-BETRACHTER-BEISPIEL'); }""")
     pg.evaluate("window.__mt.log = []")
     res = pg.evaluate("async () => Import.MT.importAll(await DB.kvGet('mt'), { zahlen: true }, null)")
@@ -2071,7 +2090,7 @@ def winter(pg):
     assert "Schneeschuh" in pg.inner_text(".tourp .sub") and pg.locator(".tourp a.chip", has_text="Schneeschuh").count() == 1
     # 3. Oberfläche: Sportart ändern (alle Arten, Handwahl), Tourenliste mit Chips, Statistik-Filter, Ziele, Planer, Aufzeichnung
     pg.evaluate("id => { location.hash = '#/tour/' + id }", o["s4"]); pg.wait_for_selector(".tourp"); pg.evaluate("document.querySelectorAll('.sheet-back').forEach(e => e.remove())")
-    pg.locator("header.top button[aria-label=Aktionen]").click(); pg.get_by_text("Sportart ändern …").click(); pg.wait_for_selector(".sheet[aria-label='Sportart ändern'] #tsp-wahl")
+    pg.click("#tw-bearbeiten"); pg.get_by_text("Sportart ändern …").click(); pg.wait_for_selector(".sheet[aria-label='Sportart ändern'] #tsp-wahl")
     names = wahl_texte(pg, "tsp")      # 2.20.0: Muster „Sportart zuweisen“ – Favoriten-Sportarten, dazu „Mehr …“
     for want in ("Ski alpin", "Skitour", "Langlauf", "Wandern", "Bergsteigen", "Schneeschuhwandern", "Snowboard"): assert want in names, names
     assert "Ski (allgemein)" not in names, names      # 2.19.0: nur noch für Touren, die sie schon haben
@@ -2205,7 +2224,7 @@ def senden(pg):
       return { a: await mk('Sendetour Hüttenrunde', 'hike', T0, { note: 'Schöner Tag, Quellwasser am Wegkreuz.', stars: 4 }), b: await mk('Sendetour Radrunde', 'bike', T0 + 86400000),
         c: await mk('Sendetour Lauf', 'run', T0 + 2 * 86400000), d: await mk('Sendetour Abend', 'other', T0 + 3 * 86400000), p: await mk('Sendetour geplant', 'hike', T0 + 4 * 86400000, { status: 'planned' }) }; }""")
     tour = lambda i: pg.evaluate("id => DB.get('tours', id)", ids[i])
-    menue = lambda i: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", ids[i]), pg.wait_for_selector(".tourp h1"), pg.click("button[aria-label=Aktionen]"), pg.wait_for_selector(".sheet .menu"))
+    menue = lambda i: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", ids[i]), pg.wait_for_selector(".tourp h1"), pg.click("#tw-teilen"), pg.wait_for_selector(".sheet .menu"))
     try:
         # 1. Ohne Verbindung: kein Eintrag. Konto „nur ansehen“: Eintrag da, Tippen erklärt (nichts geht ins Netz).
         pg.evaluate("DB.del('kv', 'mt')"); menue("a"); assert pg.locator("#mt-senden-tour").count() == 0, "ohne Verbindung kein Eintrag"; zu()
@@ -2228,7 +2247,7 @@ def senden(pg):
         assert posts() == ["POST /api/record/upload", "POST /api/tours/%s/note" % gid, "POST /api/tours/%s/rating" % gid], posts()
         assert pg.evaluate("window.__mt.notes") == {gid: "Schöner Tag, Quellwasser am Wegkreuz."} and pg.evaluate("window.__mt.stars") == {gid: 4}
         pg.wait_for_selector("#mtsent"); assert "gesendet am" in pg.inner_text("#mtsent")
-        pg.click("button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet .menu"); assert pg.locator("#mt-senden-tour").count() == 0, "nach dem Senden kein zweiter Eintrag"; zu()
+        pg.click("#tw-teilen"); pg.wait_for_selector(".sheet .menu"); assert pg.locator("#mt-senden-tour").count() == 0, "nach dem Senden kein zweiter Eintrag"; zu()
         # 4. Kennung verloren (z. B. aus alter Sicherung): erneutes Senden erkennt die Tour am Server – nichts doppelt
         pg.evaluate("async id => { const t = await DB.get('tours', id); delete t.mtId; delete t.mtSent; await Tours.save(t); }", ids["a"]); leise()
         pg.evaluate("window.__mt.log.length = 0"); menue("a"); pg.click("#mt-senden-tour"); pg.wait_for_selector("#send-ja"); pg.click("#send-ja")
@@ -2301,7 +2320,7 @@ def blaetter_zustaende(pg, d):
     konto = lambda r, k: pg.evaluate("async ([r, k]) => { await DB.kvSet('mt', { base: 'https://mt.test', name: 'Tagebuch', role: r, token: k, since: Date.now() }); window.__mt.sessions.add(k); }", [r, k])
     route = lambda h: (pg.evaluate("h => { if (location.hash === h) return Nav.render(); location.hash = h; }", h), pg.wait_for_selector(".tourp h1" if "tour" in h else ".view, #view"), pg.wait_for_timeout(300))
     konto("user", "SITZUNG-SCHREIBER-BEISPIEL")
-    route("#/tour/" + d["tour"]); pg.click("button[aria-label=Aktionen]"); pg.wait_for_selector("#mt-senden-tour"); yield "Tour, Menü mit Als PDF und Senden"; zu()
+    route("#/tour/" + d["tour"]); pg.click("#tw-teilen"); pg.wait_for_selector("#mt-senden-tour"); yield "Tour, Menü mit Als PDF und Senden"; zu()
     pg.evaluate("id => { window.__d = DB.get('tours', id).then(t => Senden.dialog(t)); }", d["tour"]); pg.wait_for_selector("#send-ja"); yield "Senden, Rückfrage"
     pg.click("#send-nein"); zu()
     pg.evaluate("() => { PhotoSources.progress('An Meine Touren senden', upd => new Promise(r => { upd(3, 12, 'Blatt Hüttenrunde'); window.__pe = r; }), { cancel: () => {}, note: 'Bitte die App geöffnet lassen, bis das Senden fertig ist.' }); }")
@@ -2347,7 +2366,7 @@ def alles(pg):
     Zusammenfassung, Zeile auf der Startseite, automatischer Abgleich (24 h, nie während einer Aufzeichnung, Vorgabe aus)."""
     pg.evaluate("async () => { for (const k of ['mt', 'zepp', 'komoot', 'abgleich']) await DB.del('kv', k); await Set_.set('autoAbgleich', false); await Set_.set('zeppEle', true); await Set_.set('mtZahlen', true); await Set_.set('komootPlanned', false); }")
     # ohne verbundene Quelle: nirgends ein Knopf; Vorgabe der Einstellung: aus
-    go(pg, "#/start", "#startrec"); pg.wait_for_timeout(300); assert pg.locator("#startsync").count() == 0
+    go(pg, "#/start", "#startplan"); pg.wait_for_timeout(300); assert pg.locator("#startsync").count() == 0
     go(pg, "#/import", "#imp-mt"); pg.wait_for_timeout(300); assert pg.locator("#all-go").count() == 0 and pg.evaluate("document.querySelector('#allbox').hidden")
     assert pg.evaluate("Set_.get('autoAbgleich')") is False and pg.evaluate("Set_.defaults.autoAbgleich") is False
     pg.evaluate(ALLES_STUBS)
@@ -2406,7 +2425,7 @@ def alles(pg):
     # Automatischer Abgleich: Vorgabe aus → nichts; Schalter an → fällig nach 24 h; nie während einer Aufzeichnung; höchstens einmal je 24 h; still, nur kurze Meldung
     pg.evaluate("async () => { __al.mode = {}; __al.calls = []; await DB.kvSet('abgleich', { t: Date.now() - 30 * 3600000, neu: 0, fehler: 0, versuch: Date.now() - 30 * 3600000 }); }")
     assert pg.evaluate("Import.Alles.auto()") is None and pg.evaluate("__al.calls.length") == 0, "Vorgabe aus: nichts"
-    go(pg, "#/import", "#auto-sync"); pg.click("#auto-sync"); pg.wait_for_function("Set_.get('autoAbgleich') === true"); pg.evaluate("location.hash = '#/start'"); pg.wait_for_selector("#startrec"); pg.reload(); pg.wait_for_selector("#tabs a"); pg.evaluate(ALLES_STUBS)      # neu laden: die Einstellung gilt nach dem Start
+    go(pg, "#/import", "#auto-sync"); pg.click("#auto-sync"); pg.wait_for_function("Set_.get('autoAbgleich') === true"); pg.evaluate("location.hash = '#/start'"); pg.wait_for_selector("#startplan"); pg.reload(); pg.wait_for_selector("#tabs a"); pg.evaluate(ALLES_STUBS)      # neu laden: die Einstellung gilt nach dem Start
     pg.evaluate("window.__rec.state = 'recording'"); assert pg.evaluate("Import.Alles.auto()") is None and pg.evaluate("__al.calls.length") == 0, "während einer Aufzeichnung nie"
     pg.evaluate("window.__rec.state = 'idle'")
     pg.evaluate("async () => { await DB.kvSet('abgleich', { t: Date.now() - 2 * 3600000, neu: 1, fehler: 0, versuch: Date.now() - 2 * 3600000 }); }"); assert pg.evaluate("Import.Alles.auto()") is None, "vor weniger als 24 h"
@@ -2530,16 +2549,29 @@ def jahr(pg):
       return { w: cv.width, h: cv.height, head: at(900, 20), paper: at(1000, 700), ink }; }""")
     assert px["w"] == 1080 and px["h"] == 1350 and px["head"] == [12, 37, 38] and px["paper"] == [242, 244, 238] and px["ink"] > 15000, px
     err = pg.evaluate("JahrKarte.render({ leer: true }).then(() => 'ok', e => e.message)"); assert "Keine Touren" in err, err
-    # 7. Startseite: ruhiger Eintrag, im Dezember und Januar hervorgehoben; Mehr
+    # 7. Startseite: ruhiger Eintrag; im Dezember und Januar weiter oben – 2.43.0: nie zweimal dieselben Zahlen (Knopf im Baustein „Dieses Jahr“ bzw. schmaler Eintrag fürs Vorjahr); Mehr
     def block(now_args):
-        return pg.evaluate("""async (a) => { const all = (await Tours.list()).filter(Jahr.zaehlt), now = new Date(...a); const out = []; for (const b of Home.blocks.filter(b => b.id === 'jahr' || b.id === 'jahrhoch')) { const el = await b.fn({ all, now, year: now.getFullYear() }); if (el) out.push([b.id, el.innerText.replace(/\\s+/g, ' '), el.querySelector('a').getAttribute('href')]); } return out; }""", now_args)
-    nov = block([2019, 10, 20]); assert len(nov) == 1 and nov[0][0] == "jahr" and "Dein Jahr 2019 im Rückblick" in nov[0][1] and nov[0][2] == "#/jahr/2019", nov
-    dez = block([2019, 11, 10]); assert len(dez) == 1 and dez[0][0] == "jahrhoch" and dez[0][1].startswith("Dein Jahr 2019") and "63,0km" in dez[0][1] and "Jahresrückblick ansehen" in dez[0][1] and dez[0][2] == "#/jahr/2019", dez
-    jan = block([2020, 0, 15]); assert len(jan) == 1 and jan[0][0] == "jahrhoch" and jan[0][1].startswith("Dein Jahr 2019") and jan[0][2] == "#/jahr/2019", jan
-    leerj = block([2031, 11, 10]); assert len(leerj) == 1 and leerj[0][0] == "jahr" and leerj[0][2] == "#/jahr", leerj
+        return pg.evaluate("""async (a) => { const all = (await Tours.list()).filter(Jahr.zaehlt), now = new Date(...a); const out = [];
+          for (const b of Home.blocks.filter(b => ['year', 'jahr', 'jahrhoch'].includes(b.id))) { if (!Home.shown(b)) continue; const el = await b.fn({ all, now, year: now.getFullYear() }); if (!el) continue;
+            const l = el.querySelector('#jahr-hoch, #jahr-eintrag'); out.push([b.id, el.innerText.replace(/\\s+/g, ' '), l ? l.getAttribute('href') : '', l ? l.innerText.replace(/\\s+/g, ' ').trim() : '', el.querySelectorAll('.kpis').length]); }
+          return out; }""", now_args)
+    nur = lambda bl, bid: [x for x in bl if x[0] == bid]
+    nov = block([2019, 10, 20]); assert [x[0] for x in nov] == ["year", "jahr"] and nov[0][2] == "" and "Dein Jahr 2019 im Rückblick" in nov[1][1] and nov[1][2] == "#/jahr/2019", nov
+    dez = block([2019, 11, 10]); assert [x[0] for x in dez] == ["year"] and dez[0][2] == "#/jahr/2019" and dez[0][3] == "Jahresrückblick ansehen", dez      # Dezember: Knopf unter den Zahlen von „Dieses Jahr“, kein zweiter Block
+    assert dez[0][1].replace(" ", "").count("63,0km") == 1 and "Dein Jahr 2019" not in dez[0][1], ("die Zahlen stehen genau einmal da", dez)
+    jan = block([2020, 0, 15]); assert [x[0] for x in jan] == ["year", "jahrhoch"] and jan[0][2] == "" and jan[1][2] == "#/jahr/2019" and jan[1][3].startswith("Dein Jahr 2019 im Rückblick") and jan[1][4] == 0, jan      # Januar: Rückblick des Vorjahres als schmaler Eintrag ohne Zahlen
+    assert "63,0" not in jan[1][1] and "Touren" not in jan[1][1].replace("Touren importieren", ""), ("keine Zahlen im schmalen Eintrag", jan)
+    leerj = block([2031, 11, 10]); assert [x[0] for x in leerj] == ["year", "jahr"] and leerj[1][2] == "#/jahr", leerj
+    # „Dieses Jahr und Ziele“ ausgeschaltet: Im Dezember bleibt der große Block mit den drei Zahlen (sie stehen dann sonst nirgends); Jahresrückblick ausgeschaltet: weder Knopf noch Eintrag
+    pg.evaluate("Set_.set('homeShow', { year: false })")
+    dez2 = block([2019, 11, 10]); assert [x[0] for x in dez2] == ["jahrhoch"] and dez2[0][1].startswith("Dein Jahr 2019") and dez2[0][1].replace(" ", "").count("63,0km") == 1 and dez2[0][2] == "#/jahr/2019" and dez2[0][4] == 1, dez2
+    pg.evaluate("Set_.set('homeShow', { jahr: false })")
+    dez3 = block([2019, 11, 10]); assert [x[0] for x in dez3] == ["year"] and dez3[0][2] == "", dez3
+    jan3 = block([2020, 0, 15]); assert [x[0] for x in jan3] == ["year"], jan3
+    pg.evaluate("Set_.set('homeShow', {})")
     go(pg, "#/start", "#jahr-ruhig, #jahr-gross, #hero"); pg.wait_for_selector("#hero")
-    assert pg.locator("#jahr-eintrag").count() == 1 or pg.locator("#jahr-gross").count() == 1, "Startseite hat den Eintrag"
-    pg.evaluate("Set_.set('homeShow', { jahr: false })"); go(pg, "#/start", "#hero"); assert pg.locator("#jahr-eintrag, #jahr-gross").count() == 0, "in den Einstellungen ausschaltbar"
+    assert pg.locator("#jahr-eintrag, #jahr-hoch").count() == 1, "Startseite hat den Eintrag (ruhig, als Knopf in „Dieses Jahr“ oder als schmaler Eintrag)"
+    pg.evaluate("Set_.set('homeShow', { jahr: false })"); go(pg, "#/start", "#hero"); assert pg.locator("#jahr-eintrag, #jahr-gross, #jahr-hoch").count() == 0, "in den Einstellungen ausschaltbar"
     pg.evaluate("Set_.set('homeShow', {})")
     go(pg, "#/mehr", "#m-jahr"); pg.click("#m-jahr"); pg.wait_for_selector("#jahr"); assert pg.evaluate("document.querySelector(\"#tabs a[data-p='/mehr']\").classList.contains('on') && !document.querySelector('#tabs').classList.contains('hide')")
     # 8. Gestaltung: kein Querrollen, Tippflächen, 360–430 px, 130 % Schrift (Seite, Leerzustand, Jahr mit allen Abschnitten)
@@ -2562,7 +2594,7 @@ def layout_22(pg):
     bad += ["verbunden: " + m for m in layout_check(pg, ["#/start", "#/import"])]
     # Sterne auch im Hell und Dunkel gut sichtbar (Kontrast prüft tests/audit_kontrast.py); hier: Tippflächen im Blatt „Filter“ und alle neuen Blätter
     bad += sheet_check(pg, "Filter mit Bewertung", lambda: (go(pg, "#/", "#filterbtn"), pg.click("#filterbtn")))
-    bad += sheet_check(pg, "Sportart ändern", lambda: (go(pg, "#/tour/" + ids["a"], "header.top button[aria-label=Aktionen]"), pg.click("header.top button[aria-label=Aktionen]"), pg.wait_for_selector(".sheet .li"), pg.get_by_text("Sportart ändern").click()))
+    bad += sheet_check(pg, "Sportart ändern", lambda: (go(pg, "#/tour/" + ids["a"], "#tw-bearbeiten"), pg.click("#tw-bearbeiten"), pg.wait_for_selector(".sheet .li"), pg.get_by_text("Sportart ändern").click()))
     bad += sheet_check(pg, "Ziel mit Skiarten", lambda: (go(pg, "#/stats/ziele", "#goaladd"), pg.evaluate("document.querySelector('#goaladd').click()")))
     def fortschritt():
         if pg.evaluate("!!window.__alGo"):      # ein früherer Durchgang hängt noch: freigeben, Zusammenfassung abwarten und schließen
@@ -2788,7 +2820,7 @@ def fuehrer(pg):
     # --- 10. Tourseite und Namensvorschlag ---
     go(pg, "#/tour/" + ids["a2"], "#imbuch"); assert pg.inner_text("#imbuch") == "Aus dem Buch: " + FU_TITEL[0] + " (Rother Wanderführer Fantasia Süd)", pg.inner_text("#imbuch")
     go(pg, "#/tour/" + ids["fern"], ".tourp"); pg.wait_for_timeout(300); assert pg.locator("#imbuch").count() == 0, "Tour ohne Buch: keine Zeile"
-    go(pg, "#/tour/" + ids["a2"], "#imbuch"); pg.click("header.top button[aria-label=Aktionen]"); pg.get_by_text("Namensvorschläge").click(); pg.wait_for_selector("[data-buch]")
+    go(pg, "#/tour/" + ids["a2"], "#imbuch"); pg.click("#tw-bearbeiten"); pg.get_by_text("Namensvorschläge").click(); pg.wait_for_selector("[data-buch]")
     assert "Aus dem Buch: Rother Wanderführer Fantasia Süd" in pg.inner_text("[data-buch]") and FU_TITEL[0] in pg.inner_text("[data-buch]")
     pg.click("[data-buch]"); pg.wait_for_function("(id) => DB.get('tours', id).then(t => t.name === 'Tour 1 · Roque Fantasia')", arg=ids["a2"])
 
@@ -3012,7 +3044,7 @@ def pdf(pg, aus=None):
     bad = []
     # ---- Tour ohne Fotos und ohne Notiz: eine Seite
     tid = pg.evaluate(PDF_ROUTE_JS, ["Hüttenrunde am Wank mit Blick auf den See und das Wettersteingebirge", "", 0, 4])
-    go(pg, "#/tour/" + tid, "header.top button[aria-label=Aktionen]"); pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet-back.on")
+    go(pg, "#/tour/" + tid, "#tw-teilen"); pg.click("#tw-teilen"); pg.wait_for_selector(".sheet-back.on")
     assert pg.get_by_text("Als PDF exportieren", exact=True).count() == 1, "Menüpunkt „Als PDF exportieren“"
     pg.get_by_text("Als PDF exportieren", exact=True).click(); pg.wait_for_selector("#pdf-fertig", timeout=60000)
     assert "Download/Tourentagebuch/Tour_Huettenrunde_am_Wank_mit_Blick_auf_den_See_und_das_Wetterst" in pg.inner_text("#pdf-ort") and pg.inner_text("#pdf-ort").endswith(".pdf")
@@ -3247,8 +3279,8 @@ def teilen_2130(pg):
         sel = pg.evaluate("tid => DB.get('tours', tid).then(t => TourBild.daten(t)).then(d => d.fotos.map(p => p.id))", tid)
         assert sel == ["tbf2aaaaaa", "tbf3aaaaaa", "tbf4aaaaaa"], sel
         # 1. Menü → Blatt mit Vorschau
-        go(pg, "#/tour/" + tid, "header.top button[aria-label=Aktionen]")
-        pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#tb-menu"); pg.click("#tb-menu")
+        go(pg, "#/tour/" + tid, "#tw-teilen")
+        pg.click("#tw-teilen"); pg.wait_for_selector("#tb-menu"); pg.click("#tb-menu")
         pg.wait_for_selector(".sheet[aria-label='Als Bild teilen'] #tb-bild[src]")
         pg.wait_for_function("() => document.querySelector('#tb-vor').getAttribute('aria-busy') === 'false'", timeout=60000)
         assert pg.inner_text("#tb-info") == "Hochformat · 1080 × 1350 Pixel · 3 Fotos", pg.inner_text("#tb-info")
@@ -3765,7 +3797,7 @@ def doppelt_2140(pg):
           await DB.kvSet('comments', Object.assign((await DB.kvGet('comments', {})) || {}, { dpb2222222: [{ id: 'c1', ts: Date.now(), text: 'Schöne Sicht' }] }));      // 2.41.0: alte Kommentar-Liste (kv) – Rückfall der Dubletten-Zusammenführung
           const bg = await DB.kvGet('tilebg', {}); bg[tid] = { kind: 'photo', ph: 'dpb2222222' }; await DB.kvSet('tilebg', bg); }""", [t0, tid])
         go(pg, "#/tour/" + tid, "#tphotos .strip .th")
-        pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#fd-menu"); pg.click("#fd-menu")
+        pg.click("#tw-bearbeiten"); pg.wait_for_selector("#fd-menu"); pg.click("#fd-menu")
         pg.wait_for_function("() => document.querySelectorAll('.fd-g').length > 0 && !Nav._busy", timeout=30000)
         assert pg.evaluate("location.hash") == "#/fotodoppelt/" + tid
         assert pg.locator(".fd-g").count() == 3, pg.inner_text("#view")
@@ -3927,7 +3959,8 @@ def mt_schalter_2150(pg):
         f = mt_spuren(pg)
         assert not f, (r, f)
         if r.startswith("#/tour/"):
-            pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet .menu"); f = mt_spuren(pg); zu(pg); assert not f, (r + " Menü", f)
+            for wg in ("ansehen", "bearbeiten", "teilen"):      # 2.43.0: alle drei Wege
+                pg.click("#tw-" + wg); pg.wait_for_selector(".sheet .menu"); f = mt_spuren(pg); zu(pg); assert not f, (r + " Blatt " + wg, f)
     # Tour A: eigene Rechnung, Sterne ohne Herkunft; Tour B: Quelle bleibt als ehrliche Herkunft
     go(pg, "#/tour/" + ids["A"], "#rate .star"); assert pg.inner_text("#ratecap") == "4 von 5" and pg.locator("#mtinfo, #mtsent").count() == 0, pg.inner_text("#ratecap")
     go(pg, "#/tour/" + ids["B"], "#tsrc"); assert pg.inner_text("#tsrc").strip() == "· Meine Touren", pg.inner_text("#tsrc")
@@ -3974,17 +4007,17 @@ def mt_schalter_2150(pg):
     assert mig["verbindung"] == [True, "auto", False] and mig["getrennt"] == [True, "auto", False] and mig["touren"] == [True, "auto", False], mig
     assert mig["nichts"] == [False, "offen", True] and mig["gemerkt"] == [False, "nein", False] and mig["sicherung"] == [False, "nein", False], mig
     # die Frage auf der Startseite (mit Touren): „Ja“ schaltet ein, gemerkt
-    pg.evaluate("Set_.set('mtWahl', 'offen')"); go(pg, "#/start", "#mt-frage"); leise()
+    hinweis_allein(pg, "mtfrage"); pg.evaluate("Set_.set('mtWahl', 'offen')"); go(pg, "#/start", "#mt-frage"); leise()
     bad += layout_check(pg, ["#/start"])
     pg.click("#mt-frage-ja"); assert "eingeschaltet" in toast_text(pg, "eingeschaltet")
-    pg.wait_for_selector("#mt-frage", state="detached"); assert pg.evaluate("[MT.aktiv(), Set_.get('mtWahl')]") == [True, "ja"]
+    pg.wait_for_selector("#mt-frage", state="detached"); assert pg.evaluate("[MT.aktiv(), Set_.get('mtWahl')]") == [True, "ja"]; hinweis_alle(pg)
     leise()
 
     # (d) An: alles wieder da, Zahlen aus Meine Touren wieder maßgeblich – ohne Neustart
     pg.wait_for_function("id => DB.get('tours', id).then(t => t.up === 999 && t.dist === 12345)", arg=ids["A"], timeout=30000)
     go(pg, "#/tour/" + ids["A"], "#mtinfo"); assert "aus Meine Touren" in pg.inner_text("#ratecap") and pg.locator("#mtsent").count() == 1
-    go(pg, "#/tour/" + ids["C"], "#rate"); pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#mt-senden-tour"); zu(pg)
-    go(pg, "#/tour/" + ids["B"], "#rate"); pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#mt-abgleich-tour"); assert pg.locator("#kp-menu").count() == 1; zu(pg)      # 2.18.0
+    go(pg, "#/tour/" + ids["C"], "#rate"); pg.click("#tw-teilen"); pg.wait_for_selector("#mt-senden-tour"); zu(pg)
+    go(pg, "#/tour/" + ids["B"], "#rate"); pg.click("#tw-teilen"); pg.wait_for_selector("#mt-abgleich-tour"); assert pg.locator("#kp-menu").count() == 1; zu(pg)      # 2.18.0
     go(pg, "#/import", "#imp-mt"); pg.click("#imp-mt"); pg.wait_for_selector("#mt-abgleich-alle"); zu(pg)
     go(pg, "#/import", "#imp-mt"); go(pg, "#/mehr", "#m-import"); assert "Meine Touren" in pg.inner_text("#m-import")
     assert pg.evaluate("Import.Alles.quellen().then(q => q.map(x => x.id))") == ["mt"]
@@ -4186,7 +4219,7 @@ def abgleich_2180(pg):
     tour = lambda k: pg.evaluate("id => DB.get('tours', id)", ids[k])
     foto = lambda i: pg.evaluate("id => DB.get('photos', id)", i)
     calls = lambda m: pg.evaluate("m => window.__ab.calls.filter(c => c[0] === m).map(c => c[1])", m)
-    menue = lambda k: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", ids[k]), pg.wait_for_selector(".tourp h1"), pg.click("button[aria-label=Aktionen]"), pg.wait_for_selector(".sheet .menu"))
+    menue = lambda k: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", ids[k]), pg.wait_for_selector(".tourp h1"), pg.click("#tw-teilen"), pg.wait_for_selector(".sheet .menu"))
     try:
         # --- 1. Vorschau für Tour X: Notiz beide verschieden, Fotos 2 dort / 1 hier / 2 vorhanden (ref + gleiche Aufnahme 818 ist dort ohne ref → holen), Videos aus ---
         menue("X"); assert pg.locator("#mt-abgleich-tour").count() == 1 and pg.locator("#kp-menu").count() == 1
@@ -4281,7 +4314,7 @@ def abgleich_2180(pg):
           const t = (await Tours.add({ name: 'Pin-Tour', sport: 'hike', pts, src: 'rec', force: true })).tour;
           Object.assign(t, { note: 'Notiz <mit> & Zeichen', pins: [{ id: 'p1', ts: Date.UTC(2027, 4, 1, 8, 5), lat: 47.21, lon: 11.1, text: 'Quelle am Weg' }, { id: 'p2', ts: Date.UTC(2027, 4, 1, 8, 10), lat: null, lon: null, text: 'Bank mit Aussicht' }] });
           await Tours.save(t); return t.id; }""")
-        pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", sid); pg.wait_for_selector(".tourp h1"); pg.click("button[aria-label=Aktionen]"); pg.wait_for_selector("#mt-senden-tour")
+        pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", sid); pg.wait_for_selector(".tourp h1"); pg.click("#tw-teilen"); pg.wait_for_selector("#mt-senden-tour")
         pg.click("#mt-senden-tour"); pg.wait_for_selector("#send-pins"); assert pg.is_checked("#send-pins input")
         pg.click("#send-ja"); toast_text(pg, "gesendet")
         g = pg.evaluate("window.__ab.uploads[0].gpx"); root = ET.fromstring(g.encode("utf-8")); ns = {"g": "http://www.topografix.com/GPX/1/1"}
@@ -4291,7 +4324,7 @@ def abgleich_2180(pg):
         leise()
         sid2 = pg.evaluate("""async () => { const pts = Array.from({ length: 30 }, (_, i) => ({ lat: 46.2 + i * 0.0003, lon: 10.1, ele: 700, t: Date.UTC(2027, 4, 3, 8) + i * 30000 }));
           const t = (await Tours.add({ name: 'Pin-Tour 2', sport: 'hike', pts, src: 'rec', force: true })).tour; Object.assign(t, { note: 'n', pins: [{ id: 'q', ts: Date.UTC(2027, 4, 3, 8, 2), lat: 46.2, lon: 10.1, text: 'x' }] }); await Tours.save(t); return t.id; }""")
-        pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", sid2); pg.wait_for_selector(".tourp h1"); pg.click("button[aria-label=Aktionen]"); pg.wait_for_selector("#mt-senden-tour")
+        pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", sid2); pg.wait_for_selector(".tourp h1"); pg.click("#tw-teilen"); pg.wait_for_selector("#mt-senden-tour")
         pg.click("#mt-senden-tour"); pg.wait_for_selector("#send-pins"); bad += sheet_check_open(pg, "Senden mit Pins"); pg.click("#send-pins"); assert not pg.is_checked("#send-pins input")
         pg.click("#send-ja"); toast_text(pg, "gesendet")
         g2 = pg.evaluate("window.__ab.uploads[1].gpx"); assert "<wpt" not in g2 and "<desc>" not in g2 and "<metadata>" not in g2, g2[:300]
@@ -4401,7 +4434,7 @@ def abgleich_2420(pg):
       Tours.invalidate(); return { K: K.id, A: A.id }; }""", T)
     foto = lambda i: pg.evaluate("id => DB.get('photos', id)", i)
     srvk = lambda t, i: pg.evaluate("([t, i]) => window.__ab.tours[t].fotos.find(f => f.id === i).kommentar", [t, i])
-    menue = lambda k: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", ids[k]), pg.wait_for_selector(".tourp h1"), pg.click("button[aria-label=Aktionen]"), pg.wait_for_selector(".sheet .menu"))
+    menue = lambda k: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", ids[k]), pg.wait_for_selector(".tourp h1"), pg.click("#tw-teilen"), pg.wait_for_selector(".sheet .menu"))
     try:
         # --- 1. Vorschau und Abgleich: Zuordnung per Kennung (k1–k5, k8), Fotonummer (k6) und nach dem Senden (k7) ---
         menue("K"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
@@ -4557,7 +4590,7 @@ def komootpaket_2180(pg):
       const ph = (id, min, faces) => DB.put('photos', { id, name: id + '.jpg', ts: T0 + min * 60000, lat: 47.41, lon: 11.21, w: 3000, h: 2000, src: 'galerie', tour: t.id, pos: 'exif', note: '', faces });
       await ph('kp1aaaaaaaaaaaaaaaaa', 5, 0); await ph('kp2aaaaaaaaaaaaaaaaa', 15, 2); await ph('kp3aaaaaaaaaaaaaaaaa', 25, 0);
       Tours.invalidate(); return t.id; }""")
-    menue = lambda: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", tid), pg.wait_for_selector(".tourp h1"), pg.click("button[aria-label=Aktionen]"), pg.wait_for_selector(".sheet .menu"))
+    menue = lambda: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", tid), pg.wait_for_selector(".tourp h1"), pg.click("#tw-teilen"), pg.wait_for_selector(".sheet .menu"))
     def zip_lesen():
         sv = pg.evaluate("window.__saved"); assert sv and sv["mime"] == "application/zip" and sv["name"].startswith("Komoot-Paket Komoot Gipfel_Runde") and sv["name"].endswith(".zip"), sv
         b64 = pg.evaluate("p => window.__tb.cache[p].join('|')", sv["path"])
@@ -4648,7 +4681,7 @@ def personen_2281(pg):
       await ph(ids[2], 15, { faces: 2, fv: 3 });          // schon Treffer, neuer Stand: nicht erneut prüfen
       await ph(ids[3], 20, { faces: 0, fv: 3 });          // neuer Stand: nicht erneut prüfen
       Tours.invalidate(); return t.id; }""", ids)
-    menue = lambda: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", tid), pg.wait_for_selector(".tourp h1"), pg.click("button[aria-label=Aktionen]"), pg.wait_for_selector(".sheet .menu"))
+    menue = lambda: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", tid), pg.wait_for_selector(".tourp h1"), pg.click("#tw-teilen"), pg.wait_for_selector(".sheet .menu"))
     kachel = lambda i: f"#kp-fotos .kp-f[data-id={ids[i]}]"
     foto = lambda i: pg.evaluate("id => DB.get('photos', id)", ids[i])
     try:
@@ -5045,7 +5078,8 @@ def notizhoehe_2160(pg):
     def voll(m, tag):
         assert m["sh"] <= m["ch"] + 1, ("abgeschnitten", tag, m)
         assert m["resize"] == "none", (tag, m)
-    go(pg, "#/tour/" + tid[0], sel); pg.locator(sel).scroll_into_view_if_needed()
+    auf = lambda: (pg.wait_for_selector("#tnote-kopf"), pg.click("#tnote-kopf"), pg.wait_for_selector(sel))      # 2.43.0: die Notiz ist eingeklappt eine Zeile – erst aufklappen
+    go(pg, "#/tour/" + tid[0], "#tnote-kopf"); auf(); pg.locator(sel).scroll_into_view_if_needed()
     m = pg.evaluate(NOTIZ_MASS, sel); voll(m, "Start")
     assert m["h"] >= 40 * m["lh"] * 0.95, ("40 Zeilen hoch", m)
     for sch in ("light", "dark"):
@@ -5071,7 +5105,7 @@ def notizhoehe_2160(pg):
     pg.wait_for_function("id => DB.get('tours', id).then(t => t.note === 'Kurz.')", arg=tid[0], timeout=10000)
     # wieder lang, Seite neu aufbauen: vollständig
     pg.evaluate("async ([id, txt]) => { const t = await DB.get('tours', id); t.note = txt; await Tours.save(t); }", [tid[0], lang])
-    pg.evaluate("Nav.render()"); pg.wait_for_selector(sel); pg.wait_for_timeout(200)
+    pg.evaluate("Nav.render()"); pg.wait_for_function("() => !Nav._busy"); auf(); pg.wait_for_timeout(200)
     voll(pg.evaluate(NOTIZ_MASS, sel), "neu geladen")
     # Planungsnotiz (geplante Tour) genauso
     pid = pg.evaluate("""async (txt) => { const pts = Array.from({ length: 20 }, (_, i) => ({ lat: 47.1 + i * 0.001, lon: 11.1, ele: 900 + i * 5 }));
@@ -5093,6 +5127,7 @@ def doppelt_2230(pg):
     nbsp = " "      # Playwright liefert innerText mit gewöhnlichem Leerzeichen; das geschützte prüft textContent (unten)
     note = lambda: pg.locator("#dupnote").count()
     def seite():
+        hinweis_allein(pg, "doppelt")
         pg.evaluate("() => { if (location.hash === '#/start') Nav.render(); else location.hash = '#/start'; }"); pg.wait_for_function("() => !Nav._busy && document.querySelector('#view').children.length > 0"); pg.wait_for_timeout(300)
     d = pg.evaluate(DUP_DATEN)      # K+Z (gleiche Startzeit), X+Y (überlappende Zeitspanne)
     drei = pg.evaluate("""async () => { const base = Date.UTC(2026, 6, 4, 7), MIN = 60000, ids = [];
@@ -5158,7 +5193,7 @@ def doppelt_2230(pg):
     seite(); assert note() == 0
     go(pg, "#/import", "#imp-dup"); pg.wait_for_function("() => /^Keine doppelten Touren/.test(document.querySelector('#imp-dup small').textContent)")
     bad += layout_check(pg, ["#/import"], widths=((360, 100), (390, 100), (430, 100), (360, 130)))
-    pg.evaluate("b => DB.kvSet('dupBasis', b)", basis0)
+    pg.evaluate("b => DB.kvSet('dupBasis', b)", basis0); hinweis_alle(pg)
     assert pg.evaluate("Tours.list().then(l => l.length)") == len(vorher)
     return sorted(set(bad))
 
@@ -5505,7 +5540,7 @@ def aktivitaeten_2190(pg):
     pg.evaluate("id => { location.hash = '#/tour/' + id }", ids["d"]); pg.wait_for_selector(".tourp")
     assert "Spazieren / Gehen" in pg.inner_text(".tourp .sub")
     pg.evaluate("document.querySelectorAll('.sheet-back').forEach(e => e.remove())")
-    pg.locator("header.top button[aria-label=Aktionen]").click(); pg.get_by_text("Sportart ändern …").click(); pg.wait_for_selector("#sp-fremd")
+    pg.click("#tw-bearbeiten"); pg.get_by_text("Sportart ändern …").click(); pg.wait_for_selector("#sp-fremd")
     assert "„dogwalk“" in pg.inner_text("#sp-fremd") and "Spazieren / Gehen" in pg.inner_text("#sp-fremd")
     pg.evaluate("window.mtBack()"); pg.wait_for_selector(".sheet", state="detached")
     t = pg.evaluate("id => DB.get('tours', id)", ids["d"]); assert t["sport"] == "dogwalk" and not t.get("sportMan"), t
@@ -5875,11 +5910,11 @@ def namen_2260(pg):
     pg.evaluate("async b => { await Backup.apply(b); }", bk); pg.wait_for_timeout(300)
     assert nm(0) == [titel[0], "Meine Runde", titel[0]], "nach dem Einspielen sind Name und alter Name da"
     # Tourseite: Wiederherstellen, dann „Name aus Wanderführer übernehmen …“ einzeln
-    go(pg, "#/tour/" + ids["t0"], "header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#imbuch")
-    pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#fu-menu-undo"); assert pg.locator("#fu-menu-name").count() == 0 and "Meine Runde" in pg.inner_text("#fu-menu-undo")
+    go(pg, "#/tour/" + ids["t0"], "#tw-bearbeiten"); pg.wait_for_selector("#imbuch")
+    pg.click("#tw-bearbeiten"); pg.wait_for_selector("#fu-menu-undo"); assert pg.locator("#fu-menu-name").count() == 0 and "Meine Runde" in pg.inner_text("#fu-menu-undo")
     pg.click("#fu-menu-undo"); toast_text(pg, "^Name wiederhergestellt$"); pg.wait_for_selector("h1:has-text('Meine Runde')")
     assert nm(0) == ["Meine Runde", None, None]
-    pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector("#fu-menu-name"); assert pg.locator("#fu-menu-undo").count() == 0
+    pg.click("#tw-bearbeiten"); pg.wait_for_selector("#fu-menu-name"); assert pg.locator("#fu-menu-undo").count() == 0
     pg.click("#fu-menu-name"); pg.wait_for_selector(".sheet[aria-label='Name aus Wanderführer übernehmen']")
     assert pg.locator(".fu-nrow input:checked").count() == 1 and pg.inner_text("#fu-nm-sum") == "1 von 1 ausgewählt" and "Alt: Meine Runde" in pg.inner_text(".fu-nlist"), "einzeln: vorgewählt, aber erst mit „Umbenennen“"
     bad += sheet_check_open(pg, "Name aus Wanderführer übernehmen")
@@ -6429,7 +6464,7 @@ def loeschen_import_2241(pg):
     plan, lief = ids
     go(pg, "#/tour/" + plan, ".tourp"); pg.wait_for_selector(".banner")
     assert "Geplante Tour" in pg.inner_text(".banner")
-    pg.locator("header.top button[aria-label=Aktionen]").click(); pg.wait_for_selector("#tour-del")
+    pg.click("#tw-bearbeiten"); pg.wait_for_selector("#tour-del")
     assert pg.evaluate("() => { const b = document.querySelector('#tour-del'); return b.classList.contains('danger') && !b.closest('.row').nextElementSibling; }"), "Löschen steht zuletzt und ist rot, wie bei gemachten Touren"
     bad += sheet_check(pg, "Aktionen (geplante Tour)", lambda: None) if False else []
     pg.click("#tour-del"); pg.wait_for_selector(".sheet[aria-label='Geplante Tour „Plan Löschprobe“ löschen?']")
@@ -6438,7 +6473,7 @@ def loeschen_import_2241(pg):
     assert pg.evaluate("() => { const b = [...document.querySelectorAll('.sheet .row.end .btn')].map(x => x.textContent.trim()); return b[0] === 'Abbrechen' && b[1] === 'Löschen'; }"), "Abbrechen links, Löschen rechts"
     pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached")
     assert pg.evaluate("id => DB.get('tours', id).then(Boolean)", plan), "Abbrechen löscht nichts"
-    pg.locator("header.top button[aria-label=Aktionen]").click(); pg.wait_for_selector("#tour-del"); pg.click("#tour-del"); pg.wait_for_selector(".sheet .btn.pri.danger")
+    pg.click("#tw-bearbeiten"); pg.wait_for_selector("#tour-del"); pg.click("#tour-del"); pg.wait_for_selector(".sheet .btn.pri.danger")
     pg.click(".sheet .btn.pri.danger"); pg.wait_for_function("location.hash === '#/'"); assert toast_text(pg, "gelöscht") == "Geplante Tour gelöscht"
     r = pg.evaluate("""async ([id, lief]) => ({ tour: !!(await DB.get('tours', id)), spur: !!(await DB.get('tracks', id)), pn: await DB.kvGet('pn:' + id, null), pl: await DB.kvGet('plan:' + id, null),
       plan: (await DB.get('tours', lief)).plan || null, steine: (await DB.kvGet('geloescht', [])).filter(s => s.n === 'Plan Löschprobe').length }); """, [plan, lief])
@@ -6464,7 +6499,7 @@ def loeschen_import_2241(pg):
     # gemachte Tour: dieselbe Rückfrage und Meldung (Wortlaut „Tour …“)
     g = pg.evaluate("""async () => { const pts = Array.from({ length: 12 }, (_, i) => ({ lat: 46.4 + i * 0.001, lon: 10.3 + i * 0.001, ele: 700, t: 1691000000000 + i * 30000 }));
       return (await Tours.add({ name: 'Gemacht Löschprobe', sport: 'hike', pts, src: 'komoot', srcId: 'komoot:5551' })).tour.id; }""")
-    go(pg, "#/tour/" + g, ".tourp"); pg.locator("header.top button[aria-label=Aktionen]").click(); pg.wait_for_selector("#tour-del"); pg.click("#tour-del")
+    go(pg, "#/tour/" + g, ".tourp"); pg.click("#tw-bearbeiten"); pg.wait_for_selector("#tour-del"); pg.click("#tour-del")
     pg.wait_for_selector(".sheet[aria-label='Tour „Gemacht Löschprobe“ löschen?']"); q = pg.inner_text(".sheet[aria-label='Tour „Gemacht Löschprobe“ löschen?']")
     assert "Die Fotos bleiben erhalten" in q and "Beim Holen aus Komoot kommt sie nicht wieder" in q and "nur aus einer Sicherung" in q, q
     pg.click(".sheet .btn.pri.danger"); pg.wait_for_function("location.hash === '#/'"); assert toast_text(pg, "gelöscht") == "Tour gelöscht"
@@ -6747,9 +6782,10 @@ def zentriert_2350(pg, alle=None, shots=None):
             for r in ("#/start", "#/", "#/rec", "#/photos", "#/mehr", "#/stats", "#/stats/kalender", "#/plan", "#/settings", "#/settings/sportarten/favoriten", "#/reisen", "#/story/" + tid, "#/tour/" + tid):
                 p.evaluate("h => { location.hash = h }", r); p.wait_for_function("() => !Nav._busy"); p.wait_for_timeout(300)
                 bad += zent_messen(p, f"{w}px {r.split('/')[1] or 'touren'}", alle, shots)
-            # Bewertungssterne, Aktionen-Blatt, Foto-Vollbild, Diashow
+            # Bewertungssterne, Blätter der drei Wege, Foto-Vollbild, Diashow
             p.evaluate("h => { location.hash = h }", "#/tour/" + tid); p.wait_for_selector("#tshow"); p.wait_for_timeout(300)
-            p.click("header.top button[aria-label=Aktionen]"); p.wait_for_selector(".sheet-back.on"); bad += zent_messen(p, f"{w}px Blatt", alle, shots); p.evaluate("window.mtBack()"); p.wait_for_selector(".sheet", state="detached")
+            for wg in ("ansehen", "bearbeiten", "teilen"):      # 2.43.0: drei Wege statt des Menüs „⋮“
+                p.click("#tw-" + wg); p.wait_for_selector(".sheet-back.on"); bad += zent_messen(p, f"{w}px Blatt {wg}", alle, shots); p.evaluate("window.mtBack()"); p.wait_for_selector(".sheet", state="detached")
             p.evaluate("async () => { Lightbox.open(await DB.all('photos'), 0); }"); p.wait_for_selector(".lb .lb-nav"); bad += zent_messen(p, f"{w}px Vollbild", alle, shots); bad += zent_gleich(p, ".lb-top .ico, .lb-nav", f"{w}px Vollbild", 5)
             p.evaluate("window.mtBack()"); p.wait_for_selector(".lb", state="detached")
             p.click("#tshow"); p.wait_for_selector(".sh .sh-cap"); p.wait_for_timeout(300); bad += zent_messen(p, f"{w}px Diashow", alle, shots); bad += zent_gleich(p, ".sh-ctl .ico", f"{w}px Diashow", 6)
@@ -6926,6 +6962,421 @@ def cast_2360(pg):
     return bad
 
 
+OB_HUELLE = """() => {
+  /* 2.43.0: Aufrufe mitschreiben, statt die großen Funktionen wirklich laufen zu lassen – so lässt sich jeder Eintrag der drei Wege antippen und prüfen, WAS er auslöst. */
+  window.__tw = [];
+  const merk = (n, r) => (...a) => { window.__tw.push(n); return r; };
+  Nav.go = pfad => { window.__tw.push('go:' + pfad); };
+  TourBild.dialog = merk('bild'); Show.share = merk('diashow'); PdfUI.tour = merk('pdf'); KomootPaket.dialog = merk('komoot'); Senden.dialog = merk('senden'); MedienAbgleich.tour = merk('abgleich');
+  TourHelp.linkSheet = merk('vergleich'); Reisen.editTags = merk('tags'); FotoOrt.open = merk('fotoort'); PhotoSources.galleryForTours = merk('galerie', Promise.resolve(0));
+  Buecher.namenEinzeln = merk('buchname'); Buecher.namenZurueck = merk('namezurueck', Promise.resolve(1));
+  Fix.demFix = t => { window.__tw.push('dem'); return Promise.resolve(Object.assign({}, t, { elevFix: 1 })); }; Fix.zeppEle = t => { window.__tw.push('uhr'); return Promise.resolve(Object.assign({}, t, { elevSrc: 'zepp' })); };
+  Fix.restoreEle = t => { window.__tw.push('orig'); const r = Object.assign({}, t); delete r.elevFix; delete r.elevSrc; return Promise.resolve(r); };
+  Tours.recalc = id => { window.__tw.push('neu'); return DB.get('tours', id); };
+  MTApp.shareText = merk('text');
+}"""
+
+def oberflaeche_2430(pg):
+    """2.43.0, Oberfläche Paket 1 (T4–T8). Läuft in eigenen Browser-Kontexten (eigene Daten, gestellte Uhr), berührt die Daten der übrigen Szenarien nicht.
+    T4 Startseite im Dezember und Januar: die Jahreszahlen stehen nur einmal da (Knopf im Baustein „Dieses Jahr“ bzw. schmaler Eintrag fürs Vorjahr), Bausteine ausschaltbar.
+    T5 höchstens EIN Hinweiskasten nach fester Rangfolge, der nächste rückt nach; „Aufzeichnung starten“ nur im Leerzustand.
+    T6 Tourseite: drei Wege „Ansehen“, „Bearbeiten“, „Teilen & Export“ – jede frühere Funktion des Menüs „⋮“ erreichbar, „Höhe korrigieren …“ fragt die Quelle, geplante Tour.
+    T7 Bewertung kompakt (Sterne setzen und ändern), Notiz als schmale Zeile (auf, zu, speichern, auch beim Verlassen).
+    T8 Aufzeichnen vor dem Start: kurze Seite, zwei Zeilen mit Zustand, Vorladen und Verwalten erreichbar; während der Aufzeichnung unverändert.
+    Jeweils 360–430 px, hell und dunkel, mit layout_check. Gibt Layoutfehler zurück."""
+    import datetime, io as _io
+    from PIL import Image as _Im
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    _b = _io.BytesIO(); _Im.new("RGB", (256, 256), (228, 233, 224)).save(_b, "PNG"); kachel = _b.getvalue()
+    _j = _io.BytesIO(); _Im.new("RGB", (64, 48), (90, 130, 160)).save(_j, "JPEG"); bild = _j.getvalue()
+    def neu(uhr=None):
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+        ctx.add_init_script(MOCK)
+        p = ctx.new_page()
+        if uhr: p.clock.set_fixed_time(uhr)
+        p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+        p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+        p.route("**/tile.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=kachel, content_type="image/png", headers={"access-control-allow-origin": "*"}))
+        p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
+        for muster in ("**/thumb/**", "**/photo/**"): p.route(muster, lambda r: r.fulfill(status=200, body=bild, content_type="image/jpeg"))
+        p.goto(basis); p.wait_for_selector("#tabs a")
+        return ctx, p
+    def touren(p, jahr):
+        """Zwei Touren im Jahr `jahr`, eine im Jahr davor, eine geplante; zwei Fotos an der ersten. Gibt die Kennungen zurück."""
+        t0 = int(datetime.datetime(jahr, 9, 12, 8, 0).timestamp() * 1000); TAG = 86400000
+        p.evaluate("""async ([a, b, c]) => { const enc = s => new TextEncoder().encode(s);
+          for (const [n, g] of [['a.gpx', a], ['b.gpx', b], ['c.gpx', c]]) { const r = await Import.fromData(n, enc(g), 'file'); if (r.added !== 1) throw new Error('Import ' + n + ': ' + JSON.stringify(r)); } }""",
+          [gpx(t0, n=200, name="Hüttenrunde am Wank"), gpx(t0 + 20 * TAG, n=120, lat=47.2, name="Zweite Tour"), gpx(t0 - 400 * TAG, n=150, lat=46.9, name="Vorjahrestour")])
+        p.evaluate("async t0 => Photos.addMeta([{ id: 'ob11aa22bb', name: 'x.jpg', ts: t0 + 300000, w: 10, h: 10, src: 'galerie' }, { id: 'ob11aa22cc', name: 'y.jpg', ts: t0 + 600000, w: 10, h: 10, src: 'galerie' }])", t0)
+        return p.evaluate("""async () => { const pts = Array.from({ length: 40 }, (_, i) => ({ lat: 47.30 + i * 0.0006, lon: 11.40 + i * 0.0005, ele: 900 + i * 4 }));
+          const plan = (await Tours.add({ name: 'Geplante Kammrunde', sport: 'hike', pts, src: 'plan', status: 'planned', force: true })).tour.id;
+          const l = await DB.all('tours'), id = n => l.find(t => t.name === n).id; Tours.invalidate();
+          return { a: id('Hüttenrunde am Wank'), b: id('Zweite Tour'), c: id('Vorjahrestour'), plan }; }""")
+    def geh(p, h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); p.wait_for_timeout(200)
+    def blatt_zu(p):
+        p.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); p.wait_for_selector(".sheet", state="detached")
+    def in_beiden(p, routen, wo, breiten=((360, 100), (390, 100), (430, 100), (360, 130))):
+        """layout_check hell und dunkel; im Dunkeln hebt sich die Schrift der neuen Teile vom Grund ab."""
+        out = []
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch); p.wait_for_timeout(100)
+            out += [f"{wo} ({'hell' if sch == 'light' else 'dunkel'}): " + m for m in layout_check(p, routen, widths=breiten)]
+        p.emulate_media(color_scheme="light"); p.set_viewport_size({"width": 390, "height": 844})
+        return out
+    def blaetter(p, wo, oeffner):
+        """Ein Blatt bei 360 px (100 % und 130 %) und 430 px, hell und dunkel: kein Querrollen, Tippflächen."""
+        out = []
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch)
+            for w, fs in ((360, 100), (360, 130), (430, 100)):
+                p.set_viewport_size({"width": w, "height": 800})
+                p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+                oeffner(); p.wait_for_selector(".sheet-back.on"); p.wait_for_timeout(300)
+                if p.evaluate("(() => { const s = [...document.querySelectorAll('.sheet')].pop(); return s.scrollWidth > s.clientWidth + 1 })()"): out.append(f"{wo}, {w} px, {fs} %: Blatt rollt quer")
+                out += [f"{wo}, {w} px, {fs} %, {sch}: " + m for m in p.evaluate(LAYOUT_JS)]
+                blatt_zu(p)
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.emulate_media(color_scheme="light"); p.set_viewport_size({"width": 390, "height": 844})
+        return out
+    kontrast = """sel => [...document.querySelectorAll(sel)].map(e => { const cs = getComputedStyle(e); let b = e, bg = 'rgba(0, 0, 0, 0)';
+      while (b && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(b).backgroundColor; b = b.parentElement; }
+      const z = c => (c.match(/[\\d.]+/g) || []).slice(0, 3).map(Number), lum = c => { const [r, g, bl] = z(c).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * bl; };
+      const a = lum(cs.color), c = lum(bg); return [(Math.max(a, c) + .05) / (Math.min(a, c) + .05), e.id || e.className]; }).filter(x => x[0] < 4.5)"""
+    def lesbar(p, sel, wo):
+        """Schrift gegen Grund mindestens 4,5 : 1 – hell und dunkel."""
+        out = []
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch); p.wait_for_timeout(80)
+            out += [f"{wo}, {sch}: Kontrast {round(k, 2)} bei {n}" for k, n in p.evaluate(kontrast, sel)]
+        p.emulate_media(color_scheme="light")
+        return out
+
+    # ---------------- T5: Leerzustand, ein Hinweis, Rangfolge; Startknopf nur im Leerzustand ----------------
+    ctx, p = neu()
+    try:
+        geh(p, "#/start", ".welcome")
+        assert p.locator(".welcome .sign").count() == 1 and "Aufzeichnung starten" in p.inner_text(".welcome .sign") and p.get_attribute(".welcome .sign", "href") == "#/rec", "Leerzustand: großer gelber Knopf"
+        assert p.locator("#view .banner").count() == 1 and p.locator("#mt-frage").count() == 1, "Leerzustand: nur die Frage zu Meine Touren"
+        ids = touren(p, datetime.date.today().year - 1)      # Vorjahr: unabhängig vom heutigen Monat (Dezember und Januar prüft T4 mit gestellter Uhr)
+        # alle sechs Hinweise sind gleichzeitig fällig
+        p.evaluate("""async () => {
+          MTApp.version = () => '2.42.0'; await Set_.set('updateCheck', true); await DB.kvSet('updateSpaeter', '');
+          await DB.kvSet('update', { t: Date.now(), latest: '2.99.0', url: 'https://github.com/hilde0407/mein-tourentagebuch/releases/tag/v2.99.0' });
+          await DB.del('kv', 'lastBackup'); await DB.kvSet('backupSnooze', 0); await Set_.set('backupDays', 14);
+          const base = Date.UTC(2025, 6, 4, 7), MIN = 60000, line = (t0, f, hr) => Array.from({ length: 70 }, (_, i) => Object.assign({ lat: 47.6 + i * 0.0006 * f, lon: 11.6, ele: 800 + i * 5, t: t0 + i * MIN }, hr ? { hr: 115 + (i % 15) } : {}));
+          await Tours.add({ name: 'Doppelt Komoot', sport: 'hike', pts: line(base, 1, false), src: 'komoot', srcId: 'komoot:ob1', force: true });
+          await Tours.add({ name: 'Doppelt Uhr', sport: 'hike', pts: line(base + MIN, 1.02, true), src: 'zepp', srcId: 'zepp:ob1', force: true });
+          await DB.kvSet('dupBasis', 1); await DB.kvSet('dupSpaeter', []);
+          await DB.kvSet('calcNote', { up: 3 });
+          await Set_.set('mtWahl', 'offen'); Set_.v.mtAktiv = false;
+          const now = Date.now(); Object.assign(window.__rec, { state: 'recording', interrupted: true, can_resume: true, start: now - 3600000 - 600000, last_ts: now - 600000, count: 1234, dist_m: 12345, active_s: 3600, lat: 47.5, lon: 11.2, fix_age_s: -1, unsent: false });
+          MTApp.resumeInterrupted = () => false; Tours.invalidate(); }""")
+        einer = lambda: p.evaluate("(() => { const b = [...document.querySelectorAll('#view .home .banner')]; return [b.length, b[0] ? b[0].id : '', (document.querySelector('#home-hinweis') || { dataset: {} }).dataset.hinweis || '', b[0] && document.querySelector('.home-acts') ? !!(b[0].compareDocumentPosition(document.querySelector('.home-acts')) & 4) : null]; })()")
+        geh(p, "#/start", "#hero"); p.wait_for_selector("#recrescue")
+        assert einer() == [1, "recrescue", "aufzeichnung", True], ("Rang 1: unterbrochene Aufzeichnung, allein, über den Aktionen", einer())
+        assert p.locator("#startrec").count() == 0, "unterbrochen ist keine laufende Aufzeichnung"
+        bad += in_beiden(p, ["#/start"], "T5 Start mit Hinweis Aufzeichnung")
+        # beendet, aber noch nicht gespeichert: gleicher Rang
+        p.evaluate("() => { Object.assign(window.__rec, { state: 'finished', interrupted: false, unsent: true }); }"); geh(p, "#/start", "#recoffen")
+        assert einer()[:3] == [1, "recoffen", "aufzeichnung"] and "noch nicht gespeichert" in p.inner_text("#recoffen") and p.get_attribute("#recoffen-go", "href") == "#/rec", einer()
+        p.click("#recoffen-go"); p.wait_for_function("location.hash === '#/rec'"); p.wait_for_selector("text=Aufzeichnung noch nicht gespeichert")
+        p.evaluate("() => { Object.assign(window.__rec, { state: 'idle', unsent: false }); }")
+        # Rang 2 Update → „Später“ → Rang 3 Sicherung → „Später“ → Rang 4 mögliche Doppelte → „Später“ → Rang 5 Neuberechnung → „Verstanden“ → Rang 6 Frage → beantwortet: keiner mehr
+        geh(p, "#/start", "#updatenote"); assert einer() == [1, "updatenote", "update", True], einer()
+        folge = [("#upd-banner-later", "backupnote", "backup"), ("#bk-later", "dupnote", "doppelt"), ("#dup-banner-later", "calcnote", "calcnote"), ("#calc-ok", "mt-frage", "mtfrage")]
+        for knopf, kasten, hid in folge:
+            p.wait_for_function(LEISE, timeout=30000)
+            p.click(knopf); p.wait_for_selector("#" + kasten)      # rückt nach, ohne dass die Seite neu aufgebaut wird
+            assert einer() == [1, kasten, hid, True], (knopf, einer())
+            if kasten in ("backupnote", "mt-frage"): bad += in_beiden(p, ["#/start"], "T5 Start mit Hinweis " + hid, breiten=((360, 100), (360, 130)))
+            if kasten in ("backupnote", "mt-frage"): p.wait_for_selector("#" + kasten)
+        p.wait_for_function(LEISE, timeout=30000); p.click("#mt-frage-nein"); p.wait_for_function("() => !Nav._busy && !document.querySelector('#view .home .banner')"); p.wait_for_selector("#hero")
+        assert einer()[0] == 0 and p.locator("#home-hinweis").count() == 0, einer()
+        # weggetippte Hinweise bleiben weg (neu aufgebaut), ein neuer wichtiger kommt wieder nach vorn
+        geh(p, "#/start", "#hero"); assert einer()[0] == 0, einer()
+        p.evaluate("async () => { await DB.kvSet('backupSnooze', 0); await Set_.set('mtWahl', 'offen'); }"); geh(p, "#/start", "#backupnote"); assert einer()[:3] == [1, "backupnote", "backup"], einer()
+        p.evaluate("async () => { await DB.kvSet('backupSnooze', Date.now() + 7 * 86400000); await Set_.set('mtWahl', 'nein'); }")
+        # (b) mit Touren: kein gelbes Schild; zwei Knöpfe in einer Zeile; läuft eine Aufzeichnung, das rote Schild wie bisher
+        geh(p, "#/start", "#startplan")
+        assert p.locator("#startrec").count() == 0 and p.locator("#view .sign").count() == 0 and p.get_attribute("#tabs a.rec", "href") == "#/rec", "kein großer Startknopf, der Aufzeichnen-Knopf sitzt in der unteren Leiste"
+        assert p.evaluate("(() => { const a = document.querySelector('#startplan').getBoundingClientRect(), b = document.querySelector('#startimport').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && a.right <= b.left; })()"), "Tour planen und Touren importieren in einer Zeile"
+        assert p.get_attribute("#startplan", "href") == "#/plan" and p.get_attribute("#startimport", "href") == "#/import"
+        p.evaluate("() => { Object.assign(window.__rec, { state: 'recording', interrupted: false, start: Date.now(), fix_age_s: 1 }); return Nav.render(); }"); p.wait_for_selector("#startrec.live")
+        assert "Aufzeichnung läuft – öffnen" in p.inner_text("#startrec") and p.get_attribute("#startrec", "href") == "#/rec" and p.locator("#view .home .banner").count() == 0
+        p.evaluate("() => { Object.assign(window.__rec, { state: 'idle', unsent: false }); return Nav.render(); }"); p.wait_for_selector("#startrec", state="detached")
+        bad += in_beiden(p, ["#/start"], "T5 Start ohne Hinweis")
+
+        # ---------------- T6: drei Wege, jede frühere Funktion erreichbar ----------------
+        p.evaluate("async () => { await DB.kvSet('zepp', null); await DB.kvSet('mt', { base: 'https://mt.test', name: 'Tagebuch', role: 'owner', token: 'SITZUNG-OB' }); Set_.v.mtAktiv = true; await Set_.set('mtWahl', 'ja'); }")
+        geh(p, "#/tour/" + ids["a"], "#twege")
+        assert p.locator("header.top.over button").count() == 2 and p.locator("header.top.over button[aria-label=Aktionen]").count() == 0, "Zurück und Lieblingstour; das Menü „⋮“ gibt es nicht mehr"
+        assert [p.get_attribute("header.top.over button >> nth=%d" % k, "aria-label") for k in (0, 1)] == ["Zurück", "Lieblingstour"]
+        assert [x.strip() for x in p.locator("#twege .tweg").all_inner_texts()] == ["Ansehen", "Bearbeiten", "Teilen & Export"], p.locator("#twege .tweg").all_inner_texts()
+        assert p.evaluate("(() => { const k = [...document.querySelectorAll('#twege .tweg')], r = k.map(e => e.getBoundingClientRect()), ti = document.querySelector('.tourp > h1').getBoundingClientRect(); return k.every(e => e.querySelector('svg')) && r.every(x => Math.abs(x.top - r[0].top) < 1 && x.top > ti.bottom) && r[0].right <= r[1].left && r[1].right <= r[2].left; })()"), "drei Knöpfe mit Symbol in einer Zeile unter dem Titel"
+        titel = lambda: [x.strip() for x in p.locator(".sheet .twblatt .li-t b").all_inner_texts()]
+        def weg(w):
+            p.click("#tw-" + w); p.wait_for_selector(".sheet .twblatt"); p.wait_for_timeout(150)
+        weg("ansehen"); assert p.get_attribute(".sheet", "aria-label") == "Ansehen" and titel() == ["3D-Flug über die Tour", "Erzählung", "Als Route nachgehen (mit Ansagen)", "Mit Planung vergleichen …"], titel(); blatt_zu(p)
+        weg("bearbeiten"); assert p.get_attribute(".sheet", "aria-label") == "Bearbeiten"
+        assert titel() == ["Umbenennen …", "Namensvorschläge …", "Sportart ändern …", "Schlagwörter & Alben …", "Orte der Fotos aus der Tour ergänzen …", "Doppelte Fotos prüfen", "Fotos aus der Galerie suchen", "Höhe korrigieren …", "GPS-Track korrigieren", "Kennzahlen neu berechnen"], titel()
+        assert p.evaluate("(() => { const b = document.querySelector('#tour-del'), r = b.closest('.row'); return b.classList.contains('danger') && !r.nextElementSibling && b.innerText.trim() === 'Tour löschen …' && !!b.querySelector('svg') && getComputedStyle(r).borderTopWidth !== '0px'; })()"), "„Tour löschen …“ ganz unten, abgesetzt, rot, mit gezeichnetem Symbol"
+        assert p.locator(".sheet .twblatt .li-t b", has_text="Höhe korrigieren").count() == 1, "EIN Eintrag für die Höhe"; blatt_zu(p)
+        weg("teilen"); assert p.get_attribute(".sheet", "aria-label") == "Teilen & Export"
+        assert titel() == ["Als Bild teilen …", "Diashow teilen", "Zusammenfassung teilen", "Als PDF exportieren", "Als GPX exportieren", "Komoot-Paket …", "An Meine Touren senden …"], titel(); blatt_zu(p)
+        # seltene Einträge: Name aus dem Wanderführer / alter Name / mit Meine Touren abgleichen
+        p.evaluate("async id => { Buecher.fuerTour = async () => [{ title: 'Wankrunde aus dem Buch', teil: false, buch: 'Probebuch' }]; }", ids["a"]); geh(p, "#/tour/" + ids["a"], "#twege")
+        weg("bearbeiten"); assert "Name aus Wanderführer übernehmen …" in titel() and "Alten Namen wiederherstellen" not in titel(), titel(); blatt_zu(p)
+        p.evaluate("async id => { const t = await DB.get('tours', id); t.nameAlt = t.name; t.name = t.nameBuch = 'Wankrunde aus dem Buch'; t.mtId = 'g1'; await Tours.save(t); }", ids["a"]); geh(p, "#/tour/" + ids["a"], "#twege")
+        weg("bearbeiten"); assert "Alten Namen wiederherstellen" in titel() and "Name aus Wanderführer übernehmen …" not in titel(), titel(); blatt_zu(p)
+        weg("teilen"); assert "Mit Meine Touren abgleichen …" in titel() and "An Meine Touren senden …" not in titel(), titel(); blatt_zu(p)
+        # jeder Eintrag löst aus, was er sagt (Aufrufe mitgeschrieben)
+        p.evaluate(OB_HUELLE)
+        def tippe(w, rid, marke):
+            p.evaluate("window.__tw = []"); weg(w); p.click(".sheet #" + rid)
+            p.wait_for_function("m => window.__tw.includes(m)", arg=marke, timeout=8000)
+            p.wait_for_selector(".sheet .twblatt", state="detached"); blatt_zu(p)      # das Blatt des Wegs schließt sich von selbst
+        a = ids["a"]
+        for w, rid, marke in [("ansehen", "tw-flug", "go:/flug/" + a), ("ansehen", "tw-story", "go:/story/" + a), ("bearbeiten", "fu-menu-undo", "namezurueck"), ("bearbeiten", "tw-tags", "tags"),
+                              ("bearbeiten", "fotoort-menu", "fotoort"), ("bearbeiten", "fd-menu", "go:/fotodoppelt/" + a), ("bearbeiten", "tw-galerie", "galerie"), ("bearbeiten", "tw-fix", "go:/fix/" + a),
+                              ("bearbeiten", "tw-neu", "neu"), ("teilen", "tb-menu", "bild"), ("teilen", "tw-diashow", "diashow"), ("teilen", "tw-text", "text"), ("teilen", "tw-pdf", "pdf"),
+                              ("teilen", "kp-menu", "komoot"), ("teilen", "mt-abgleich-tour", "abgleich")]:
+            geh(p, "#/tour/" + a, "#twege"); tippe(w, rid, marke)
+        p.evaluate("async id => { const t = await DB.get('tours', id); delete t.nameAlt; delete t.nameBuch; delete t.mtId; t.name = 'Hüttenrunde am Wank'; await Tours.save(t); }", a)
+        for w, rid, marke in [("bearbeiten", "fu-menu-name", "buchname"), ("teilen", "mt-senden-tour", "senden"), ("ansehen", "tw-vergleich", "vergleich")]:
+            geh(p, "#/tour/" + a, "#twege"); tippe(w, rid, marke)
+        # Als Route nachgehen: Route an die Hülle, weiter zur Aufzeichnung
+        geh(p, "#/tour/" + a, "#twege"); p.evaluate("window.__tw = []; window.__calls = []"); weg("ansehen"); p.click("#tw-route")
+        p.wait_for_function("() => window.__tw.includes('go:/rec') && window.__calls.some(c => c[0] === 'route' && c[1] === 'Hüttenrunde am Wank')"); blatt_zu(p)
+        p.evaluate("async () => { await RecRoute.clear(); TourHelp.disarmPlan(); }")
+        # Umbenennen, Namensvorschläge, Sportart: eigene Blätter mit Abbrechen und Speichern
+        geh(p, "#/tour/" + a, "#twege"); weg("bearbeiten"); p.click("#tw-name"); p.wait_for_selector(".sheet[aria-label='Name der Tour'] input"); p.fill(".sheet[aria-label='Name der Tour'] input", "Wankrunde neu")
+        p.click(".sheet[aria-label='Name der Tour'] .btn.pri"); p.wait_for_function("document.querySelector('.tourp > h1').textContent === 'Wankrunde neu'"); assert p.evaluate("id => DB.get('tours', id).then(t => t.name)", a) == "Wankrunde neu"
+        weg("bearbeiten"); p.click("#tw-vorschlag"); p.wait_for_selector(".sheet[aria-label='Namensvorschläge']"); blatt_zu(p)
+        weg("bearbeiten"); p.click("#tw-sport"); p.wait_for_selector(".sheet[aria-label='Sportart ändern'] #tsp-wahl")
+        assert [x.strip() for x in p.locator(".sheet[aria-label='Sportart ändern'] .row.end .btn").all_inner_texts()] == ["Abbrechen", "Speichern"]; blatt_zu(p)
+        # Als GPX exportieren läuft wirklich
+        p.evaluate("window.__saved = null"); weg("teilen"); p.click("#tw-gpx"); p.wait_for_function("() => window.__saved && window.__saved.name.endsWith('.gpx') && window.__saved.text.includes('<trkpt')")
+        # Höhe korrigieren …: ein Eintrag, danach die Quelle – nur was möglich ist
+        def hoehe():
+            weg("bearbeiten"); p.click("#tw-hoehe"); p.wait_for_selector(".sheet[aria-label='Höhe korrigieren'] #ele-dem"); p.wait_for_timeout(150)
+        quellen = lambda: [x.strip() for x in p.locator("#tw-hoehe-blatt .li-t b").all_inner_texts()]
+        hoehe(); assert quellen() == ["Aus dem Geländemodell"] and "sobald Zepp eingerichtet ist" in p.inner_text("#ele-uhr-fehlt") and "Woher sollen die Höhen kommen?" in p.inner_text("#tw-hoehe-blatt"), (quellen(), p.inner_text("#tw-hoehe-blatt"))
+        blatt_zu(p)
+        p.evaluate("DB.kvSet('zepp', { token: 'x', viaToken: true })")
+        hoehe(); assert quellen() == ["Aus dem Geländemodell", "Aus der Uhr (Zepp)"] and p.locator("#ele-uhr-fehlt").count() == 0, quellen()
+        p.evaluate("window.__tw = []"); p.click("#ele-uhr"); p.wait_for_function("() => window.__tw.includes('uhr')"); toast_text(p, "Höhe korrigiert \\(aus der Uhr\\)"); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector("#twege")
+        p.evaluate("async id => { const t = await DB.get('tours', id); t.elevSrc = 'zepp'; await Tours.save(t); return Nav.render(); }", a); p.wait_for_selector("#twege")
+        weg("bearbeiten"); assert "schon korrigiert (aus der Uhr)" in p.inner_text("#tw-hoehe"); blatt_zu(p)
+        hoehe(); assert quellen() == ["Aus dem Geländemodell", "Aus der Uhr (Zepp)", "Originalhöhen wiederherstellen"] and "erneut holen" in p.inner_text("#ele-uhr"), quellen()
+        p.evaluate("window.__tw = []"); p.click("#ele-orig"); p.wait_for_function("() => window.__tw.includes('orig')"); toast_text(p, "Originalhöhen wiederhergestellt"); p.wait_for_function("() => !Nav._busy")
+        p.evaluate("async id => { const t = await DB.get('tours', id); delete t.elevSrc; await Tours.save(t); return Nav.render(); }", a); p.wait_for_selector("#twege")
+        p.wait_for_function(LEISE, timeout=30000); hoehe(); p.evaluate("window.__tw = []"); p.click("#ele-dem"); p.wait_for_function("() => window.__tw.includes('dem')"); toast_text(p, "Höhe korrigiert: Aufstieg"); p.wait_for_function("() => !Nav._busy")
+        p.evaluate("async id => { const t = await DB.get('tours', id); delete t.elevFix; t.name = 'Hüttenrunde am Wank'; await Tours.save(t); await DB.kvSet('zepp', null); return Nav.render(); }", a); p.wait_for_selector("#twege")
+        # Tour löschen …: Rückfrage, Abbrechen löscht nichts
+        weg("bearbeiten"); p.click("#tour-del"); p.wait_for_selector(".sheet[aria-label='Tour „Hüttenrunde am Wank“ löschen?']"); p.wait_for_selector(".sheet .twblatt", state="detached")
+        p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached"); assert p.evaluate("id => DB.get('tours', id).then(Boolean)", a)
+        # Gestaltung der Blätter und der Tourseite
+        for w, nm in (("ansehen", "Ansehen"), ("bearbeiten", "Bearbeiten"), ("teilen", "Teilen & Export")):
+            bad += blaetter(p, "T6 Blatt " + nm, lambda: (geh(p, "#/tour/" + a, "#tw-" + w), p.click("#tw-" + w)))
+        bad += blaetter(p, "T6 Blatt Höhe korrigieren", lambda: (geh(p, "#/tour/" + a, "#tw-bearbeiten"), p.click("#tw-bearbeiten"), p.click("#tw-hoehe"), p.wait_for_selector("#ele-dem")))
+        geh(p, "#/tour/" + a, "#twege"); bad += lesbar(p, "#twege .tweg, #tnote-kopf .tnote-t", "T6/T7 Tourseite")
+        weg("bearbeiten"); bad += lesbar(p, ".sheet .twblatt h3.sub, .sheet .twblatt .li-t b, #tour-del", "T6 Blatt Bearbeiten"); blatt_zu(p)
+
+        # geplante Tour: dieselben drei Wege, andere Einträge
+        pl = ids["plan"]; geh(p, "#/tour/" + pl, "#twege"); p.wait_for_selector(".banner")
+        assert p.locator("#rate").count() == 0 and [x.strip() for x in p.locator("#twege .tweg").all_inner_texts()] == ["Ansehen", "Bearbeiten", "Teilen & Export"], "geplante Tour: keine Bewertung, drei Wege"
+        weg("ansehen"); assert titel() == ["3D-Flug über die Tour", "Erzählung", "Als Route nachgehen (mit Ansagen)"], titel(); blatt_zu(p)
+        weg("bearbeiten"); assert titel() == ["Umbenennen …", "Namensvorschläge …", "Sportart ändern …", "Schlagwörter & Alben …", "Fotos aus der Galerie suchen", "Höhe korrigieren …", "GPS-Track korrigieren", "Kennzahlen neu berechnen"], titel()
+        p.click("#tw-hoehe"); p.wait_for_selector("#ele-dem"); assert quellen() == ["Aus dem Geländemodell"] and "nur für gemachte Touren mit Zeiten" in p.inner_text("#ele-uhr-fehlt"), quellen(); blatt_zu(p)
+        weg("teilen"); assert titel() == ["Als Bild teilen …", "Zusammenfassung teilen", "Als PDF exportieren", "Als GPX exportieren", "Komoot-Paket …"], titel(); blatt_zu(p)
+        weg("bearbeiten"); p.click("#tour-del"); p.wait_for_selector(".sheet[aria-label='Geplante Tour „Geplante Kammrunde“ löschen?']"); p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached")
+        bad += in_beiden(p, ["#/tour/" + a, "#/tour/" + pl], "T6/T7 Tourseite")
+    finally:
+        ctx.close()
+
+    # ---------------- T7: Bewertung kompakt, Notiz als schmale Zeile ----------------
+    ctx, p = neu()
+    try:
+        ids = touren(p, datetime.date.today().year - 1); a = ids["a"]
+        p.evaluate("async () => { await Set_.set('mtWahl', 'nein'); await DB.kvSet('backupSnooze', Date.now() + 7 * 86400000); }")
+        geh(p, "#/tour/" + a, "#rate .star")
+        g = p.evaluate("""() => { const q = s => document.querySelector(s), r = s => q(s).getBoundingClientRect(), st = [...document.querySelectorAll('#rate .star')].map(e => e.getBoundingClientRect());
+          return { vorSterne: q('#rate').previousElementSibling.className, nachSternen: q('#rate').nextElementSibling.id, sub: r('.tourp > .sub').bottom, rate: [r('#rate').top, r('#rate').height], wege: r('#twege').top, kpi: r('.tourp .kpis.big').top,
+            eineZeile: st.every(x => Math.abs(x.top - st[0].top) < 1), masse: st.map(x => [Math.round(x.width), Math.round(x.height)]), svg: q('#rate .star svg').getBoundingClientRect().width,
+            cap: [q('#ratecap').className, r('#ratecap').width, r('#ratecap').height, q('#ratecap').textContent], sicht: q('.tourp').innerText.replace(q('#ratecap').textContent, '') }; }""")
+        assert "sub" in g["vorSterne"].split() and g["nachSternen"] == "twege" and g["eineZeile"] and g["rate"][0] >= g["sub"] - 8 and g["wege"] > g["rate"][0] and g["kpi"] > g["wege"], ("Sterne in einer Zeile gleich unter der Datumszeile, dann die drei Wege, dann die Zahlen", g)
+        assert all(w >= 48 and h >= 48 for w, h in g["masse"]) and g["svg"] <= 24 and g["rate"][1] <= 48, ("kompakt, Tippfläche je Stern 48 px", g)
+        assert g["cap"][0] == "vh" and g["cap"][1] <= 1 and g["cap"][2] <= 1 and g["cap"][3] == "Noch nicht bewertet" and "Noch nicht bewertet" not in g["sicht"], ("„Noch nicht bewertet“ nur noch für Bildschirmleser", g["cap"])
+        assert p.get_attribute("#rate", "role") == "radiogroup" and p.get_attribute("#rate", "aria-label") == "Deine Bewertung" and p.get_attribute("#rate .star >> nth=0", "aria-label") == "1 Stern" and p.get_attribute("#rate .star >> nth=4", "aria-label") == "5 Sterne"
+        assert p.locator("#ratesrc").is_hidden()
+        an = lambda: p.locator("#rate .star.on").count()
+        p.click("#rate .star >> nth=3"); p.wait_for_function("document.querySelectorAll('#rate .star.on').length === 4")
+        assert p.evaluate("id => DB.get('tours', id).then(t => [t.stars, t.starsMan])", a) == [4, 1] and p.get_attribute("#rate .star >> nth=3", "aria-checked") == "true" and p.text_content("#ratecap") == "4 von 5"
+        assert p.evaluate("document.activeElement === document.querySelectorAll('#rate .star')[3]"), "der angetippte Stern behält den Fokus (die Knöpfe werden nicht neu gebaut)"
+        p.click("#rate .star >> nth=1"); p.wait_for_function("document.querySelectorAll('#rate .star.on').length === 2"); assert p.evaluate("id => DB.get('tours', id).then(t => t.stars)", a) == 2 and p.text_content("#ratecap") == "2 von 5"
+        p.click("#rate .star >> nth=1"); p.wait_for_function("document.querySelectorAll('#rate .star.on').length === 0"); assert p.evaluate("id => DB.get('tours', id).then(t => 'stars' in t)", a) is False and p.text_content("#ratecap") == "Noch nicht bewertet"
+        p.focus("#rate .star >> nth=4"); p.keyboard.press("Enter"); p.wait_for_function("document.querySelectorAll('#rate .star.on').length === 5")      # Tastatur
+        p.evaluate("async id => { const t = await DB.get('tours', id); delete t.starsMan; t.stars = t.starsMt = 4; await Tours.save(t); Set_.v.mtAktiv = true; return Nav.render(); }", a); p.wait_for_selector("#rate .star.on")
+        assert an() == 4 and p.inner_text("#ratesrc").strip() == "aus Meine Touren" and p.text_content("#ratecap") == "4 von 5 · aus Meine Touren", (p.inner_text("#ratesrc"), p.text_content("#ratecap"))
+        assert p.evaluate("(() => { const s = document.querySelector('#ratesrc').getBoundingClientRect(), l = [...document.querySelectorAll('#rate .star')].pop().getBoundingClientRect(); return s.left >= l.right - 1 && s.right <= innerWidth && Math.abs((s.top + s.bottom) / 2 - (l.top + l.bottom) / 2) < 6; })()"), "Herkunft klein hinter den Sternen, in derselben Zeile"
+        p.set_viewport_size({"width": 360, "height": 800}); p.wait_for_timeout(120)
+        assert p.evaluate("(() => { const s = document.querySelector('#ratesrc').getBoundingClientRect(); return s.right <= innerWidth - 8 && document.querySelector('#view').scrollWidth <= document.querySelector('#view').clientWidth + 1; })()"), "auch bei 360 px ohne Querrollen"
+        p.set_viewport_size({"width": 390, "height": 844})
+        p.evaluate("async id => { const t = await DB.get('tours', id); delete t.starsMt; delete t.stars; await Tours.save(t); Set_.v.mtAktiv = false; return Nav.render(); }", a); p.wait_for_selector("#tnote-kopf")
+
+        # Notiz: eingeklappt eine Zeile unter den Zahlen, über dem Höhenprofil
+        n = p.evaluate("""() => { const q = s => document.querySelector(s), k = q('#tnote-kopf'), b = q('#tnote-box'), prof = [...document.querySelectorAll('.tourp .sec')].find(s => s.querySelector('h3').textContent === 'Höhenprofil');
+          return { text: k.innerText.trim(), exp: k.getAttribute('aria-expanded'), ctl: k.getAttribute('aria-controls'), label: k.getAttribute('aria-label'), feldZu: q('#tnote-feld').hidden, h: k.getBoundingClientRect().height, svg: !!k.querySelector('svg'),
+            nachZahlen: !!(q('.tourp .facts').compareDocumentPosition(b) & 4), vorProfil: !!(b.compareDocumentPosition(prof) & 4), alt: [...document.querySelectorAll('.tourp .sec h3')].some(h => h.textContent === 'Notiz') }; }""")
+        assert n["text"] == "Notiz hinzufügen" and n["exp"] == "false" and n["ctl"] == "tnote-feld" and n["label"] == "Notiz hinzufügen" and n["feldZu"] and 48 <= n["h"] <= 56 and n["svg"], n
+        assert n["nachZahlen"] and n["vorProfil"] and not n["alt"], ("gleich unter den Kennzahlen, über dem Höhenprofil; kein offener Abschnitt „Notiz“ mehr", n)
+        p.click("#tnote-kopf"); p.wait_for_selector("#tnote")
+        assert p.get_attribute("#tnote-kopf", "aria-expanded") == "true" and p.evaluate("document.activeElement.id") == "tnote" and p.get_attribute("#tnote", "placeholder") == "Was war besonders an dieser Tour?" and p.get_attribute("#tnote", "aria-label") == "Notiz"
+        assert p.inner_text("#tnote-kopf").strip() == "Notiz" and p.locator("#tnote-save").is_visible()
+        lang = "Herrlicher Herbsttag, oben am Gipfel ein Nebelmeer über dem ganzen Tal. Einkehr in der Hütte."
+        p.keyboard.type(lang); p.keyboard.press("Enter"); p.keyboard.type("Zweite Zeile")
+        p.wait_for_function(LEISE, timeout=30000); p.click("#tnote-kopf"); assert toast_text(p, "Notiz") == "Notiz gespeichert"      # nochmal antippen: speichert und klappt zu
+        p.wait_for_function("document.querySelector('#tnote-feld').hidden"); assert p.get_attribute("#tnote-kopf", "aria-expanded") == "false"
+        assert p.evaluate("id => DB.get('tours', id).then(t => t.note)", a) == lang + "\nZweite Zeile"
+        z = p.evaluate("""() => { const k = document.querySelector('#tnote-kopf'), t = k.querySelector('.tnote-t'); return { text: t.textContent, h: k.getBoundingClientRect().height, gekuerzt: t.scrollWidth > t.clientWidth, ws: getComputedStyle(t).whiteSpace, to: getComputedStyle(t).textOverflow, label: k.getAttribute('aria-label') }; }""")
+        assert z["text"] == lang + " Zweite Zeile" and z["h"] <= 56 and z["gekuerzt"] and z["ws"] == "nowrap" and z["to"] == "ellipsis" and z["label"].startswith("Notiz ändern: Herrlicher Herbsttag"), ("Anfang der Notiz, einzeilig gekürzt", z)
+        # wieder auf: Text steht im Feld; „Speichern“ speichert und klappt zu; unverändert zuklappen meldet nichts
+        p.click("#tnote-kopf"); p.wait_for_selector("#tnote"); assert p.input_value("#tnote") == lang + "\nZweite Zeile"
+        p.wait_for_function(LEISE, timeout=30000); p.click("#tnote-kopf"); p.wait_for_function("document.querySelector('#tnote-feld').hidden"); p.wait_for_timeout(400)
+        assert p.evaluate(LEISE), "unverändert: keine Meldung"
+        p.click("#tnote-kopf"); p.fill("#tnote", "Kurz und gut."); p.click("#tnote-save"); assert toast_text(p, "Notiz") == "Notiz gespeichert"; p.wait_for_function("document.querySelector('#tnote-feld').hidden")
+        assert p.evaluate("id => DB.get('tours', id).then(t => t.note)", a) == "Kurz und gut." and p.inner_text("#tnote-kopf").strip() == "Kurz und gut."
+        # Verlassen der Seite speichert (ohne Knopf), die Notiz steht beim Zurückkommen in der Zeile
+        p.click("#tnote-kopf"); p.fill("#tnote", "Beim Weggehen gespeichert."); p.evaluate("location.hash = '#/'"); p.wait_for_selector("a.tour")
+        p.wait_for_function("id => DB.get('tours', id).then(t => t.note === 'Beim Weggehen gespeichert.')", arg=a, timeout=8000)
+        geh(p, "#/tour/" + a, "#tnote-kopf"); assert p.inner_text("#tnote-kopf").strip() == "Beim Weggehen gespeichert." and p.evaluate("document.querySelector('#tnote-feld').hidden")
+        # App in den Hintergrund: nichts Getipptes geht verloren
+        p.click("#tnote-kopf"); p.fill("#tnote", "Im Hintergrund gesichert.")
+        p.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }")
+        p.wait_for_function("id => DB.get('tours', id).then(t => t.note === 'Im Hintergrund gesichert.')", arg=a, timeout=8000)
+        # leeren: wieder „Notiz hinzufügen“
+        p.fill("#tnote", ""); p.click("#tnote-save"); p.wait_for_function("document.querySelector('#tnote-kopf').innerText.trim() === 'Notiz hinzufügen'"); assert p.evaluate("id => DB.get('tours', id).then(t => t.note)", a) == ""
+        # die Suche in der Tourenliste findet die Notiz weiterhin (Feld note unverändert)
+        p.click("#tnote-kopf"); p.fill("#tnote", "Kaiserschmarrn auf der Alm"); p.click("#tnote-save"); p.wait_for_function("document.querySelector('#tnote-feld').hidden")
+        geh(p, "#/", "a.tour"); p.fill("input[type=search]", "kaiserschmarrn"); p.wait_for_function("() => document.querySelectorAll('a.tour').length === 1"); p.fill("input[type=search]", "")
+        # Gestaltung: eingeklappt und aufgeklappt, hell und dunkel
+        bad += in_beiden(p, ["#/tour/" + a], "T7 Notiz zu")
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch)
+            for w in (360, 430):
+                p.set_viewport_size({"width": w, "height": 800}); geh(p, "#/tour/" + a, "#tnote-kopf"); p.click("#tnote-kopf"); p.wait_for_selector("#tnote"); p.locator("#tnote-save").scroll_into_view_if_needed(); p.wait_for_timeout(120)
+                bad += [f"T7 Notiz auf, {w} px, {sch}: " + m for m in p.evaluate(LAYOUT_JS)]
+                assert p.evaluate("(() => { const t = document.querySelector('#tnote'), cs = getComputedStyle(t); return cs.color !== cs.backgroundColor && t.getBoundingClientRect().right <= innerWidth; })()")
+        p.emulate_media(color_scheme="light"); p.set_viewport_size({"width": 390, "height": 844})
+        geh(p, "#/tour/" + a, "#tnote-kopf"); bad += lesbar(p, "#tnote-kopf .tnote-t, #rate .star", "T7 Kopfzeile und Notiz")
+    finally:
+        ctx.close()
+
+    # ---------------- T8: Aufzeichnen vor dem Start ----------------
+    ctx, p = neu()
+    try:
+        ids = touren(p, datetime.date.today().year - 1)
+        p.evaluate(OFF_MOCK)
+        p.evaluate("async () => { await Set_.set('mtWahl', 'nein'); await Set_.set('homeLat', 47.4); await Set_.set('homeLon', 11.2); __off.areas = []; __off.bytes = 0; Offline.gebiete = null; }")
+        geh(p, "#/rec", ".bigstart"); p.wait_for_selector("#rec-karte")
+        m = p.evaluate("""() => { const v = document.querySelector('#view'), q = s => document.querySelector(s), u = s => q(s).getBoundingClientRect().bottom, o = s => q(s).getBoundingClientRect().top, tabs = q('#tabs').getBoundingClientRect().top;
+          return { hoehe: v.scrollHeight, sicht: v.clientHeight, tabs, sport: o('#rec-wahl'), name: o('.rec input[type=text]'), start: o('.bigstart'), route: o('#rec-route'), karte: u('#rec-karte'), ausserdem: o('#goplan'), geplant: u('#go-geplant'), baks: u('#baks'), akku: u('#rec-akku'),
+            ueber: [...document.querySelectorAll('.rec .sec h3')].map(h => h.textContent), imBlatt: document.querySelectorAll('#gpxroute, #rec-vorladen, #rec-offverw, .rec .routebox').length, zeilen: [...document.querySelectorAll('#rec-zeilen .li')].map(e => [e.id, e.innerText.trim(), e.getAttribute('aria-haspopup'), Math.round(e.getBoundingClientRect().height)]) }; }""")
+        assert m["ueber"] == ["Sportart", "Außerdem"] and m["imBlatt"] == 0, ("keine offenen Abschnitte „Route mit Ansagen“ und „Karte vorladen“ mehr", m)
+        assert m["sport"] < m["name"] < m["start"] < m["route"] < m["karte"] < m["ausserdem"], ("Reihenfolge: Sportart, Name, Start, zwei Zeilen, Außerdem", m)
+        assert m["zeilen"][0][:3] == ["rec-route", "Route: keine gewählt", "dialog"] and m["zeilen"][1][:3] == ["rec-karte", "Karte vorladen", "dialog"] and all(48 <= z[3] <= 64 for z in m["zeilen"]), m["zeilen"]
+        assert m["hoehe"] <= 1000 and m["karte"] <= m["tabs"] and m["geplant"] <= m["tabs"] and m["akku"] - m["tabs"] <= 150, ("bei 390 × 844: Sportart, Name, Start und beide Zeilen ohne Rollen, „Außerdem“ fast ganz (vorher rund 1380 px hoch)", m)
+        bad += in_beiden(p, ["#/rec"], "T8 Aufzeichnen")
+        geh(p, "#/rec", "#rec-route"); bad += lesbar(p, "#rec-zeilen .li-t b, .rec .rec-hinw", "T8 Zeilen")
+        # Route: Blatt mit einem Satz, GPX-Datei, geplante Tour; die Zeile zeigt Name und Länge
+        p.click("#rec-route"); p.wait_for_selector(".sheet[aria-label='Route mit Ansagen'] #gpxroute")
+        t = p.inner_text(".sheet .routebox p.muted"); assert t == "Mit einer Route sagt die App Abbiegungen an und warnt, wenn du vom Weg abkommst." and "GPX-Datei vom Handy wählen" in p.inner_text("#gpxroute") and p.locator("#gpxroute svg").count() == 1, t
+        p.select_option("#rroute-plan", ids["plan"]); p.wait_for_selector(".sheet", state="detached"); p.wait_for_selector("#rec-route[data-route='1']")
+        km = p.evaluate("id => DB.get('tours', id).then(t => F.km(t.dist))", ids["plan"]).replace("\u00a0", " ")
+        assert p.inner_text("#rec-route").strip() == "Route: Geplante Kammrunde · " + km, (p.inner_text("#rec-route"), km)
+        assert p.input_value(".rec input[type=text]") == "Geplante Kammrunde" and p.evaluate("__calls.some(c => c[0] === 'route' && c[1] === 'Geplante Kammrunde')")
+        p.click("#rec-route"); p.wait_for_selector("#rroutesel"); assert "Geplante Kammrunde" in p.inner_text("#rroutesel") and p.locator(".sheet .sw", has_text="Wege ansagen").count() == 1 and "Ansage testen" in p.inner_text("#rroute-test")
+        bad += [m2 for m2 in p.evaluate(LAYOUT_JS)]
+        p.click("#rroute-del"); p.wait_for_selector(".sheet[aria-label='Route „Geplante Kammrunde“ entfernen?']"); p.click(".sheet[aria-label='Route „Geplante Kammrunde“ entfernen?'] .btn.pri")
+        p.wait_for_selector(".sheet[aria-label='Route mit Ansagen'] #gpxroute"); assert p.inner_text("#rec-route").strip() == "Route: keine gewählt" and p.evaluate("DB.kvGet('recRoute', null)") is None; blatt_zu(p)
+        bad += blaetter(p, "T8 Blatt Route", lambda: (geh(p, "#/rec", "#rec-route"), p.click("#rec-route")))
+        # Karte: Zeile „Karte vorladen“, Blatt mit einem Satz, Hinweis, „Karte vorladen“ und „Offline-Karten verwalten“ – je ein Druck mehr als bisher
+        geh(p, "#/rec", "#rec-karte"); p.click("#rec-karte"); p.wait_for_selector(".sheet[aria-label='Karte vorladen'] #rec-vorladen")
+        p.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Noch keine Offline-Karte')")
+        satz = p.inner_text("#rec-karte-blatt p.muted:not(#rec-offhint)"); assert satz.startswith("Lädt die Wanderkarte für unterwegs ohne Netz") and satz.count(".") == 1 and satz.endswith("."), ("Erklärung in einem Satz", satz)
+        assert p.get_attribute("#rec-offverw", "href") == "#/offline" and p.inner_text("#rec-offverw").strip() == "Offline-Karten verwalten" and p.inner_text("#rec-vorladen").strip() == "Karte vorladen"
+        p.click("#rec-vorladen"); p.wait_for_function("location.hash === '#/offline'"); p.wait_for_selector("#off-est"); p.wait_for_selector(".sheet", state="detached"); p.wait_for_timeout(300); assert p.input_value("#off-name").startswith("Umgebung"), p.input_value("#off-name")
+        geh(p, "#/rec", "#rec-karte"); p.click("#rec-karte"); p.wait_for_selector("#rec-offverw"); p.click("#rec-offverw"); p.wait_for_function("location.hash === '#/offline'"); p.wait_for_selector("#off-liste"); p.wait_for_selector(".sheet", state="detached")
+        bad += blaetter(p, "T8 Blatt Karte", lambda: (geh(p, "#/rec", "#rec-karte"), p.click("#rec-karte")))
+        # Zustand „Karte geladen (Datum)“: für den Ort, mit Route für die Route
+        p.evaluate("__off.areas = [{ id: 'a1', src: 'topo', name: 'Test', have: 40, tiles: 40, complete: true, zmin: 10, zmax: 15, kind: 'rect', bytes: 3145728, date: 1700000000000, bbox: [47.3, 11.1, 47.5, 11.3], cover: OfflineCalc.abdeckung(OfflineCalc.rechteck({ s: 47.39, w: 11.19, n: 47.45, e: 11.25 }, 12, 12)) }]; __off.bytes = 3145728; Offline.gebiete = null")
+        geh(p, "#/rec", "#rec-karte"); p.wait_for_function("document.querySelector('#rec-karte').innerText.trim() === 'Karte geladen (' + F.dshort(1700000000000) + ')'")
+        p.click("#rec-karte"); p.wait_for_selector("#rec-vorladen"); p.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Für deinen Ort ist eine Offline-Karte vorhanden')"); blatt_zu(p)
+        p.click("#rec-route"); p.wait_for_selector("#rroute-plan"); p.select_option("#rroute-plan", ids["plan"]); p.wait_for_selector(".sheet", state="detached")
+        p.wait_for_function("document.querySelector('#rec-karte').innerText.trim() === 'Karte vorladen'")      # die gewählte Route liegt außerhalb der geladenen Karte: die Zeile sagt es
+        p.click("#rec-karte"); p.wait_for_selector("#rec-vorladen"); p.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Für die Route fehlt noch eine Offline-Karte')"); blatt_zu(p)
+        bad += in_beiden(p, ["#/rec"], "T8 Aufzeichnen mit Route", breiten=((360, 100), (360, 130)))
+        p.evaluate("async () => { await RecRoute.clear(); TourHelp.disarmPlan(); }")
+        # ein langer Routenname bricht um, nichts ragt hinaus
+        p.evaluate("window.__routeName = 'Sehr lange Höhenwanderung über alle drei Gipfel und zurück'; window.__routePts = '47.40,11.20;47.42,11.22;47.44,11.24'"); p.set_viewport_size({"width": 360, "height": 800}); geh(p, "#/rec", "#rec-route[data-route='1']")
+        assert p.evaluate("(() => { const r = document.querySelector('#rec-route').getBoundingClientRect(), v = document.querySelector('#view'); return r.right <= innerWidth && v.scrollWidth <= v.clientWidth + 1; })()") and " km" in p.inner_text("#rec-route").replace("\u00a0", " ")
+        p.evaluate("window.__routeName = ''; window.__routePts = ''"); p.set_viewport_size({"width": 390, "height": 844})
+        # während der Aufzeichnung unverändert: große Zeit, Karte groß, Pause, Foto, Schieber – keine der neuen Zeilen
+        geh(p, "#/rec", ".bigstart"); p.click(".bigstart"); p.wait_for_selector(".bigtime"); p.wait_for_selector("#rmapbig")
+        assert all(p.locator(s).count() == 1 for s in ("#rpause", "#rphoto", "#rvideo", "#rpin", "#rpinph", "#rpano", "#rstop", "#rstopknob", "#rmapbig", ".rmap")) and p.locator("#rec-route, #rec-karte, #rec-zeilen").count() == 0
+        p.evaluate("window.__rec.state = 'idle'; window.__rec.unsent = false"); geh(p, "#/rec", ".bigstart")
+    finally:
+        ctx.close()
+
+    # ---------------- T4: Dezember und Januar mit gestellter Uhr ----------------
+    for monat, uhr in (("dez", datetime.datetime(2026, 12, 10, 9, 0)), ("jan", datetime.datetime(2027, 1, 8, 9, 0))):
+        ctx, p = neu(uhr)
+        try:
+            assert p.evaluate("[new Date().getFullYear(), new Date().getMonth()]") == [uhr.year, uhr.month - 1], "gestellte Uhr"
+            touren(p, 2026)
+            p.evaluate("async () => { await Set_.set('mtWahl', 'nein'); await DB.kvSet('backupSnooze', Date.now() + 7 * 86400000); }")
+            summe = p.evaluate("Tours.list().then(l => F.km(l.filter(t => t.status !== 'planned' && new Date(t.start).getFullYear() === 2026).reduce((a, t) => a + t.dist, 0)))").replace("\u00a0", "").replace(" ", "")
+            ohne = lambda sel: re.sub(r"\s+", "", p.inner_text(sel))      # Zahl und Einheit stehen in getrennten Elementen
+            zahl = lambda: ohne("#view").count(summe)
+            geh(p, "#/start", "#year")
+            if monat == "dez":
+                assert p.locator("#year #jahr-hoch").count() == 1 and p.inner_text("#jahr-hoch").strip() == "Jahresrückblick ansehen" and p.get_attribute("#jahr-hoch", "href") == "#/jahr/2026"
+                assert p.locator("#jahr-gross, #jahr-schmal, #jahr-ruhig").count() == 0 and "Dein Jahr 2026" not in p.inner_text("#view"), "kein zweiter Block „Dein Jahr 2026“"
+                assert zahl() == 1 and summe in ohne("#year") and p.locator("#view .home .kpis.big").count() == 1, ("die Jahreszahlen stehen genau einmal da", summe, zahl())
+                assert p.evaluate("(() => { const k = document.querySelector('#jahr-hoch').getBoundingClientRect(), y = document.querySelector('#year').getBoundingClientRect(); return k.width >= y.width - 2 && k.height >= 48; })()")
+                bad += in_beiden(p, ["#/start"], "T4 Start im Dezember")
+                # Bausteine ein- und ausschaltbar (Einstellungen → Persönliches und Startseite)
+                geh(p, "#/settings/persoenlich", "#homeset"); assert p.is_checked("#hs-year input") and p.is_checked("#hs-jahr input")
+                p.click("#hs-jahr"); p.wait_for_function("(Set_.get('homeShow') || {}).jahr === false"); geh(p, "#/start", "#year"); assert p.locator("#jahr-hoch, #jahr-gross, #jahr-schmal, #jahr-ruhig").count() == 0 and zahl() == 1, "Jahresrückblick aus: kein Knopf, die Zahlen bleiben"
+                geh(p, "#/settings/persoenlich", "#homeset"); p.click("#hs-jahr"); p.wait_for_function("(Set_.get('homeShow') || {}).jahr === true"); p.click("#hs-year"); p.wait_for_function("(Set_.get('homeShow') || {}).year === false")
+                geh(p, "#/start", "#jahr-gross"); assert p.locator("#year").count() == 0 and "Dein Jahr 2026" in p.inner_text("#jahr-gross") and zahl() == 1 and p.get_attribute("#jahr-gross #jahr-hoch", "href") == "#/jahr/2026", "„Dieses Jahr“ aus: der Block „Dein Jahr 2026“ zeigt die Zahlen – weiterhin nur einmal"
+                bad += in_beiden(p, ["#/start"], "T4 Start im Dezember ohne „Dieses Jahr“", breiten=((360, 100), (360, 130)))
+                geh(p, "#/settings/persoenlich", "#homeset"); p.click("#hs-year"); p.wait_for_function("(Set_.get('homeShow') || {}).year === true")
+                geh(p, "#/start", "#jahr-hoch"); p.click("#jahr-hoch"); p.wait_for_function("location.hash === '#/jahr/2026'"); p.wait_for_selector("#jahr-titel"); assert p.inner_text("#jahr-titel") == "2026"
+            else:
+                assert p.locator("#year #jahr-hoch").count() == 0 and "2027 steht noch keine Tour" in p.inner_text("#year"), "Januar: „Dieses Jahr“ ist das neue Jahr, ohne Knopf"
+                assert p.locator("#jahr-schmal #jahr-hoch").count() == 1 and p.get_attribute("#jahr-hoch", "href") == "#/jahr/2026" and p.inner_text("#jahr-hoch .li-t b").strip() == "Dein Jahr 2026 im Rückblick", p.inner_text("#jahr-schmal")
+                assert p.locator("#jahr-schmal .kpis").count() == 0 and zahl() == 0 and p.locator("#jahr-gross, #jahr-ruhig").count() == 0 and not re.search(r"\d", p.inner_text("#jahr-schmal").replace("2026", "")), ("schmaler Eintrag ohne Zahlen", p.inner_text("#jahr-schmal"))
+                assert p.evaluate("document.querySelector('#jahr-schmal').previousElementSibling.id") == "year" and p.evaluate("document.querySelector('#jahr-schmal').getBoundingClientRect().height") <= 72, "direkt unter „Dieses Jahr“, eine Zeile"
+                bad += in_beiden(p, ["#/start"], "T4 Start im Januar")
+                p.evaluate("Set_.set('homeShow', { jahr: false })"); geh(p, "#/start", "#year"); assert p.locator("#jahr-hoch, #jahr-schmal, #jahr-gross, #jahr-ruhig").count() == 0, "ausschaltbar"
+                p.evaluate("Set_.set('homeShow', { year: false })"); geh(p, "#/start", "#jahr-schmal"); assert p.locator("#year, #jahr-gross").count() == 0 and zahl() == 0, "ohne „Dieses Jahr“: der schmale Eintrag bleibt, ohne Zahlen"
+                p.evaluate("Set_.set('homeShow', {})"); geh(p, "#/start", "#jahr-hoch"); p.click("#jahr-hoch"); p.wait_for_function("location.hash === '#/jahr/2026'"); p.wait_for_selector("#jahr-titel"); assert p.inner_text("#jahr-titel") == "2026"
+        finally:
+            ctx.close()
+    # außerhalb von Dezember und Januar: der ruhige Listeneintrag wie bisher
+    ctx, p = neu(datetime.datetime(2026, 10, 20, 9, 0))
+    try:
+        touren(p, 2026); p.evaluate("async () => { await Set_.set('mtWahl', 'nein'); await DB.kvSet('backupSnooze', Date.now() + 7 * 86400000); }")
+        geh(p, "#/start", "#jahr-ruhig")
+        assert p.locator("#jahr-hoch, #jahr-gross, #jahr-schmal").count() == 0 and "Dein Jahr 2026 im Rückblick" in p.inner_text("#jahr-eintrag") and "2 Touren" in p.inner_text("#jahr-eintrag") and p.get_attribute("#jahr-eintrag", "href") == "#/jahr/2026"
+    finally:
+        ctx.close()
+    assert not fehler, "Seitenfehler in oberflaeche_2430:\n" + "\n".join(fehler)
+    print("Oberfläche 2.43.0: Startseite (ein Hinweis, Dezember/Januar), Tourseite (drei Wege, Sterne, Notiz), Aufzeichnen (Zeilen mit Zustand) – in Ordnung")
+    return sorted(set(bad))
+
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -6972,14 +7423,14 @@ def main():
         assert pg.inner_text(".tourp > h1") == "Hüttenrunde" and pg.locator(".tourp .kpis.big .kpi").count() == 3
         assert [x.strip() for x in pg.locator(".tourp .kpis.big .kpi small").all_inner_texts()] == ["Strecke", "Aufstieg", "Dauer"]
         assert pg.locator(".tourp .facts > div").count() >= 5 and "Abstieg" in pg.inner_text(".tourp .facts")
-        assert pg.locator("header.top.over button").count() == 3, "Zurück, Favorit, Aktionen schweben über der Karte"
+        assert pg.locator("header.top.over button").count() == 2 and pg.locator("#twege .tweg").all_inner_texts() == ["Ansehen", "Bearbeiten", "Teilen & Export"], "Zurück und Lieblingstour schweben über der Karte; die Aktionen liegen in den drei Wegen unter dem Titel (2.43.0)"
         pg.wait_for_selector(".leaflet-tile-loaded, .leaflet-container"); pg.wait_for_timeout(500)
         assert pg.locator(".strip .th").count() == 1
         pg.screenshot(path="/tmp/shot_tour.png")
         pg.locator(".strip .th").click(); pg.wait_for_selector(".lb"); pg.screenshot(path="/tmp/shot_lb.png")
         assert pg.evaluate("window.mtBack()") is True; assert pg.locator(".lb").count() == 0
-        # Aktionen: GPX speichern
-        pg.locator("header.top button[aria-label=Aktionen]").click(); pg.get_by_text("Als GPX exportieren").click(); pg.wait_for_timeout(300)
+        # Teilen & Export: GPX speichern
+        pg.click("#tw-teilen"); pg.get_by_text("Als GPX exportieren").click(); pg.wait_for_timeout(300)
         assert pg.evaluate("window.__saved && __saved.name.endsWith('.gpx') && __saved.text.includes('<trkpt')")
         # Erzählung: Zeitleiste, Fotostandorte, Kommentare
         pg.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps([{"display_name": "Hamburg, Deutschland", "lat": "53.55", "lon": "10.0"}] if "/search" in r.request.url else {"address": {"village": "Testdorf"}})))
@@ -7042,7 +7493,7 @@ def main():
         pg.evaluate("window.__routeName = ''")
         pg.evaluate("t => Tours.remove(t, { stein: false })", tid)
         pg.evaluate("g => { window.__baks=[{file:'rec_20260101_100000.gpx',size:2048,ts:1767261600000}]; window.__bakgpx=g }", gpx(t0 + 86400000 * 200, n=30, lat=46.5, name=""))
-        pg.evaluate("location.hash='#/rec'"); pg.wait_for_selector("#baks"); pg.wait_for_selector("#gpxroute"); pg.click("#baks"); pg.locator(".sheet .li").first.click()
+        pg.evaluate("location.hash='#/rec'"); pg.wait_for_selector("#baks"); pg.wait_for_selector("#rec-route"); pg.click("#baks"); pg.locator(".sheet .li").first.click()
         pg.get_by_role("button", name="Wiederherstellen", exact=True).click()
         pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=6000)
         # Planen ist von Start und Touren aus erreichbar (Touren: über „＋“)
@@ -7054,7 +7505,10 @@ def main():
         last = pg.evaluate("Tours.list().then(l => l.filter(t => t.status !== 'planned' && !t.hidden)[0])")
         assert last["name"] in pg.inner_text("#hero h2") and pg.get_attribute("#hero", "href") == "#/tour/" + last["id"], pg.inner_text("#hero")
         assert "km" in pg.inner_text("#hero .hero-k") and "Zuletzt" in pg.inner_text("#hero")
-        assert pg.get_attribute("#startrec", "href") == "#/rec" and pg.get_attribute("#startplan", "href") == "#/plan" and pg.get_attribute("#startimport", "href") == "#/import"
+        # 2.43.0: mit Touren kein gelbes Schild mehr auf der Startseite (der gelbe Aufzeichnen-Knopf sitzt in der unteren Leiste), „Tour planen“ und „Touren importieren“ in einer Zeile
+        assert pg.locator("#startrec").count() == 0 and pg.locator("#view .sign").count() == 0 and pg.get_attribute("#tabs a.rec", "href") == "#/rec"
+        assert pg.get_attribute("#startplan", "href") == "#/plan" and pg.get_attribute("#startimport", "href") == "#/import"
+        assert pg.evaluate("(() => { const a = document.querySelector('#startplan').getBoundingClientRect(), b = document.querySelector('#startimport').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && a.right <= b.left; })()"), "zwei Knöpfe in einer Zeile"
         assert [x.strip() for x in pg.locator("#year .kpis .kpi small").all_inner_texts()][:3] == ["Strecke", "Touren", "Aufstieg"], pg.inner_text("#year")
         nrec = pg.evaluate("Tours.list().then(l => l.filter(t => t.status !== 'planned' && !t.hidden).length)")
         assert pg.locator("#recent a.tour").count() == min(4, nrec - 1), pg.locator("#recent a.tour").count()
@@ -7249,9 +7703,9 @@ def main():
         assert mg["r3"]["n"] == 0 and mg["keep"] == 4242, mg      # Touren mit calcV 2 werden übersprungen
         print("Migration:", round(mg["ms"]), "ms für 8 Touren, Oberfläche-Ticks:", mg["ui"])
         # Der Hinweis auf der Startseite erscheint einmal und lässt sich schließen
-        pg.evaluate("location.hash = '#/'"); pg.evaluate("location.hash = '#/start'"); pg.wait_for_selector("#calcnote")
+        hinweis_allein(pg, "calcnote"); pg.evaluate("location.hash = '#/'"); pg.evaluate("location.hash = '#/start'"); pg.wait_for_selector("#calcnote")
         nt = pg.inner_text("#calcnote"); assert "Aufstieg neu berechnet – gleiche Rechnung wie in Meine Touren" in nt and "Zepp-Tour" in nt and "Spazieren" in nt, nt
-        pg.click("#calc-ok"); pg.wait_for_selector("#calcnote", state="detached"); assert pg.evaluate("DB.kvGet('calcNote', 'x')") is None
+        pg.click("#calc-ok"); pg.wait_for_selector("#calcnote", state="detached"); assert pg.evaluate("DB.kvGet('calcNote', 'x')") is None; hinweis_alle(pg)
         # Sicherung hin und zurück: neue Felder gehen mit, calcVer/calcNote nicht; alte Sicherung (ohne calcV) wird nach dem Einspielen neu gerechnet
         bk = pg.evaluate("""async () => {
           const data = await Backup.collect(); const a = data.tours.find(t => t.id === 'mgA');
@@ -7402,12 +7856,17 @@ def main():
         assert t2["elevFix"] == 1 and t2["up"] < 5 and abs(t2["maxAlt"] - 1244) < 2, t2
         back = pg.evaluate("async (id) => { const t = (await Tours.list()).find(t => t.id === id); return Fix.restoreEle(t); }", fx["id"])
         assert back["up"] > 400 and not back.get("elevFix"), back
-        # Höhe aus Uhr: Menüeintrag da, ohne Zepp-Zugang klare Meldung statt Absturz
+        # Höhe aus Uhr: 2.43.0 – EIN Eintrag „Höhe korrigieren …“, das Blatt fragt die Quelle. Ohne Zepp-Zugang wird die Uhr nicht angeboten (ein Satz sagt, warum);
+        # mit Zugang, aber ohne passende Antwort: klare Meldung statt Absturz
         pg.evaluate("DB.kvSet('zepp', null)")
-        pg.evaluate("location.hash = '#/tour/' + %s" % json.dumps(fx["id"])); pg.wait_for_selector("header.top button[aria-label=Aktionen]")
+        pg.evaluate("location.hash = '#/tour/' + %s" % json.dumps(fx["id"])); pg.wait_for_selector("#tw-bearbeiten")
         pg.evaluate("document.querySelectorAll('.sheet-back').forEach(e => e.remove())")
-        pg.locator("header.top button[aria-label=Aktionen]").click(); pg.click("#ele-uhr")
-        pg.wait_for_function("() => /Zepp-Zugang fehlt/.test(document.body.innerText)", timeout=8000)
+        pg.click("#tw-bearbeiten"); pg.click("#tw-hoehe"); pg.wait_for_selector("#ele-dem")
+        assert pg.locator("#ele-uhr").count() == 0 and "sobald Zepp eingerichtet ist" in pg.inner_text("#ele-uhr-fehlt"), pg.inner_text(".sheet")
+        zu(pg)
+        assert "Zepp-Zugang fehlt" in pg.evaluate("id => DB.get('tours', id).then(t => Fix.zeppEle(t)).then(() => 'ok', e => e.message)", fx["id"]), "die Rechenseite meldet den fehlenden Zugang weiterhin"
+        pg.evaluate("DB.kvSet('zepp', { token: '' })"); pg.click("#tw-bearbeiten"); pg.click("#tw-hoehe"); pg.wait_for_selector("#ele-dem"); assert pg.locator("#ele-uhr").count() == 0, "leerer Zugang zählt nicht"; zu(pg)
+        pg.evaluate("DB.kvSet('zepp', null)")
         # Track: Ausreißer + zu schneller Abschnitt
         tf = pg.evaluate("""async () => {
           const base = Date.UTC(2025, 7, 2, 8);
@@ -7510,7 +7969,7 @@ def main():
         # Läuft eine Aufzeichnung, ist die Scheibe „Aufnehmen“ rot und die Startseite führt zur laufenden Aufzeichnung
         pg.evaluate("window.__rec.state = 'recording'; Nav.render()"); pg.wait_for_selector("#tabs a.rec.live"); pg.wait_for_selector("#startrec.live")
         assert "läuft" in pg.inner_text("#startrec")
-        pg.evaluate("window.__rec.state = 'idle'; Nav.render()"); pg.wait_for_selector("#tabs a.rec:not(.live)"); pg.wait_for_selector("#startrec:not(.live)")
+        pg.evaluate("window.__rec.state = 'idle'; Nav.render()"); pg.wait_for_selector("#tabs a.rec:not(.live)"); pg.wait_for_selector("#startrec", state="detached")
         # Karte und Liste sind zwei Ansichten der Touren
         pg.evaluate("location.hash = '#/'"); pg.wait_for_selector("#tomap"); pg.click("#tomap"); pg.wait_for_selector(".map.full"); pg.click("#tolist"); pg.wait_for_selector("#touradd")
         # Fotos vom Rechner empfangen: Adresse wird angezeigt, per Abruf eingegangene Fotos werden übernommen
@@ -7642,11 +8101,15 @@ def main():
         bad += ad_bad + li_bad
         bad += zentriert_2350(pg)      # 2.35.0: Symbole in Schaltflächen mittig (360 px und Desktop)
         bad += cast_2360(pg)      # 2.36.0: Diashow auf den Fernseher streamen (Cast-Knopf mit nachgebauter Brücke)
-        # … auch in den wichtigsten Blättern (Filter, Neue Tour, Aktionen der Tour) und während einer Aufzeichnung
+        bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)
+        # … auch in den wichtigsten Blättern (Filter, Neue Tour, die drei Wege der Tour) und während einer Aufzeichnung
         pg.evaluate("location.hash = '#/'"); pg.wait_for_selector("#filterbtn"); pg.click("#filterbtn"); pg.wait_for_selector(".sheet-back.on"); pg.wait_for_timeout(250); bad += ["Filter: " + m for m in pg.evaluate(LAYOUT_JS)]; pg.click("#filterok"); pg.wait_for_selector(".sheet", state="detached")
         pg.click("#touradd"); pg.wait_for_selector(".sheet-back.on"); pg.wait_for_timeout(250); bad += ["Neue Tour: " + m for m in pg.evaluate(LAYOUT_JS)]; pg.evaluate("window.mtBack()"); pg.wait_for_selector(".sheet", state="detached")
-        pg.evaluate("id => { location.hash = '#/tour/' + id }", lt); pg.wait_for_selector("header.top button[aria-label=Aktionen]"); pg.click("header.top button[aria-label=Aktionen]"); pg.wait_for_selector(".sheet-back.on"); pg.wait_for_timeout(250)
-        bad += ["Aktionen: " + m for m in pg.evaluate(LAYOUT_JS)]; pg.evaluate("window.mtBack()"); pg.wait_for_selector(".sheet", state="detached")
+        pg.evaluate("id => { location.hash = '#/tour/' + id }", lt); pg.wait_for_selector("#tw-bearbeiten")
+        for wg in ("ansehen", "bearbeiten", "teilen"):
+            pg.click("#tw-" + wg); pg.wait_for_selector(".sheet-back.on"); pg.wait_for_timeout(250); bad += ["Blatt " + wg + ": " + m for m in pg.evaluate(LAYOUT_JS)]; pg.evaluate("window.mtBack()"); pg.wait_for_selector(".sheet", state="detached")
+        pg.click("#tw-bearbeiten"); pg.click("#tw-hoehe"); pg.wait_for_selector("#ele-dem"); pg.wait_for_timeout(250)
+        bad += ["Höhe korrigieren: " + m for m in pg.evaluate(LAYOUT_JS)]; pg.evaluate("window.mtBack()"); pg.wait_for_selector(".sheet", state="detached")
         pg.evaluate("location.hash = '#/rec'"); pg.wait_for_selector(".bigstart"); pg.click(".bigstart"); pg.wait_for_selector(".bigtime")
         for w, fs in ((360, 100), (360, 130)):
             pg.set_viewport_size({"width": w, "height": 800}); pg.evaluate("fs => { document.getElementById('fs-test').textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}' }", fs); pg.wait_for_timeout(1200)

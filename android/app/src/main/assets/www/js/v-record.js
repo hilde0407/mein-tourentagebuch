@@ -200,19 +200,43 @@ Views['/rec'] = async root => {
     const chips = UI.sportWahl(sport, { idp: 'rec', onpick: k => { sport = k; } });
     const drawChips = () => chips.setze(sport);
     const planned = (await Tours.list()).filter(t => t.status === 'planned');
-    const routeBox = h('div', { class: 'routebox' });
+    /* 2.43.0: Die Seite vor dem Start ist kurz – „Route mit Ansagen“ und „Karte vorladen“ sind je EINE Zeile mit Zustand („Route: keine gewählt“, „Route: Name · 12,3 km“,
+       „Karte vorladen“, „Karte geladen (Datum)“). Antippen öffnet ein Blatt mit dem bisherigen Inhalt (Erklärung in einem Satz). Während der Aufzeichnung ändert sich nichts. */
+    const routeBox = h('div', { class: 'routebox' }), routeWarn = h('div'), zeilen = UI.list([], { id: 'rec-zeilen' });
     let rr = await RecRoute.ensure(st);      // gemerkte Route wieder in die Hülle laden (nach Neustart, nach dem Beenden einer älteren Aufzeichnung)
     if (rr.restored) toast('Route „' + (rr.sel.name || 'Route') + '“ ist wieder aktiv');
+    let routeS = null, karteTitel = 'Karte vorladen';
+    /** Länge der gewählten Route (Punkte der Hülle), 0 wenn unbekannt. */
+    const routeKm = () => {
+      let pts = []; try { pts = (JSON.parse(MTApp.routePoints() || '[]') || []).map(p => Array.isArray(p) ? p : [p.lat, p.lon]); } catch (e) { pts = []; }
+      let d = 0; for (let i = 1; i < pts.length; i++) d += Geo.dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+      return d;
+    };
+    // Die beiden Zeilen bleiben dieselben Elemente (nur der Text wechselt) – so kehrt der Fokus nach dem Schließen des Blatts auf die Zeile zurück.
+    const zeile = (id, ico, fn) => h('button', { type: 'button', class: 'li auf', id, 'aria-haspopup': 'dialog', onclick: () => fn() }, h('span', { class: 'li-i', html: Ico.svg(ico, 22) }), h('span', { class: 'li-t' }, h('b')));
+    const zRoute = zeile('rec-route', 'compass', () => routeBlatt()), zKarte = zeile('rec-karte', 'map', () => karteBlatt());
+    zeilen.append(zRoute, zKarte);
+    let tourLaenge = null;      // Länge der gewählten geplanten Tour ({ name, dist }) – genauer als die vereinfachte Linie der Hülle, damit Zeile und Tour dieselbe Zahl nennen
+    const drawZeilen = () => {
+      const info = RecRoute.native() || {}, hat = !!(info.has || info.name || info.points), km = !hat ? 0 : tourLaenge && tourLaenge.name === info.name ? tourLaenge.dist : routeKm();
+      zRoute.querySelector('b').textContent = hat ? 'Route: ' + (info.name || 'Geplante Route') + (km > 0 ? ' · ' + F.km(km) : '') : 'Route: keine gewählt';
+      zRoute.dataset.route = hat ? '1' : '';
+      zKarte.querySelector('b').textContent = karteTitel;
+    };
+    function routeBlatt() { drawRoute(); routeS = sheet('Route mit Ansagen', routeBox, { onclose: () => { routeS = null; } }); }
+    const routeZu = () => { if (routeS) routeS.close(); };
     const drawRoute = () => {
-      routeBox.innerHTML = '';
+      routeBox.innerHTML = ''; routeWarn.innerHTML = '';
       const info = RecRoute.native() || {};
-      if (rr.gone && !info.has && !info.name) routeBox.append(RecRoute.goneBanner(rr.sel, () => { rr = {}; drawRoute(); }));
+      if (rr.gone && !info.has && !info.name) routeWarn.append(RecRoute.goneBanner(rr.sel, () => { rr = {}; drawRoute(); }));      // steht auf der Seite, nicht erst im Blatt
+      drawZeilen(); pruefeKarte();      // mit der Route ändert sich auch, für welchen Bereich die Karte gebraucht wird
+      RecRoute.get().then(async sel => { const t = sel && sel.kind === 'tour' ? await DB.get('tours', sel.id).catch(() => null) : null; tourLaenge = t && t.dist ? { name: t.name, dist: t.dist } : null; drawZeilen(); });
       if (info.has || info.name || info.points) routeBox.append(UI.list([UI.row({ icon: 'compass', title: info.name || 'Geplante Route', sub: 'Die App sagt Abbiegungen an und warnt, wenn du vom Weg abkommst.', id: 'rroutesel',
           trail: h('button', { class: 'btn sm', id: 'rroute-del', onclick: async () => { if (!await confirmBox('Route „' + (info.name || 'Geplante Route') + '“ entfernen?', 'Die Ansagen für diese Route hören auf. Die geplante Tour oder Datei selbst bleibt erhalten.', 'Entfernen')) return; await RecRoute.clear(); TourHelp.disarmPlan(); rr = {}; drawRoute(); } }, 'Entfernen') })]),
-        h('div', { class: 'row' }, UI.toggle('Wege ansagen', Set_.get('guide') !== false, async on => { await Set_.set('guide', on); MTApp.setGuide(on); }), h('span', { class: 'sp' }), h('button', { class: 'btn sm', onclick: () => MTApp.guideTest() }, '🔊 Ansage testen')));
+        h('div', { class: 'row wrap' }, UI.toggle('Wege ansagen', Set_.get('guide') !== false, async on => { await Set_.set('guide', on); MTApp.setGuide(on); }), h('span', { class: 'sp' }), h('button', { class: 'btn sm', id: 'rroute-test', onclick: () => MTApp.guideTest() }, h('span', { html: Ico.svg('speaker', 18) }), 'Ansage testen')));
       else routeBox.append(h('p', { class: 'muted' }, 'Mit einer Route sagt die App Abbiegungen an und warnt, wenn du vom Weg abkommst.'),
-        h('div', { class: 'col' }, h('button', { class: 'btn', id: 'gpxroute', onclick: pickGpx }, '📂 GPX-Datei vom Handy wählen'),
-          planned.length ? h('select', { 'aria-label': 'Geplante Tour als Route', onchange: async e => { const t = planned.find(x => x.id === e.target.value); if (t) { startWith0(t); } } }, h('option', { value: '' }, 'Geplante Tour wählen …'), planned.map(t => h('option', { value: t.id }, t.name + ' · ' + F.km(t.dist))))
+        h('div', { class: 'col' }, h('button', { class: 'btn', id: 'gpxroute', onclick: pickGpx }, h('span', { html: Ico.svg('folder', 20) }), 'GPX-Datei vom Handy wählen'),
+          planned.length ? h('select', { id: 'rroute-plan', 'aria-label': 'Geplante Tour als Route', onchange: async e => { const t = planned.find(x => x.id === e.target.value); if (t) { await startWith0(t); routeZu(); } } }, h('option', { value: '' }, 'Geplante Tour wählen …'), planned.map(t => h('option', { value: t.id }, t.name + ' · ' + F.km(t.dist))))
             : h('p', { class: 'muted small' }, 'Noch keine geplante Tour. Unter „Tour planen“ lässt sich eine zeichnen.')));
     };
     /** Schnell: GPX-Datei vom Handy direkt als Route mit Ansagen verwenden (ohne sie erst zu importieren). */
@@ -225,12 +249,11 @@ Views['/rec'] = async root => {
         if (!a) throw new Error('In der Datei ist keine Strecke zu finden.');
         const sp = Geo.simplify(a.pts, 3), nm = (a.name || f[0].name || 'Route').replace(/\.(gpx|tcx|fit)$/i, '');
         await RecRoute.set({ kind: 'gpx', name: nm }, RecRoute.text(a.pts)); Junctions.load(sp); TourHelp.disarmPlan(); rr = {};
-        if (a.sport) sport = a.sport; name.value = nm; drawChips(); drawRoute();
+        if (a.sport) sport = a.sport; name.value = nm; drawChips(); drawRoute(); routeZu();
         toast('Route „' + nm + '“ ist aktiv – Ansagen eingeschaltet');
       } catch (e) { toastFehler('Route aktivieren', e, 6000); }
     }
     async function startWith0(t) { TourHelp.armPlan(t); const pts = await Tours.points(t.id); await RecRoute.set({ kind: 'tour', id: t.id, name: t.name }, RecRoute.text(pts)); Junctions.load(Geo.simplify(pts, 3)); rr = {}; sport = t.sport; name.value = t.name; drawChips(); drawRoute(); }
-    drawRoute();
     /** 2.40.0: Bereich fürs Vorladen: gewählte Route mit Rand, sonst Umkreis um den Standort (Aufzeichnungsort, sonst Heimatort). Die Seite „Offline-Karten“ zeigt Größe, fragt nach und lädt. */
     const vorBereich = () => {
       let pts = []; try { pts = (JSON.parse(MTApp.routePoints() || '[]') || []).map(p => Array.isArray(p) ? p : [p.lat, p.lon]); } catch (e) { pts = []; }
@@ -241,20 +264,34 @@ Views['/rec'] = async root => {
       return { b: OfflineCalc.rahmen([[la, lo]], VORLADEN_UMKREIS_M), name: 'Umgebung ' + F.dshort(Date.now()), pt: [la, lo] };
     };
     function vorladen() {
+      if (karteS) karteS.close();
       const v = vorBereich();
       if (v.b) { try { sessionStorage.setItem('offBounds', JSON.stringify(v.b)); sessionStorage.setItem('offName', v.name); } catch (e) { /* egal */ } }
       Nav.go('/offline');
     }
     const offHint = h('p', { class: 'muted small', id: 'rec-offhint' }, 'Wird geprüft …');
-    (async () => {      // Hinweis: gibt es für diesen Bereich schon Offline-Karten, wie viel Speicher belegen sie?
-      const el = offHint;
+    let karteS = null, offLauf = 0;
+    /** Hinweis im Blatt und Zustand der Zeile: gibt es für diesen Bereich (Route, sonst Ort) schon eine Offline-Karte, von wann, und wie viel Speicher belegen alle? */
+    const pruefeKarte = async () => {
+      const lauf = ++offLauf;
       const l = await Offline.liste(), v = vorBereich();
-      if (!el.isConnected) return;
-      if (!l) { el.textContent = 'Offline-Karten gibt es nur in der Android-App.'; return; }
-      const da = l.areas.filter(g => g && g.have > 0), hier = v.pt ? OfflineCalc.abgedeckt(da, v.pt[0], v.pt[1], Offline.QUELLE) : null;
-      el.textContent = (hier === null ? '' : hier ? (v.route ? 'Für die Route ist eine Offline-Karte vorhanden. ' : 'Für deinen Ort ist eine Offline-Karte vorhanden. ') : (v.route ? 'Für die Route fehlt noch eine Offline-Karte. ' : 'Für diesen Ort fehlt noch eine Offline-Karte. '))
+      if (lauf !== offLauf || !zeilen.isConnected) return;
+      if (!l) { offHint.textContent = 'Offline-Karten gibt es nur in der Android-App.'; return; }
+      const da = l.areas.filter(g => g && g.have > 0), passend = v.pt ? da.filter(g => OfflineCalc.abgedeckt([g], v.pt[0], v.pt[1], Offline.QUELLE)) : [], hier = v.pt ? passend.length > 0 : null;
+      offHint.textContent = (hier === null ? '' : hier ? (v.route ? 'Für die Route ist eine Offline-Karte vorhanden. ' : 'Für deinen Ort ist eine Offline-Karte vorhanden. ') : (v.route ? 'Für die Route fehlt noch eine Offline-Karte. ' : 'Für diesen Ort fehlt noch eine Offline-Karte. '))
         + (da.length ? da.length + (da.length === 1 ? ' Offline-Karte' : ' Offline-Karten') + ' belegen ' + OfflineCalc.mb(l.bytes) + '.' : 'Noch keine Offline-Karte geladen.');
-    })();
+      const wann = Math.max(0, ...passend.map(g => +g.date || 0));
+      karteTitel = hier ? 'Karte geladen' + (wann ? ' (' + F.dshort(wann) + ')' : '') : 'Karte vorladen';
+      drawZeilen();
+    };
+    function karteBlatt() {
+      karteS = sheet('Karte vorladen', h('div', { id: 'rec-karte-blatt' },
+        h('p', { class: 'muted' }, 'Lädt die Wanderkarte für unterwegs ohne Netz – um die gewählte Route, sonst um deinen Ort; vorher siehst du die Größe.'),
+        offHint,
+        h('div', { class: 'col' }, h('button', { class: 'btn pri', id: 'rec-vorladen', onclick: vorladen }, h('span', { html: Ico.svg('map', 20) }), 'Karte vorladen'),
+          h('a', { class: 'btn', id: 'rec-offverw', href: '#/offline', onclick: () => { if (karteS) karteS.close(); } }, 'Offline-Karten verwalten'))), { onclose: () => { karteS = null; } });
+    }
+    drawRoute();
     const warn = h('div');
     const check = () => {
       warn.innerHTML = '';
@@ -272,15 +309,11 @@ Views['/rec'] = async root => {
         sessionStorage.removeItem('recSport'); sessionStorage.removeItem('recName');
         setTimeout(() => Nav.render(), 400);
       } }),
-      h('p', { class: 'muted small' }, 'Die Aufzeichnung läuft auch bei ausgeschaltetem Bildschirm weiter.'),
-      UI.section('Route mit Ansagen', routeBox),
-      UI.section('Karte vorladen', h('div', null, offHint,
-        h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'rec-vorladen', onclick: vorladen }, h('span', { html: Ico.svg('map', 20) }), 'Karte vorladen'),
-          h('a', { class: 'btn', id: 'rec-offverw', href: '#/offline' }, 'Offline-Karten verwalten'))),
-        { sub: 'Lädt die Wanderkarte für unterwegs ohne Netz: um die gewählte Route, sonst um deinen Ort. Vorher siehst du die Größe.' }),
+      h('p', { class: 'muted small rec-hinw' }, 'Läuft auch bei ausgeschaltetem Bildschirm weiter.'),
+      routeWarn, zeilen,
       UI.section('Außerdem', UI.list([
         UI.row({ icon: 'route', title: 'Tour planen', sub: 'Route zeichnen und mit Ansagen nachgehen', href: '#/plan', id: 'goplan' }),
-        UI.row({ icon: 'list', title: 'Geplante Touren', sub: 'Alle geplanten Touren, in Ordnern ordnen und umbenennen', href: '#/geplant', id: 'go-geplant' }),
+        UI.row({ icon: 'list', title: 'Geplante Touren', sub: 'In Ordnern ordnen und umbenennen', href: '#/geplant', id: 'go-geplant' }),
         UI.row({ icon: 'save', title: 'Gesicherte Aufzeichnungen', sub: 'Die letzten zehn Aufzeichnungen zurückholen', onclick: backups, id: 'baks' }),
         UI.row({ icon: 'battery', title: 'Akku-Einstellungen', sub: RecRescue.akkuZeile(), onclick: () => MTApp.openBatterySettings(), id: 'rec-akku' })]))));
   }

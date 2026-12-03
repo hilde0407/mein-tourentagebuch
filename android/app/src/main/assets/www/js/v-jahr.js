@@ -223,15 +223,21 @@ const JahrKarte = {
   },
 };
 
-/* ---- Startseite: ruhiger Eintrag; im Dezember und Januar hervorgehoben („Dein Jahr 2026“) ---- */
+/* ---- Startseite: ruhiger Eintrag; im Dezember und Januar hervorgehoben.
+   2.43.0: nie zweimal dieselben Zahlen. Gilt der Rückblick dem laufenden Jahr (Dezember), steht der Knopf „Jahresrückblick ansehen“ im Baustein „Dieses Jahr“ (js/v-start.js);
+   gilt er dem Vorjahr (Januar), steht direkt darunter ein schmaler Eintrag „Dein Jahr 2026 im Rückblick“ ohne Zahlen. Nur wenn „Dieses Jahr und Ziele“ ausgeschaltet ist,
+   bleibt der große Block „Dein Jahr …“ mit den drei Zahlen (dann stehen sie sonst nirgends). ---- */
 Home.add('jahr', 45, async ({ all, now }) => {
   const v = Jahr.vorschlag(all, now);
   if (v.hervor) return null;
   return UI.section('Jahresrückblick', UI.list([UI.row({ icon: 'chart', title: 'Dein Jahr ' + v.year + ' im Rückblick', sub: v.n ? JahrUI.touren(v.n) + ' · Zahlen, Höhepunkte, Bild zum Teilen' : 'Zahlen, Höhepunkte, Bild zum Teilen', href: '#/jahr' + (v.n ? '/' + v.year : ''), id: 'jahr-eintrag' })]), { id: 'jahr-ruhig' });
-}, { label: 'Jahresrückblick', sub: 'Eintrag zum Rückblick; im Dezember und Januar groß', def: true });
+}, { label: 'Jahresrückblick', sub: 'Eintrag zum Rückblick; im Dezember und Januar weiter oben', def: true });
 Home.add('jahrhoch', 21, async ({ all, now }) => {
-  const v = Jahr.vorschlag(all, now), b = Home.blocks.find(x => x.id === 'jahr');
+  const v = Jahr.vorschlag(all, now), b = Home.blocks.find(x => x.id === 'jahr'), yb = Home.blocks.find(x => x.id === 'year');
   if (!v.hervor || (b && !Home.shown(b))) return null;
+  const diesesJahr = v.year === now.getFullYear();
+  if (diesesJahr && yb && Home.shown(yb)) return null;      // der Knopf steht im Baustein „Dieses Jahr“ unter denselben Zahlen
+  if (!diesesJahr) return h('section', { class: 'sec jahr-schmal', id: 'jahr-schmal' }, UI.list([UI.row({ icon: 'chart', title: 'Dein Jahr ' + v.year + ' im Rückblick', sub: 'Zahlen, Höhepunkte, Bild zum Teilen', href: '#/jahr/' + v.year, id: 'jahr-hoch' })]));
   const ts = all.filter(t => Jahr.zaehlt(t) && new Date(t.start).getFullYear() === v.year), k = Jahr.kennzahlen(ts);
   return UI.section('Dein Jahr ' + v.year, [UI.figs([[F.km(k.dist), 'Strecke'], [String(k.n), k.n === 1 ? 'Tour' : 'Touren'], ['↑ ' + F.m(k.up), 'Aufstieg']], { big: true }),
     h('a', { class: 'btn', id: 'jahr-hoch', href: '#/jahr/' + v.year }, 'Jahresrückblick ansehen')], { id: 'jahr-gross', cls: 'jahr-hoch' });

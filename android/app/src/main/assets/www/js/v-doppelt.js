@@ -110,7 +110,7 @@ Views['/doppelt'] = async root => {
 };
 
 /* ---- Hinweis auf der Startseite (2.23.0): nach Importen mögliche Doppelte unter den neuen Touren – ruhig, ohne Dialog, bei jedem Aufbau neu bewertet ---- */
-Home.add('doppelt', 13, async ({ all }) => {
+Home.hinweis('doppelt', 40, async ({ all }) => {
   const st = await Dup.hinweis(all);
   if (!st) return null;
   const box = UI.banner([h('b', null, st.text + ' unter den neuen Touren'), h('div', { class: 'muted small' }, 'Von allein wird nichts zusammengeführt.' + (st.extra ? ' ' + st.extra.charAt(0).toUpperCase() + st.extra.slice(1) + '.' : ''))], [

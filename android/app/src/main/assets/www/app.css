@@ -836,3 +836,36 @@ a.btour small{display:block;margin-top:2px;color:var(--muted);font-size:.84rem;f
 .recbar .fb-t{font:700 1.3rem/1.1 var(--d);font-variant-numeric:tabular-nums}
 .recbar .fb-b{display:flex;gap:8px}
 .rec.full .rmapw .leaflet-top.leaflet-right{margin-top:calc(env(safe-area-inset-top) + 4px)}
+/* ---- 2.43.0: Oberfläche Paket 1 ---- */
+/* Startseite: ohne das gelbe Schild beginnen die Aktionen mit den zwei Knöpfen; Knopf zum Jahresrückblick im Baustein „Dieses Jahr“; schmaler Eintrag im Januar */
+.home-acts>.acts:first-child{margin-top:16px}
+#home-hinweis>.banner{margin-bottom:0}
+.year .jahr-knopf{width:100%;margin-top:12px}
+.sec.jahr-schmal{margin-top:16px}
+/* Tourseite: Sterne kompakt (22-px-Stern, Tippfläche 48 px), die drei Wege, die Notiz als schmale Zeile */
+.rate{flex-wrap:nowrap;margin:-2px 0 -4px -13px}
+.rate small{margin-left:4px}
+.twege{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 4px}
+.tweg{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:60px;padding:6px 4px;border:1.5px solid var(--edge);border-radius:var(--r);background:transparent;color:var(--ink);font:inherit;font-size:.9rem;font-weight:600;line-height:1.15;text-align:center;cursor:pointer}
+.tweg:active{background:var(--soft)}
+.tweg-i{display:inline-grid;place-items:center}
+.tweg-t{overflow-wrap:anywhere}
+.twblatt h3.sub{margin:14px 0 0;font-size:.84rem;font-weight:600;color:var(--muted)}
+.twblatt h3.sub:first-child{margin-top:0}
+.twblatt .list.menu .li{min-height:52px;padding:4px 0}
+.twdel{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.tnote{margin:6px 0 0;border-bottom:1px solid var(--line)}
+.tnote-kopf{display:flex;align-items:center;gap:10px;width:100%;min-height:var(--tipp);padding:4px 0;border:0;background:none;color:var(--muted);font:inherit;font-size:.98rem;font-weight:500;text-align:left;cursor:pointer}
+.tnote-kopf.has,.tnote-kopf[aria-expanded=true]{color:var(--ink)}
+.tnote-kopf[aria-expanded=true]{font-weight:600}
+.tnote-i,.tnote-c{flex:none;display:inline-grid;place-items:center}
+.tnote-c{color:var(--muted);transition:transform .15s}
+.tnote-kopf[aria-expanded=true] .tnote-c{transform:rotate(90deg)}
+.tnote-t{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tnote-feld{padding:2px 0 12px}
+.tnote-feld .row{margin-top:8px}
+/* Aufzeichnen vor dem Start: zwei Zeilen mit Zustand (öffnen ein Blatt) */
+button.li.auf::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 2px;border-right:2px solid var(--edge);border-top:2px solid var(--edge);transform:rotate(45deg)}
+.rec .rec-hinw{margin:8px 0 14px}
+.rec .sec{margin-top:20px}
+.rec .list .li{min-height:56px;padding:6px 0}

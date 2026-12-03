@@ -47,7 +47,7 @@
   /** 2.19.0: neue Sportarten → Sportart, unter der die App sie bis 2.18 führte. */
   const BIS_2_18 = { snowshoe: 'hike', nordicwalking: 'hike', emtb: 'ebike', gravel: 'mtb', trailrun: 'run', snowboard: 'skialpin', climbing: 'mountaineering' };
   /** Gleiche Sportart für den Abgleich mit Meine Touren? Eine neue Sportart und die, unter der sie bis 2.18 lief (z. B. Schneeschuh ↔ Wandern, E-Mountainbike ↔ E-Bike),
-      gelten als gleich – so stellt ein Abgleich nie still um und zeigt keinen Unterschied. Umstellen geht nur von Hand (Tour → Aktionen → Sportart ändern). */
+      gelten als gleich – so stellt ein Abgleich nie still um und zeigt keinen Unterschied. Umstellen geht nur von Hand (Tour → Bearbeiten → Sportart ändern …). */
   function sportGleich(a, b) {
     if (a === b || BIS_2_18[a] === b || BIS_2_18[b] === a) return true;
     // Schlüssel außerhalb des Katalogs (z. B. Gassigehen aus einem Zwischenstand) gelten als gleich mit ihrer Rückfall-Sportart – die Tour bleibt unverändert.

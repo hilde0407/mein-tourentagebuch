@@ -1,6 +1,6 @@
 'use strict';
 /* 2.18.0: Notizen, Fotos und (auf Wunsch) Videos mit Meine Touren abgleichen – in beide Richtungen, nur auf Knopfdruck, mit Vorschau „was ist neu“.
-   Tourseite → Aktionen → „Mit Meine Touren abgleichen …“ (eine Tour) und Touren importieren → Meine Touren → „Notizen und Fotos abgleichen …“ (alle verbundenen Touren).
+   Tourseite → Teilen & Export → „Mit Meine Touren abgleichen …“ (eine Tour) und Touren importieren → Meine Touren → „Notizen und Fotos abgleichen …“ (alle verbundenen Touren).
    Server: Meine Touren ab 3.57.0 (GET /api/tours/{id}/tagebuch, GET /api/tagebuch/uebersicht, GET …/tagebuch/photo|video, POST …/notiz|photo|video); ab 3.94.0 auch POST …/kommentare.
    2.42.0: Kommentare zu Fotos werden mit abgeglichen (nach den Fotos, ohne die Hülle: nur kleine Texte) und – bei eingeschalteter Zusammenarbeit und Schalter „Fotos und Kommentare
    automatisch abgleichen“ (Vorgabe an) – beim Öffnen der App im WLAN von selbst abgeglichen (MedienAbgleich.auto: höchstens alle 6 Stunden, Fotos höchstens 60 MB je Lauf, nie Videos,

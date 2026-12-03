@@ -63,8 +63,8 @@ const Update = {
   },
 };
 
-/* ---- Hinweis auf der Startseite: ruhig, nicht blockierend; kein Netzzugriff beim Aufbau ---- */
-Home.add('update', 9, async () => {
+/* ---- Hinweis auf der Startseite: ruhig, nicht blockierend; kein Netzzugriff beim Aufbau (2.43.0: Rang 20 der Hinweise – nach der Aufzeichnung, vor der Sicherung) ---- */
+Home.hinweis('update', 20, async () => {
   if (!Update.an()) return null;
   const st = await Update.stand(), spaeter = await DB.kvGet('updateSpaeter', '');
   const inst = Update.installiert();

@@ -270,7 +270,7 @@ Views['/import'] = async root => {
 
 /* 2.19.0: Einstellungen → Sportarten → „Statistik-Gruppen“ – die Statistik-Gruppen bearbeiten (Rechnung und Grenzen: js/calc-statgruppen.js).
    Der Entwurf darf unfertige Gruppen enthalten (ohne Namen, unter 2 Sportarten); gespeichert wird nach jeder Änderung, was StatGruppen.sauber() übrig lässt.
-   2.22.0: „Schneeschuh umstellen“ (samt Rückgängig) ist entfernt; die Sportart einer Tour ändert man an der Tour (Aktionen → Sportart ändern). */
+   2.22.0: „Schneeschuh umstellen“ (samt Rückgängig) ist entfernt; die Sportart einer Tour ändert man an der Tour (Bearbeiten → Sportart ändern …). */
 const nameSauberLeer = n => !StatGruppen.nameSauber(n);
 const StatGrpUI = {
   box() {
@@ -364,7 +364,7 @@ const KatalogUI = {
       alt.append(h('h4', null, 'Ältere Sportarten in deinen Touren'),
         h('p', { class: 'muted small' }, 'Diese Touren tragen eine Sportart, die nicht im Katalog steht. Sie bleiben, wie sie sind, und zählen in Anzeige, Statistik und Zielen als:'),
         h('ul', { class: 'akt-altl' }, ks.map(k => h('li', { 'data-sport': k }, '„' + k + '“ (' + zahl[k] + (zahl[k] === 1 ? ' Tour' : ' Touren') + ') → ' + Sports.label(k)))),
-        h('p', { class: 'muted small' }, 'Ändern kannst du die Sportart an der Tour (Aktionen → Sportart ändern).'));
+        h('p', { class: 'muted small' }, 'Ändern kannst du die Sportart an der Tour (Bearbeiten → Sportart ändern …).'));
     })().catch(e => console.error('Katalog', e));
     return box;
   },

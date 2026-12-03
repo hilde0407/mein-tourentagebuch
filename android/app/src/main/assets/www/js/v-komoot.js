@@ -1,5 +1,5 @@
 'use strict';
-/* 2.18.0: Komoot-Paket – eine ZIP-Datei zum Selbst-Hochladen bei Komoot (Tourseite → Aktionen → „Komoot-Paket …“). Unabhängig von Meine Touren: auch ohne
+/* 2.18.0: Komoot-Paket – eine ZIP-Datei zum Selbst-Hochladen bei Komoot (Tourseite → Teilen & Export → „Komoot-Paket …“). Unabhängig von Meine Touren: auch ohne
    „Mit Meine Touren zusammenarbeiten“ da, denn es ist nur ein Export. Es geht nichts an Komoot, die App lädt nichts hoch.
    Inhalt: <Tour>.gpx (Spur, Pins als <wpt>, Notiz als <desc>), notiz.txt, README.txt (Anleitung, Sichtbarkeit, Rechte), manifest.json und – nur wenn einzeln
    angekreuzt – Fotos: höchstens 60, auf höchstens 2000 Pixel verkleinert, Aufnahmezeit im EXIF, Ort nur mit „Ort im Foto behalten“ (Vorgabe aus).
