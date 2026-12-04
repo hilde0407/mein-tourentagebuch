@@ -177,24 +177,29 @@ const Tours = {
     try {
       all = all || await Tours.list();
       const sig = Strecken.signatur(all);
-      if (Tours._str && Tours._str.sig === sig) return Tours._str;
+      const o = Tours._str && Tours._str.offen;      // 2.44.1: Touren, deren Strecke nicht geladen werden konnte, werden nach einer Minute noch einmal versucht
+      if (Tours._str && Tours._str.sig === sig && !(o && o.length && Date.now() - (Tours._str.am || 0) > 60000)) return Tours._str;
       if (Tours._strLauf && Tours._strLauf.sig === sig) return await Tours._strLauf.p;
       const lauf = { sig };
       Tours._strLauf = lauf;
       lauf.p = (async () => {
         let vor = Tours._str;
         if (!vor) { try { vor = await DB.kvGet('streckenGruppen', null); } catch (e) { vor = null; } }
-        if (vor && vor.sig === sig && Array.isArray(vor.gruppen)) return (Tours._str = vor);
+        if (vor && vor.sig === sig && Array.isArray(vor.gruppen) && !(vor.offen && vor.offen.length)) return (Tours._str = vor);
         const r = await Strecken.berechne(all, x => Tours.points(x.id), { vorher: vor && vor.fps ? vor : null, abbruch: () => Tours._strLauf !== lauf });
         if (!r) return null;      // von einer neueren Rechnung abgelöst
-        const s = { sig: r.sig, fps: r.fps, gruppen: r.gruppen };
+        const s = { sig: r.sig, fps: r.fps, gruppen: r.gruppen, offen: r.offen || [], am: Date.now(), versuche: vor && vor.offen && vor.offen.length ? (vor.versuche || 1) + 1 : 1 };
+        if (s.offen.length) console.warn('Strecken: ' + s.offen.length + ' Touren konnten nicht gelesen werden (Versuch ' + s.versuche + ')', s.offen.slice(0, 5));
+        if (s.versuche >= 2) s.offen = [];      // einmal wiederholt: eine dauerhaft unlesbare Strecke hält die Rechnung nicht auf (sonst würde sie jede Minute neu gerechnet)
         Tours._str = s;
-        try { await DB.kvSet('streckenGruppen', s); } catch (e) { /* nur der Zwischenspeicher geht verloren */ }
+        try { if (!s.offen.length) await DB.kvSet('streckenGruppen', s); } catch (e) { /* nur der Zwischenspeicher geht verloren */ }
         return s;
       })();
       let s = null;
       try { s = await lauf.p; } finally { if (Tours._strLauf === lauf) Tours._strLauf = null; }
-      return s || (Tours._strLauf ? await Tours.strecken() : null);      // abgelöst: die neuere Rechnung abwarten
+      if (s) return s;
+      if (Tours._strLauf) return await Tours.strecken();      // abgelöst: die neuere Rechnung abwarten
+      return Tours._str && Tours._str.sig === Strecken.signatur(await Tours.list()) ? Tours._str : null;      // 2.44.1: war die neuere Rechnung schon fertig, gilt ihr Ergebnis (vorher: null, die Seite zeigte nichts); ohne Ergebnis wird hier nicht neu gerechnet
     } catch (e) { console.error('Strecken', e); return null; }
   },
   /** 2.29.0: Gruppen für die Anzeige: Strecken.auswerten über die gemachten, nicht ausgeblendeten Touren (oder nur über `tours`); null, wenn nicht gerechnet. */

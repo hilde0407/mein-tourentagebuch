@@ -119,10 +119,10 @@
       }
       // 2. Stützpunkte nur der Touren mit Partner, je Tour einmal laden
       const brauche = new Set(); for (const [j, q] of proJ) { brauche.add(j); for (const i of q) brauche.add(i); }
-      const sp = new Map(); let geladen = 0, fertig = 0;
+      const sp = new Map(), offen = []; let geladen = 0, fertig = 0;
       for (const i of brauche) {
         let s = null;
-        try { s = stuetz(await laden(L[i]) || []); } catch (e) { s = null; }
+        try { s = stuetz(await laden(L[i]) || []); } catch (e) { s = null; offen.push(L[i].id); }      // 2.44.1: ein Ladefehler (nicht: keine Punkte) wird gemerkt und später noch einmal versucht
         last = jetzt(); geladen++;
         if (s && s.length >= 4) sp.set(i, s);
         if (opts.fortschritt && (++fertig % 25 === 0)) opts.fortschritt(fertig, brauche.size);
@@ -144,7 +144,8 @@
       const gr = new Map();
       for (let i = 0; i < N; i++) { const w = wurzel(i); let l = gr.get(w); if (!l) gr.set(w, l = []); l.push(L[i].id); }
       const gruppen = [...gr.values()].filter(g => g.length >= 2);
-      return { sig: signatur(L), fps, gruppen, inkrementell: ink, paare, geprueft, geladen, ms: Math.round(jetzt() - t0), laengsteScheibe: Math.round(laengste) };
+      for (const id of offen) delete fps[id];      // gilt als noch nicht gerechnet: beim nächsten (inkrementellen) Lauf wieder wie eine neue Tour behandelt
+      return { sig: signatur(L), fps, gruppen, offen, inkrementell: ink, paare, geprueft, geladen, ms: Math.round(jetzt() - t0), laengsteScheibe: Math.round(laengste) };
     } catch (e) { if (e === ABBRUCH) return null; throw e; }
   }
 
@@ -214,6 +215,99 @@
     return { schnellste: r.reduce((a, t) => (t.dur < a.dur ? t : a)), langsamste: r.reduce((a, t) => (t.dur > a.dur ? t : a)), n: r.length };
   }
 
-  const api = { SCHWELLE, zaehlt, signatur, fp, vorpruefung, stuetz, raster, deckt, gleich, berechne, laeufe, auswerten, lieblinge, hinweisText, kennzeichen, kennzeichenTitel, mal, vergleich, ausgeblendet, zusatz, zusatzKurz, ausgeblendetTitel };
+  /* ---------- 2.44.1: Warum zählt eine Tour NICHT als Wiederholung? ---------- */
+  const R = { kandidatLang: 2, kandidatPlus: 500, kandidatRand: 0.01, deckungMind: 0.5, ausschlussMind: 0.7, max: 8, zeigen: 3 };
+  const rund = (m, schritt) => Math.max(schritt, Math.round(m / schritt) * schritt);
+  /** Kleinster Abstand (m) vom Punkt (la, lo) zu den Stützpunkten s (Float64Array). */
+  function naechster(s, la, lo) {
+    const k = Math.cos(la * Math.PI / 180) * M; let best = Infinity;
+    for (let i = 0; i < s.length; i += 2) { const d = Math.hypot((s[i + 1] - lo) * k, (s[i] - la) * M); if (d < best) best = d; }
+    return best;
+  }
+  /** Gleiche Gegend, ähnliche Länge (großzügiger als der Vorfilter): Umgrenzungen überlappen mit 1 km Rand, Länge höchstens doppelt (+ 500 m). */
+  function nahe(a, b) {
+    if (!Array.isArray(a.bbox) || !Array.isArray(b.bbox) || !(a.dist > 0) || !(b.dist > 0)) return false;
+    const hi = Math.max(a.dist, b.dist), lo = Math.min(a.dist, b.dist);
+    if (hi > R.kandidatLang * lo + R.kandidatPlus) return false;
+    const r = 1000 / M, rl = r / Math.max(0.2, Math.cos(((a.bbox[0] + a.bbox[2]) / 2) * Math.PI / 180));
+    return !(b.bbox[0] - r > a.bbox[2] || b.bbox[2] + r < a.bbox[0] || b.bbox[1] - rl > a.bbox[3] || b.bbox[3] + rl < a.bbox[1]);
+  }
+  /** Warum die eigene Tour selbst nicht zählt (oder ''), in Alltagssprache. */
+  function selbstGrund(t) {
+    if (!t || t.status === 'planned') return '';
+    if (t.hidden) return 'ausgeblendet';
+    if (t.timed === false || !(typeof t.start === 'number' && t.start > 0)) return 'ohne Zeiten';
+    if (!(t.dist >= SCHWELLE.minLaenge)) return 'unter 500 m';
+    return '';
+  }
+  /** Grund, warum die Tour `b` nicht zur Strecke der Tour `a` gerechnet wird – aus der Geometrie (sa, sb: Stützpunkte, ra, rb: Raster) und den Angaben. Liste von Sätzen, wichtigste zuerst; leer, wenn alles passt. */
+  function gruende(a, b, sa, sb, ra, rb) {
+    const out = [], ca = anteil(sa, rb), cb = anteil(sb, ra), c = Math.min(ca, cb);
+    const hi = Math.max(a.dist, b.dist), lo = Math.min(a.dist, b.dist);
+    if (hi > SCHWELLE.langFaktor * lo + SCHWELLE.langPlus) out.push('Strecke ' + Math.round(Math.abs(b.dist / a.dist - 1) * 100) + ' % ' + (b.dist > a.dist ? 'länger' : 'kürzer'));
+    const n = sa.length / 2, m = sb.length / 2;
+    const ds = Math.max(naechster(sb, sa[0], sa[1]), naechster(sa, sb[0], sb[1])), dz = Math.max(naechster(sb, sa[2 * n - 2], sa[2 * n - 1]), naechster(sa, sb[2 * m - 2], sb[2 * m - 1]));
+    if (ds > SCHWELLE.endAbstand) out.push('Start ' + rund(ds, 50) + ' m entfernt');
+    if (dz > SCHWELLE.endAbstand) out.push('Ziel ' + rund(dz, 50) + ' m entfernt');
+    if (c < SCHWELLE.gegenseitig) out.push('nur ' + Math.floor(c * 100) + ' % deckungsgleich');
+    return { gruende: out, deckung: c };
+  }
+  /** Anteil der Stützpunkte s, die höchstens 40 m vom Raster v entfernt liegen. */
+  function anteil(s, v) {
+    const n = s.length / 2; let h = 0;
+    for (let i = 0; i < n; i++) if (SG.nah(v, s[2 * i], s[2 * i + 1], SCHWELLE.abstand)) h++;
+    return n ? h / n : 0;
+  }
+  /** Ähnliche Touren, die NICHT zur Strecke der Tour `t` gezählt werden, mit dem Grund. tours: alle Touren (auch ausgeblendete); laden(tour) → Punkte.
+      Nur nahe Kandidaten (gleiche Gegend, ähnliche Länge, mindestens halb deckungsgleich; ausgeblendete und zeitlose Touren erst ab 70 %). Höchstens R.max werden geladen.
+      Ergebnis: { selbst: Grund oder '', liste: [{ tour, gruende: [..] }] } (neueste zuerst), nur Einträge mit Grund. Ändert nichts an der Entscheidung. */
+  async function warum(t, tours, laden) {
+    const selbst = selbstGrund(t), out = { selbst, liste: [] };
+    if (!t || !Array.isArray(t.bbox)) return out;
+    const kand = (tours || []).filter(b => b && b.id !== t.id && b.status !== 'planned' && nahe(t, b))
+      .sort((x, y) => Math.abs(Math.log(x.dist / t.dist)) - Math.abs(Math.log(y.dist / t.dist))).slice(0, R.max);
+    if (!kand.length) return out;
+    let sa = null;
+    try { sa = stuetz(await laden(t) || []); } catch (e) { return out; }
+    if (sa.length < 4) return out;
+    const ra = raster(sa);
+    for (const b of kand) {
+      let sb = null;
+      try { sb = stuetz(await laden(b) || []); } catch (e) { continue; }
+      if (sb.length < 4) continue;
+      const rb = raster(sb), r = gruende(t, b, sa, sb, ra, rb), eigen = selbstGrund(b);
+      let g = r.gruende;
+      if (eigen) { if (r.deckung < R.ausschlussMind) continue; g = [eigen].concat(g); }
+      else if (r.deckung < R.deckungMind) continue;
+      else if (!g.length) {      // passt geometrisch: nur noch dieselbe Aufzeichnung zählt nicht doppelt
+        if (selbst) g = []; else if (b.start < endeVon(t) && t.start < endeVon(b) || Math.abs(b.start - t.start) <= SCHWELLE.selbeAufnahme) g = ['dieselbe Aufzeichnung (Zeiten überlappen)'];
+      }
+      if (g.length) out.liste.push({ tour: b, gruende: g });
+    }
+    out.liste.sort((x, y) => (y.tour.start || 0) - (x.tour.start || 0));
+    return out;
+  }
+  /** Kennung der Tour in Meine Touren (mtId oder srcId „mt:…“), sonst ''. */
+  const mtIdVon = t => String((t && (t.mtId || (/^mt:/.test(t.srcId || '') ? t.srcId.slice(3) : ''))) || '');
+  /** Läufe, die Meine Touren zu dieser Strecke kennt (rep: Antwort von /api/repeats, Schlüssel = Meine-Touren-Nummer), aber im Tagebuch fehlen (weder als Quelle, Zuordnung noch Alias).
+      Gibt [{ id, start_ts }] zurück, neueste zuerst; leer ohne Angabe. */
+  function nurInMT(rep, t, tours) {
+    const id = mtIdVon(t), e = rep && id && rep[id];
+    if (!e || !Array.isArray(e.with)) return [];
+    const da = new Set();
+    for (const x of tours || []) { const k = mtIdVon(x); if (k) da.add(k); for (const a of x.alias || []) if (/^mt:/.test(a)) da.add(String(a).slice(3)); }
+    return e.with.filter(w => w && w.id != null && !da.has(String(w.id))).sort((a, b) => (b.start_ts || 0) - (a.start_ts || 0));
+  }
+  /** Zeile für die Tourseite („Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: …“), fmt: Datumsformat; '' ohne etwas zu sagen. */
+  function warumText(w, fmt) {
+    const fehlt = (w && w.mt) || [];
+    if (!w || (!w.liste.length && !w.selbst && !fehlt.length)) return '';
+    const fd = fmt || (x => String(x)), l = w.liste.slice(0, R.zeigen).map(e => fd(e.tour.start) + (e.tour.name ? ' „' + e.tour.name + '“' : '') + ' – zählt nicht: ' + e.gruende.slice(0, 2).join(', ')), rest = w.liste.length - l.length;
+    const kopf = w.selbst ? 'Diese Tour zählt nicht mit: ' + w.selbst + '.' : 'Diese Strecke wurde nur einmal gefunden.';
+    const mt = fehlt.length ? ' In Meine Touren gibt es dazu ' + (fehlt.length === 1 ? 'noch einen Lauf' : 'noch ' + fehlt.length + ' Läufe') + ', die hier fehlen (' + fehlt.slice(0, 3).map(x => fd(x.start_ts * 1000)).join(', ') + (fehlt.length > 3 ? ' …' : '') + '): Mehr → Touren importieren → Meine Touren.' : '';
+    return kopf + (l.length ? ' Ähnliche Touren: ' + l.join('; ') + (rest > 0 ? '; außerdem ' + rest + ' weitere' : '') + '.' : '') + mt;
+  }
+
+  const api = { SCHWELLE, zaehlt, signatur, fp, vorpruefung, stuetz, raster, deckt, gleich, berechne, laeufe, auswerten, lieblinge, hinweisText, kennzeichen, kennzeichenTitel, mal, vergleich, warum, warumText, nurInMT, mtIdVon, selbstGrund, nahe, ausgeblendet, zusatz, zusatzKurz, ausgeblendetTitel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Strecken = api;
 })(typeof window !== 'undefined' ? window : globalThis);

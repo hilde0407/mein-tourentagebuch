@@ -2833,6 +2833,37 @@ global.__st = (async () => {
   let kk = await ST.berechne([ka, kb], laden); ok(kk.gruppen.length === 1, 'zwei Touren, eine Gruppe');
   kk = await ST.berechne([ka], laden, { vorher: kk }); ok(kk.gruppen.length === 0 && kk.inkrementell === false, 'Gruppe löst sich auf, wenn die Partnertour fehlt');
 
+  // 7b. 2.44.1: Warum zählt eine ähnliche Tour NICHT? (Diagnosezeile der Tourseite)
+  {
+    const z = mk('z1', linie(ECK, 8, 4, 31), 100), pr = (...a) => a;
+    const ohneZeit = mk('z2', linie(ECK, 8, 4, 32), 101, { timed: false }), weg = mk('z3', linie(ECK, 8, 4, 33), 102, { hidden: true });
+    const startFern = mk('z4', linie([[0, 600], ...ECK.slice(1)].map(p => p), 8, 4, 34).slice(0), 103);      // Start 600 m weiter weg (Anfahrt)
+    const lang = mk('z5', linie(ECK.concat([[1000, 7500]]), 8, 4, 35), 104);      // 3 km länger
+    const fremd = mk('z6', linie(ECK.map(([x, y]) => [x + 30000, y]), 8, 4, 36), 105), gleichZeit = mk('z7', linie(ECK, 12, 5, 37), 100, { start: z.start + 60000 });
+    const alle = [z, ohneZeit, weg, startFern, lang, fremd, gleichZeit];
+    const w = await ST.warum(z, alle, laden), gr = id => (w.liste.find(e => e.tour.id === id) || {}).gruende;
+    ok(gr('z2') && gr('z2')[0] === 'ohne Zeiten', 'warum: Tour ohne Zeiten genannt (' + JSON.stringify(gr('z2')) + ')');
+    ok(gr('z3') && gr('z3')[0] === 'ausgeblendet', 'warum: ausgeblendete Tour genannt');
+    ok(gr('z5') && gr('z5').some(x => /^Strecke \d+ % (länger|kürzer)$/.test(x)), 'warum: Strecke weicht ab (' + JSON.stringify(gr('z5')) + ')');
+    ok(!w.liste.some(e => e.tour.id === 'z6'), 'warum: ferne Tour kein Kandidat');
+    ok(gr('z7') && /dieselbe Aufzeichnung/.test(gr('z7')[0]), 'warum: gleichzeitige Aufzeichnung zählt einmal');
+    ok(w.selbst === '' && /^Diese Strecke wurde nur einmal gefunden\. Ähnliche Touren: /.test(ST.warumText(w, x => 'T' + Math.round((x - T0) / 86400000))) && /zählt nicht: .*; außerdem \d+ weitere\.$/.test(ST.warumText(w, x => String(x))), 'warum: Text');
+    const ws = await ST.warum(ohneZeit, alle, laden); ok(ws.selbst === 'ohne Zeiten' && /^Diese Tour zählt nicht mit: ohne Zeiten\./.test(ST.warumText(ws)), 'warum: die Tour selbst ohne Zeiten');
+    const wf = await ST.warum(fremd, alle, laden); ok(wf.liste.length === 0 && ST.warumText(wf) === '', 'warum: ohne nahe Kandidaten keine Zeile');
+    const sf = await ST.warum(z, [z, startFern], laden); ok(sf.liste.length === 1 && sf.liste[0].gruende.some(x => /^Start \d+ m entfernt$/.test(x)), 'warum: Start entfernt (' + JSON.stringify(sf.liste[0] && sf.liste[0].gruende) + ')');
+    const nm = ST.nurInMT({ m1: { n: 2, with: [{ id: 'm0', start_ts: 1525000000 }, { id: 'm2', start_ts: 1600000000 }] } }, mk('q', linie(ECK, 8, 3, 1), 1, { srcId: 'mt:m1' }), [mk('q2', linie(ECK, 8, 3, 1), 2, { mtId: 'm2' })]);
+    ok(nm.length === 1 && nm[0].id === 'm0', 'nurInMT: nur der Lauf, der im Tagebuch fehlt');
+    ok(/In Meine Touren gibt es dazu noch einen Lauf, die hier fehlen \(/.test(ST.warumText({ liste: [], selbst: '', mt: nm }, x => 'D')) , 'nurInMT: Text');
+  }
+  // 7c. 2.44.1: ein Ladefehler wird gemerkt (offen), die Tour gilt als noch nicht gerechnet und kommt beim nächsten inkrementellen Lauf wieder dran
+  {
+    const p1 = mk('o1', linie(ECK, 8, 3, 41), 1), p2 = mk('o2', linie(ECK, 8, 3, 42), 2);
+    const kaputt = t => (t.id === 'o2' ? Promise.reject(new Error('DB')) : laden(t));
+    const r1 = await ST.berechne([p1, p2], kaputt);
+    ok(r1.offen.length === 1 && r1.offen[0] === 'o2' && !('o2' in r1.fps) && r1.gruppen.length === 0, 'Ladefehler: Tour offen gemerkt, nicht als gerechnet verbucht');
+    const r2 = await ST.berechne([p1, p2], laden, { vorher: r1 });
+    ok(r2.offen.length === 0 && r2.inkrementell && grp(r2) === ids('o1', 'o2'), 'nächster Lauf holt die offene Tour nach');
+  }
   // 8. Messung mit 2000 synthetischen Touren: 1200 einzelne, bis zu 800 auf 200 Strecken mit 2 bis 9 Läufen (Startplätze geteilt, Hälfte der Läufe teils in Gegenrichtung)
   {
     const rnd = mulberry(12345, 0);

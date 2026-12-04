@@ -7503,6 +7503,82 @@ def menue_2440(pg):
     return sorted(set(bad))
 
 
+def warum_2441(pg):
+    """2.44.1: Diagnosezeile „Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: … zählt nicht, weil …“ auf der Tourseite (eigener Browser-Kontext, eigene Daten).
+    Geprüft: Gründe in Alltagssprache (ohne Zeiten, ausgeblendet, Strecke weicht ab, Start entfernt / nur n % deckungsgleich), höchstens drei, „und n weitere“; ohne nahe Kandidaten keine Zeile;
+    zählt die Tour mehrfach, steht nur der Hinweis „n-mal gemacht“; Meine Touren kennt einen Lauf, der im Tagebuch fehlt; Kontrast, 390 px hell und dunkel. Gibt Layoutfehler zurück."""
+    import re as _re
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
+    p.route("**/mt.test/api/repeats", lambda r: r.fulfill(status=200, body=json.dumps({"m1": {"n": 2, "with": [{"id": "m0", "start_ts": 1525000000}], "start_ts": 1700000000}}), content_type="application/json", headers={"access-control-allow-origin": "*"}))
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); p.wait_for_timeout(200)
+    add = "async ([g, n]) => { const r = await Import.fromData(n + '.gpx', new TextEncoder().encode(g), 'file'); Tours.invalidate(); if (r.added !== 1) throw new Error(n + ': ' + JSON.stringify(r)); }"
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a")
+        t0 = 1735722000000; TAG = 86400000
+        kurz = lambda i, **k: dict(lat=47.0 + i * 0.0005, lon=11.0 + i * 0.0004, **k)
+        # Zieltour A (100 Punkte, etwa 6 km) und vier ähnliche, die nicht zählen; eine weit entfernte Einzeltour
+        for g, n in [(gpx(t0, n=100, name="Warum A"), "wa"),
+                     (_re.sub(r"<time>.*?</time>", "", gpx(t0 + 3 * TAG, n=100, name="Warum ohne Zeit")), "wb"),
+                     (gpx(t0 + 5 * TAG, n=88, name="Warum Start fern", **kurz(12)), "wc"),
+                     (gpx(t0 + 8 * TAG, n=100, name="Warum ausgeblendet"), "wd"),
+                     (gpx(t0 + 11 * TAG, n=140, name="Warum zu lang"), "we"),
+                     (gpx(t0 + 14 * TAG, n=100, lat=46.0, name="Warum Einzeln"), "wf")]:
+            p.evaluate(add, [g, n])
+        ids = p.evaluate("Tours.list().then(l => Object.fromEntries(l.filter(t => t.name.startsWith('Warum')).map(t => [t.name, t.id])))"); assert len(ids) == 6, ids
+        p.evaluate("async id => { const t = await DB.get('tours', id); t.hidden = true; await Tours.save(t); }", ids["Warum ausgeblendet"])
+        geh("#/tour/" + ids["Warum A"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000)
+        tx = p.inner_text("#mal-warum").strip(); print("2.44.1: Diagnosezeile:", tx)
+        assert tx.startswith("Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: "), tx
+        assert "Warum ohne Zeit" in tx and "zählt nicht: ohne Zeiten" in tx, tx
+        assert "Warum zu lang" in tx and _re.search(r"Strecke \d+ % (länger|kürzer)", tx), tx
+        assert "Warum ausgeblendet" in tx and "ausgeblendet" in tx.split("Warum ausgeblendet")[1], tx
+        assert _re.search(r"außerdem 1 weitere\.$", tx), tx      # höchstens drei Touren genannt
+        assert p.locator("#mal").count() == 0, "kein Hinweis „n-mal gemacht“"
+        bad += ["Diagnosezeile: " + m for m in p.evaluate(LAYOUT_JS)]
+        # die Tour mit Start 700 m daneben: eigener Grund
+        geh("#/tour/" + ids["Warum Start fern"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000)
+        tx2 = p.inner_text("#mal-warum").strip(); print("2.44.1: Diagnosezeile (Start fern):", tx2)
+        assert _re.search(r"zählt nicht: .*Start \d+ m entfernt", tx2), tx2
+        # die zeitlose Tour selbst
+        geh("#/tour/" + ids["Warum ohne Zeit"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000)
+        tx3 = p.inner_text("#mal-warum").strip(); assert tx3.startswith("Diese Tour zählt nicht mit: ohne Zeiten."), tx3
+        # ferne Einzeltour: keine Zeile
+        geh("#/tour/" + ids["Warum Einzeln"], ".tourp .kpis.big"); p.wait_for_function("() => !Nav._busy"); p.wait_for_timeout(1200)
+        assert p.locator("#mal-warum").count() == 0 and p.locator("#mal").count() == 0
+        # Meine Touren kennt einen früheren Lauf, der im Tagebuch fehlt
+        p.evaluate("async id => { await Set_.set('mtAktiv', true); await DB.kvSet('mt', { base: 'http://mt.test', name: 'V', token: 'x' }); const t = await DB.get('tours', id); t.srcId = 'mt:m1'; await Tours.save(t); }", ids["Warum A"])
+        geh("#/tour/" + ids["Warum A"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000); p.wait_for_function("() => document.querySelector('#mal-warum').innerText.includes('Meine Touren gibt es')", timeout=15000)
+        tx4 = p.inner_text("#mal-warum"); assert "noch einen Lauf, die hier fehlen" in tx4 and "2018" in tx4, tx4
+        # zählt die Tour mehrfach, steht nur der Hinweis
+        p.evaluate(add, [gpx(t0 + 30 * TAG, n=100, name="Warum Wieder"), "wg"])
+        geh("#/tour/" + ids["Warum A"], "#mal"); assert p.locator("#mal-warum").count() == 0 and "2-mal gemacht" in p.inner_text("#mal")
+        # Ladefehler: eine unlesbare Strecke wird einmal wiederholt, danach hält sie nichts mehr auf (kein Dauer-Rechnen)
+        r = p.evaluate("""async id => { const b = await DB.get('tracks', id); await DB.put('tracks', { id }); Tours._str = null; Tours._strLauf = null; await DB.kvSet('streckenGruppen', null);
+          const o = []; let n = 0; const orig = Tours.points; Tours.points = async k => { n++; return orig.call(Tours, k); };
+          let s = await Tours.strecken(); o.push([s.offen.length, s.versuche]);
+          s.am -= 61000; s = await Tours.strecken(); o.push([s.offen.length, s.versuche, !!(await DB.kvGet('streckenGruppen', null))]);
+          n = 0; s.am -= 61000; s = await Tours.strecken(); o.push(n); Tours.points = orig; await DB.put('tracks', b); Tours._str = null; Tours._strLauf = null; await DB.kvSet('streckenGruppen', null); return o; }""", ids["Warum A"])
+        assert r == [[1, 1], [0, 2, True], 0], r
+        # hell und dunkel
+        geh("#/tour/" + ids["Warum Start fern"], "#mal-warum")
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch); p.wait_for_timeout(150)
+            bad += [f"Diagnosezeile {sch}: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.emulate_media(color_scheme="light")
+    finally:
+        ctx.close()
+    assert not fehler, "Seitenfehler in warum_2441:\n" + "\n".join(fehler)
+    print("2.44.1: Diagnosezeile „zählt nicht, weil …“ (Gründe, Grenzen, Meine Touren, ohne Kandidaten) in Ordnung")
+    return sorted(set(bad))
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -8227,6 +8303,7 @@ def main():
         bad += ad_bad + li_bad
         bad += zentriert_2350(pg)      # 2.35.0: Symbole in Schaltflächen mittig (360 px und Desktop)
         bad += cast_2360(pg)      # 2.36.0: Diashow auf den Fernseher streamen (Cast-Knopf mit nachgebauter Brücke)
+        bad += warum_2441(pg)      # 2.44.1: Diagnosezeile zu „Mehrfach gelaufen“
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)
         bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)
         # … auch in den wichtigsten Blättern (Filter, Neue Tour, die drei Wege der Tour) und während einer Aufzeichnung

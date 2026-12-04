@@ -268,7 +268,7 @@ Views['/'] = async root => {
     if (TourUI.buendeln() && malG.size) { neuZeichnenMitHalt(); return; }      // 2.31.0: Bündel entstehen jetzt; die Stelle, an der gelesen wird, bleibt stehen
     list.querySelectorAll('a.tour').forEach(a => { const n = malN.get(a.getAttribute('href').split('/').pop()), met = a.querySelector('.met'); if (n > 1 && met && !met.querySelector('.mal')) { const t = all.find(x => x.id === a.getAttribute('href').split('/').pop()); met.append(StreckenUI.kennzeichen(n, t ? fehlen(t) : [], t && t.name)); } });
     if (malN.size && !chips.querySelector('#f-mehrfach') && chips.children[1]) chips.children[1].after(mehrChip());
-  }).catch(() => { malFertig = true; });
+  }).catch(e => { malFertig = true; console.error('Mehrfach gelaufen', e); });      // 2.44.1: Fehler nicht mehr verschlucken
   Reisen.resolveRegions(all, cells, () => { if (!gone) { fillRegions(); if (F_.region) draw(true); } }, () => gone);
   // Etappen („Tag 2 · Etappe 2/5“) kommen später: nur die betroffenen Zeilen ergänzen, die Liste nicht noch einmal aufbauen (2.24.0)
   Reisen.multiday(all).then(ms => { if (gone || !ms.length) return; ms.forEach(r => r.tours.forEach(q => {

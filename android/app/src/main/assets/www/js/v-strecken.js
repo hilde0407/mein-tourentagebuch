@@ -38,9 +38,22 @@ const StreckenUI = {
   async hinweis(box, t) {
     const au = await Tours.streckenGruppen();
     const g = au && au.byTour.get(t.id);
-    if (!g) return;
+    if (!g) { if (au) await StreckenUI.warum(box, t); return; }
     box.append(h('button', { class: 'banner schon mal', id: 'mal', 'aria-haspopup': 'dialog', onclick: () => StreckenUI.liste(g, t.id) },
       h('span', { class: 'sg-i', html: Ico.svg('loop', 20) }), h('span', { class: 'mal-t' }, Strecken.hinweisText(g.n)), h('span', { class: 'mal-c', html: Ico.svg('next', 18) })));
+  },
+  /** 2.44.1: Ruhige Zeile unter dem Hinweis, wenn die Strecke nur einmal gefunden wurde, es aber ähnliche Touren gibt: „Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: … zählt nicht, weil …“.
+      Ohne nahe Kandidaten bleibt `box` leer; bei einem Fehler auch (der Hinweis ist nie Pflicht, aber der Fehler steht im Protokoll). */
+  async warum(box, t) {
+    try {
+      const alle = await Tours.list(), w = await Strecken.warum(t, alle, x => Tours.points(x.id));
+      try {      // kennt Meine Touren (falls verbunden) mehr Läufe dieser Strecke als das Tagebuch? Nur ein Zusatz: Fehler und fehlende Verbindung bleiben still
+        const acc = Strecken.mtIdVon(t) ? await MT.konto() : null;
+        if (acc) { const r = await Import.MT.get(acc, '/api/repeats'); if (r.status === 200) w.mt = Strecken.nurInMT(JSON.parse(r.body), t, alle); }
+      } catch (e) { /* Zusatz fehlt */ }
+      const text = Strecken.warumText(w, F.date);
+      if (text) box.append(h('p', { class: 'muted small', id: 'mal-warum' }, text));
+    } catch (e) { console.error('Strecken: warum', e); }
   },
   /** Abschnitt „Lieblingsstrecken“ (Statistik → Bestwerte): die zehn meistgemachten Strecken der gewählten Touren (Zeitraum, Sportart). all: alle Touren (für die Gruppen), ts: die gewählten.
       Der Abschnitt steht sofort da und füllt sich, sobald die Gruppen fertig sind; ohne Mehrfach-Strecken erscheint der leere Zustand. */
