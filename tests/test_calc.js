@@ -2778,9 +2778,9 @@ global.__st = (async () => {
   for (const x of bunt) for (const y of bunt) { const sx = ST.stuetz(x._pts), sy = ST.stuetz(y._pts); if (ST.gleich(sx, () => ST.raster(sx), sy, () => ST.raster(sy)) !== ST.gleich(sy, () => ST.raster(sy), sx, () => ST.raster(sx))) paarSym = false; }
   ok(paarSym, 'A gleich B genau dann, wenn B gleich A (alle Paare)');
   // 4. ausgeblendete, geplante, zeitlose, kurze Touren zählen nicht
-  const e = [a1, mk('x1', linie(ECK, 9, 3, 31), 11, { hidden: true }), mk('x2', linie(ECK, 9, 3, 32), 12, { status: 'planned' }), mk('x3', linie(ECK, 9, 3, 33), 13, { timed: false }),
+  const e = [a1, mk('x1', linie(ECK, 9, 3, 31), 11, { hidden: true }), mk('x2', linie(ECK, 9, 3, 32), 12, { status: 'planned' }), mk('x3', linie(ECK, 9, 3, 33), 13, { timed: false, start: 0 }),
     mk('x4', linie([[0, 0], [300, 0]], 5, 0, 3), 14), mk('x5', linie([[0, 0], [300, 0]], 5, 0, 4), 15)];
-  r = await ST.berechne(e, laden); ok(r.gruppen.length === 0, 'ausgeblendete, geplante, zeitlose und kurze Touren (< 500 m) zählen nicht');
+  r = await ST.berechne(e, laden); ok(r.gruppen.length === 0, 'ausgeblendete, geplante, zeitlose ohne Datum und kurze Touren (< 500 m) zählen nicht');
   // 5. Läufe: dieselbe Aufzeichnung zweimal (gleicher Start / überlappend) zählt einmal, zwei Aufzeichnungen am selben Tag zählen zweimal
   const d1 = mk('d1', linie(ECK, 8, 5, 41), 50), d2 = mk('d2', linie(ECK, 8, 5, 42), 50), d3 = mk('d3', linie(ECK, 8, 5, 43), 51), d4 = mk('d4', linie(ECK, 8, 5, 44), 50), d5 = mk('d5', linie(ECK, 8, 5, 45), 52);
   const setze = (t, ms) => { t.start = d1.start + ms; t.end = t.start + t.dur * 1000; };
@@ -2839,7 +2839,7 @@ global.__st = (async () => {
   // 7b. 2.44.1: Warum zählt eine ähnliche Tour NICHT? (Diagnosezeile der Tourseite)
   {
     const z = mk('z1', linie(ECK, 8, 4, 31), 100), pr = (...a) => a;
-    const ohneZeit = mk('z2', linie(ECK, 8, 4, 32), 101, { timed: false }), weg = mk('z3', linie(ECK, 8, 4, 33), 102, { hidden: true });
+    const ohneZeit = mk('z2', linie(ECK, 8, 4, 32), 101, { timed: false, start: 0 }), weg = mk('z3', linie(ECK, 8, 4, 33), 102, { hidden: true });
     const startFern = mk('z4', linie([[0, 600], ...ECK.slice(1)].map(p => p), 8, 4, 34).slice(0), 103);      // Start 600 m weiter weg (Anfahrt)
     const lang = mk('z5', linie(ECK.concat([[1000, 7500]]), 8, 4, 35), 104);      // 3 km länger
     const fremd = mk('z6', linie(ECK.map(([x, y]) => [x + 30000, y]), 8, 4, 36), 105), gleichZeit = mk('z7', linie(ECK, 12, 5, 37), 100, { start: z.start + 60000 });
@@ -2866,6 +2866,58 @@ global.__st = (async () => {
     ok(r1.offen.length === 1 && r1.offen[0] === 'o2' && !('o2' in r1.fps) && r1.gruppen.length === 0, 'Ladefehler: Tour offen gemerkt, nicht als gerechnet verbucht');
     const r2 = await ST.berechne([p1, p2], laden, { vorher: r1 });
     ok(r2.offen.length === 0 && r2.inkrementell && grp(r2) === ids('o1', 'o2'), 'nächster Lauf holt die offene Tour nach');
+  }
+  // 7d. 2.44.2: Start/Ziel nur für die kürzere Tour gegen die längere (Anfahrt/Abkürzung an den Enden), Touren ohne Zeitstempel mit Datum zählen mit
+  {
+    const A = mk('s1', linie(ECK, 9, 3, 81), 1);
+    const gl = (x, y) => { const sx = ST.stuetz(x._pts), sy = ST.stuetz(y._pts); const a = ST.gleich(sx, () => ST.raster(sx), sy, () => ST.raster(sy)), b = ST.gleich(sy, () => ST.raster(sy), sx, () => ST.raster(sx)); ok(a === b, 'gleich ist vertauschbar'); return a; };
+    // Anfahrt: B beginnt 200 und 400 m vor dem Start von A (Zubringer, der nicht auf A liegt) und endet gleich; B ist 2 bis 4 % länger
+    for (const off of [200, 400]) {
+      const anf = mk('s2', linie([[-off * 0.8, -off * 0.6]].concat(ECK), 9, 3, 82), 2);
+      ok(gl(A, anf) === true, 'Anfahrt ' + off + ' m am Start: dieselbe Strecke (kürzere Tour liegt mit Start und Ziel auf der längeren)');
+      const rr = await ST.berechne([A, anf], laden); ok(rr.gruppen.length === 1, 'Anfahrt ' + off + ' m: Gruppe');
+    }
+    // Abkürzung: B lässt die ersten 300 m aus (Start 300 m auf dem Weg weiter) – beide Enden der kürzeren Tour liegen auf der längeren
+    const ab = mk('s3', linie([[300, 0]].concat(ECK.slice(1)), 9, 3, 83), 3);
+    ok(gl(A, ab) === true, 'Start 300 m weiter hinten (Abkürzung): dieselbe Strecke');
+    // Gegenbeispiele bleiben ungleich: Parallelweg 100 und 200 m daneben, Gegenrichtung ist gleich, Teilstück 70 %, Strecke 1,5 km länger, andere Form mit gleichem Start
+    for (const d of [100, 200]) { const par = mk('s4', linie(ECK.map(([x, y]) => [x, y + d]), 9, 0, 84), 4); ok(gl(A, par) === false, 'Parallelweg ' + d + ' m daneben: nicht dieselbe Strecke'); }
+    ok(gl(A, mk('s5', linie(ECK, 9, 3, 85).reverse(), 5)) === true, 'Gegenrichtung: weiter dieselbe Strecke');
+    ok(gl(A, mk('s6', linie([[0, 0], [2000, 0], [2000, 1500], [4000, 1500], [4000, 2500]], 9, 3, 86), 6)) === false, 'Teilstück 70 %: nicht dieselbe Strecke');
+    ok(gl(A, mk('s7', linie([[0, 0], [2000, 0], [2000, 1500], [3000, 1500], [3000, 3000], [1000, 3000]], 9, 3, 87), 7)) === false, 'Abkürzung mit anderem Weg (Deckung unter 90 %): nicht dieselbe Strecke');
+    // Start und Ziel der KÜRZEREN Tour fern von der längeren (Strecke länger um 300 m Seitenarm an beiden Enden bei B, aber A beginnt nicht auf B): zählt nicht
+    const seit = mk('s8', linie([[0, 600]].concat(ECK.slice(1), [[1000, 2400]]), 9, 3, 88), 8);      // beginnt 600 m neben A und endet 600 m daneben: weder Start noch Ziel liegen auf A
+    ok(gl(A, seit) === false, 'Start der kürzeren Tour über 150 m neben der längeren: nicht dieselbe Strecke (' + gl(A, seit) + ')');
+    // Gründe der Diagnosezeile: Start/Ziel zählen bei der kürzeren Tour
+    const anf2 = mk('s9', linie([[-320, -240]].concat(ECK), 9, 3, 89), 9, { dist: A.dist * 1.04 }), w2 = await ST.warum(A, [A, anf2], laden);
+    ok(w2.liste.length === 0, 'warum: Anfahrt 400 m zählt jetzt mit, kein Grund (' + JSON.stringify(w2.liste.map(e => e.gruende)) + ')');
+    // Touren ohne Zeitstempel mit Datum (z. B. Meine Touren)
+    const z1 = mk('t1', linie(ECK, 9, 3, 91), 20, { timed: false, created: T0 + 300 * 86400000 }), z2 = mk('t2', linie(ECK, 9, 3, 92), 30, { timed: false, created: T0 + 301 * 86400000 });
+    ok(ST.zaehlt(z1) && !SG.zaehlt(z1), 'zeitlose Tour mit Datum zählt für Strecken, nicht für „schon gelaufen“');
+    ok(!ST.zaehlt(mk('t3', linie(ECK, 9, 3, 93), 20, { timed: false, start: 0 })) && !ST.zaehlt(mk('t3', linie(ECK, 9, 3, 93), 20, { timed: false, start: NaN })) && !ST.zaehlt(mk('t3', linie(ECK, 9, 3, 93), 20, { timed: false, start: undefined })), 'ohne Datum zählt nicht');
+    const jetztT = mk('t4', linie(ECK, 9, 3, 94), 20, { timed: false }); jetztT.created = jetztT.start + 12;
+    ok(!ST.zaehlt(jetztT) && ST.selbstGrund(jetztT) === 'ohne Zeiten', 'ohne Zeitstempel in der Datei: Start = Anlegezeit ist kein Datum, zählt nicht');
+    ok(!ST.zaehlt(mk('t5', linie(ECK, 9, 3, 95), 20, { timed: false, hidden: true })) && !ST.zaehlt(mk('t5', linie(ECK, 9, 3, 95), 20, { timed: false, status: 'planned' })), 'zeitlos ausgeblendet / geplant zählt nicht');
+    ok(ST.selbstGrund(z1) === '' && ST.selbstGrund(mk('t6', linie(ECK, 9, 3, 96), 20, { timed: false, start: 0 })) === 'ohne Zeiten', 'selbstGrund: „ohne Zeiten“ nur ohne Datum');
+    let rz = await ST.berechne([A, z1], laden), az = ST.auswerten(rz.gruppen, [A, z1]);
+    ok(rz.gruppen.length === 1 && az.gruppen.length === 1 && az.gruppen[0].n === 2, 'Tour mit Zeiten + zeitlose Tour mit Datum: 2-mal gemacht');
+    rz = await ST.berechne([z1, z2], laden); az = ST.auswerten(rz.gruppen, [z1, z2]);
+    ok(az.gruppen.length === 1 && az.gruppen[0].n === 2 && az.gruppen[0].schnellste === null || az.gruppen[0].schnellste, 'zwei zeitlose Touren an verschiedenen Tagen: 2-mal');
+    // derselbe Kalendertag (zeitlos) zählt als EIN Lauf – auch gegen eine Tour mit Zeiten; zweimal importiert
+    const z1b = mk('t1b', linie(ECK, 9, 3, 97), 20, { timed: false, start: z1.start + 2 * 3600000, created: T0 + 302 * 86400000 });
+    rz = await ST.berechne([z1, z1b], laden); az = ST.auswerten(rz.gruppen, [z1, z1b]);
+    ok(rz.gruppen.length === 1 && az.gruppen.length === 0, 'zwei zeitlose Touren am selben Kalendertag: ein Lauf, nichts zum Anzeigen');
+    const am = mk('t7', linie(ECK, 9, 3, 98), 20, { start: new Date(new Date(z1.start).getFullYear(), new Date(z1.start).getMonth(), new Date(z1.start).getDate(), 6).getTime() });
+    rz = await ST.berechne([am, z1], laden); az = ST.auswerten(rz.gruppen, [am, z1]);
+    ok(az.gruppen.length === 0 && ST.laeufe([am, z1]).length === 1 && ST.laeufe([am, z1])[0].tour.id === 't7', 'zeitlose Tour am Tag einer Tour mit Zeiten: ein Lauf (Tour mit Zeiten steht dafür)');
+    // „selbe Aufnahme“ (Zeiten überlappen) nur, wenn beide Zeiten haben: zeitlose Touren mit nahem Start an verschiedenen Tagen zählen getrennt
+    const n1 = mk('n1', linie(ECK, 9, 3, 99), 40, { timed: false, created: T0 + 400 * 86400000 }), n2 = mk('n2', linie(ECK, 9, 3, 100), 40, { timed: false, created: T0 + 401 * 86400000, start: n1.start + 86400000 + 60000 });
+    ok(ST.laeufe([n1, n2]).length === 2, 'zeitlose Touren an zwei Tagen (auch kurz nach Mitternacht): zwei Läufe');
+    const ws = await ST.warum(z1, [z1, A], laden); ok(ws.selbst === '' && ws.liste.length === 0, 'warum: zeitlose Tour mit Datum zählt selbst mit');
+    const wz = await ST.warum(A, [A, mk('t8', linie(ECK, 9, 3, 101), 20, { timed: false, start: 0 })], laden);
+    ok(wz.liste.length === 1 && wz.liste[0].gruende[0] === 'ohne Zeiten', 'warum: „ohne Zeiten“ nur noch ohne Datum');
+    // Signatur reagiert auf zeitlose Touren mit Datum
+    ok(ST.signatur([A, z1]) !== ST.signatur([A]) && ST.signatur([A, jetztT]) === ST.signatur([A]), 'Signatur: zeitlose Tour mit Datum zählt mit, ohne Datum nicht');
   }
   // 8. Messung mit 2000 synthetischen Touren: 1200 einzelne, bis zu 800 auf 200 Strecken mit 2 bis 9 Läufen (Startplätze geteilt, Hälfte der Läufe teils in Gegenrichtung)
   {

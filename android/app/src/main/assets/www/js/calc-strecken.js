@@ -5,12 +5,16 @@
      – Vorfilter nur aus den Tourdaten (ohne die Strecke zu laden): Länge höchstens 1,25-mal so lang wie die andere (+ 300 m) und die vier Kanten der Umgrenzungen
        liegen höchstens 300 m (+ 5 % der größeren Ausdehnung, höchstens 3 km) auseinander. Ein Teilstück oder eine längere Tour fällt hier schon heraus;
      – Deckung in BEIDE Richtungen: mindestens 90 % der Stützpunkte (alle 25 m) von A liegen höchstens 40 m von B UND mindestens 90 % von B höchstens 40 m von A,
-       und Start und Ziel jeder Tour liegen höchstens 150 m von der anderen. Die Bedingung ist in A und B vertauschbar: A deckt B ⇔ B deckt A, also kommt nie eine einseitige Gruppe heraus;
+       und (seit 2.44.2) Start und Ziel der KÜRZEREN Tour liegen höchstens 150 m von der längeren Tour (vorher: Start und Ziel jeder Tour höchstens 150 m von der anderen – eine Anfahrt oder Abkürzung
+       von 200 bis 400 m an einem Ende machte aus derselben Strecke zwei). Wie weit Start und Ziel der längeren Tour von denen der kürzeren entfernt sind, ist ausdrücklich nicht gefordert; bei gleicher Länge
+       gilt die Prüfung für beide. Die Bedingung ist in A und B vertauschbar: A deckt B ⇔ B deckt A, also kommt nie eine einseitige Gruppe heraus;
      – die Richtung spielt keine Rolle (Gegenrichtung ist dieselbe Strecke).
    Gruppen entstehen durch Zusammenfassen (Union-Find): wer mit einer Tour der Gruppe verbunden ist, gehört dazu (Reihenfolge der Touren ist ohne Einfluss).
    „Lauf“ = ein Mal gemacht: Touren derselben Gruppe, deren Zeiten sich überlappen oder die höchstens 5 Minuten nacheinander beginnen, sind dieselbe Aufzeichnung (z. B. zweimal importiert)
    und zählen einmal; zwei getrennte Aufzeichnungen am selben Tag zählen zwei Mal.
-   Nur gemachte Touren zählen (nicht geplant, nicht ausgeblendet, mit Startzeit und mindestens 500 m Strecke).
+   2.44.2: Touren ohne Zeitstempel zählen, wenn sie ein gesetztes Datum haben (z. B. aus Meine Touren: Datum vom Server); dann gilt als eine Aufzeichnung nur, wenn BEIDE Zeiten haben (Überlappung / 5 Minuten);
+   zeitlose Touren derselben Strecke am selben Kalendertag zählen als EIN Lauf (Schutz vor Doppelimport).
+   Nur gemachte Touren zählen (nicht geplant, nicht ausgeblendet, mit Datum und mindestens 500 m Strecke).
    Rechenaufwand: Strecken werden nur für Touren geladen, die im Vorfilter einen Partner haben, und nur ein Mal je Tour (Stützpunkte werden im Speicher gehalten);
    die Rechnung gibt alle ~10 ms die Bedienung frei (`pause`) und ist abbrechbar. Wächst der Bestand nur (neue Touren), werden nur Paare mit neuen Touren geprüft
    (`opts.vorher`); fällt eine Tour weg oder ändert sich, wird neu gerechnet. Kennung des Bestands: `signatur`.
@@ -27,8 +31,12 @@
     setTimeout(r, 0);
   });
 
-  /** Zählt als gemachte Tour für Strecken: wie SchonGelaufen.zaehlt und mindestens 500 m lang. */
-  const zaehlt = t => SG.zaehlt(t) && t.dist >= SCHWELLE.minLaenge;
+  /** Hat die Tour ein verlässliches Datum? Gültiger Start (Zahl > 0), und der Start ist nicht nur der Zeitpunkt des Anlegens: Ohne Zeitstempel in der Datei setzt Tours.add den Start auf „jetzt“
+      (dann liegen Start und `created` wenige Millisekunden auseinander) – das ist kein Datum der Tour. Aus Meine Touren kommt das Datum vom Server (Start liegt weit vor `created`). */
+  const datumGesetzt = t => !!t && typeof t.start === 'number' && isFinite(t.start) && t.start > 0 && !(t.timed === false && typeof t.created === 'number' && Math.abs(t.start - t.created) <= 5000);
+  /** Zählt als gemachte Tour für Strecken: nicht geplant, nicht ausgeblendet, Umgrenzung, mindestens 500 m lang und ein Datum; Touren ohne Zeitstempel (timed false) zählen seit 2.44.2 mit,
+      wenn das Datum verlässlich ist. (SchonGelaufen.zaehlt bleibt bei „mit Zeitstempel“.) */
+  const zaehlt = t => !!t && t.status !== 'planned' && !t.hidden && datumGesetzt(t) && Array.isArray(t.bbox) && t.bbox.length === 4 && t.dist >= SCHWELLE.minLaenge;
   const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h; };
   /** Kennung einer Tour: ändert sich, wenn sich Länge, Start oder Umgrenzung ändern. */
   const fp = t => [t.id, Math.round(t.dist || 0), t.start, (t.bbox || []).map(x => Math.round(x * 1e4)).join(',')].join('|');
@@ -60,18 +68,29 @@
     for (let i = 0; i < pts.length; i++) pts[i] = { lat: s[2 * i], lon: s[2 * i + 1] };
     return SG.vorbereiten(pts);
   }
-  /** Deckt die Tour mit diesem Raster mindestens `min` der Stützpunkte `s` (höchstens 40 m) und liegen Start und Ziel höchstens 150 m daneben? Bricht früh ab. */
-  function deckt(s, v, min) {
+  /** Länge der Strecke aus den Stützpunkten in m. */
+  function laengeS(s) {
+    const n = s.length / 2; if (n < 2) return 0;
+    const k = Math.cos(s[0] * Math.PI / 180) * M; let l = 0;
+    for (let i = 1; i < n; i++) l += Math.hypot((s[2 * i + 1] - s[2 * i - 1]) * k, (s[2 * i] - s[2 * i - 2]) * M);
+    return l;
+  }
+  /** Deckt die Tour mit diesem Raster mindestens `min` der Stützpunkte `s` (höchstens 40 m) und – wenn `mitEnde` (Standard) – liegen Start und Ziel von `s` höchstens 150 m daneben? Bricht früh ab. */
+  function deckt(s, v, min, mitEnde) {
     const n = s.length / 2;
     if (n < 2 || !v || !v.n) return false;
-    if (!SG.nah(v, s[0], s[1], SCHWELLE.endAbstand) || !SG.nah(v, s[2 * n - 2], s[2 * n - 1], SCHWELLE.endAbstand)) return false;
+    if (mitEnde !== false && (!SG.nah(v, s[0], s[1], SCHWELLE.endAbstand) || !SG.nah(v, s[2 * n - 2], s[2 * n - 1], SCHWELLE.endAbstand))) return false;
     const erlaubt = n - Math.ceil(min * n - 1e-9);
     let fehl = 0;
     for (let i = 0; i < n; i++) if (!SG.nah(v, s[2 * i], s[2 * i + 1], SCHWELLE.abstand) && ++fehl > erlaubt) return false;
     return true;
   }
-  /** Gleiche Strecke? Beide Richtungen der Deckung (vertauschbar). sa, sb: Stützpunkte; ra, rb: Funktionen, die das Raster liefern. */
-  const gleich = (sa, ra, sb, rb) => deckt(sa, rb(), SCHWELLE.gegenseitig) && deckt(sb, ra(), SCHWELLE.gegenseitig);
+  /** Gleiche Strecke? Beide Richtungen der Deckung (vertauschbar). sa, sb: Stützpunkte; ra, rb: Funktionen, die das Raster liefern.
+      2.44.2: Start und Ziel werden nur für die kürzere Tour gegen die längere geprüft (bei gleicher Länge für beide); die Deckung (90 % / 40 m) gilt weiter beidseitig. */
+  function gleich(sa, ra, sb, rb) {
+    const la = laengeS(sa), lb = laengeS(sb);
+    return deckt(sa, rb(), SCHWELLE.gegenseitig, la <= lb) && deckt(sb, ra(), SCHWELLE.gegenseitig, lb <= la);
+  }
 
   /** Berechnet die Gruppen „gleiche Strecke“ für den ganzen Bestand.
       tours: alle Touren; laden(tour) → Punkte (auch asynchron); opts: vorher { fps, gruppen } (für den inkrementellen Weg), abbruch() → true bricht ab (Ergebnis null),
@@ -151,16 +170,26 @@
 
   /* ---------- Auswerten: aus Gruppen (Kennungen) und den aktuellen Touren die Anzeige-Daten ---------- */
   const endeVon = t => (t.end > t.start ? t.end : t.start);
-  /** Aus den Touren einer Gruppe die „Läufe“: Touren derselben Aufzeichnung (Zeiten überlappen oder Start höchstens 5 Minuten später) zählen einmal. */
+  const zeitlos = t => t.timed === false;
+  const tagVon = ms => { const d = new Date(ms); return d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate(); };
+  /** Aus den Touren einer Gruppe die „Läufe“: Touren derselben Aufzeichnung (Zeiten überlappen oder Start höchstens 5 Minuten später) zählen einmal – das gilt nur, wenn BEIDE Touren Zeiten haben.
+      2.44.2: Touren ohne Zeitstempel haben keine echte Dauer; sie zählen mit einer Tour derselben Strecke am selben Kalendertag (mit oder ohne Zeiten) als ein Lauf (Schutz vor Doppelimport). */
   function laeufe(members) {
     const s = members.slice().sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1)), runs = [];
     for (const t of s) {
+      if (zeitlos(t)) continue;
       const r = runs[runs.length - 1];
       if (r && (t.start < r.ende || t.start - r.start <= SCHWELLE.selbeAufnahme)) { r.mitglieder.push(t); r.ende = Math.max(r.ende, endeVon(t)); }
       else runs.push({ start: t.start, ende: endeVon(t), mitglieder: [t] });
     }
+    for (const t of s) {
+      if (!zeitlos(t)) continue;
+      const tag = tagVon(t.start), r = runs.find(x => tagVon(x.start) === tag);
+      if (r) r.mitglieder.push(t); else runs.push({ start: t.start, ende: t.start, mitglieder: [t] });
+    }
+    runs.sort((a, b) => a.start - b.start);
     for (const r of runs) {
-      r.tour = r.mitglieder.slice().sort((a, b) => (b.dist || 0) - (a.dist || 0) || (a.id < b.id ? -1 : 1))[0];      // die vollständigste Aufzeichnung steht für den Lauf
+      r.tour = r.mitglieder.slice().sort((a, b) => (zeitlos(a) ? 1 : 0) - (zeitlos(b) ? 1 : 0) || (b.dist || 0) - (a.dist || 0) || (a.id < b.id ? -1 : 1))[0];      // die vollständigste Aufzeichnung steht für den Lauf (mit Zeiten vor ohne)
       r.ids = r.mitglieder.map(t => t.id);
     }
     return runs.reverse();      // neueste zuerst
@@ -236,7 +265,7 @@
   function selbstGrund(t) {
     if (!t || t.status === 'planned') return '';
     if (t.hidden) return 'ausgeblendet';
-    if (t.timed === false || !(typeof t.start === 'number' && t.start > 0)) return 'ohne Zeiten';
+    if (!datumGesetzt(t)) return 'ohne Zeiten';      // 2.44.2: nur noch, wenn auch kein verlässliches Datum da ist (Touren ohne Zeitstempel mit Datum zählen mit)
     if (!(t.dist >= SCHWELLE.minLaenge)) return 'unter 500 m';
     return '';
   }
@@ -246,7 +275,9 @@
     const hi = Math.max(a.dist, b.dist), lo = Math.min(a.dist, b.dist);
     if (hi > SCHWELLE.langFaktor * lo + SCHWELLE.langPlus) out.push('Strecke ' + Math.round(Math.abs(b.dist / a.dist - 1) * 100) + ' % ' + (b.dist > a.dist ? 'länger' : 'kürzer'));
     const n = sa.length / 2, m = sb.length / 2;
-    const ds = Math.max(naechster(sb, sa[0], sa[1]), naechster(sa, sb[0], sb[1])), dz = Math.max(naechster(sb, sa[2 * n - 2], sa[2 * n - 1]), naechster(sa, sb[2 * m - 2], sb[2 * m - 1]));
+    const la = laengeS(sa), lb = laengeS(sb);      // 2.44.2: Start und Ziel der kürzeren Tour gegen die längere (bei gleicher Länge beide)
+    const sA = naechster(sb, sa[0], sa[1]), sB = naechster(sa, sb[0], sb[1]), zA = naechster(sb, sa[2 * n - 2], sa[2 * n - 1]), zB = naechster(sa, sb[2 * m - 2], sb[2 * m - 1]);
+    const ds = la < lb ? sA : lb < la ? sB : Math.max(sA, sB), dz = la < lb ? zA : lb < la ? zB : Math.max(zA, zB);
     if (ds > SCHWELLE.endAbstand) out.push('Start ' + rund(ds, 50) + ' m entfernt');
     if (dz > SCHWELLE.endAbstand) out.push('Ziel ' + rund(dz, 50) + ' m entfernt');
     if (c < SCHWELLE.gegenseitig) out.push('nur ' + Math.floor(c * 100) + ' % deckungsgleich');
@@ -280,7 +311,8 @@
       if (eigen) { if (r.deckung < R.ausschlussMind) continue; g = [eigen].concat(g); }
       else if (r.deckung < R.deckungMind) continue;
       else if (!g.length) {      // passt geometrisch: nur noch dieselbe Aufzeichnung zählt nicht doppelt
-        if (selbst) g = []; else if (b.start < endeVon(t) && t.start < endeVon(b) || Math.abs(b.start - t.start) <= SCHWELLE.selbeAufnahme) g = ['dieselbe Aufzeichnung (Zeiten überlappen)'];
+        if (selbst) g = []; else if (zeitlos(t) || zeitlos(b)) { if (tagVon(b.start) === tagVon(t.start)) g = ['am selben Tag, zählt als ein Lauf']; }
+        else if (b.start < endeVon(t) && t.start < endeVon(b) || Math.abs(b.start - t.start) <= SCHWELLE.selbeAufnahme) g = ['dieselbe Aufzeichnung (Zeiten überlappen)'];
       }
       if (g.length) out.liste.push({ tour: b, gruende: g });
     }
@@ -308,6 +340,6 @@
     return kopf + (l.length ? ' Ähnliche Touren: ' + l.join('; ') + (rest > 0 ? '; außerdem ' + rest + ' weitere' : '') + '.' : '') + mt;
   }
 
-  const api = { SCHWELLE, zaehlt, signatur, fp, vorpruefung, stuetz, raster, deckt, gleich, berechne, laeufe, auswerten, lieblinge, hinweisText, kennzeichen, kennzeichenTitel, mal, vergleich, warum, warumText, nurInMT, mtIdVon, selbstGrund, nahe, ausgeblendet, zusatz, zusatzKurz, ausgeblendetTitel };
+  const api = { SCHWELLE, zaehlt, datumGesetzt, laengeS, signatur, fp, vorpruefung, stuetz, raster, deckt, gleich, berechne, laeufe, auswerten, lieblinge, hinweisText, kennzeichen, kennzeichenTitel, mal, vergleich, warum, warumText, nurInMT, mtIdVon, selbstGrund, nahe, ausgeblendet, zusatz, zusatzKurz, ausgeblendetTitel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Strecken = api;
 })(typeof window !== 'undefined' ? window : globalThis);

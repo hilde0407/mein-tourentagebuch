@@ -7562,10 +7562,10 @@ def warum_2441(pg):
         assert _re.search(r"außerdem 1 weitere\.$", tx), tx      # höchstens drei Touren genannt
         assert p.locator("#mal").count() == 0, "kein Hinweis „n-mal gemacht“"
         bad += ["Diagnosezeile: " + m for m in p.evaluate(LAYOUT_JS)]
-        # die Tour mit Start 700 m daneben: eigener Grund
+        # die Tour, die 750 m weiter hinten beginnt (Teilstück, 88 %): Grund ist die Deckung (Start/Ziel der kürzeren Tour liegen auf der längeren, seit 2.44.2)
         geh("#/tour/" + ids["Warum Start fern"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000)
         tx2 = p.inner_text("#mal-warum").strip(); print("2.44.1: Diagnosezeile (Start fern):", tx2)
-        assert _re.search(r"zählt nicht: .*Start \d+ m entfernt", tx2), tx2
+        assert _re.search(r"zählt nicht: .*nur \d+ % deckungsgleich", tx2) and not _re.search(r"Start \d+ m entfernt", tx2), tx2      # 2.44.2: Start auf der längeren Tour (750 m weiter) ist kein Grund mehr; es fehlen 12 % der Strecke
         # die zeitlose Tour selbst
         geh("#/tour/" + ids["Warum ohne Zeit"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000)
         tx3 = p.inner_text("#mal-warum").strip(); assert tx3.startswith("Diese Tour zählt nicht mit: ohne Zeiten."), tx3
@@ -7596,6 +7596,76 @@ def warum_2441(pg):
         ctx.close()
     assert not fehler, "Seitenfehler in warum_2441:\n" + "\n".join(fehler)
     print("2.44.1: Diagnosezeile „zählt nicht, weil …“ (Gründe, Grenzen, Meine Touren, ohne Kandidaten) in Ordnung")
+    return sorted(set(bad))
+
+
+def strecken_2442(pg):
+    """2.44.2: „Strecke mehrfach gemacht“ mit zwei gelockerten Punkten (eigener Browser-Kontext, eigene Daten).
+    (1) Start/Ziel nur für die kürzere Tour gegen die längere: eine Aufzeichnung mit 300 m Anfahrt ist dieselbe Strecke; ein Parallelweg 170 m daneben nicht.
+    (2) Touren ohne Zeitstempel zählen mit, wenn das Datum gesetzt ist (Meine Touren: Datum vom Server); dieselbe Strecke am selben Kalendertag zählt als ein Lauf;
+    eine GPX-Datei ohne Zeitstempel (Start = Anlegezeit) zählt nicht, die Diagnosezeile sagt „ohne Zeiten“. Gibt Layoutfehler zurück."""
+    import datetime as _dt
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); p.wait_for_timeout(200)
+    def gp(t0, i0, i1, name, dlat=0.0, zeit=True, schritt=1):
+        """Gerade Strecke (Punkte i0 bis i1, etwa 63 m Abstand); ohne Zeitstempel, wenn zeit=False."""
+        pts = "".join(f'<trkpt lat="{47.0 + i * 0.0005 + dlat}" lon="{11.0 + i * 0.0004}"><ele>{800 + i * 3}</ele>' + (f'<time>{_dt.datetime.fromtimestamp(t0 / 1000 + (i - i0) * 30, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}</time>' if zeit else '') + '</trkpt>' for i in range(i0, i1, schritt))
+        return f'<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>{name}</name><type>hiking</type><trkseg>{pts}</trkseg></trk></gpx>'
+    add = "async ([g, n]) => { const r = await Import.fromData(n + '.gpx', new TextEncoder().encode(g), 'file'); Tours.invalidate(); if (r.added !== 1) throw new Error(n + ': ' + JSON.stringify(r)); }"
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a")
+        t0 = 1735722000000; TAG = 86400000
+        for g, n in [(gp(t0, 0, 100, "Locker Uhr"), "la"),                      # Zeitstempel, 6,3 km
+                     (gp(t0 + 10 * TAG, -5, 100, "Locker Anfahrt"), "lb"),      # 300 m Anfahrt vor dem Start: Zubringer liegt nicht auf der Strecke von „Locker Uhr“
+                     (gp(t0 + 20 * TAG, 0, 100, "Locker Parallel", dlat=0.0015), "lc"),      # etwa 170 m daneben
+                     (gp(t0 + 25 * TAG, 0, 100, "Locker MT", zeit=False), "ld"),            # wie ein Import aus Meine Touren: ohne Zeitstempel, Datum vom Server
+                     (gp(t0 + 25 * TAG, 0, 96, "Locker MT doppelt", zeit=False), "le"),    # dieselbe Strecke (4 % kürzer, damit die Import-Prüfung sie nicht als Doppelte abweist) am selben Kalendertag noch einmal
+                     (gp(t0 + 40 * TAG, 0, 92, "Locker ohne Datum", zeit=False), "lf")]:   # GPX ohne Zeitstempel: Start = Anlegezeit
+            p.evaluate(add, [g, n])
+        ids = p.evaluate("Tours.list().then(l => Object.fromEntries(l.filter(t => t.name.startsWith('Locker')).map(t => [t.name, t.id])))"); assert len(ids) == 6, ids
+        # „Meine Touren“ setzt Datum und Dauer vom Server (import.js); die GPX-Datei ohne Zeitstempel behält den Start „jetzt“
+        p.evaluate("""async ([a, b, t0, tag]) => { for (const id of [a, b]) { const t = await DB.get('tours', id); if (t.timed) throw new Error('timed'); t.start = t0 + 25 * tag + (id === b ? 7200000 : 0); t.end = t.start + 3600000; t.dur = 3600; t.src = 'mt'; t.srcId = 'mt:' + id; await Tours.save(t); } Tours.invalidate(); }""",
+                   [ids["Locker MT"], ids["Locker MT doppelt"], t0, TAG])
+        f = p.evaluate("Tours.list().then(l => l.filter(t => t.name.startsWith('Locker')).map(t => [t.name, t.timed, Math.abs(t.start - t.created) < 5000, Strecken.zaehlt(t)]))")
+        zl = {n: (tm, jetzt, z) for n, tm, jetzt, z in f}
+        assert zl["Locker ohne Datum"] == (False, True, False), zl      # Start = Anlegezeit: kein Datum, zählt nicht
+        assert zl["Locker MT"] == (False, False, True) and zl["Locker MT doppelt"] == (False, False, True) and zl["Locker Uhr"][2] and zl["Locker Anfahrt"][2], zl
+        # Tour mit Zeiten: Anfahrt (200 bis 400 m) und die zwei Meine-Touren-Läufe (ein Kalendertag = ein Lauf) → 3 Läufe; Parallelweg und Tour ohne Datum zählen nicht
+        geh("#/tour/" + ids["Locker Uhr"], ".tourp .kpis.big"); p.wait_for_selector("#mal", timeout=30000)
+        tx = p.inner_text("#mal").strip(); print("2.44.2: ", tx)
+        assert tx == "Diese Strecke hast du 3-mal gemacht", tx
+        bad += ["Hinweis mehrfach (locker): " + m for m in p.evaluate(LAYOUT_JS)]
+        p.click("#mal"); p.wait_for_selector(".sheet #mal-liste")
+        assert p.locator(".sheet #mal-liste .li").count() == 3, p.inner_text(".sheet")
+        lt = p.inner_text(".sheet"); assert "Locker Parallel" not in lt and "Locker ohne Datum" not in lt, lt
+        p.keyboard.press("Escape"); p.wait_for_timeout(300)
+        # die Tour ohne Zeitstempel (Meine Touren) zeigt den Hinweis ebenfalls; ihre Doppelte zählt nicht extra
+        geh("#/tour/" + ids["Locker MT"], "#mal"); assert p.inner_text("#mal").strip() == "Diese Strecke hast du 3-mal gemacht", p.inner_text("#mal")
+        # GPX ohne Zeitstempel: zählt nicht, Diagnosezeile nennt den Grund
+        geh("#/tour/" + ids["Locker ohne Datum"], "#mal-warum"); wt = p.inner_text("#mal-warum").strip(); print("2.44.2: ", wt)
+        assert wt.startswith("Diese Tour zählt nicht mit: ohne Zeiten."), wt
+        # Parallelweg 170 m daneben: nicht dieselbe Strecke (Diagnose: kaum Deckung)
+        geh("#/tour/" + ids["Locker Parallel"], ".tourp .kpis.big"); p.wait_for_function("() => !Nav._busy"); p.wait_for_timeout(1200)
+        assert p.locator("#mal").count() == 0, "Parallelweg zählt nicht mit"
+        # die Tour mit Datum ohne Zeiten: Diagnosezeile der Anfahrt-Tour sagt nicht mehr „Start entfernt“
+        tl = p.evaluate("Tours.list().then(l => l.filter(t => t.name === 'Locker MT').map(t => Strecken.selbstGrund(t)))"); assert tl == [""], tl
+        # Tourenliste: Mehrfach gelaufen zeigt die drei zählenden Strecken-Touren (zwei Meine-Touren-Zeilen, Uhr, Anfahrt) – Kennzeichen „3×“
+        p.evaluate("Set_.set('tourBuendeln', false)"); p.evaluate("Object.assign(TourUI.filter, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' })")
+        geh("#/", "a.tour"); p.wait_for_selector("a.tour .mal", timeout=30000)
+        n3 = p.locator("a.tour .mal", has_text="3×").count(); assert n3 == 4, n3
+        bad += ["Tourenliste (locker): " + m for m in p.evaluate(LAYOUT_JS)]
+    finally:
+        ctx.close()
+    assert not fehler, "Seitenfehler in strecken_2442:\n" + "\n".join(fehler)
+    print("2.44.2: Strecke mehrfach gemacht – Anfahrt gleich, Parallelweg nicht, zeitlose Touren mit Datum zählen (ein Lauf je Kalendertag), ohne Datum nicht – in Ordnung")
     return sorted(set(bad))
 
 def main():
@@ -8323,6 +8393,7 @@ def main():
         bad += zentriert_2350(pg)      # 2.35.0: Symbole in Schaltflächen mittig (360 px und Desktop)
         bad += cast_2360(pg)      # 2.36.0: Diashow auf den Fernseher streamen (Cast-Knopf mit nachgebauter Brücke)
         bad += warum_2441(pg)      # 2.44.1: Diagnosezeile zu „Mehrfach gelaufen“
+        bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)
         bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)
         # … auch in den wichtigsten Blättern (Filter, Neue Tour, die drei Wege der Tour) und während einer Aufzeichnung
