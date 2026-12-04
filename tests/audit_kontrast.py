@@ -35,6 +35,13 @@ JS = """() => {
   return out;
 }"""
 
+def ruhe(pg, timeout=15000):
+    """Seite ist zur Ruhe gekommen: kein Neuaufbau mehr (Nav._busy), keine laufende Ein-/Ausblend-Animation (sonst würde ein halb eingeblendeter Text als Kontrastfehler gemessen) und zwei Frames.
+    Ersetzt feste Pausen von 400–700 ms: unter Last war das zu kurz (Messung mitten im Aufbau), auf einem freien Rechner viel zu lang."""
+    pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")             # das Ereignis zum Seitenwechsel (hashchange) ist angekommen und hat den Neuaufbau begonnen
+    pg.wait_for_function("() => (typeof Nav === 'undefined' || !Nav._busy) && document.getAnimations().every(a => a.playState !== 'running' || (a.effect && a.effect.getComputedTiming().iterations === Infinity))", timeout=timeout)
+    pg.evaluate("() => document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))")
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), T.Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -58,24 +65,24 @@ def main():
             tid = pg.evaluate("DB.all('tours').then(a => a[0].id)")
             routes += [f"#/tour/{tid}", f"#/story/{tid}", f"#/fix/{tid}"]
             for r in routes:
-                pg.evaluate(f"location.hash='{r}'"); pg.wait_for_timeout(700)
+                pg.evaluate(f"location.hash='{r}'"); ruhe(pg); pg.wait_for_function("() => document.querySelector('#view') && document.querySelector('#view').children.length > 0")
                 for item in pg.evaluate(JS): bad.setdefault((r, item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
             # Blätter (Sheets) der Importseite
             pg.evaluate("location.hash='#/import'"); pg.wait_for_selector(".list")
             for name in ("Meine Touren", "Komoot", "Strava", "Zepp / Amazfit", "Bosch eBike Flow", "Garmin, Suunto", "Link auf eine GPX-Datei"):
                 try:
-                    pg.get_by_text(name, exact=False).first.click(); pg.wait_for_timeout(400)
+                    pg.get_by_text(name, exact=False).first.click(); pg.wait_for_selector(".sheet"); ruhe(pg)
                     for item in pg.evaluate(JS): bad.setdefault(("import:" + name, item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
                     pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_timeout(200)
                 except Exception as e: print("übersprungen:", name, str(e)[:60])
             pg.evaluate("location.hash='#/stats'"); pg.wait_for_selector("#st-tabs")
             for tabname in ("Bestwerte", "Kalender", "Auswertung", "Übersicht"):
-                pg.get_by_role("tab", name=tabname, exact=True).click(); pg.wait_for_timeout(500)
+                pg.get_by_role("tab", name=tabname, exact=True).click(); ruhe(pg)
                 for item in pg.evaluate(JS): bad.setdefault(("Statistik " + tabname, item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
             # Funktionen aus „Meine Touren“ (2.0.0): Rückblick, Plan und Ergebnis, Planungshilfe, Fitness, Ziele, Startseite mit allen Bausteinen
             def scan(label):
                 for item in pg.evaluate(JS): bad.setdefault((label, item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
-            def go(h, sel): pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); pg.wait_for_selector(sel); pg.wait_for_timeout(400)
+            def go(h, sel): pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); pg.wait_for_selector(sel); ruhe(pg)
             neu = pg.evaluate("""async () => {
               const mk = async (name, ago, n, status) => { const base = Math.floor(Date.now() / 86400000) * 86400000 + 8 * 3600000 - ago * 86400000;
                 const pts = Array.from({ length: n }, (_, i) => ({ lat: 46 + ago * 0.01 + i * 0.0005, lon: 9, ele: 800 + i * 3, t: status ? null : base + i * 60000 }));

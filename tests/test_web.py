@@ -1083,7 +1083,7 @@ def karte_2400(pg):
     und „Karte vorladen“ (Hinweis zum Speicher, Bereich Route bzw. Umkreis, Übergabe an die Seite Offline-Karten)."""
     pg.evaluate(OFF_MOCK)
     try:
-        pg.evaluate("window.__rec.state = 'idle'; window.__rec.unsent = false; window.__routeName = ''; window.__routePts = ''; DB.kvSet('recRoute', null); Set_.set('homeLat', 47.4); Set_.set('homeLon', 11.2); __off.areas = []; __off.bytes = 0; Offline.gebiete = null")
+        pg.evaluate("async () => { window.__rec.state = 'idle'; window.__rec.unsent = false; window.__routeName = ''; window.__routePts = ''; await DB.kvSet('recRoute', null); await Set_.set('homeLat', 47.4); await Set_.set('homeLon', 11.2); __off.areas = []; __off.bytes = 0; Offline.gebiete = null; }")
         # 1. Karte vorladen ohne Route: Hinweis, Umkreis um den Heimatort, Übergabe an die Seite Offline-Karten
         go(pg, "#/rec", "#rec-karte"); assert pg.inner_text("#rec-karte").strip() == "Karte vorladen" and pg.locator("#rec-vorladen").count() == 0      # 2.43.0: eine Zeile mit Zustand, der Inhalt liegt im Blatt
         pg.click("#rec-karte"); pg.wait_for_selector(".sheet[aria-label='Karte vorladen'] #rec-vorladen")
@@ -1149,7 +1149,7 @@ def karte_2400(pg):
         go(pg, "#/start", "#hero")
     finally:
         pg.emulate_media(color_scheme="light"); pg.set_viewport_size({"width": 390, "height": 800})
-        pg.evaluate("() => { window.MTApp.call = window.__offcall0 || window.MTApp.call; window.__rec.state = 'idle'; window.__rec.unsent = false; window.__routeName = ''; window.__routePts = ''; Offline.gebiete = null; Set_.set('homeLat', null); Set_.set('homeLon', null); }")
+        pg.evaluate("() => { window.MTApp.call = window.__offcall0 || window.MTApp.call; window.__rec.state = 'idle'; window.__rec.unsent = false; window.__routeName = ''; window.__routePts = ''; Offline.gebiete = null; return Promise.all([Set_.set('homeLat', null), Set_.set('homeLon', null)]); }")
 
 def offline_2110(pg):
     """2.11.0: Offline-Karten – Schätzung (Kacheln, MB, Grenze), Detailstufen, Ausschnitt um eine Tour, Bestätigung, Start/Fortschritt/Abbruch,
@@ -1688,7 +1688,7 @@ def meine_touren(pg):
     assert big["r"]["dup"] == 800 and big["r"]["added"] == 0 and big["r"]["zahlen"] == 800 and big["r"]["namesMt"] == 800 and big["ok"] == 800 and big["log"] == ["GET /api/tours"] and big["ms"] < 20000, big
     assert big["r2"]["zahlen"] == 0 and big["r2"]["namesMt"] == 0 and big["r2"]["dup"] == 800, big["r2"]
     # Abbruch: langsamer Server, „Abbrechen“ im Fortschrittsblatt – der Rest kommt beim nächsten Mal, nichts doppelt
-    pg.evaluate("async () => { for (const t of (await Tours.list()).filter(t => /^mt:s\\d+$/.test(t.srcId))) await Tours.remove(t.id, { stein: false }); window.__mt.delay = 250; }")
+    pg.evaluate("async () => { for (const t of (await Tours.list()).filter(t => /^mt:s\\d+$/.test(t.srcId))) await Tours.remove(t.id, { stein: false }); window.__mt.delay = 1000; }")
     go(); pg.wait_for_selector("#mt-go"); (leise(), pg.click("#mt-go")); pg.wait_for_selector("#prog-stop"); pg.wait_for_function("/\\d+ von 12/.test(document.querySelector('.sheet p').textContent)"); pg.click("#prog-stop")
     m = toast("abgebrochen", 30000); assert "abgebrochen – der Rest kommt beim nächsten Mal" in m, m
     k = pg.evaluate("Tours.list().then(l => l.filter(t => /^mt:s\\d+$/.test(t.srcId)).length)"); assert 0 < k < 11, k
@@ -1926,8 +1926,24 @@ def hinweis_allein(pg, hid):
 def hinweis_alle(pg):
     pg.evaluate("() => { if (window.__hw0) { Home.hinweise = window.__hw0; window.__hw0 = null; } }")
 
+def nach_start(pg):
+    """Der Start der App ist ganz durch: erste Seite gezeichnet UND die Start-Aufgaben nach 600 ms gelaufen (app.js boot: checkUnsaved springt bei laufender Aufzeichnung zur Aufnahme).
+    Wer nach dem Neuladen eine Aufzeichnung vortäuscht und die Seite wechselt, wird sonst unter Last von dieser verspäteten Prüfung zurück nach #/rec geschickt.
+    Der Zeitgeber der Seite wird NACH dem der App gesetzt und läuft später ab: kommt er an, ist die App-Aufgabe sicher gelaufen (auch wenn die Seite durch Last verzögert wird)."""
+    pg.wait_for_selector("#tabs a"); pg.wait_for_function("() => typeof Nav !== 'undefined' && !Nav._busy && !!document.querySelector('#view').children.length", timeout=30000)
+    pg.evaluate("() => new Promise(r => setTimeout(r, 700))")
+
+
+def warte_text(pg, sel, regex, timeout=15000):
+    """Wartet, bis der sichtbare Text von `sel` auf die Regex (JS-Syntax) passt, und gibt ihn zurück. Für Texte, die die Seite erst nach einer asynchronen Abfrage setzt (z. B. #lastsync nach DB.kvGet):
+    wer gleich nach dem Auftauchen des Elements liest, sieht unter Last noch den Platzhalter. Geschützte Leerzeichen zählen als Leerzeichen."""
+    pg.wait_for_function("([s, r]) => new RegExp(r).test(((document.querySelector(s) || {}).innerText || '').replace(/\u00a0/g, ' '))", arg=[sel, regex], timeout=timeout)
+    return pg.inner_text(sel)
+
 def go(pg, h, sel):
-    pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); pg.wait_for_selector(sel); pg.wait_for_timeout(200)
+    pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); pg.wait_for_selector(sel)
+    pg.wait_for_function("() => typeof Nav === 'undefined' || !Nav._busy", timeout=30000)      # Seite ist fertig gezeichnet (nicht nur das erste passende Element da), dann erst die kurze Beruhigung
+    pg.wait_for_timeout(200)
 
 def halten(pg, sel, ms):
     """Finger (Maus) auf die Mitte von sel legen, ms halten, loslassen."""
@@ -2004,11 +2020,11 @@ def aufnahme_270(pg):
     pg.click(".bigstart"); pg.wait_for_selector(".bigtime"); pg.wait_for_selector("#rroute:not([hidden])")
     assert "Nachgehen R" in pg.inner_text("#rroute") and int(pg.get_attribute(".rmap", "data-route") or 0) > 1, "Route auf der Aufnahmekarte"
     # Neustart MITTEN in der Aufzeichnung, Route in der Hülle weg: wird wieder geladen und gezeichnet
-    pg.reload(); pg.wait_for_selector("#tabs a")
+    pg.reload(); nach_start(pg)
     pg.evaluate("DB.kvGet('recRoute', null).then(r => Object.assign(window.__rec, { state: 'recording', start: r.ts + 5000, count: 9, dist_m: 900, active_s: 3600, lat: 47.3, lon: 11.4, fix_age_s: 1, fix_acc_m: 4 }))")
     go(pg, "#/rec", ".bigtime"); pg.wait_for_selector("#rroute:not([hidden])"); assert int(pg.get_attribute(".rmap", "data-route") or 0) > 1
     # Volkers Fall: Route wählen, während noch eine (alte) Aufzeichnung läuft; deren Beenden löscht die Route in der Hülle – die Auswahl bleibt trotzdem
-    pg.evaluate("DB.kvSet('recRoute', null); window.__routeName = ''; window.__rec.start = Date.now() - 600000")      # die alte Aufzeichnung lief schon vor der Auswahl
+    pg.evaluate("async () => { await DB.kvSet('recRoute', null); window.__routeName = ''; window.__rec.start = Date.now() - 600000; }")      # die alte Aufzeichnung lief schon vor der Auswahl
     pg.evaluate("id => { location.hash = '#/tour/' + id }", plan); pg.wait_for_selector(".banner button")
     pg.wait_for_function("[...document.querySelectorAll('.banner button')].some(b => /Mit Ansagen starten/.test(b.textContent))")
     pg.evaluate("() => [...document.querySelectorAll('.banner button')].find(b => /Mit Ansagen starten/.test(b.textContent)).click()")      # 2.24.2: ein Klick im Seitenkontext (die Seite baut sich hier unter Last mehrmals neu auf; Playwrights Klick lief ins Leere)
@@ -2373,7 +2389,7 @@ def alles(pg):
     assert pg.evaluate("Import.Alles.quellen().then(q => q.length)") == 0
     # nur Meine Touren verbunden: Knopf da, auf der Startseite ruhig (kein Gelb), „Noch nicht abgeglichen“
     pg.evaluate("DB.kvSet('mt', { base: 'https://mt.test', name: 'V', role: 'viewer', token: 'x' })")
-    go(pg, "#/start", "#startsync"); assert "Noch nicht abgeglichen" in pg.inner_text("#lastsync") and "pri" not in (pg.get_attribute("#startsync", "class") or "")
+    go(pg, "#/start", "#startsync"); assert "Noch nicht abgeglichen" in warte_text(pg, "#lastsync", "Noch nicht abgeglichen") and "pri" not in (pg.get_attribute("#startsync", "class") or "")
     assert pg.evaluate("getComputedStyle(document.querySelector('#startsync')).backgroundColor") in ("rgba(0, 0, 0, 0)", "transparent"), "kein gelber Knopf"
     # alle drei verbunden (Komoot und Zepp mit Zugangsdaten), Einstellungen gespeichert: Zepp ohne Uhr-Höhen, Komoot mit geplanten, Zahlen aus
     pg.evaluate("async () => { await DB.kvSet('komoot', { user: '1', token: 't', email: 'a@b.de' }); await DB.kvSet('zepp', { token: 'z', viaToken: true }); await Set_.set('zeppEle', false); await Set_.set('komootPlanned', true); await Set_.set('mtZahlen', false); }")
@@ -2396,6 +2412,7 @@ def alles(pg):
     pg.click("#sum-ok"); pg.wait_for_selector(".sheet", state="detached")
     go(pg, "#/start", "#lastsync")
     import re as _re
+    warte_text(pg, "#lastsync", r"^Zuletzt geholt: heute \d\d:\d\d · 3 neue Touren$")
     assert _re.fullmatch(r"Zuletzt geholt: heute \d\d:\d\d · 3 neue Touren", pg.inner_text("#lastsync")), pg.inner_text("#lastsync")
     # Abbrechen: bricht sauber ab, die übrigen Quellen werden nicht ausgeführt, „abgebrochen“ in der Zusammenfassung, Zeitpunkt bleibt
     vor = pg.evaluate("DB.kvGet('abgleich').then(a => a.t)")
@@ -2412,6 +2429,8 @@ def alles(pg):
     assert "1 Tour importiert" in pg.inner_text("#sum-zepp") and "Komoot neu anmelden" in pg.inner_text("#sum-komoot") and "Mehr → Touren importieren → Meine Touren neu anmelden" in pg.inner_text("#sum-mt")
     assert pg.locator("#sum .li-r", has_text="Fehler").count() == 2
     pg.click("#sum-ok"); pg.wait_for_selector(".sheet", state="detached"); go(pg, "#/start", "#lastsync")
+    try: warte_text(pg, "#lastsync", "· 1 neue Tour · 2 Quellen mit Fehler$")
+    except Exception: pass                                                                                    # die Meldung des assert unten nennt den tatsächlichen Text
     assert pg.inner_text("#lastsync").endswith("· 1 neue Tour · 2 Quellen mit Fehler"), pg.inner_text("#lastsync")
     # eine Quelle nicht erreichbar, alle anderen auch: nichts „abgeglichen“ gemerkt, Versuch schon
     pg.evaluate("""async () => { __al.mode = { zepp: { err: { message: 'x' } }, komoot: { err: { message: 'y' } }, mt: { err: { message: 'z' } } }; await DB.del('kv', 'abgleich'); }""")
@@ -4145,7 +4164,7 @@ AB_SERVER = """(cfg) => {
     const tasks = J.plan.tasks, fertig = new Set(J.journal.map(x => x.i));
     for (let i = 0; i < tasks.length; i++) {
       if (fertig.has(i)) continue;
-      await new Promise(r => setTimeout(r, A.langsam || 5));
+      { const t0 = Date.now(), w = A.langsam || 5; while (Date.now() - t0 < w && !J.cancel) await new Promise(r => setTimeout(r, Math.min(25, w))); }      /* Wartezeit je Schritt, bricht bei „Abbrechen“ sofort ab (so lässt sich „vor dem ersten Schritt abbrechen“ mit großer Zeit sicher prüfen, auch wenn der Test unter Last langsam klickt) */
       if (J.cancel) { J.ende = 'abgebrochen'; break; }
       if (A.killNach != null && J.journal.length >= A.killNach) { A.killNach = null; J.running = false; return; }      // vom System beendet: kein Ende
       const e = schritt(tasks[i], J.cookie); e.versuche = 1; J.journal.push({ i, e });
@@ -4381,7 +4400,7 @@ def abgleich_2180(pg):
         pg.click("#ab-fertig"); pg.wait_for_selector(".sheet", state="detached"); leise()
         assert pg.evaluate("MedienAbgleich.pruefeOffen()") is None and pg.locator(".sheet").count() == 0, "nichts mehr offen"
         # Abbrechen: der Auftrag endet mit „abgebrochen“ und wird nicht zum Fortsetzen angeboten
-        pg.evaluate("() => { window.__ab.tours.g2180.fotos.push({ id: 847, taken_ts: 1782892800 + 4000 + 7 * 60, lat: null, lng: null, size: 1, v: 'n847', video: false, fp: null, sha1: null, ref: null, name: null }); window.__ab.langsam = 400; window.__ab.calls.length = 0; }")
+        pg.evaluate("() => { window.__ab.tours.g2180.fotos.push({ id: 847, taken_ts: 1782892800 + 4000 + 7 * 60, lat: null, lng: null, size: 1, v: 'n847', video: false, fp: null, sha1: null, ref: null, name: null }); window.__ab.langsam = 30000; window.__ab.calls.length = 0; }")
         menue("X"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go"); pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri")
         pg.wait_for_selector("#ab-p-stop"); pg.click("#ab-p-stop"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
         assert "abgebrochen" in pg.inner_text("#ab-ergebnis-t") and calls("mtFotoHolen") == [] and pg.locator("#ab-weiter").count() == 0, pg.inner_text("#ab-ergebnis-t")
