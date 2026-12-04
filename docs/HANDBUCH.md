@@ -465,6 +465,8 @@ Die Seite **Planen** sammelt unter dem Knopf **Neue Tour planen** alle geplanten
 
 Die Ordner liegen in deiner Sicherung; die Ordner einer Sicherung und die vorhandenen werden beim Einspielen vereinigt. Ob ein Ordner eingeklappt ist, merkt sich die App nur auf diesem Handy.
 
+**Ordner ein- und ausklappen** (seit 2.45.0): Der Kopf eines Ordners (auch von „Ohne Ordner“) ist ein Knopf mit Pfeil und Zähler, zum Beispiel „Heimat 7“. Tippen, Enter oder Leertaste klappt ihn auf oder zu; der Pfeil zeigt den echten Zustand (› zu, ⌄ auf). Stift (Umbenennen) und Papierkorb (Löschen) am Kopf klappen nicht. Neue Ordner sind aufgeklappt; die App merkt sich den Zustand je Ordner, auch nach Verschieben, Neustart der App und beim Neuzeichnen. Ist der Filter **Noch nie gelaufen** an, steht am Kopf die Trefferzahl („1 von 2“), damit nichts in einem zugeklappten Ordner unsichtbar bleibt.
+
 <a id="k8"></a>
 
 ## 8. Touren importieren
@@ -1402,6 +1404,7 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.39.0** | Gesichtssuche mit Google ML Kit statt des alten Android-Gesichtsfinders: weniger Falschtreffer in Landschaft, mehr kleine und seitliche Gesichter; ältere Ergebnisse werden einmal neu gesucht |
 | **2.41.0** | Kommentar zum Foto: ein Kommentar je Foto (bis 500 Zeichen) in der Vollbild-Ansicht und der Erzählung, speichert beim Weiterblättern und Schließen, Löschen mit Rückfrage; alte Kommentar-Listen werden übernommen |
 | **2.43.0** | Oberfläche aufgeräumt (Paket 1): Startseite mit höchstens einem Hinweiskasten und ohne doppelte Jahreszahlen, „Aufzeichnung starten“ nur im Willkommen; Tourseite mit den drei Wegen Ansehen, Bearbeiten, Teilen & Export statt des Menüs „⋮“, Sterne und Notiz kompakt; Aufzeichnen vor dem Start mit zwei Zeilen „Route: …“ und „Karte vorladen“ |
+| **2.45.0** | Planen: Ordner lassen sich ein- und ausklappen (Knopf mit Pfeil, Tastatur, Zustand bleibt; Trefferzahl am Kopf bei aktivem Filter) |
 | **2.44.2** | Strecke mehrfach gemacht, zwei Lockerungen: Start und Ziel müssen nur für die kürzere Tour auf der längeren liegen (Anfahrt oder Abkürzung von 200 bis 400 m ist dieselbe Strecke), und Touren ohne Zeitstempel mit Datum (z. B. aus Meine Touren) zählen mit; derselbe Kalendertag ist ein Lauf |
 | **2.44.1** | Tourseite: Zeile „Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: … zählt nicht: …“ (Grund je Tour); Strecken-Rechnung merkt Ladefehler und versucht sie später erneut |
 | **2.44.0** | Oberfläche aufgeräumt (Paket 2): eine Seite **Planen** (Knopf „Neue Tour planen“ und die Liste der geplanten Touren) statt zwei; Statistik mit vier Reitern (Übersicht mit Vergleich und Ziele, Bestwerte, Auswertung mit Fitness, Kalender), Jahresrückblick als Knopf in der Übersicht; eine Seite **Aufräumen** (Mehr → Daten) für doppelte Touren und Fotos, beim Import Übersprungenes und Videos umwandeln |

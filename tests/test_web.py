@@ -7668,6 +7668,99 @@ def strecken_2442(pg):
     print("2.44.2: Strecke mehrfach gemacht – Anfahrt gleich, Parallelweg nicht, zeitlose Touren mit Datum zählen (ein Lauf je Kalendertag), ohne Datum nicht – in Ordnung")
     return sorted(set(bad))
 
+
+def ordner_klappen_2450(pg):
+    """2.45.0: Ordner auf der Seite „Planen“ ein- und ausklappen (eigener Browser-Kontext, eigene Daten). Der Kopf ist ein Knopf (Klick, Enter, Leertaste, aria-expanded, aria-controls, Fokus bleibt),
+    Stift und Papierkorb klappen nicht, der Pfeil zeigt den echten Zustand, der Zustand bleibt nach Verschieben, Neuzeichnen, Filter und Neustart, bei aktivem Filter steht die Trefferzahl am Kopf,
+    „Ohne Ordner“ verhält sich gleich; 360–430 px, hell und dunkel, 130 % Schrift. Gibt Layoutfehler zurück."""
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
+    kopf = lambda n: p.locator(f".gp-ordner[data-ordner='{n}'] .gp-ot")
+    zeile = lambda n: p.locator(f"#gp-list .trow[data-id='{n}']")
+    def stand(n, auf):
+        p.wait_for_function("([n, a]) => { const k = document.querySelector(\".gp-ordner[data-ordner='\" + n + \"'] .gp-ot\"); return !!k && k.getAttribute('aria-expanded') === a; }", arg=[n, "true" if auf else "false"])
+        assert p.locator(f".gp-ordner[data-ordner='{n}'] .gp-inhalt").is_visible() == auf, (n, auf)
+        # Pfeil zeigt den echten Zustand: zu = › (nicht gedreht), auf = ⌄ (90 Grad gedreht)
+        p.wait_for_function("([n, a]) => { const e = document.querySelector(\".gp-ordner[data-ordner='\" + n + \"'] .gp-pfeil\"), m = getComputedStyle(e).transform; return a ? /matrix\\(0, 1, -1, 0/.test(m) : (m === 'none' || /matrix\\(1, 0, 0, 1/.test(m)); }", arg=[n, auf])
+    def gemerkt(erwartet):
+        p.wait_for_function("e => DB.kvGet('folderZu', []).then(v => JSON.stringify(v) === JSON.stringify(e))", arg=erwartet)
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_selector(sel); p.wait_for_function("() => !Nav._busy"); p.wait_for_timeout(200)
+    try:
+        p.goto(basis); nach_start(p)
+        ids = p.evaluate("""async () => { const mk = i => Array.from({ length: 20 }, (_, k) => ({ lat: 41.2 + i * 0.1 + k * 0.001, lon: 6.3 + k * 0.001, ele: 300, t: null })), out = {};
+          for (const [nm, i, f] of [['KA1', 0, 'Alpha'], ['KA2', 1, 'Alpha'], ['KB1', 2, 'Beta'], ['KO1', 3, null], ['KO2', 4, null]]) {
+            const r = await Tours.add({ name: nm, sport: 'hike', pts: mk(i), status: 'planned', src: 'plan', bewusst: true }); out[nm] = r.tour.id;
+            if (f) { const t = await DB.get('tours', r.tour.id); t.folder = f; await Tours.save(t); } }
+          await DB.kvSet('folders', ['Alpha', 'Beta']); await DB.kvSet('folderZu', []); Tours.invalidate();
+          Tours.schonGelaufen = async t => (t.name === 'KA1' || t.name === 'KB1' || t.name === 'KO1') ? [{ id: 'x', start: 1700000000000, name: 'alt' }] : [];      // KA1, KB1, KO1 gelten als schon gelaufen
+          return out; }""")
+        geh("#/geplant", "#gp-list .trow")
+        # Standard: alles aufgeklappt; der Kopf ist ein Knopf mit Zähler
+        for n in ("Alpha", "Beta", ""): stand(n, True)
+        k = kopf("Alpha"); assert k.evaluate("e => e.tagName") == "BUTTON" and k.get_attribute("aria-controls") and p.locator("#" + k.get_attribute("aria-controls")).count() == 1
+        assert k.locator(".gp-anz").inner_text() == "2" and kopf("Beta").locator(".gp-anz").inner_text() == "1" and kopf("").locator(".gp-anz").inner_text() == "2"
+        assert k.evaluate("e => e.getBoundingClientRect().height") >= 43.5
+        # Tippen: zu, Fokus bleibt auf dem Kopf, der Zustand wird gemerkt
+        k.tap(); stand("Alpha", False); gemerkt(["alpha"])
+        assert p.evaluate("() => document.activeElement.matches(\".gp-ordner[data-ordner='Alpha'] .gp-ot\")"), "Fokus bleibt auf dem Kopf"
+        assert k.locator(".gp-anz").inner_text() == "2", "Zähler bleibt"
+        # Tastatur: Enter öffnet, Leertaste schließt; Fokus bleibt
+        k.focus(); p.keyboard.press("Enter"); stand("Alpha", True); gemerkt([])
+        p.keyboard.press("Space"); stand("Alpha", False); gemerkt(["alpha"])
+        assert p.evaluate("() => document.activeElement.matches(\".gp-ordner[data-ordner='Alpha'] .gp-ot\")")
+        # Stift und Papierkorb am Kopf klappen nicht
+        p.click(".gp-ordner[data-ordner='Alpha'] [data-a=ren-ordner]"); p.wait_for_selector(".sheet input[type=text]"); p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached")
+        stand("Alpha", False)
+        p.click(".gp-ordner[data-ordner='Beta'] [data-a=del-ordner]"); p.wait_for_selector(".sheet .btn.pri.danger"); p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached")
+        stand("Beta", True)
+        # „Ohne Ordner“ verhält sich gleich
+        kopf("").click(); stand("", False); gemerkt(["alpha", "\u0001"]); kopf("").click(); stand("", True); gemerkt(["alpha"])
+        # Verschieben: eine Tour aus „Ohne Ordner“ nach Beta; Alpha bleibt zu, Beta bleibt auf
+        zeile(ids["KO2"]).locator("input").check(); p.click("#gp-move-n"); p.wait_for_selector(".sheet[aria-label='In Ordner verschieben']"); p.click(".sheet [id=gp-ziel-1]")
+        toast_text(p, "in „Beta“ verschoben"); p.wait_for_function("() => !Nav._busy")
+        stand("Alpha", False); stand("Beta", True); assert kopf("Beta").locator(".gp-anz").inner_text() == "2"
+        # Filter „Noch nie gelaufen“: Alpha ist zu, trotzdem steht die Trefferzahl am Kopf (nichts Unsichtbares); Beta bleibt offen
+        p.wait_for_selector("#gp-f-neu"); p.click("#gp-f-neu"); p.wait_for_function("() => document.querySelector('#gp-f-neu').getAttribute('aria-pressed') === 'true'")
+        stand("Alpha", False); assert kopf("Alpha").locator(".gp-anz").inner_text() == "1 von 2", kopf("Alpha").locator(".gp-anz").inner_text()
+        assert "1 von 2" in kopf("Alpha").get_attribute("aria-label") and kopf("Beta").locator(".gp-anz").inner_text() == "1 von 2"
+        assert p.locator(".gp-ordner[data-ordner='']").count() == 0, "Ordner ohne Treffer fehlt unter dem Filter"
+        kopf("Alpha").click(); stand("Alpha", True); assert p.locator(".gp-ordner[data-ordner='Alpha'] .trow").count() == 1, "Treffer sichtbar"
+        kopf("Alpha").click(); stand("Alpha", False)
+        bad += ["Ordner klappen, Filter: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.click("#gp-f-neu"); p.wait_for_function("() => document.querySelector('#gp-f-neu').getAttribute('aria-pressed') === 'false'")
+        stand("Alpha", False); assert kopf("Alpha").locator(".gp-anz").inner_text() == "2"
+        # Neustart (Seite neu laden): Zustand bleibt (kv „folderZu“)
+        p.evaluate("location.hash = '#/start'"); p.wait_for_function("() => !Nav._busy"); p.reload(); nach_start(p); geh("#/geplant", ".gp-ordner[data-ordner='Beta'] .trow")
+        stand("Alpha", False); stand("Beta", True); stand("", True)
+        # Ordner löschen: der gemerkte Zustand geht mit; ein neuer Ordner gleichen Namens beginnt aufgeklappt
+        p.click(".gp-ordner[data-ordner='Alpha'] [data-a=del-ordner]"); p.wait_for_selector(".sheet .btn.pri.danger"); p.click(".sheet .btn.pri.danger"); toast_text(p, "Ordner gelöscht"); p.wait_for_function("() => !Nav._busy")
+        gemerkt([])
+        # Aussehen: 360–430 px, 130 % Schrift, hell und dunkel; Kopf bleibt eine Zeile hoch genug
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch)
+            for w, fs in ((360, 100), (390, 100), (430, 100), (360, 130)):
+                p.set_viewport_size({"width": w, "height": 844})
+                p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+                kopf("Beta").click(); stand("Beta", False)
+                bad += [f"Ordner klappen {sch} {w} px {fs} %: " + m for m in p.evaluate(LAYOUT_JS)]
+                kopf("Beta").click(); stand("Beta", True)
+                bad += [f"Ordner klappen {sch} {w} px {fs} %: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.emulate_media(color_scheme="light")
+        p.evaluate("""async () => { for (const t of (await Tours.list()).filter(t => /^K[ABO]\\d/.test(t.name))) await Tours.remove(t.id, { stein: false });
+          await DB.kvSet('folders', []); await DB.kvSet('folderZu', []); Tours.invalidate(); }""")
+    finally:
+        ctx.close()
+    assert not fehler, "Seitenfehler in ordner_klappen_2450:\n" + "\n".join(fehler)
+    print("2.45.0: Ordner klappen: Klick, Tastatur, aria-expanded, Pfeil, Zähler, Verschieben, Filter (Trefferzahl), Neustart, Löschen ok")
+    return sorted(set(bad))
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -8392,6 +8485,7 @@ def main():
         bad += ad_bad + li_bad
         bad += zentriert_2350(pg)      # 2.35.0: Symbole in Schaltflächen mittig (360 px und Desktop)
         bad += cast_2360(pg)      # 2.36.0: Diashow auf den Fernseher streamen (Cast-Knopf mit nachgebauter Brücke)
+        bad += ordner_klappen_2450(pg)      # 2.45.0: Ordner auf „Planen“ ein- und ausklappen
         bad += warum_2441(pg)      # 2.44.1: Diagnosezeile zu „Mehrfach gelaufen“
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)

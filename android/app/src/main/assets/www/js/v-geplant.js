@@ -35,6 +35,8 @@ const Ordner = {
     try {
       for (const t of ts) { delete t.folder; await Tours.save(t); }
       await Ordner.speichereListe(OrdnerCalc.entfernt(await DB.kvGet('folders', []), name));
+      const k = OrdnerCalc.schluessel(name), zu = (await DB.kvGet('folderZu', [])) || [];      // 2.45.0: auch der gemerkte Klappzustand geht mit (ein neuer Ordner gleichen Namens beginnt aufgeklappt)
+      if (zu.includes(k)) await DB.kvSet('folderZu', zu.filter(x => x !== k));
     } catch (e) { toastFehler('Löschen', e); return false; }
     toast('Ordner gelöscht'); return true;
   },
@@ -140,13 +142,15 @@ Views['/geplant'] = async root => {
     if (!hatOrdner) { g.touren.forEach(t => liste.append(zeile(t))); return; }
     const k = g.name ? OrdnerCalc.schluessel(g.name) : '\u0001', sec = h('div', { class: 'gp-ordner', 'data-ordner': g.name || '' });
     const inhalt = h('div', { class: 'gp-inhalt' });
-    const label = g.name || OrdnerCalc.OHNE, n = g.touren.length;
-    const kb = h('button', { class: 'gp-ot', 'data-a': 'toggle', onclick: async () => {
+    const label = g.name || OrdnerCalc.OHNE, n = g.touren.length, gesamt = nurNeu ? ts.filter(t => g.name ? OrdnerCalc.hat(t, g.name) : !t.folder).length : n;
+    inhalt.id = 'gp-i-' + gr.indexOf(g);
+    /* 2.45.0: Der Kopf ist ein Knopf; erst klappen (sofort, Fokus bleibt), dann merken (kv „folderZu“). Bei aktivem Filter zeigt der Kopf die Treffer („2 von 7“), damit zugeklappte Treffer nicht unsichtbar bleiben. */
+    const kb = h('button', { class: 'gp-ot', 'data-a': 'toggle', 'aria-controls': inhalt.id, onclick: async () => {
       if (zu.has(k)) zu.delete(k); else zu.add(k);
-      try { await DB.kvSet('folderZu', [...zu]); } catch (e) { /* Zustand geht nur verloren */ }
-      toggle(k, sec, kb, inhalt); } },
-      h('span', { class: 'gp-pfeil', html: Ico.svg('next', 18) }), h('span', { html: Ico.svg('folder', 20) }), h('b', null, label), h('span', { class: 'gp-anz muted' }, String(n)));
-    kb.setAttribute('aria-label', label + ', ' + (n === 1 ? '1 Tour' : n + ' Touren'));
+      toggle(k, sec, kb, inhalt);
+      try { await DB.kvSet('folderZu', [...zu]); } catch (e) { /* Zustand geht nur verloren */ } } },
+      h('span', { class: 'gp-pfeil', html: Ico.svg('next', 18) }), h('span', { html: Ico.svg('folder', 20) }), h('b', null, label), h('span', { class: 'gp-anz muted' }, nurNeu ? n + ' von ' + gesamt : String(n)));
+    kb.setAttribute('aria-label', label + ', ' + (nurNeu ? n + ' von ' + gesamt + ' Touren passen zum Filter' : (n === 1 ? '1 Tour' : n + ' Touren')));
     sec.append(h('div', { class: 'gp-oh' }, kb, g.name ? h('button', { class: 'ico', 'data-a': 'ren-ordner', 'aria-label': 'Ordner „' + g.name + '“ umbenennen', title: 'Umbenennen', html: Ico.svg('pencil'), onclick: async () => { if (await Ordner.umbenennen(g.name)) neu(); } }) : null,
       g.name ? h('button', { class: 'ico', 'data-a': 'del-ordner', 'aria-label': 'Ordner „' + g.name + '“ löschen', title: 'Löschen', html: Ico.svg('trash'), onclick: async () => { if (await Ordner.loeschen(g.name)) neu(); } }) : null), inhalt);
     if (!n) inhalt.append(h('p', { class: 'muted small gp-leer' }, 'Leer. Verschiebe Touren hierher mit „In Ordner verschieben …“.'));
