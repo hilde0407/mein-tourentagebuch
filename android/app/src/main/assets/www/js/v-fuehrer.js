@@ -5,11 +5,14 @@
      guidepts:<Buch>  Punkte aller Buchtouren des Buchs, platzsparend gepackt (Fuehrer.packe): {t0: {la, lo, e}, …}
      guidecover:<Buch> Titelbild als kleines JPEG (Daten-Adresse, ≈ 400 px Kante)
      guideMatch       Zwischenspeicher des Abgleichs (nicht Teil der Sicherung)
-   Die Rechnung steht in js/calc-fuehrer.js. 2.30.0: ein Buch kann einen Ordner tragen (Feld ordner, kommt aus der Wanderführer-Datei; wird nur ergänzt, nie überschrieben). */
+   Die Rechnung steht in js/calc-fuehrer.js. 2.30.0: ein Buch kann einen Ordner tragen (Feld ordner, kommt aus der Wanderführer-Datei; wird beim Import nur ergänzt, nie überschrieben).
+   2.46.0: Die Seite gruppiert die Bücher in Ordnern wie Meine Touren (anlegen, umbenennen, löschen, Bücher verschieben, ein-/ausklappen; Rechnung in js/calc-fuehrer-ordner.js).
+     guideFolders     Liste aller Ordnernamen (damit auch leere Ordner bleiben; kommt mit in die Sicherung und in die Wanderführer-Datei, Feld „ordnerListe“)
+     guideFolderZu    eingeklappte Ordner (Schlüssel; nur dieses Gerät, nicht in der Sicherung – wie „folderZu“ bei Planen) */
 const Buecher = {
   KEY: 'guides', COVER_PX: 400,
   _q: Promise.resolve(), _run: null, _neu: false, _hoerer: new Set(), coverMem: {},
-  ui: { filter: 'alle', suche: '', sort: 'buch', offen: new Set(), karte: new Set() },      // Zustand der Seite (nur im Speicher)
+  ui: { filter: 'alle', suche: '', sort: 'buch', offen: new Set(), karte: new Set(), ordnerZu: new Set() },      // Zustand der Seite (nur im Speicher)
 
   /* ---------- Speicher ---------- */
   async liste() {
@@ -49,6 +52,66 @@ const Buecher = {
       return n ? l : undefined;
     });
     return n;
+  },
+
+  /* ---------- 2.46.0: Ordner (Rechnung in js/calc-fuehrer-ordner.js) ---------- */
+  async ordnerListe() { return FuehrerOrdner.lesListe(await DB.kvGet('guideFolders', [])); },
+  /** Alle Ordnernamen: gespeicherte Liste und Ordner der Bücher zusammen, alphabetisch. */
+  async ordnerAlle(buecher) { return FuehrerOrdner.alle(await Buecher.ordnerListe(), buecher || await Buecher.liste()); },
+  async ordnerSpeichere(l) { await DB.kvSet('guideFolders', FuehrerOrdner.alle(l)); },
+  async ordnerZuListe() { return FuehrerOrdner.zuListe(await DB.kvGet('guideFolderZu', [])); },
+  /** Name erfragen und prüfen; Fehler als „<Vorgang> nicht möglich: <Grund>“. Gibt den bereinigten Namen oder null zurück. */
+  async ordnerFrage(vorgang, titel, wert, okLabel, pruef) {
+    const n = await askText(titel, 'Name', wert, okLabel); if (n == null) return null;
+    const r = pruef(n); if (r.fehler) { toastFehler(vorgang, r.fehler); return null; }
+    return r.name;
+  },
+  async ordnerAnlegen() {
+    const l = await Buecher.ordnerAlle(), n = await Buecher.ordnerFrage('Ordner anlegen', 'Neuer Ordner', '', 'Anlegen', x => FuehrerOrdner.pruefeOrdner(x, l)); if (!n) return null;
+    try { await Buecher.ordnerSpeichere(l.concat([n])); } catch (e) { toastFehler('Ordner anlegen', e); return null; }
+    toast('Ordner „' + n + '“ gespeichert'); return n;
+  },
+  async ordnerUmbenennen(alt) {
+    const l = await Buecher.ordnerAlle(), n = await Buecher.ordnerFrage('Ordner umbenennen', 'Ordner umbenennen', alt, 'Speichern', x => FuehrerOrdner.pruefeOrdner(x, l, alt)); if (!n) return false;
+    try {
+      await Buecher.aendere(bl => { let ch = false; for (const b of bl) if (FuehrerOrdner.hat(b, alt)) { b.ordner = n; ch = true; } return ch ? bl : undefined; });
+      await Buecher.ordnerSpeichere(FuehrerOrdner.umbenannt(l, alt, n));
+      const zu = await Buecher.ordnerZuListe(), k = FuehrerOrdner.schluessel(alt);
+      if (zu.includes(k)) await DB.kvSet('guideFolderZu', zu.filter(x => x !== k).concat([FuehrerOrdner.schluessel(n)]));
+    } catch (e) { toastFehler('Ordner umbenennen', e); return false; }
+    toast('Ordner „' + n + '“ gespeichert'); return true;
+  },
+  /** Löscht nur den Ordner; die Bücher darin kommen zurück nach „Ohne Ordner“ (nie Bücher löschen). */
+  async ordnerLoeschen(name) {
+    const l = await Buecher.ordnerAlle(), n = (await Buecher.liste()).filter(b => FuehrerOrdner.hat(b, name)).length;
+    if (!await confirmBox('Ordner „' + name + '“ löschen?', n ? (n === 1 ? 'Das Buch darin bleibt erhalten und kommt zurück nach „Ohne Ordner“.' : 'Die ' + n + ' Bücher darin bleiben erhalten und kommen zurück nach „Ohne Ordner“.') : 'Der Ordner ist leer.', 'Löschen')) return false;
+    try {
+      await Buecher.aendere(bl => { let ch = false; for (const b of bl) if (FuehrerOrdner.hat(b, name)) { delete b.ordner; ch = true; } return ch ? bl : undefined; });
+      await Buecher.ordnerSpeichere(FuehrerOrdner.entfernt(l, name));
+      const zu = await Buecher.ordnerZuListe(), k = FuehrerOrdner.schluessel(name);
+      if (zu.includes(k)) await DB.kvSet('guideFolderZu', zu.filter(x => x !== k));      // ein später neu angelegter Ordner gleichen Namens beginnt offen
+    } catch (e) { toastFehler('Ordner löschen', e); return false; }
+    toast('Ordner gelöscht'); return true;
+  },
+  /** Bücher (Kennungen) in einen Ordner legen; name = null: aus dem Ordner entfernen. Ein neuer Name legt den Ordner an; ein Ordner bleibt auch, wenn er danach leer ist. */
+  async ordnerVerschiebe(ids, name) {
+    let ziel = null, namen = '';
+    try {
+      const l = await Buecher.ordnerAlle(); ziel = name ? (l.find(x => FuehrerOrdner.schluessel(x) === FuehrerOrdner.schluessel(name)) || FuehrerOrdner.bereinige(name)) : null;
+      await Buecher.ordnerSpeichere(ziel && !l.includes(ziel) ? l.concat([ziel]) : l);      // Ordner, die nur ein Buch trug, bleiben so auch leer erhalten
+      await Buecher.aendere(bl => { const sel = bl.filter(b => ids.includes(b.id)); sel.forEach(b => { if (ziel) b.ordner = ziel; else delete b.ordner; }); namen = sel.length === 1 ? '„' + sel[0].name + '“' : sel.length + ' Bücher'; return sel.length ? bl : undefined; });
+    } catch (e) { toastFehler(ziel ? 'Verschieben' : 'Entfernen', e); return false; }
+    toast(ziel ? namen + ' in „' + ziel + '“ verschoben' : namen + ' aus dem Ordner entfernt'); return true;
+  },
+  /** Blatt „In Ordner verschieben“: vorhandene Ordner und „Neuer Ordner …“. Gibt true zurück, wenn verschoben wurde. */
+  ordnerWaehle(b) {
+    return new Promise(async res => {
+      const l = await Buecher.ordnerAlle(); let fertig = false;
+      const gib = name => async () => { fertig = true; s.close(); res(name && FuehrerOrdner.hat(b, name) ? false : await Buecher.ordnerVerschiebe([b.id], name)); };
+      const zeilen = l.map((n, i) => UI.row({ icon: 'folder', title: n, sub: FuehrerOrdner.hat(b, n) ? 'Hier liegt das Buch' : null, id: 'fu-ziel-' + i, onclick: gib(n) }));
+      zeilen.push(UI.row({ icon: 'plus', title: 'Neuer Ordner …', id: 'fu-ziel-neu', onclick: async () => { fertig = true; s.close(); const n = await Buecher.ordnerAnlegen(); res(n ? await Buecher.ordnerVerschiebe([b.id], n) : false); } }));
+      const s = sheet('In Ordner verschieben', h('div', null, h('p', { class: 'muted small' }, '„' + b.name + '“'), UI.list(zeilen, { cls: 'menu' })), { onclose: () => { if (!fertig) res(false); } });
+    });
   },
 
   /* ---------- Dateien ---------- */
@@ -244,6 +307,7 @@ const Buecher = {
     const s = sheet('Wanderführer exportieren', h('div', { id: 'fu-ex' },
       h('p', null, 'Speichert deine Bücher mit allen Buchtouren (Titel, Strecke mit Linie auf der Karte, Aufstieg) als Datei – zum Übertragen auf ein anderes Gerät oder zum Aufheben. Dabei steht auch, welche Buchtouren du gewandert bist (Datum und Name der Tour).'),
       h('p', { class: 'muted small' }, 'Keine Spuren deiner Touren, keine Fotos, keine Zugangsdaten. Die Datei bleibt auf dem Handy (Download/Tourentagebuch); weitergegeben wird sie nur, wenn du sie selbst verschickst.'),
+      h('p', { class: 'muted small', id: 'fu-ex-ordner' }, 'Deine Ordner (auch leere) und welches Buch in welchem Ordner liegt, stehen mit in der Datei.'),
       UI.toggle('Titelbilder mitnehmen (deine eigenen Bilder, größere Datei)', false, v => { mitCover = !!v; }, { id: 'fu-ex-cover' }),
       h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Abbrechen'), go)));
     return s;
@@ -259,7 +323,7 @@ const Buecher = {
       const sb = (st.buecher[b.id] || { touren: {} }).touren; gew[b.id] = {};
       for (const k of Object.keys(sb)) gew[b.id][k] = (sb[k] || []).map(id => tm[id]).filter(Boolean).map(t => ({ start: t.start, name: t.name }));
     }
-    const data = FuehrerDatei.exportiere(buecher, pts, covers, gew, { mitCover: !!(o && o.mitCover), app: 'Mein Tourentagebuch ' + (window.MTApp && MTApp.version ? MTApp.version() : '') });
+    const data = FuehrerDatei.exportiere(buecher, pts, covers, gew, { mitCover: !!(o && o.mitCover), ordnerListe: await Buecher.ordnerAlle(buecher), app: 'Mein Tourentagebuch ' + (window.MTApp && MTApp.version ? MTApp.version() : '') });
     const text = JSON.stringify(data), name = FuehrerDatei.dateiname(Date.now());
     let ort;
     try { ort = await Native.json('saveFile', { name, mime: 'application/json', text }); }
@@ -307,7 +371,7 @@ const Buecher = {
       2.30.0: Ein Buch aus der Datei wird auch nach seinem INHALT einem vorhandenen Buch zugeordnet (Buchtouren schon da, nicht nur gleicher Name); bei Unsicherheit steht eine Auswahl da. */
   async zeigePlan(d, titel, fertig) {
     const holen = /Meine Touren/.test(titel);
-    const lokal = await Buecher.liste(), hat = {}, lokalPts = {};
+    const lokal = await Buecher.liste(), hat = {}, lokalPts = {}, ordnerListe = await Buecher.ordnerListe();
     for (const b of lokal) { if (b.cover) hat[b.id] = true; lokalPts[b.id] = await DB.kvGet('guidepts:' + b.id, {}); }
     const dub = {}; let pl = null, refokus = null;
     const ok = h('button', { class: 'btn pri', id: 'fu-im-ok', disabled: true, onclick: async () => {
@@ -317,8 +381,8 @@ const Buecher = {
     } }, holen ? 'Holen' : 'Importieren');      // 2.20.0: die Hauptaktion nennt, was passiert (statt „Übernehmen“)
     const dyn = h('div', { id: 'fu-im-dyn' });
     const zeichne = () => {
-      pl = FuehrerDatei.plane(lokal, d, hat, () => uid().slice(-9), { lokalPts, dub, standard: 'skip' });      // 2.37.0: Vorgabe bei Doppelten „Überspringen“
-      ok.disabled = !pl.nTouren && !pl.cover.length && !pl.nNeu && !pl.ergaenzen.length;
+      pl = FuehrerDatei.plane(lokal, d, hat, () => uid().slice(-9), { lokalPts, dub, standard: 'skip', ordnerListe });      // 2.37.0: Vorgabe bei Doppelten „Überspringen“
+      ok.disabled = !pl.nTouren && !pl.cover.length && !pl.nNeu && !pl.ergaenzen.length && !pl.ordnerNeu.length;
       const fr = FuehrerDatei.doppelteAus(pl), bt = FuehrerDatei.buecherText(pl);
       dyn.innerHTML = '';
       dyn.append(h('p', { id: 'fu-im-sum' }, FuehrerDatei.zusammenfassung(pl) + '.'),
@@ -365,6 +429,7 @@ const Buecher = {
       return l;
     });
     for (const c of pl.cover) await Buecher.setzeCover(c.id, c.data);
+    if (pl.ordnerNeu && pl.ordnerNeu.length) await Buecher.ordnerSpeichere((await Buecher.ordnerListe()).concat(pl.ordnerNeu));      // 2.46.0: auch leere Ordner aus der Datei
   },
 
   /* ---------- 2.30.0: doppelte Bücher finden und zusammenführen (Rechnung in js/calc-fuehrer-datei.js) ----------
@@ -621,22 +686,26 @@ const Buecher = {
 Views['/fuehrer'] = async root => {
   const U = Buecher.ui, body = h('div', { class: 'pad fu', id: 'fuehrer' });
   let gone = false, buecher = await Buecher.liste(), st = await Buecher.stand(buecher), prog = null, tmap = {}, tmSrc = null;
+  let olist = await Buecher.ordnerListe(), zuSet = new Set(await Buecher.ordnerZuListe());      // 2.46.0: Ordnerliste (auch leere Ordner) und eingeklappte Ordner
   root.append(topbar('Wanderführer', { back: true, actions: h('button', { class: 'btn sm hbtn', id: 'fu-add', html: Ico.svg('plus') + '<span>Buch</span>', onclick: () => Buecher.anlegen(null, reload) }) }), body);
   const sum = h('p', { class: 'muted', id: 'fu-sum' }), sync = h('div', { class: 'fu-sync', id: 'fu-sync', role: 'status', 'aria-live': 'polite', hidden: true }), list = h('div', { id: 'fu-list' });
   const ctl = h('div', { id: 'fu-ctl' }), nm = h('div', { id: 'fu-namen' }), dp = h('div', { id: 'fu-doppelt' });
   let dpTok = 0;
   let np = new Map();      // 2.27.0: Vorschlag „Name angleichen“ je Tour (nur eindeutige Zuordnungen)
 
-  async function reload() { buecher = await Buecher.liste(); st = await Buecher.stand(buecher); if (gone) return; drawAll(); start(); drawDoppelt(); }
+  async function reload() { buecher = await Buecher.liste(); st = await Buecher.stand(buecher); olist = await Buecher.ordnerListe(); zuSet = new Set(await Buecher.ordnerZuListe()); if (gone) return; drawAll(); start(); drawDoppelt(); }
+  /** 2.46.0: nach einer Ordner-Aktion nur Bücher und Ordner neu lesen und die Liste neu zeichnen (der Abgleich „gewandert“ bleibt, wie er ist). */
+  async function ordnerNeu() { buecher = await Buecher.liste(); olist = await Buecher.ordnerListe(); zuSet = new Set(await Buecher.ordnerZuListe()); if (gone) return; drawAll(); }
   const tourMap = () => { if (Tours.cache && tmSrc !== Tours.cache) { tmSrc = Tours.cache; tmap = Object.fromEntries(tmSrc.map(t => [t.id, t])); } return tmap; };      // folgt dem Tourenspeicher (der sich bei Änderungen erneuert)
 
   function drawCtl() {
     ctl.innerHTML = '';
     if (!buecher.length) return;
-    const q = h('input', { type: 'search', id: 'fu-q', placeholder: 'Tour oder Buch suchen', 'aria-label': 'Buchtouren suchen', value: U.suche, oninput: e => { U.suche = e.target.value; drawList(); } });
+    const q = h('input', { type: 'search', id: 'fu-q', placeholder: 'Tour oder Buch suchen', 'aria-label': 'Buchtouren suchen', value: U.suche, oninput: e => { U.suche = e.target.value; U.ordnerZu = new Set(); drawList(); } });      // 2.46.0: neue Suche – ein vorübergehend zugeklappter Ordner mit Treffern geht wieder auf
     ctl.append(h('div', { class: 'row fu-find' }, q),
-      UI.chips([['alle', 'Alle'], ['offen', 'Offen'], ['gewandert', 'Gewandert']].map(([k, tx]) => UI.chip(tx, U.filter === k, () => { U.filter = k; drawCtl(); drawList(); }, { id: 'fu-f-' + k }))),
-      UI.seg([['buch', 'Buchreihenfolge'], ['laenge', 'Nach Strecke']], U.sort, k => { U.sort = k; drawCtl(); drawList(); }, { label: 'Reihenfolge der Touren im Buch' }));
+      UI.chips([['alle', 'Alle'], ['offen', 'Offen'], ['gewandert', 'Gewandert']].map(([k, tx]) => UI.chip(tx, U.filter === k, () => { U.filter = k; U.ordnerZu = new Set(); drawCtl(); drawList(); }, { id: 'fu-f-' + k }))),
+      UI.seg([['buch', 'Buchreihenfolge'], ['laenge', 'Nach Strecke']], U.sort, k => { U.sort = k; drawCtl(); drawList(); }, { label: 'Reihenfolge der Touren im Buch' }),
+      h('div', { class: 'row fu-obar' }, h('button', { class: 'btn sm', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', html: Ico.svg('plus', 16) + '<span>Neuer Ordner …</span>', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } })));
   }
   function drawSum() {
     drawNamen();
@@ -724,13 +793,13 @@ Views['/fuehrer'] = async root => {
     kartenAb(); list.innerHTML = '';
     if (!buecher.length) { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
       actions: [h('button', { class: 'btn pri', id: 'fu-add2', onclick: () => Buecher.anlegen(null, reload) }, 'Buch anlegen')] })); return; }
-    const v = Fuehrer.ansicht(buecher, st, { filter: U.filter, suche: U.suche, sort: U.sort }), suche = U.suche.trim() !== '';
+    const v = Fuehrer.ansicht(buecher, st, { filter: U.filter, suche: U.suche, sort: U.sort }), suche = U.suche.trim() !== '', ordnerAlle = FuehrerOrdner.alle(olist, buecher);
     if (!v.length) list.append(h('p', { class: 'muted', id: 'fu-leer' }, suche ? 'Nichts gefunden.' : U.filter === 'offen' ? 'Alles gewandert: Es ist keine Buchtour mehr offen.' : 'Noch keine Buchtour gewandert.'));
-    v.forEach(({ buch: b, touren, gesamt, fertig }) => {
+    const buchSektion = ({ buch: b, touren, gesamt, fertig }) => {
       const open = suche || U.offen.has(b.id), cov = h('span', { class: 'fu-cov', html: Ico.svg('book', 28), 'aria-hidden': 'true' });
       if (b.cover) Buecher.cover(b.id).then(d => { if (d && cov.isConnected) { cov.innerHTML = ''; cov.append(h('img', { src: d, alt: '' })); } }).catch(() => {});
       const head = h('button', { class: 'fu-head', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': 'fu-b-' + b.id, 'data-book': b.id, onclick: () => { if (U.offen.has(b.id)) U.offen.delete(b.id); else U.offen.add(b.id); drawList(); } },
-        cov, h('span', { class: 'fu-tx' }, h('span', { class: 'fu-name' }, b.name), h('span', { class: 'fu-sub' }, fertig + ' von ' + gesamt + ' gewandert' + (b.ordner ? ' · Ordner „' + b.ordner + '“' : ''))),
+        cov, h('span', { class: 'fu-tx' }, h('span', { class: 'fu-name' }, b.name), h('span', { class: 'fu-sub' }, fertig + ' von ' + gesamt + ' gewandert' + (!ordnerAlle.length && b.ordner ? ' · Ordner „' + b.ordner + '“' : ''))),
         h('span', { class: 'fu-r', html: Buecher.ring(fertig, gesamt) }), h('span', { class: 'fu-chev', 'aria-hidden': 'true' }));
       const sec = h('section', { class: 'fu-book' + (open ? ' open' : ''), 'data-id': b.id }, head);
       if (open) {
@@ -742,12 +811,40 @@ Views['/fuehrer'] = async root => {
           U.karte.has(b.id) ? buchKarte(b) : null,
           UI.list(touren.map(bt => row(b, bt)))));
       }
-      list.append(sec);
+      return sec;
+    };
+    if (!ordnerAlle.length) { v.forEach(e => list.append(buchSektion(e))); return; }      // ohne Ordner: wie bisher eine flache Liste
+    /* 2.46.0: Ordner wie in Meine Touren – Ordner alphabetisch (auch leere), danach „Ohne Ordner“. Bei Suche oder Filter nur Ordner mit Treffern, und die bleiben offen (nichts Gefundenes steckt in einem zugeklappten Ordner);
+       ein Zuklappen dort gilt nur, solange Suche und Filter gleich bleiben, und wird nicht gemerkt. */
+    const gefiltert = suche || U.filter !== 'alle', alleGr = FuehrerOrdner.gruppen(ordnerAlle, buecher.map(b => ({ buch: b })));
+    FuehrerOrdner.gruppen(ordnerAlle, v).forEach((g, i) => {
+      const n = alleGr[i].eintraege.length, treffer = g.eintraege.length;
+      if (gefiltert && !treffer) return;
+      if (g.name === null && !treffer) return;
+      const k = FuehrerOrdner.zuSchluessel(g.name), label = g.name === null ? FuehrerOrdner.OHNE : g.name, z = FuehrerOrdner.zaehler(n, treffer, suche), id = 'fu-oc-' + (i + 1);
+      const zu = () => (gefiltert ? U.ordnerZu.has(k) : zuSet.has(k));
+      const sec = h('div', { class: 'fu-ordner', 'data-ordner': g.name || '' }), inhalt = h('div', { class: 'fu-oc', id });
+      const zeige = () => { const auf = !zu(); kb.setAttribute('aria-expanded', String(auf)); inhalt.hidden = !auf; sec.classList.toggle('zu', !auf); };
+      const kb = h('button', { class: 'fu-ot', 'data-a': 'toggle', 'aria-controls': id, onclick: async () => {
+        const set = gefiltert ? U.ordnerZu : zuSet;
+        if (set.has(k)) set.delete(k); else set.add(k);
+        zeige();
+        if (!gefiltert) { try { await DB.kvSet('guideFolderZu', [...zuSet]); } catch (e) { /* Zustand geht nur verloren */ } }
+      } }, h('span', { class: 'fu-pfeil', 'aria-hidden': 'true', html: Ico.svg('next', 18) }), h('span', { 'aria-hidden': 'true', html: Ico.svg('folder', 20) }), h('b', null, label), h('span', { class: 'fu-anz muted' }, suche ? z.text : String(z.zahl)));
+      kb.setAttribute('aria-label', label + ', ' + z.text);
+      sec.append(h('div', { class: 'fu-oh' }, kb,
+        g.name ? h('button', { class: 'ico', 'data-a': 'ren-ordner', 'aria-label': 'Ordner „' + g.name + '“ umbenennen', title: 'Umbenennen', html: Ico.svg('pencil'), onclick: async () => { if (await Buecher.ordnerUmbenennen(g.name)) ordnerNeu(); } }) : null,
+        g.name ? h('button', { class: 'ico', 'data-a': 'del-ordner', 'aria-label': 'Ordner „' + g.name + '“ löschen', title: 'Löschen', html: Ico.svg('trash'), onclick: async () => { if (await Buecher.ordnerLoeschen(g.name)) ordnerNeu(); } }) : null), inhalt);
+      if (!n) inhalt.append(h('p', { class: 'muted small fu-oleer' }, 'Leer. Lege Bücher hierher mit „Aktionen … → In Ordner verschieben …“.'));
+      g.eintraege.forEach(e => inhalt.append(buchSektion(e)));
+      zeige(); list.append(sec);
     });
   }
   function verwalten(b) {
     UI.menu(b.name, [
       ['pencil', 'Umbenennen …', async () => { const n = await askText('Name des Buchs', 'Name', b.name, 'Speichern'); if (n && n.trim()) { await Buecher.umbenenne(b.id, n.trim()); await reload(); } }, null, 'fu-m-ren'],
+      ['folder', 'In Ordner verschieben …', async () => { if (await Buecher.ordnerWaehle(b)) ordnerNeu(); }, 'Ordner sind wie in Meine Touren; ein Buch liegt in höchstens einem Ordner.', 'fu-m-ordner'],
+      b.ordner ? ['close', 'Aus Ordner entfernen', async () => { if (await Buecher.ordnerVerschiebe([b.id], null)) ordnerNeu(); }, null, 'fu-m-unordner'] : null,
       ['photo', b.cover ? 'Titelbild ändern …' : 'Titelbild wählen …', () => Buecher.waehleCover(b, reload), 'Du wählst das Bild selbst aus deiner Galerie oder aus einer Datei.', 'fu-m-cov'],
       b.cover ? ['trash', 'Titelbild entfernen', async () => { await Buecher.setzeCover(b.id, null); await reload(); }, null, 'fu-m-covdel'] : null,
       ['plus', 'GPX-Dateien hinzufügen …', () => Buecher.anlegen(b.id, reload), null, 'fu-m-add'],

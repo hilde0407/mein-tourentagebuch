@@ -2609,6 +2609,57 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     const m = D.zusammen({ id: 'k', name: 'x' }, { id: 'd', name: 'x', folder: 'Alpen' }, {});
     ok(m.folder === 'Alpen' && D.zusammen({ id: 'k', folder: 'A' }, { id: 'd', folder: 'B' }, {}).folder === 'A', 'Zusammenführen behält den Ordner (der bleibenden Tour zuerst)');
     ok(D.gruppen([{ id: 'p1', name: 'X', status: 'planned', timed: false, start: 1, dist: 4000, bbox: [47, 11, 47.03, 11.02], created: 1, folder: 'A' }, { id: 'p2', name: 'Y', status: 'planned', timed: false, start: 1, dist: 4000, bbox: [47, 11, 47.03, 11.02], created: 2, folder: 'B' }], {}).length === 1, 'Ordner und Namen ändern die Doppelt-Erkennung nicht'); }
+  // 2.46.0: Ordner für Wanderführer-Bücher (calc-fuehrer-ordner.js) und Austausch mit Meine Touren (Datei: je Buch „ordner“, optional „ordnerListe“)
+  { const FO = require(W + 'calc-fuehrer-ordner.js'), FD = require(W + 'calc-fuehrer-datei.js'), FuL = require(W + 'calc-fuehrer.js');
+    ok(FO.schluessel('  ALPEN   Touren ') === 'alpen touren' && FO.OHNE === 'Ohne Ordner', 'Ordnername-Schlüssel: ohne Groß-/Kleinschreibung und doppelte Leerzeichen (wie _key in Meine Touren)');
+    ok(FO.lesName('  Alpen   Touren ') === 'Alpen Touren' && FO.lesName('ohne  ORDNER') === '' && FO.lesName('   ') === '' && FO.lesName(5) === '' && FO.lesName('x'.repeat(80)).length === 60, 'Name aus Datei: bereinigt, „Ohne Ordner“ und Leeres fallen weg, höchstens 60 Zeichen');
+    ok(FO.lesListe(['Zebra', 'zebra ', 'Alpen', '', 'Ohne Ordner', 7, null]).join() === 'Zebra,Alpen' && FO.lesListe('kaputt').length === 0 && FO.lesListe(undefined).length === 0, 'Liste aus Datei: Doppelte (erste Schreibweise), Ungültiges fällt weg');
+    ok(FO.alle(['Zebra', 'alpen'], [{ ordner: ' Alpen ' }, { ordner: 'Harz' }, {}, { ordner: 'ZEBRA' }]).join() === 'alpen,Harz,Zebra', 'alle: Liste und Ordner der Bücher, ohne Doppelte, alphabetisch: ' + FO.alle(['Zebra', 'alpen'], [{ ordner: ' Alpen ' }]));
+    ok(FO.alle(['Ordner 10', 'Ordner 2', 'ordner 1']).join() === 'ordner 1,Ordner 2,Ordner 10', 'natürliche Sortierung (2 vor 10)');
+    ok(FO.alle(null, [{ ordner: 'Nur am Buch' }]).join() === 'Nur am Buch' && FO.alle(undefined, undefined).length === 0, 'Ordner nur am Buch (Datei ohne Liste) bleibt sichtbar');
+    const bs = [{ id: 'a', ordner: 'Kanaren' }, { id: 'b' }, { id: 'c', ordner: 'kanaren ' }, { id: 'd', ordner: 'Harz' }, { id: 'e', ordner: 'Verschwunden' }];
+    const g = FO.gruppen(['Harz', 'Kanaren', 'Leer'], bs.map(b => ({ buch: b })));
+    ok(g.map(x => x.name).join('|') === 'Harz|Kanaren|Leer|' && g[1].eintraege.map(e => e.buch.id).join() === 'a,c' && g[2].eintraege.length === 0 && g[3].name === null && g[3].eintraege.map(e => e.buch.id).join() === 'b,e', 'Gruppen: Ordner, leerer Ordner, „Ohne Ordner“ zuletzt; Reihenfolge bleibt');
+    ok(FO.hat({ ordner: ' KANAREN' }, 'Kanaren') && !FO.hat({}, 'Kanaren') && !FO.hat({ ordner: 'Harz' }, 'Kanaren'), 'hat: Buch liegt im Ordner');
+    ok(FO.zuSchluessel(null) === '\u0001' && FO.zuSchluessel(' Alpen ') === 'alpen' && FO.zuListe(['a', 3, null, 'b']).join() === 'a,b' && FO.zuListe(null).length === 0, 'Schlüssel für „zugeklappt“');
+    ok(FO.zaehler(5, 2, true).text === '2 Treffer' && FO.zaehler(5, 2, false).text === '5 Bücher' && FO.zaehler(1, 1, false).text === '1 Buch' && FO.zaehler(5, 2, false).zahl === 5, 'Zähler am Kopf: Treffer bei Suche, sonst Bücher');
+    ok(FO.pruefeOrdner('alpen', ['Alpen']).fehler && FO.pruefeOrdner('ALPEN', ['Alpen'], 'Alpen').name === 'ALPEN' && FO.pruefeOrdner('Ohne  Ordner', []).fehler && FO.pruefeOrdner('x'.repeat(61), []).fehler, 'Namen prüfen wie bei geplanten Touren');
+    ok(FO.umbenannt(['Z', 'A'], 'a', 'Mitte').join() === 'Mitte,Z' && FO.entfernt(['Z', 'A'], 'z').join() === 'A' && FO.vereinige(['Berge'], ['berge', 'Zusatz', 4]).join() === 'Berge,Zusatz', 'umbenennen, entfernen, Sicherungslisten vereinigen');
+    const bk = new Map(); ok(FO.kanon('KANAREN ', bk) === 'KANAREN' && FO.kanon(' kanaren', bk) === 'KANAREN' && FO.kanon('Ohne Ordner', bk) === '', 'kanon: die erste Schreibweise gilt');
+    // Datei: Export schreibt „ordner“ je Buch und „ordnerListe“ (auch leere Ordner); ohne Ordner kein Feld (Datei bleibt wie vor 2.46.0)
+    const linie = (la, lo, k) => Array.from({ length: 12 }, (_, i) => ({ lat: la + i * 0.001 * k, lon: lo + i * 0.0012, ele: 500 + i * 10 }));
+    const meta = (id, ord, title, km) => ({ id, ord, title, km, up: 100, la: 47, lo: 11, bb: [47, 11, 47.1, 11.1], n: 12, f: title + '.gpx' });
+    const lokal = [{ id: 'bA', name: 'Rother Karwendel', created: 1, next: 2, cover: 0, ordner: ' Alpen ', touren: [meta('t0', 0, 'Soiernhaus', 12.3), meta('t1', 1, 'Pleisenspitze', 15)] }, { id: 'bB', name: 'Ohne', created: 2, next: 1, cover: 0, touren: [meta('t0', 0, 'Eine', 5)] }];
+    const pts = { bA: { t0: FuL.packe(linie(47.4, 11.3, 1)), t1: FuL.packe(linie(47.3, 11.4, 2)) }, bB: { t0: FuL.packe(linie(47.6, 11.6, 1)) } };
+    const ex = FD.exportiere(lokal, pts, {}, null, { now: 1, ordnerListe: ['Alpen', 'Leer', 'leer', 'Ohne Ordner'] });
+    ok(ex.version === 1 && ex.buecher[0].ordner === 'Alpen' && !('ordner' in ex.buecher[1]) && ex.ordnerListe.join() === 'Alpen,Leer', 'Export: Version bleibt 1, ordner je Buch, ordnerListe mit leerem Ordner');
+    ok(!('ordnerListe' in FD.exportiere(lokal, pts, {}, null, { now: 1 })) && !('ordnerListe' in FD.exportiere(lokal, pts, {}, null, { now: 1, ordnerListe: [] })), 'Export ohne Ordner: kein Feld ordnerListe');
+    const d = FD.lies(JSON.stringify(ex));
+    ok(d.ordnerListe.join() === 'Alpen,Leer' && d.buecher[0].ordner === 'Alpen' && d.buecher[1].ordner === null, 'Lesen: Ordner und Liste kommen an');
+    // ältere Datei (ohne Ordnerfelder), kaputte Felder und Datei aus Meine Touren (Buchfeld „ordner“, andere Schreibweise)
+    const alt = JSON.parse(JSON.stringify(ex)); delete alt.ordnerListe; delete alt.buecher[0].ordner;
+    const dalt = FD.lies(alt); ok(dalt.ordnerListe.length === 0 && dalt.buecher[0].ordner === null && dalt.buecher.length === 2, 'Datei ohne Ordnerfelder (ältere Version) wird gelesen');
+    const kaputt = JSON.parse(JSON.stringify(ex)); kaputt.ordnerListe = 'x'; kaputt.buecher[0].ordner = { a: 1 }; kaputt.buecher[1].ordner = 'Ohne Ordner';
+    const dk = FD.lies(kaputt); ok(dk.ordnerListe.length === 0 && dk.buecher[0].ordner === null && dk.buecher[1].ordner === null, 'kaputte oder reservierte Ordnerfelder fallen weg, nichts bricht');
+    let idZ = 0;
+    const plan = (datei, lok, opts) => FD.plane(lok, FD.lies(datei), {}, () => 'neu' + (++idZ), Object.assign({ lokalPts: pts, standard: 'skip' }, opts || {}));
+    // Import in ein leeres Gerät: Ordner am Buch und leere Ordner aus der Liste kommen mit
+    const p1 = plan(ex, []);
+    ok(p1.neu.find(x => x.buch.id === 'bA').buch.ordner === 'Alpen' && !('ordner' in p1.neu.find(x => x.buch.id === 'bB').buch) && p1.ordnerNeu.join() === 'Alpen,Leer', 'Import: Ordner am Buch, ordnerNeu nennt auch den leeren Ordner: ' + p1.ordnerNeu);
+    ok(/2 neue Ordner/.test(FD.zusammenfassung(p1)) && !/Ordner/.test(FD.zusammenfassung(plan(alt, []))), 'Zusammenfassung nennt neue Ordner nur, wenn es welche gibt');
+    // Import in ein Gerät mit Ordner in anderer Schreibweise: die hiesige Schreibweise gilt, nichts doppelt
+    const mt = { format: FD.FORMAT, version: 1, buecher: [{ name: 'Neu aus MT', touren: ex.buecher[1].touren, ordner: 'ALPEN  ' }, { name: 'Noch eins', touren: ex.buecher[0].touren, ordner: 'Neuer  Ordner' }, { name: 'Drittes', touren: ex.buecher[1].touren.slice(0, 1).map(t => Object.assign({}, t, { title: 'Anders', km: 9 })), ordner: 'neuer ordner' }] };
+    const p2 = plan(mt, [{ id: 'x1', name: 'Hier', created: 1, next: 0, cover: 0, ordner: 'Alpen', touren: [] }], { ordnerListe: ['Alpen', 'Leer'] });
+    ok(p2.neu.map(x => x.buch.ordner).join() === 'Alpen,Neuer Ordner,Neuer Ordner' && p2.ordnerNeu.length === 0, 'Datei aus Meine Touren: Schreibweise „Alpen“ bleibt, „Neuer Ordner“ einheitlich: ' + p2.neu.map(x => x.buch.ordner));
+    // vorhandenes Buch: Ordner wird nur ergänzt, nie überschrieben
+    const mt2 = { format: FD.FORMAT, version: 1, buecher: [{ id: 'bA', name: 'Rother Karwendel', touren: ex.buecher[0].touren, ordner: 'Anderer' }, { id: 'bB', name: 'Ohne', touren: ex.buecher[1].touren, ordner: 'ALPEN' }] };
+    const p3 = plan(mt2, lokal, { dub: { 0: 'merge', 1: 'merge' } });
+    ok(p3.ergaenzen.length === 1 && p3.ergaenzen[0].id === 'bB' && p3.ergaenzen[0].ordner === 'Alpen' && !p3.ergaenzen.some(e => e.id === 'bA'), 'vorhandenes Buch mit Ordner bleibt; ohne Ordner bekommt den der Datei (hiesige Schreibweise): ' + JSON.stringify(p3.ergaenzen.map(e => [e.id, e.ordner])));
+    // Überspringen: Ordner des übersprungenen Buchs werden nicht angelegt, die Liste der Datei schon
+    const p4 = plan(ex, lokal, { ordnerListe: [] });
+    ok(p4.buecher.uebersprungen === 2 && p4.ordnerNeu.join() === 'Leer' && p4.neu.length === 0, 'übersprungene Bücher ändern nichts, leere Ordner der Liste kommen: ' + p4.ordnerNeu);
+    ok(plan(ex, []).ordnerNeu.length === 2 && plan(ex, lokal, { ordnerListe: ['alpen', 'LEER'] }).ordnerNeu.length === 0, 'bekannte Ordner (andere Schreibweise) werden nicht noch einmal angelegt');
+  }
   // 2.27.0: Tournamen an den Wanderführer angleichen (calc-namen.js)
   { const N = require(W + 'calc-namen.js'), D = require(W + 'calc-doppelt.js');
     const bb = [{ id: 'b1', name: 'Buch A', touren: [{ id: 't0', title: 'Tour 1 · Roque' }, { id: 't1', title: 'Tour 2 · Barranco' }, { id: 't2', title: 'x'.repeat(121) }, { id: 't3', title: '  Tour 4 ·   Gipfel ' }] }, { id: 'b2', name: 'Buch B', touren: [{ id: 'u0', title: 'Gleiche Strecke anders' }] }];

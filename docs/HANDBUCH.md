@@ -602,6 +602,18 @@ Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und eine
 
 ![Aktionen eines Buches](handbuch/bilder/fuehrer-verwalten.png)
 
+### Bücher in Ordnern (ab 2.46.0)
+
+Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig: Solange du keinen angelegt hast, bleibt die Liste so flach wie bisher.
+
+* **Neuer Ordner …** (unter dem Suchfeld) legt einen Ordner an; Enter bestätigt. Namen gelten ohne Rücksicht auf Groß- und Kleinschreibung und doppelte Leerzeichen als gleich („Alpen“ und „alpen “ sind derselbe Ordner); „Ohne Ordner“ ist als Name nicht erlaubt.
+* **Aktionen … → In Ordner verschieben …** legt ein Buch in einen Ordner (auch über **Neuer Ordner …**); **Aus Ordner entfernen** nimmt es wieder heraus. Ein Buch liegt in höchstens einem Ordner; Bücher ohne Ordner stehen zuletzt unter **Ohne Ordner**.
+* Am Ordnerkopf stehen die Zahl der Bücher, ein **Stift** (umbenennen; die Bücher folgen) und ein **Papierkorb** (löschen). Löschen fragt nach und löscht nie ein Buch: Die Bücher kommen zurück nach „Ohne Ordner“. Ein leerer Ordner bleibt bestehen, bis du ihn löschst.
+* Ein Tipp auf den Ordnerkopf **klappt** den Ordner zu (Pfeil ›) oder auf (Pfeil ⌄); mit der Tastatur geht es mit Enter oder Leertaste. Die App merkt sich den Zustand je Gerät; neue Ordner sind aufgeklappt.
+* **Suche und Filter** zeigen nur Ordner, in denen es Treffer gibt, und lassen sie aufgeklappt – ein Treffer steckt nie in einem zugeklappten Ordner. Am Kopf steht bei der Suche die Trefferzahl („2 Treffer“). Klappst du einen Ordner während der Suche zu, gilt das nur, bis du Suche oder Filter änderst; gemerkt wird es nicht.
+
+**Austausch mit Meine Touren:** **Wanderführer exportieren** nimmt die Ordner mit (welches Buch in welchem Ordner liegt und die Liste aller Ordner, auch der leeren); **Wanderführer importieren** und **Aus Meine Touren holen** legen Ordner und Zuordnung an. Wie immer wird nichts überschrieben: Ein Buch, das schon in einem Ordner liegt, bleibt dort; ein vorhandenes Buch ohne Ordner bekommt den der Datei; heißt der Ordner der Datei anders geschrieben („BERGE“ statt „Berge“), gilt deine Schreibweise. Dateien aus älteren Versionen ohne Ordner lassen sich weiter importieren. In der Sicherung (**.mtl**) steht die Ordnerliste ebenfalls. Die Ordner der Seite **Planen** sind davon getrennt.
+
 ### Wann gilt eine Buchtour als gewandert?
 
 Wenn eine deiner Touren (nicht geplant, nicht ausgeblendet) der Buchstrecke folgt:

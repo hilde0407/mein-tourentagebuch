@@ -7,7 +7,7 @@
    Ältere Sicherungen ohne diese Angaben laden unverändert. */
 const Backup = {
   /** Nicht in die Sicherung: Zugangsdaten (auch die Sitzung bei „Meine Touren“, kv „mt“) und Zwischenspeicher. */
-  SKIP: ['komoot', 'strava', 'zepp', 'mt', 'smb', 'webdav', 'heroMap', 'tilebg', 'lastBackup', 'backupSnooze', 'calcVer', 'calcNote', 'posVer', 'skiVer', 'abgleich', 'guideMatch', 'mtOffen', 'recRoute', 'autoBackupDay', 'dupBasis', 'dupSpaeter', 'importSkip', 'folderZu', 'mtFotoAuto', 'mtAbgleichLog'],
+  SKIP: ['komoot', 'strava', 'zepp', 'mt', 'smb', 'webdav', 'heroMap', 'tilebg', 'lastBackup', 'backupSnooze', 'calcVer', 'calcNote', 'posVer', 'skiVer', 'abgleich', 'guideMatch', 'mtOffen', 'recRoute', 'autoBackupDay', 'dupBasis', 'dupSpaeter', 'importSkip', 'folderZu', 'guideFolderZu', 'mtFotoAuto', 'mtAbgleichLog'],
   /** Diese Einträge werden beim Einspielen zurückgeholt, wenn es sie auf dem Gerät noch nicht gibt (Planung und Notizen einer Tour: die Sicherung gilt). */
   RESTORE_KEYS: ['goals', 'goals2', 'comments', 'places', 'tripHidden', 'tripNames', 'tripPeriod', 'tripRegion', 'tripSet', 'dupIgnore'],
   RESTORE_PREFIX: ['plan:', 'pn:'],
@@ -84,6 +84,9 @@ const Backup = {
         } else if (e.k === 'folders') {      // 2.25.0: Ordner geplanter Touren: Listen vereinigen (die Zugehörigkeit steht an der Tour, Feld „folder“)
           const alt = (await DB.kvGet('folders', [])) || [], neu = OrdnerCalc.vereinige(alt, e.v);
           if (JSON.stringify(neu) !== JSON.stringify(alt)) { await DB.kvSet('folders', neu); n++; }
+        } else if (e.k === 'guideFolders') {      // 2.46.0: Ordner der Wanderführer-Bücher: Listen vereinigen (die Zugehörigkeit steht am Buch, Feld „ordner“)
+          const alt = (await DB.kvGet('guideFolders', [])) || [], neu = FuehrerOrdner.vereinige(alt, e.v);
+          if (JSON.stringify(neu) !== JSON.stringify(alt)) { await DB.kvSet('guideFolders', neu); n++; }
         } else if (e.k === 'goals' || e.k === 'goals2') {
           if (await Goals.mergeFrom(e.k, e.v)) n++;
         } else if (e.k === 'guides') { if (await Buecher.mergeFrom(e.v)) n++; }      // 2.4.0: Wanderführer: neue Bücher kommen dazu, vorhandene bleiben

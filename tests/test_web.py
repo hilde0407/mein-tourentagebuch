@@ -3499,12 +3499,13 @@ def fuehrer_2130(pg):
 
 FZ_LIN = """(i, dx) => Array.from({ length: 30 }, (_, k) => ({ lat: 28.30 + i * 0.05 + k * 0.0009 + (dx || 0), lon: -15.70 + i * 0.03 + k * 0.0011, ele: 500 + k * 8 }))"""
 
-def fz_datei(pg, buecher):
-    """Wanderführer-Datei (Format tourentagebuch-wanderfuehrer v1) als „gewählte Datei“ bereitstellen. buecher: [{id, name, idx: [Nummern der Buchtouren], ordner?}]."""
-    pg.evaluate("""async ([bs, lin]) => { const L = eval(lin);
+def fz_datei(pg, buecher, ordnerliste=None):
+    """Wanderführer-Datei (Format tourentagebuch-wanderfuehrer v1) als „gewählte Datei“ bereitstellen. buecher: [{id, name, idx: [Nummern der Buchtouren], ordner?}]; ordnerliste (2.46.0): Feld „ordnerListe“ der Datei, optional."""
+    pg.evaluate("""async ([bs, lin, ol]) => { const L = eval(lin);
       const d = { format: 'tourentagebuch-wanderfuehrer', version: 1, app: 'Meine Touren 3.70.0', buecher: bs.map(b => Object.assign({ id: b.id, name: b.name },
         b.ordner ? { ordner: b.ordner } : {}, { touren: b.idx.map((i, k) => ({ id: 't' + k, ord: k, title: 'Fantasietour ' + String(i).padStart(2, '0'), km: 4 + i, up: 100, f: '', pts: Fuehrer.packe(L(i)) })) })) };
-      window.__pick = [{ name: 'fuehrer.json', url: URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' })) }]; }""", [buecher, FZ_LIN])
+      if (ol) d.ordnerListe = ol;
+      window.__pick = [{ name: 'fuehrer.json', url: URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' })) }]; }""", [buecher, FZ_LIN, ordnerliste])
 
 def fuehrer_2380(pg):
     """2.38.0: Karte gewandert/offen je Buch: Zähler, Legende, „n ohne Position“, Tippen auf Punkte, 390 px, hell und dunkel."""
@@ -3717,7 +3718,7 @@ def fuehrer_2300(pg):
         b = buecher(); assert len(b) == 1 and b[0]["id"] == "fzbuch002" and b[0]["n"] == 10 and b[0]["cover"] == 1 and b[0]["ordner"] == "Wandern", b
         assert pg.evaluate("DB.kvGet('guidecover:fzbuch002', null)") == cover, "Titelbild des aufgegangenen Buchs übernommen, weil das Ziel keins hatte"
         go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_function("document.querySelector('.fu-book .fu-sub').textContent.includes('2 von 10 gewandert')")
-        assert "Ordner „Wandern“" in pg.inner_text(".fu-sub") and pg.locator("#fu-dp-text").count() == 0, "kein Hinweis mehr"
+        assert pg.locator(".fu-ordner[data-ordner='Wandern'] .fu-book").count() == 1 and pg.locator("#fu-dp-text").count() == 0, "kein Hinweis mehr; das Buch liegt im Ordner „Wandern“ (seit 2.46.0 als Ordner gezeigt, nicht mehr in der Zeile)"
         leise(); pg.wait_for_function("() => !document.querySelector('#toast.on')")
         bad += ["Nach dem Zusammenführen: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
         return bad
@@ -6826,6 +6827,171 @@ def zentriert_2350(pg, alle=None, shots=None):
     return bad
 
 
+def fuehrer_ordner_2460(pg):
+    """2.46.0: Wanderführer-Seite gruppiert die Bücher in Ordnern wie Meine Touren (eigener Browser-Kontext, eigene Daten).
+    Anlegen (Enter, Fehler), Bücher verschieben („Neuer Ordner …“, „Aus Ordner entfernen“), Umbenennen (Bücher folgen), Löschen (Bücher bleiben), Klappen per Tippen und Tastatur (Enter, Leertaste),
+    Zustand nach Neustart, Suche mit Trefferzahl (Treffer nie in zugeklappten Ordnern), Austausch: Export mit Ordnern inkl. leerer Ordner, Import derselben Datei, Datei ohne Ordnerfeld,
+    Datei aus Meine Touren (nur „ordner“ je Buch, andere Schreibweise); Seite Planen und ihre Ordner bleiben unberührt. Hell und dunkel, 360–430 px, 130 %. Gibt Layoutfehler zurück."""
+    import json as _json
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
+    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); sync_fertig(); p.wait_for_timeout(150)
+    sheet_ok = lambda: p.wait_for_selector(".sheet input[type=text]")
+    fo = lambda n: p.locator(f".fu-ordner[data-ordner='{n}']")
+    namen = lambda: p.evaluate("[...document.querySelectorAll('.fu-ordner')].map(e => e.dataset.ordner)")
+    anz = lambda n: fo(n).locator(".fu-anz").inner_text()
+    buecher = lambda: p.evaluate("Buecher.liste().then(l => Object.fromEntries(l.map(b => [b.id, b.ordner || null])))")
+    zu_kv = lambda: p.evaluate("DB.kvGet('guideFolderZu', [])")
+    def buch_menue(bid, zeile):
+        if p.locator(f".fu-book[data-id='{bid}'] .fu-body").count() == 0: p.click(f".fu-book[data-id='{bid}'] .fu-head"); p.wait_for_selector(f".fu-book[data-id='{bid}'] .fu-body")
+        p.click(f".fu-book[data-id='{bid}'] [data-a=manage]"); p.wait_for_selector(".sheet " + zeile); p.click(".sheet " + zeile)
+    def verschiebe(bid, ziel_id=None, neu=None):
+        leise(); buch_menue(bid, "#fu-m-ordner"); p.wait_for_selector(".sheet[aria-label='In Ordner verschieben']")
+        if neu is None: p.click(f".sheet #{ziel_id}")
+        else: p.click(".sheet #fu-ziel-neu"); sheet_ok(); p.fill(".sheet input", neu); p.press(".sheet input", "Enter")
+        p.wait_for_selector(".sheet", state="detached")
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+        p.evaluate("""async lin => { const L = eval(lin), m = i => { const q = L(i); return { id: 't' + i, ord: i, title: 'Ordnertour ' + String(i).padStart(2, '0'), km: 4 + i, up: 100, la: q[0].lat, lo: q[0].lon, bb: Fuehrer.umrandung(q), n: q.length, f: '' }; };
+          const defs = [['gobuch001', 'Rother Gran Canaria', [0, 1, 2]], ['gobuch002', 'Allgäu', [6, 7]], ['gobuch003', 'Pyrenäen', [10, 11]], ['gobuch004', 'Harz', [20]]];
+          for (const [id, , idx] of defs) await DB.kvSet('guidepts:' + id, Object.fromEntries(idx.map(i => ['t' + i, Fuehrer.packe(L(i))])));
+          await Buecher.aendere(l => { defs.forEach(([id, name, idx], k) => l.push({ id, name, created: k + 1, next: 30, cover: 0, touren: idx.map(m) })); return l; });
+          await DB.kvSet('guideFolders', []); await DB.kvSet('guideFolderZu', []); await DB.kvSet('folders', []); await DB.kvSet('folderZu', []); }""", FZ_LIN)
+        # 1. Ohne Ordner: flache Liste wie bisher, „Neuer Ordner …“ ist da
+        geh("#/fuehrer", "#fu-list .fu-book")
+        assert p.locator(".fu-ordner").count() == 0 and p.locator(".fu-book").count() == 4 and p.is_visible("#fu-ordner-neu"), "ohne Ordner: flache Liste"
+        # 2. Ordner anlegen (Enter), Fehler
+        leise(); p.click("#fu-ordner-neu"); sheet_ok(); p.fill(".sheet input", "  Alpen  "); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached")
+        assert toast_text(p, "gespeichert") == "Ordner „Alpen“ gespeichert"
+        p.wait_for_selector(".fu-ordner"); assert namen() == ["Alpen", ""], namen()
+        assert anz("Alpen") == "0" and "Leer." in fo("Alpen").inner_text() and anz("") == "4" and p.locator(".fu-book").count() == 4, "leerer Ordner, vier Bücher ohne Ordner"
+        assert p.evaluate("DB.kvGet('guideFolders', [])") == ["Alpen"], "leerer Ordner liegt in der Liste (kv guideFolders)"
+        for wert, rx in (("alpen", "^Ordner anlegen nicht möglich: Einen Ordner „alpen“ gibt es schon$"), ("   ", "^Ordner anlegen nicht möglich: Der Name ist leer$"), ("Ohne  Ordner", "ist kein Ordnername")):
+            leise(); p.click("#fu-ordner-neu"); sheet_ok(); p.fill(".sheet input", wert); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached"); toast_text(p, rx)
+        assert namen() == ["Alpen", ""] and p.evaluate("DB.kvGet('folders', [])") == [], "Planen-Ordner bleiben unberührt"
+        # 3. Verschieben: in vorhandenen Ordner, mit „Neuer Ordner …“; „Aus Ordner entfernen“ nur, wenn das Buch in einem Ordner liegt
+        verschiebe("gobuch002", "fu-ziel-0"); toast_text(p, "^„Allgäu“ in „Alpen“ verschoben$"); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Alpen'] .fu-anz\").textContent === '1'")
+        verschiebe("gobuch001", neu="Kanaren"); toast_text(p, "^„Rother Gran Canaria“ in „Kanaren“ verschoben$"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 3")
+        verschiebe("gobuch003", "fu-ziel-0"); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Alpen'] .fu-anz\").textContent === '2'")
+        assert namen() == ["Alpen", "Kanaren", ""] and (anz("Alpen"), anz("Kanaren"), anz("")) == ("2", "1", "1"), namen()
+        assert buecher() == {"gobuch001": "Kanaren", "gobuch002": "Alpen", "gobuch003": "Alpen", "gobuch004": None}, buecher()
+        assert p.locator(".fu-ordner[data-ordner='Alpen'] .fu-book").count() == 2 and p.locator(".fu-ordner[data-ordner=''] .fu-book[data-id='gobuch004']").count() == 1
+        p.click(".fu-book[data-id='gobuch004'] [data-a=manage]") if p.locator(".fu-book[data-id='gobuch004'] .fu-body").count() else (p.click(".fu-book[data-id='gobuch004'] .fu-head"), p.click(".fu-book[data-id='gobuch004'] [data-a=manage]"))
+        p.wait_for_selector(".sheet #fu-m-ordner"); assert p.locator(".sheet #fu-m-unordner").count() == 0, "Buch ohne Ordner: kein „Aus Ordner entfernen“"; zu(p)
+        # Bedienung: Ordnerzeile des Blatts (aktueller Ordner gekennzeichnet)
+        buch_menue("gobuch002", "#fu-m-ordner"); assert "Hier liegt das Buch" in p.inner_text(".sheet #fu-ziel-0") and p.locator(".sheet #fu-ziel-neu").count() == 1; zu(p)
+        # 4. Klappen per Tippen und Tastatur; Zustand merken
+        kopf = fo("Alpen").locator(".fu-ot")
+        assert kopf.get_attribute("aria-expanded") == "true" and kopf.get_attribute("aria-controls") == "fu-oc-1" and p.locator("#fu-oc-1").is_visible(), "Standard: aufgeklappt"
+        kopf.tap(); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Alpen'] .fu-ot\").getAttribute('aria-expanded') === 'false'")
+        assert p.locator("#fu-oc-1").is_hidden() and p.locator("#fu-oc-1 .fu-book").count() == 2, "zu: Bücher bleiben im Dokument, sind aber verborgen"
+        pfeil = lambda gedreht: p.wait_for_function("g => { const t = getComputedStyle(document.querySelector('.fu-pfeil')).transform, ruhig = t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)'; return g ? !ruhig && !document.getAnimations().length : ruhig; }", arg=gedreht, timeout=5000)
+        pfeil(False)      # zu: Pfeil › (nicht gedreht)
+        p.wait_for_function("() => DB.kvGet('guideFolderZu', []).then(l => l.includes('alpen'))"); assert zu_kv() == ["alpen"]
+        kopf.focus(); p.keyboard.press("Enter"); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Alpen'] .fu-ot\").getAttribute('aria-expanded') === 'true'")
+        pfeil(True)      # auf: Pfeil ⌄ (gedreht)
+        p.keyboard.press("Space"); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Alpen'] .fu-ot\").getAttribute('aria-expanded') === 'false'")
+        assert p.evaluate("document.activeElement.className") == "fu-ot", "Fokus bleibt auf dem Kopf"
+        p.wait_for_function("() => DB.kvGet('guideFolderZu', []).then(l => l.includes('alpen'))")
+        assert fo("Kanaren").locator(".fu-ot").get_attribute("aria-expanded") == "true" and "Ohne Ordner" in fo("").inner_text(), "andere Ordner bleiben offen"
+        # Neustart (neu laden): Zustand bleibt
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p); geh("#/fuehrer", ".fu-ordner")
+        assert fo("Alpen").locator(".fu-ot").get_attribute("aria-expanded") == "false" and p.locator("#fu-oc-1").is_hidden() and fo("Kanaren").locator(".fu-ot").get_attribute("aria-expanded") == "true", "Zustand nach Neustart"
+        assert namen() == ["Alpen", "Kanaren", ""] and (anz("Alpen"), anz("Kanaren"), anz("")) == ("2", "1", "1"), "Ordner und Zuordnung nach Neustart"
+        # 5. Suche: Treffer nie in zugeklapptem Ordner; Trefferzahl am Kopf; Zuklappen dort gilt nur vorübergehend
+        p.fill("#fu-q", "pyr"); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 1")
+        assert namen() == ["Alpen"] and fo("Alpen").locator(".fu-ot").get_attribute("aria-expanded") == "true" and p.locator("#fu-oc-1 .fu-book[data-id='gobuch003']").is_visible(), namen()
+        assert anz("Alpen") == "1 Treffer" and "1 Treffer" in fo("Alpen").locator(".fu-ot").get_attribute("aria-label"), anz("Alpen")
+        fo("Alpen").locator(".fu-ot").tap(); p.wait_for_function("() => document.querySelector('#fu-oc-1').hidden"); assert zu_kv() == ["alpen"], "bei der Suche zugeklappt: nicht gemerkt"
+        p.fill("#fu-q", "pyre"); p.wait_for_function("() => !document.querySelector('#fu-oc-1').hidden"); assert p.locator("#fu-oc-1 .fu-book[data-id='gobuch003']").is_visible(), "neue Suche: Ordner mit Treffern geht wieder auf"
+        p.fill("#fu-q", "harz"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 1 && document.querySelector('.fu-ordner').dataset.ordner === ''")
+        assert anz("") == "1 Treffer" and "Ohne Ordner" in fo("").inner_text(); p.fill("#fu-q", "ordnertour 10"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 1 && document.querySelector('.fu-ordner').dataset.ordner === 'Alpen'")
+        p.fill("#fu-q", "zzz"); p.wait_for_selector("#fu-leer"); assert p.locator(".fu-ordner").count() == 0, "keine Treffer: keine leeren Ordnerköpfe"
+        p.fill("#fu-q", ""); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 3")
+        assert fo("Alpen").locator(".fu-ot").get_attribute("aria-expanded") == "false" and anz("Alpen") == "2", "Suche beendet: gemerkter Zustand und Buchzahl"
+        # 6. Umbenennen: Bücher folgen, eingeklappt bleibt gemerkt; Fehler
+        p.click(".fu-ordner[data-ordner='Alpen'] [data-a=ren-ordner]"); sheet_ok(); assert p.input_value(".sheet input") == "Alpen"; p.fill(".sheet input", "kanaren"); leise(); p.press(".sheet input", "Enter"); toast_text(p, "^Ordner umbenennen nicht möglich: Einen Ordner „kanaren“ gibt es schon$"); zu(p)
+        leise(); p.click(".fu-ordner[data-ordner='Alpen'] [data-a=ren-ordner]"); sheet_ok(); p.fill(".sheet input", " Berge "); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached")
+        toast_text(p, "^Ordner „Berge“ gespeichert$"); p.wait_for_function("() => [...document.querySelectorAll('.fu-ordner')].map(e => e.dataset.ordner).join() === 'Berge,Kanaren,'")
+        assert (buecher()) == {"gobuch001": "Kanaren", "gobuch002": "Berge", "gobuch003": "Berge", "gobuch004": None} and fo("Berge").locator(".fu-ot").get_attribute("aria-expanded") == "false" and zu_kv() == ["berge"], (buecher(), zu_kv())
+        fo("Berge").locator(".fu-ot").tap()
+        # 7. Aus Ordner entfernen (keine Rückfrage); leerer Ordner bleibt
+        leise(); buch_menue("gobuch003", "#fu-m-unordner"); toast_text(p, "^„Pyrenäen“ aus dem Ordner entfernt$"); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Berge'] .fu-anz\").textContent === '1'")
+        assert anz("") == "2" and p.locator(".fu-ordner[data-ordner=''] .fu-book[data-id='gobuch003']").count() == 1
+        leise(); buch_menue("gobuch002", "#fu-m-unordner"); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Berge'] .fu-anz\").textContent === '0'")
+        assert "Leer." in fo("Berge").inner_text() and namen() == ["Berge", "Kanaren", ""], "leerer Ordner bleibt"
+        # 8. Ordner löschen: Rückfrage, Bücher bleiben
+        p.click(".fu-ordner[data-ordner='Kanaren'] [data-a=del-ordner]"); p.wait_for_selector(".sheet[aria-label='Ordner „Kanaren“ löschen?']")
+        assert "Das Buch darin bleibt erhalten und kommt zurück nach „Ohne Ordner“." in p.inner_text(".sheet"); p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached"); assert "Kanaren" in namen()
+        leise(); p.click(".fu-ordner[data-ordner='Kanaren'] [data-a=del-ordner]"); p.wait_for_selector(".sheet .btn.pri.danger"); p.click(".sheet .btn.pri.danger"); p.wait_for_selector(".sheet", state="detached"); toast_text(p, "^Ordner gelöscht$")
+        p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 2"); assert namen() == ["Berge", ""] and p.locator(".fu-book").count() == 4 and buecher()["gobuch001"] is None, "Bücher bleiben, Ordner weg"
+        # 9. Austausch: Export mit Ordnern, auch leeren; Import derselben Datei in ein leeres Gerät
+        verschiebe("gobuch003", "fu-ziel-0"); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Berge'] .fu-anz\").textContent === '1'")
+        leise(); p.click("#fu-ordner-neu"); sheet_ok(); p.fill(".sheet input", "Leerer Ordner"); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached"); toast_text(p, "Leerer Ordner")
+        p.evaluate("window.__saved = null"); p.click("#fu-export"); p.wait_for_selector("#fu-ex-go"); assert "auch leere" in p.inner_text("#fu-ex-ordner"); leise(); p.click("#fu-ex-go"); p.wait_for_function("window.__saved && window.__saved.name.endsWith('.json')")
+        d = _json.loads(p.evaluate("window.__saved.text"))
+        assert d["format"] == "tourentagebuch-wanderfuehrer" and d["version"] == 1 and d["ordnerListe"] == ["Berge", "Leerer Ordner"], (d["format"], d["version"], d.get("ordnerListe"))
+        assert {b["id"]: b.get("ordner") for b in d["buecher"]} == {"gobuch001": None, "gobuch002": None, "gobuch003": "Berge", "gobuch004": None}, [(b["id"], b.get("ordner")) for b in d["buecher"]]
+        datei = p.evaluate("window.__saved.text")
+        p.evaluate("""async t => { for (const b of await Buecher.liste()) await Buecher.entferne(b.id); await DB.kvSet('guideFolders', []); await DB.kvSet('guideFolderZu', []); window.__pick = [{ name: 'f.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }""", datei)
+        go_ = lambda: (leise(), p.click("#fu-import"), p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum"))
+        geh("#/fuehrer", ".fu-empty, #fu-add2, .empty"); go_(); assert "4 neue Bücher" in p.inner_text("#fu-im-sum") and "2 neue Ordner" in p.inner_text("#fu-im-sum"), p.inner_text("#fu-im-sum")
+        p.click("#fu-im-ok"); toast_text(p, "Importiert"); p.wait_for_selector(".fu-ordner")
+        assert namen() == ["Berge", "Leerer Ordner", ""] and (anz("Berge"), anz("Leerer Ordner"), anz("")) == ("1", "0", "3") and "Leer." in fo("Leerer Ordner").inner_text(), "Import: Ordner, Zuordnung und leerer Ordner"
+        assert p.locator(".fu-ordner[data-ordner='Berge'] .fu-book").count() == 1 and "Pyrenäen" in fo("Berge").inner_text()
+        # Dieselbe Datei noch einmal: nichts Neues, nichts doppelt, Ordner bleiben
+        p.evaluate("t => { window.__pick = [{ name: 'f.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }", datei)
+        go_(); assert "Nichts Neues" in p.inner_text("#fu-im-sum") or "übersprungen" in p.inner_text("#fu-im-buecher"), p.inner_text("#fu-im"); zu(p)
+        assert p.locator(".fu-book").count() == 4 and namen() == ["Berge", "Leerer Ordner", ""]
+        # 10. Datei ohne Ordnerfeld (ältere Version): Buch kommt nach „Ohne Ordner“, vorhandene Ordner bleiben
+        fz_datei(p, [{"id": "goalt01", "name": "Altes Buch", "idx": [30, 31]}])
+        go_(); p.click("#fu-im-ok"); toast_text(p, "Importiert"); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 5")
+        assert namen() == ["Berge", "Leerer Ordner", ""] and p.locator(".fu-ordner[data-ordner=''] .fu-book[data-id='goalt01']").count() == 1 and buecher()["gobuch003"] == "Berge", "Datei ohne Ordnerfeld"
+        # 11. Datei aus Meine Touren (nur „ordner“ je Buch, andere Schreibweise): Buch kommt in den vorhandenen Ordner „Berge“, ein neuer Name legt einen Ordner an
+        fz_datei(p, [{"id": "mtb01", "name": "Neu aus MT", "idx": [40, 41], "ordner": "BERGE  "}, {"id": "mtb02", "name": "Noch eins", "idx": [42, 43], "ordner": "Neuer  Ordner"}])
+        go_(); assert "2 neue Ordner" not in p.inner_text("#fu-im-sum"); p.click("#fu-im-ok"); toast_text(p, "Importiert"); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 7")
+        assert buecher()["mtb01"] == "Berge" and buecher()["mtb02"] == "Neuer Ordner" and namen() == ["Berge", "Leerer Ordner", "Neuer Ordner", ""], (buecher(), namen())
+        # Datei mit „ordnerListe“ in anderer Schreibweise: vorhandener Ordner bleibt (keine Doppelung), neue Namen kommen
+        fz_datei(p, [{"id": "mtb03", "name": "Drittes", "idx": [44], "ordner": "leerer ordner"}], ["LEERER  ORDNER", "Nur in Liste"])
+        go_(); assert "1 neuer Ordner" in p.inner_text("#fu-im-sum"), p.inner_text("#fu-im-sum"); p.click("#fu-im-ok"); toast_text(p, "Importiert"); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 8")
+        assert buecher()["mtb03"] == "Leerer Ordner" and namen() == ["Berge", "Leerer Ordner", "Neuer Ordner", "Nur in Liste", ""], (buecher(), namen())
+        # 12. Sicherung: Ordnerliste kommt mit, der Zustand „zugeklappt“ nicht
+        bk = p.evaluate("Backup.collect()"); ks = {k["k"]: k["v"] for k in bk["kv"]}
+        assert ks["guideFolders"] == ["Berge", "Leerer Ordner", "Nur in Liste"] and "guideFolderZu" not in ks, ks.get("guideFolders")
+        assert p.evaluate("Backup.restoreKv([{ k: 'guideFolders', v: ['berge', 'Zusatz'] }]).then(async n => [n, await DB.kvGet('guideFolders', [])])") == [1, ["Berge", "Leerer Ordner", "Nur in Liste", "Zusatz"]]
+        # 13. Die Seite Planen und ihre Ordner bleiben unberührt
+        assert p.evaluate("DB.kvGet('folders', [])") == [], "Planen-Ordner unverändert"
+        # 14. Gestaltung: Tippflächen, 360–430 px, 130 %, hell und dunkel; Ordner zu und auf
+        geh("#/fuehrer", ".fu-ordner")
+        assert p.evaluate("[...document.querySelectorAll('.fu-ot, .fu-oh .ico')].every(e => { const r = e.getBoundingClientRect(); return r.height >= 43.5 && r.width >= 43.5 })"), "Tippflächen der Ordnerköpfe mindestens 44 px"
+        p.fill("#fu-q", ""); fo("Berge").locator(".fu-ot").tap()
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch); p.wait_for_timeout(120)
+            bad += [f"Wanderführer mit Ordnern, {'hell' if sch == 'light' else 'dunkel'}: " + m for m in layout_check(p, ["#/fuehrer"])]
+            p.set_viewport_size({"width": 390, "height": 844}); p.evaluate("location.hash = '#/fuehrer'"); p.wait_for_selector(".fu-ordner"); p.wait_for_function(LEISE, timeout=30000)
+            p.evaluate("document.querySelector('#view').scrollTop = 0"); p.wait_for_timeout(200)
+            p.screenshot(path=f"/tmp/shot_fuehrer_ordner_{sch}.png")
+        p.emulate_media(color_scheme="light"); p.set_viewport_size({"width": 390, "height": 844}); geh("#/fuehrer", ".fu-ordner")
+        def oeffne_verschieben():
+            sel = ".fu-ordner[data-ordner=''] .fu-book"
+            if p.locator(sel + " .fu-body").count() == 0: p.locator(sel + " .fu-head").first.click(); p.wait_for_selector(sel + " .fu-body")
+            p.locator(sel + " [data-a=manage]").first.click(); p.click(".sheet #fu-m-ordner"); p.wait_for_selector(".sheet[aria-label='In Ordner verschieben']")
+        bad += sheet_check(p, "Wanderführer: In Ordner verschieben", oeffne_verschieben)
+    finally:
+        ctx.close()
+    assert not fehler, "Seitenfehler in fuehrer_ordner_2460:\n" + "\n".join(fehler)
+    return bad
+
+
 CAST_MOCK = """
 window.MTCast = { _log: [], _z: 'aus', _ret: 'ok', _verf: true, _start: 'ok',
   verfuegbar() { return this._verf; },
@@ -7613,6 +7779,7 @@ def strecken_2442(pg):
     p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
     p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
     p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
+    p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body="{}"))
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); p.wait_for_timeout(200)
     def gp(t0, i0, i1, name, dlat=0.0, zeit=True, schritt=1):
@@ -8487,6 +8654,7 @@ def main():
         bad += cast_2360(pg)      # 2.36.0: Diashow auf den Fernseher streamen (Cast-Knopf mit nachgebauter Brücke)
         bad += ordner_klappen_2450(pg)      # 2.45.0: Ordner auf „Planen“ ein- und ausklappen
         bad += warum_2441(pg)      # 2.44.1: Diagnosezeile zu „Mehrfach gelaufen“
+        bad += fuehrer_ordner_2460(pg)      # 2.46.0: Wanderführer-Seite mit Ordnern wie in Meine Touren (Austausch mit Meine Touren)
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)
         bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)

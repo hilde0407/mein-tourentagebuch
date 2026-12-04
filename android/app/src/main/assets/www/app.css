@@ -771,6 +771,13 @@ body:has(.sheet-back.on) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 
 .gp-ot b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gp-anz{flex:none;padding:0 6px}
 .gp-pfeil{display:inline-grid;transition:transform .15s}.gp-ot[aria-expanded=true] .gp-pfeil{transform:rotate(90deg)}
 .gp-leer{margin:8px 12px}.gp-bar{gap:6px}
+.fu-obar{margin:8px 0 0}
+/* 2.46.0: Ordner der Wanderführer-Seite – gleiche Gestalt wie die Ordner auf der Seite Planen (Pfeil › zu, ⌄ auf) */
+.fu-ordner{margin-top:6px}.fu-oh{display:flex;align-items:center;border-bottom:1px solid var(--line);background:var(--card)}
+.fu-ot{flex:1;min-width:0;min-height:var(--tipp);display:flex;align-items:center;gap:8px;padding:0 4px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.fu-ot b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fu-anz{flex:none;padding:0 6px}
+.fu-pfeil{display:inline-grid;transition:transform .15s}.fu-ot[aria-expanded=true] .fu-pfeil{transform:rotate(90deg)}
+.fu-oleer{margin:8px 12px}
 
 /* 2.27.0: Tournamen an den Wanderführer angleichen */
 #fu-namen .banner p{margin:0}
