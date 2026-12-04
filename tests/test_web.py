@@ -7107,6 +7107,10 @@ def cast_2360(pg):
             p.click("#sh-pp")
             p.evaluate("document.getElementById('sh-cast').click()"); p.wait_for_function("document.getElementById('sh-cast').title === 'Streamen beenden (Wohnzimmer)'")
             def pruefe(was, erwartet_neu):
+                try:      # unter Last kommen die Sendungen verzögert an: bis zu 8 s auf die erwartete Anzahl warten, statt fest 100 ms
+                    p.wait_for_function("n => MTCast._log.filter(x => x[0] === 'senden').length >= n", arg=erwartet_neu, timeout=8000)
+                except Exception:
+                    pass
                 lg = p.evaluate("MTCast._log")
                 fr = [x[1] for x in lg if x[0] == "freigeben"]; sd = [x for x in lg if x[0] == "senden"]
                 assert fr and all(len(a) <= 64 for a in fr) and all(not a_.endswith("v") for a in fr for a_ in a), (wo, was, "Fenster <= 64, keine Videos", [len(a) for a in fr])
