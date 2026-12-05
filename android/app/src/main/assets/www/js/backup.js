@@ -6,6 +6,7 @@
    2.19.0: Statistik-Gruppen („statGruppen“) und Favoriten-Sportarten („favAkt“) stehen in den Einstellungen; ältere App-Versionen übergehen die unbekannten Schlüssel.
    2.47.0: auch die Beschreibungen und Bilder der Buchtouren und der Buchtext (kv „guidetext:…“ und „guideimg:…“; ohne den Zähler „guideimgIdx“). Beim Einspielen füllen sie nur Leeres (ein vorhandener Text und vorhandene Bilder bleiben);
    die Bilder sind klein (≈ 600 px, ≈ 60 KB, höchstens 40 Mio. Zeichen im Gerät), damit die Sicherung nicht unhandlich wird.
+   2.49.0: eigene Bewertung und Notiz je Buchtour (Felder `ms` und `mn` in der Bücherliste „guides“; beim Wiederherstellen nur Leeres füllen).
    2.48.0: Eigener Wanderführer – die Auswahl (Feld `auswahl`) und die Verknüpfung (`tour`) stehen in der Bücherliste „guides“; dazu kv „guidefoto:…“ (woher ein Bild stammt, kommt nur zurück, wenn es noch keine gibt).
    Ältere Sicherungen ohne diese Angaben laden unverändert. */
 const Backup = {

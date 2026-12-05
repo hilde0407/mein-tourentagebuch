@@ -617,6 +617,16 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 * **Austausch mit Meine Touren (ab Version 3.101.0):** Beim **Wanderführer exportieren** nimmt der Schalter **Bilder der Buchtouren mitnehmen** die Bilder (verkleinert auf 400 px) mit; Texte gehen immer mit. Beim Importieren werden nur **leere** Felder gefüllt, nichts wird überschrieben; die Vorschau nennt „n Beschreibungen, n Bilder“. Dateien ohne diese Felder gehen wie bisher.
 * **Sicherung:** Texte und Bilder sind in der Sicherung (.mtl). Bilder machen sie größer; die Seite zeigt, wie viele Beschreibungen und Bilder du hast.
 
+### Bewertung, Notiz, Vergleich und Einkehr bei Buchtouren (ab 2.49.0)
+
+* **Eigene Bewertung und Notiz:** In der Zeile einer Buchtour öffnet **Bewertung und Notiz bearbeiten …** ein Fenster mit fünf Sternen (derselbe Stern noch einmal oder **Bewertung entfernen** nimmt sie zurück) und einer Notiz (bis 1.000 Zeichen). Beides steht nicht im Buch und wird beim Import des Buchtextes nie überschrieben. Die Sterne stehen in der Zeile; die **Notiz** klappt darunter auf.
+* **Mit gewanderter Tour gilt die Tour:** Folgt eine deiner Touren der Buchtour (oder ist die Buchtour mit einer Tour verknüpft), zeigt das Fenster Bewertung und Notiz dieser Tour; Speichern ändert die Tour, die eigenen Felder der Buchtour bleiben unverändert gespeichert.
+* **Suche:** Das Suchfeld findet auch die Notiz („Notiz · Treffer“).
+* **Buch und deine Tour im Vergleich:** In der Beschreibung einer gewanderten Buchtour zeigt eine kleine Tabelle Strecke, Aufstieg und Dauer **laut Buch** (nur eindeutige Angaben im Text; „k. A.“ oder widersprüchliche Angaben zählen nicht), **deine Tour** und die **Abweichung** in Prozent. Es gelten immer die Werte deiner Tour; die Tabelle ändert nichts. Bücher mit Auswahl (Eigener Wanderführer) haben sie nicht.
+* **Einkehr …** (Seite Wanderführer, neben „Neuer Ordner …“) öffnet **Einkehr und Rast**: alle Abschnitte der Beschreibungen, deren Überschrift „Einkehr“ enthält oder mit „Rast“ beginnt. Filter nach Buch oder Ordner, Suche, „Mehr anzeigen“ ab 40 Einträgen; der Name der Buchtour führt zu ihrer Beschreibung. Hinweis: Öffnungszeiten prüfen, Angaben aus dem Buch.
+* **Austausch mit Meine Touren (ab 3.103.0):** Im Export steht je Buchtour optional `meineSterne` (ganze Zahl 1–5) und `meineNotiz` (höchstens 1.000 Zeichen), und zwar die **eigenen** Felder der Buchtour, nie die der Tour. Der Import füllt nur Leeres, ignoriert Ungültiges und nennt in der Vorschau „n eigene Bewertungen oder Notizen“. Ältere Dateien bleiben lesbar; das Format bleibt Version 1.
+* **Sicherung:** Die Felder stehen in der Bücherliste (kv `guides`) und kommen beim Wiederherstellen nur dorthin, wo sie fehlen.
+
 ### Eigener Wanderführer (ab 2.48.0)
 
 Aus deinen **am besten bewerteten Touren** einer **Region** und **Sportart** entsteht ein eigener Wanderführer mit Strecke, Eckdaten und Bildern. Es sind alle gelaufenen Touren dabei, egal ob aufgezeichnet, importiert oder aus Büchern übernommen.
@@ -1443,6 +1453,7 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.41.0** | Kommentar zum Foto: ein Kommentar je Foto (bis 500 Zeichen) in der Vollbild-Ansicht und der Erzählung, speichert beim Weiterblättern und Schließen, Löschen mit Rückfrage; alte Kommentar-Listen werden übernommen |
 | **2.43.0** | Oberfläche aufgeräumt (Paket 1): Startseite mit höchstens einem Hinweiskasten und ohne doppelte Jahreszahlen, „Aufzeichnung starten“ nur im Willkommen; Tourseite mit den drei Wegen Ansehen, Bearbeiten, Teilen & Export statt des Menüs „⋮“, Sterne und Notiz kompakt; Aufzeichnen vor dem Start mit zwei Zeilen „Route: …“ und „Karte vorladen“ |
 | **2.45.0** | Planen: Ordner lassen sich ein- und ausklappen (Knopf mit Pfeil, Tastatur, Zustand bleibt; Trefferzahl am Kopf bei aktivem Filter) |
+| **2.49.0** | Wanderführer: eigene Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr-Liste, Austausch mit Meine Touren 3.103.0 (`meineSterne`, `meineNotiz`) |
 | **2.48.0** | Eigener Wanderführer: aus den besten Touren einer Region und Sportart ein Buch (Eckdaten und Notiz als Beschreibung, Bilder aus Tourfotos, „Neue Touren hinzufügen“), Bilder ziehbar, Austausch mit Meine Touren 3.102.0 (Feld `auswahl`) |
 | **2.47.0** | Wanderführer: Beschreibung und bis zu 6 Bilder je Buchtour (offline, Abschnitte, Vergrößerung), Buchtext, Suche findet Texte, ZIP-Import mit Beschreibung.txt, Austausch mit Meine Touren 3.101.0 (nur leere Felder werden gefüllt) |
 | **2.46.1** | Nur Test stabilisiert (Inhalt wie 2.46.0, Wanderführer: Bücher in Ordnern) |

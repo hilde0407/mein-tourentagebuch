@@ -39,7 +39,7 @@ ok("DEFAULT_MEDIA_RECEIVER_APPLICATION_ID" in opts and "setResumeSavedSession(fa
 for dep in ("play-services-cast-framework:21.5.0", "androidx.mediarouter:mediarouter:1.7.0", "androidx.appcompat:appcompat:1.7.0", "kotlin-bom:1.8.22"):
     ok(dep in gradle, "Gradle: " + dep)
 ok(re.search(r"^android\.useAndroidX=true", props, re.M), "AndroidX an")
-ok("versionName '2.48.0'" in gradle and "versionCode 128" in gradle, "Version in build.gradle")
+ok("versionName '2.49.0'" in gradle and "versionCode 129" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.78.1"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 

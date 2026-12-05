@@ -202,6 +202,15 @@ def main():
             pg.click("#fu-bs-foto"); pg.wait_for_selector("#fue-pg"); pg.wait_for_timeout(300); scan("Fotos der Tour wählen"); pg.locator("#fue-pg .fu-pf:not([data-schon])").first.click(); scan("Fotos der Tour wählen, eines gewählt"); zu()
             pg.evaluate("async tid => { for (let i = 0; i < 3; i++) await DB.del('photos', 'aud' + i + 'aaaaaaaa'); const b = (await Buecher.liste()).find(x => x.name === 'Beste Touren Audit'); if (b) await Buecher.entferne(b.id); }", fid["tid"])
             pg.unroute("**/nominatim.openstreetmap.org/**")
+            # 2.49.0: eigene Bewertung und Notiz (Zeile, Fenster, Notiz aufgeklappt), Buch und deine Tour im Vergleich, Einkehr und Rast
+            pg.evaluate("""async bid => { const l = await Buecher.liste(), b = l.find(x => x.id === bid), k = JSON.parse(JSON.stringify(await DB.kvGet('guidetext:' + bid, null) || { t: {} }));
+              await Buecher.aendere(ls => { const x = ls.find(y => y.id === bid); x.touren[1].ms = 4; x.touren[1].mn = 'Parkplatz früh voll. Bus 7 fährt.'; return ls; });
+              k.t[b.touren[0].id] = { t: 'Länge: 5 km | Aufstieg: 100 m\\nGehzeit: 1:00 h\\n\\nEINKEHR UND RAST\\n- Gasthaus am Weg', o: 'Länge: 5 km | Aufstieg: 100 m\\nGehzeit: 1:00 h\\n\\nEINKEHR UND RAST\\n- Gasthaus am Weg', e: 0 };
+              await DB.kvSet('guidetext:' + bid, k); }""", fid["bid"])
+            go("#/fuehrer", ".fu-trow [data-a=meine]"); pg.locator("[data-a=notiz]").first.click(); scan("Wanderführer, Buchtour mit Sternen und Notiz")
+            pg.locator("[data-a=meine]").first.click(); pg.wait_for_selector("#fu-mn"); pg.click("#fu-mn-rate .star[data-n='3']"); pg.fill("#fu-mn-text", "Eine Notiz"); scan("Bewertung und Notiz"); zu()
+            pg.locator("[data-a=beschr]").first.click(); pg.wait_for_selector("#fu-bs"); scan("Beschreibung mit Vergleich"); zu()
+            pg.click("#fu-einkehr"); pg.wait_for_selector("#fu-ek .fu-ei"); scan("Einkehr und Rast"); pg.fill("#fu-eq", "gibtesnicht"); pg.wait_for_selector("#fu-enone"); scan("Einkehr und Rast, nichts gefunden"); zu()
             go("#/start", "#fuehrer-home-row"); scan("Start, Wanderführer-Zeile")
             go("#/tour/" + fid["tid"], "#imbuch"); scan("Tour, Aus dem Buch")
             pg.evaluate("async (f) => { await Tours.remove(f.tid); for (const b of await Buecher.liste()) await Buecher.entferne(b.id); await DB.del('kv', 'guides'); await DB.del('kv', 'guideMatch'); }", fid)

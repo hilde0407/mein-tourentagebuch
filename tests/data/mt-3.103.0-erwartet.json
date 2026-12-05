@@ -1,0 +1,367 @@
+{
+ "app": "3.103.0 · Meine Touren (2026-12-05)",
+ "buchwerte": [
+  {
+   "text": "01 – Hirzenach\nLänge: 8,0 km | Aufstieg: 137 m | Abstieg: 135 m\n\nHINWEISE\n- Länge laut Website 8,04 km, ca. 2:15 h.\n\nBROSCHÜRE\nNr.: 7 | Weglänge 8,1 km | Gehzeit 2 Std. 15 Min. | An-/Abstieg 81 m\n\nEINKEHR UND RAST LAUT WEBSITE\n- Waldwirt\n- Weinstube\n\nEINKEHR UND VINOTHEKEN (laut Broschüre)\n- Böhm, Tel. 123\n\nTIPPS\n- Rastplätze mit Aussicht",
+   "werte": {
+    "km": 8.0,
+    "up": 137.0,
+    "dauer": 8100
+   }
+  },
+  {
+   "text": "Länge: 11,2 km | Gehzeit: k. A. | Aufstieg: 363 m\nLänge: 10,7 km\nGehzeit: ca. 4 Stunden\nBroschüre: Länge 10,7 km | Laufzeit 4 h |\nHöhenmeter 363 m\n\nEINKEHR / GASTGEBER AM WEG (laut Broschüre)\n- Gasthaus Rebstock, Hirzenach\n\nQUELLEN\nEinkehr: egal",
+   "werte": {
+    "km": 11.2,
+    "up": 363.0,
+    "dauer": 14400
+   }
+  },
+  {
+   "text": "Länge: 8 km\nSpäter: Länge: 15 km\n\nEINKEHR UND RAST\n- Einkehr: nicht angegeben.",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Gehzeit: 3.30 Std.",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Gehzeit 3,5 h",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": 12600
+   }
+  },
+  {
+   "text": "Dauer: 45 min",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": 2700
+   }
+  },
+  {
+   "text": "Dauer: 1:60 h",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Die Länge der Tour ist lang. Aufstieg steil. Dauer unbekannt.",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Länge: 0,1 km",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Höhenmeter: 1.250 m",
+   "werte": {
+    "km": null,
+    "up": 1250.0,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Länge: 12,3 km | Gehzeit 3:30 h | Aufstieg 250 m",
+   "werte": {
+    "km": 12.3,
+    "up": 250.0,
+    "dauer": 12600
+   }
+  },
+  {
+   "text": "Streckenlänge ca. 8,5 km, Anstieg: 420 hm",
+   "werte": {
+    "km": 8.5,
+    "up": 420.0,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Laufzeit 4 h",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": 14400
+   }
+  },
+  {
+   "text": "Gehzeit 2 Std. 15 Min.",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": 8100
+   }
+  },
+  {
+   "text": "Distanz: 7,5 km\nGesamtdauer: 2,5 Std.",
+   "werte": {
+    "km": 7.5,
+    "up": null,
+    "dauer": 9000
+   }
+  },
+  {
+   "text": "Länge: 5 km\nLänge: 5,2 km\nLänge: 9 km",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Dauer: 3:30 h und Dauer: 3 Std. 30 Min.",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": 12600
+   }
+  },
+  {
+   "text": "Aufstieg 3 m",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Gehzeit: 2h30",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": 9000
+   }
+  },
+  {
+   "text": "Länge 12.5 km",
+   "werte": {
+    "km": 12.5,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Wanderzeit: 20 h",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": 72000
+   }
+  },
+  {
+   "text": "Aufstieg: 9999 m",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Streckenlaenge 6,0 km, Hoehenmeter 100 m",
+   "werte": {
+    "km": 6.0,
+    "up": 100.0,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Länge laut Website: 10,0 km",
+   "werte": {
+    "km": 10.0,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Mehr Länge: 10 km, Strecke: 10,3 km",
+   "werte": {
+    "km": 10.0,
+    "up": null,
+    "dauer": null
+   }
+  },
+  {
+   "text": "Dauer 1:05",
+   "werte": {
+    "km": null,
+    "up": null,
+    "dauer": 3900
+   }
+  }
+ ],
+ "abweichung": [
+  {
+   "buch": 8.2,
+   "echt": 9.0,
+   "abw": 10
+  },
+  {
+   "buch": 250,
+   "echt": 310,
+   "abw": 24
+  },
+  {
+   "buch": 10,
+   "echt": 9,
+   "abw": -10
+  },
+  {
+   "buch": 10,
+   "echt": 10,
+   "abw": 0
+  },
+  {
+   "buch": null,
+   "echt": 9,
+   "abw": null
+  },
+  {
+   "buch": 0,
+   "echt": 9,
+   "abw": null
+  },
+  {
+   "buch": 5,
+   "echt": null,
+   "abw": null
+  },
+  {
+   "buch": 8,
+   "echt": 8.1,
+   "abw": 1
+  },
+  {
+   "buch": 200,
+   "echt": 225,
+   "abw": 12
+  },
+  {
+   "buch": 10,
+   "echt": 10.5,
+   "abw": 5
+  },
+  {
+   "buch": 10,
+   "echt": 11.5,
+   "abw": 15
+  },
+  {
+   "buch": 10,
+   "echt": 9.5,
+   "abw": -5
+  },
+  {
+   "buch": 4,
+   "echt": 4.5,
+   "abw": 12
+  },
+  {
+   "buch": 3.5,
+   "echt": 3.0,
+   "abw": -14
+  },
+  {
+   "buch": 100,
+   "echt": 102.5,
+   "abw": 2
+  },
+  {
+   "buch": 100,
+   "echt": 97.5,
+   "abw": -2
+  }
+ ],
+ "sollIst": [
+  {
+   "k": "km",
+   "buch": 8.2,
+   "echt": 9.0,
+   "abw": 10
+  },
+  {
+   "k": "up",
+   "buch": 250.0,
+   "echt": 310.0,
+   "abw": 24
+  },
+  {
+   "k": "dauer",
+   "buch": 9000,
+   "echt": 9000.0,
+   "abw": 0
+  }
+ ],
+ "sollIstTour": {
+  "dist": 9000,
+  "up": 310,
+  "dur": 9000
+ },
+ "einkehr": [
+  {
+   "title": "Gelaufen",
+   "book": "Beste Wandern – Rhein",
+   "ordner": "Rhein",
+   "abschnitte": [
+    {
+     "titel": "Einkehr",
+     "text": "- Schlosswirtschaft"
+    }
+   ]
+  },
+  {
+   "title": "Hirzenach",
+   "book": "Rother Testgebirge",
+   "ordner": "",
+   "abschnitte": [
+    {
+     "titel": "Einkehr und Rast laut Website",
+     "text": "- Waldwirt\n- Weinstube"
+    },
+    {
+     "titel": "Einkehr und Vinotheken (laut Broschüre)",
+     "text": "- Böhm, Tel. 123"
+    }
+   ]
+  },
+  {
+   "title": "Saarschleife",
+   "book": "Rother Testgebirge",
+   "ordner": "",
+   "abschnitte": [
+    {
+     "titel": "Einkehr / Gastgeber am Weg (laut Broschüre)",
+     "text": "- Gasthaus Rebstock, Hirzenach"
+    }
+   ]
+  }
+ ]
+}

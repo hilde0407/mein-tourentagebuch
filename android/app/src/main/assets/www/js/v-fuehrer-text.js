@@ -245,8 +245,8 @@ Object.assign(Buecher, {
   /** Blatt „Beschreibung“ einer Buchtour (bt) bzw. des Buchs (bt = null): ansehen, bearbeiten (Text mit „Speichern“, Bilder sofort), „Aus Import wiederherstellen …“. nachher: nach dem Schließen, wenn sich etwas geändert hat. */
   async blatt(b, bt, nachher) {
     const id = b.id, tid = bt ? bt.id : null, FT = FuehrerText, titel = bt ? bt.title : b.name;
-    let rec = null, bilder = [], edit = false, entwurf = '', geaendert = false;
-    const laden = async () => { const o = await Buecher.texte(id); rec = tid == null ? o.b || null : o.t[tid] || null; bilder = tid == null ? [] : ((await Buecher.bilderBuch(id))[tid] || []); };
+    let rec = null, bilder = [], edit = false, entwurf = '', geaendert = false, vergleich = [];
+    const laden = async () => { const o = await Buecher.texte(id); rec = tid == null ? o.b || null : o.t[tid] || null; bilder = tid == null ? [] : ((await Buecher.bilderBuch(id))[tid] || []); vergleich = bt && rec ? await Buecher.sollIst(b, bt, rec.t).catch(() => []) : []; };      // 2.49.0: Buch und deine Tour im Vergleich
     await laden();
     const box = h('div', { id: 'fu-bs', 'data-tid': tid == null ? '' : tid });
     const s = sheet(bt ? bt.title : 'Beschreibung des Buchs', box, { onclose: () => { if (geaendert && nachher) nachher(); } });
@@ -270,6 +270,7 @@ Object.assign(Buecher, {
     };
     const aendere = async fn => { try { bilder = await fn(); geaendert = true; } catch (e) { toastFehler('Bild ändern', e, 6000); } zeichne(); };
     const ansicht = () => {
+      const si = Buecher.sollIstTabelle(vergleich); if (si) box.append(si);      // 2.49.0: nur Anzeige – die GPX-Werte gelten
       const bb = ansichtBilder(); if (bb) box.append(bb);
       if (rec && rec.e) box.append(h('p', { class: 'fu-chg', id: 'fu-bs-chg' }, h('small', { class: 'fu-chip' }, 'von dir geändert')));
       if (rec && rec.t) box.append(Buecher.textAnsicht(rec.t, titel));

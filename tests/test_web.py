@@ -8404,6 +8404,246 @@ def fuehrer_eigen_2480(pg):
     return bad
 
 
+def fuehrer_meine_2490(pg):
+    """2.49.0: Wanderführer – eigene Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich (Soll-Ist), Einkehr-Liste, Austausch mit Meine Touren 3.103.0
+    (eigener Browser-Kontext, eigene Daten, keine festen Wartezeiten, Netz abgefangen). Eigene Felder ohne Verknüpfung (Blatt, Zeile, Notiz klappt auf, Suche), mit gelaufener Tour gilt die Tour (Bearbeiten ändert die Tour,
+    eigene Felder bleiben), Vergleich nur mit sicheren Buchwerten, Einkehr (Suche, Filter Buch/Ordner, Link, Mehr anzeigen), Export/Import mit einer ECHTEN Datei aus Meine Touren 3.103.0 (nur Leeres, ungültige Werte,
+    ältere Datei), Sicherung. Hell und dunkel, 360–430 px, 130 %. Gibt Layoutfehler zurück."""
+    import json as _json
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    cors = {"access-control-allow-origin": "*"}
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
+    p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="{}", content_type="application/json", headers=cors))
+    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel)
+        if h.startswith("#/fuehrer"): sync_fertig()
+    def layout(label, widths=((360, 100), (390, 100), (430, 100), (360, 130))):
+        out = []
+        for w, fs in widths:
+            p.set_viewport_size({"width": w, "height": 800})
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            ruhig()
+            sheet_auf = p.evaluate("!!document.querySelector('.sheet-back.on')")
+            if sheet_auf and p.evaluate("(() => { const s = document.querySelector('.sheet-back.on .sheet'); return !!s && s.scrollWidth > s.clientWidth + 1 })()"): out.append(f"{label} {w} px, {fs} %: Blatt rollt quer")
+            ziel = ".sheet-b" if sheet_auf else "#view"; hoehe = p.evaluate("z => (document.querySelector(z) || document.body).scrollHeight", ziel); schritte = min(14, -(-hoehe // 400))
+            for k in range(max(1, schritte)):
+                p.evaluate("([z, k]) => { const e = document.querySelector(z); if (e) e.scrollTop = k * 400 }", [ziel, k]); ruhig()
+                out += [f"{label} {w} px, {fs} %: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); ruhig()
+        return sorted(set(out))
+    def dunkel(label):
+        p.emulate_media(color_scheme="dark"); ruhig(); r = layout(label + " (dunkel)", widths=((360, 100), (390, 130))); p.emulate_media(color_scheme="light"); ruhig(); return r
+    def kv(k): return p.evaluate("k => DB.kvGet(k, null)", k)
+    def liste(): return p.evaluate("Buecher.liste()")
+    def buchtour(bid, tid): return [t for b in liste() if b["id"] == bid for t in b["touren"] if t["id"] == tid][0]
+    def eigen(bid, tid): t = buchtour(bid, tid); return (t.get("ms"), t.get("mn"))
+    def zeile(bid, tid): return p.locator(f".fu-book[data-id='{bid}'] .fu-trow[data-b='{tid}']")
+    def oeffne(bid):
+        if p.locator(f".fu-book[data-id='{bid}'] .fu-body").count() == 0: p.click(f".fu-book[data-id='{bid}'] .fu-head"); p.wait_for_selector(f".fu-book[data-id='{bid}'] .fu-body")
+    def tour_wert(tid): return p.evaluate("id => DB.get('tours', id)", tid)
+    def meine_oeffnen(bid, tid):
+        oeffne(bid); zeile(bid, tid).locator("[data-a=meine]").click(); p.wait_for_selector("#fu-mn")
+    def meine_speichern():
+        leise(); p.click("#fu-mn-save"); toast_text(p, "^Bewertung und Notiz gespeichert$"); p.wait_for_selector("#fu-mn", state="detached"); sync_fertig()
+    def importiere(text):
+        p.evaluate("t => { window.__pick = [{ name: 'mt.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }", text)
+        leise(); p.click("#fu-import"); p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum")
+    def shot(n):      # nur zum Ansehen: TD_SHOTS=<Ordner>
+        if os.environ.get("TD_SHOTS"): ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], n + ".png"))
+    def abw(buch, echt):
+        a = round((echt - buch) / buch * 100); return "0 %" if a == 0 else ("+" if a > 0 else "−") + str(abs(a)) + " %"      # Python rundet wie Meine Touren (halbe zur geraden Zahl)
+    datadir = os.path.join(os.path.dirname(__file__), "data")
+    mt = _json.loads(open(os.path.join(datadir, "mt-3.103.0-wanderfuehrer.json"), encoding="utf-8").read()); erw = _json.loads(open(os.path.join(datadir, "mt-3.103.0-erwartet.json"), encoding="utf-8").read())
+    TXT_A1 = "01 – Alpha 01\nLänge: 4,0 km | Aufstieg: 200 m\nGehzeit: 2:00 h\n\nEINKEHR UND RAST\n- Waldwirt, Dorfplatz 1\n- Almhütte (Ruhetag Dienstag)\n\nTIPPS\n- Rastplätze mit Aussicht"
+    TXT_A2 = "Länge: 3,5 km\nGehzeit: k. A.\n\nEINKEHR / GASTGEBER AM WEG (laut Broschüre)\n- Gasthaus Rebstock\n\nQUELLEN\nEinkehr: egal"
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+        # Tour, die der ersten Buchtour folgt (30 Punkte, 5 Minuten Abstand = 2:25 Std., Bewertung 3, Notiz); zwei Bücher, das zweite in einem Ordner
+        tid = p.evaluate("""async lin => { const L = eval(lin), q = L(0), base = Math.floor(Date.now() / 86400000) * 86400000 - 3 * 86400000 + 8 * 3600000;
+            const id = (await Tours.add({ name: 'Alpha gelaufen', sport: 'hike', src: 'file', force: true, pts: q.map((x, i) => ({ lat: x.lat, lon: x.lon, ele: x.ele, t: base + i * 300000 })) })).tour.id, t = await DB.get('tours', id);
+            t.stars = 3; t.starsMan = 1; t.note = 'Brunnen am Wegrand'; await DB.put('tours', t); Tours.invalidate();
+            const m = (i, ti, km) => { const z = L(i); return { id: 't' + i, ord: i, title: ti, km, up: 100, la: z[0].lat, lo: z[0].lon, bb: Fuehrer.umrandung(z), n: z.length, f: '' }; };
+            const defs = [['gm000001', 'Testbuch Alpha', [[0, 'Alpha 01', 4], [1, 'Alpha 02', 3.5], [2, 'Alpha 03', 5]]], ['gm000002', 'Rhein Buch', [[5, 'Rhein 01', 6], [6, 'Rhein 02', 7]]]];
+            for (const [bid, , ts] of defs) await DB.kvSet('guidepts:' + bid, Object.fromEntries(ts.map(([i]) => ['t' + i, Fuehrer.packe(L(i))])));
+            await Buecher.aendere(l => { defs.forEach(([bid, name, ts], k) => l.push(Object.assign({ id: bid, name, created: k + 1, next: 30, cover: 0, touren: ts.map(([i, ti, km]) => m(i, ti, km)) }, bid === 'gm000002' ? { ordner: 'Wanderwege' } : {}))); return l; });
+            await DB.kvSet('guideFolders', ['Wanderwege']); await DB.kvSet('guideFolderZu', []); return id; }""", FZ_LIN)
+        A, R = "gm000001", "gm000002"
+        # 1. Ohne Texte: Einkehr-Blatt sagt, dass noch nichts da ist; der Knopf steht in der Leiste der Seite
+        geh("#/fuehrer", "#fu-einkehr"); assert p.inner_text("#fu-einkehr").strip() == "Einkehr …" and p.get_attribute("#fu-einkehr", "aria-haspopup") == "dialog"
+        p.click("#fu-einkehr"); p.wait_for_selector("#fu-ek-hinweis"); assert p.inner_text("#fu-ek-hinweis").strip() == "Öffnungszeiten prüfen, Angaben aus dem Buch." and "noch keine Einkehr" in p.inner_text("#fu-enone") and p.locator("#fu-eq").count() == 0, p.inner_text("#fu-ek")
+        assert p.get_attribute(".sheet", "aria-label") == "Einkehr und Rast"; bad += layout("Einkehr leer", widths=((360, 100), (360, 130))); zu(p)
+        # Texte (Beschreibung) setzen: Alpha 01 (gelaufen, mit Werten), Alpha 02 (nicht gelaufen, „k. A.“), Rhein 01 (Einkehr)
+        p.evaluate("async ([a, b, c]) => { await Buecher.setzeText('gm000001', 't0', a); await Buecher.setzeText('gm000001', 't1', b); await Buecher.setzeText('gm000002', 't5', c); }", [TXT_A1, TXT_A2, "EINKEHR UND RAST\n- Strandcafé am Rhein\n\nTIPPS\n- nichts"])
+        geh("#/fuehrer", ".fu-book"); sync_fertig(); oeffne(A)
+        # 2. Zeile: gelaufene Buchtour zeigt die Sterne und die Notiz DER TOUR; Knopf „Bewertung und Notiz bearbeiten …“ an jeder Buchtour
+        z0 = zeile(A, "t0"); assert z0.locator(".fu-ms").get_attribute("aria-label") == "Meine Bewertung: 3 von 5 Sternen" and z0.locator(".fu-ms svg").count() == 3, "Sterne der Tour"
+        assert z0.locator("[data-a=notiz]").count() == 1 and z0.locator(".fu-nw").is_hidden() and z0.locator("[data-a=notiz]").get_attribute("aria-expanded") == "false", "Notiz eingeklappt"
+        z0.locator("[data-a=notiz]").click(); assert z0.locator(".fu-nw").is_visible() and z0.locator("[data-a=notiz]").get_attribute("aria-expanded") == "true" and "Brunnen am Wegrand" in z0.locator(".fu-nw").inner_text() and "Notiz aus deiner Tour: Alpha gelaufen" in z0.locator(".fu-nw").inner_text()
+        assert z0.locator(".fu-nw a").get_attribute("href") == "#/tour/" + tid
+        z1 = zeile(A, "t1"); assert z1.locator(".fu-ms").count() == 0 and z1.locator("[data-a=notiz]").count() == 0 and z1.locator("[data-a=meine]").inner_text().strip() == "Bewertung und Notiz bearbeiten …" and zeile(A, "t2").locator("[data-a=meine]").count() == 1
+        shot("zeile"); bad += layout("Zeile mit Sternen und Notiz"); bad += dunkel("Zeile mit Sternen und Notiz")
+        z0.locator("[data-a=notiz]").click(); assert z0.locator(".fu-nw").is_hidden()
+        # 3. Eigene Felder ohne Verknüpfung (Alpha 02): Abbrechen speichert nichts; Sterne, Notiz, Zähler, Grenze
+        meine_oeffnen(A, "t1"); assert p.get_attribute(".sheet", "aria-label") == "Bewertung und Notiz" and "Deine eigene Bewertung und Notiz zu dieser Buchtour. Sie stehen nicht im Buch." in p.inner_text("#fu-mn-lead") and p.inner_text("#fu-mn-tour").strip() == "Alpha 02"
+        assert p.get_attribute("#fu-mn-text", "maxlength") == "1000" and "0 von 1.000 Zeichen" in p.inner_text("#fu-mn-zahl") and p.locator("#fu-mn-rate .star").count() == 5 and p.is_hidden("#fu-mn-clr")
+        p.click("#fu-mn-rate .star[data-n='4']"); p.fill("#fu-mn-text", "Parkplatz  früh voll"); assert p.locator("#fu-mn-rate .star.on").count() == 4 and p.get_attribute("#fu-mn-rate .star[data-n='4']", "aria-checked") == "true" and "20 von 1.000" in p.inner_text("#fu-mn-zahl")
+        shot("blatt"); bad += layout("Bewertung und Notiz", widths=((360, 100), (390, 100), (430, 100), (360, 130))); bad += dunkel("Bewertung und Notiz")
+        p.click("#fu-mn-abbr"); p.wait_for_selector("#fu-mn", state="detached"); assert eigen(A, "t1") == (None, None), "Abbrechen speichert nichts"
+        meine_oeffnen(A, "t1"); p.click("#fu-mn-rate .star[data-n='4']"); p.evaluate("() => { const t = document.querySelector('#fu-mn-text'); t.removeAttribute('maxlength'); t.value = 'x'.repeat(1001); t.dispatchEvent(new Event('input', { bubbles: true })); }"); p.click("#fu-mn-save"); p.wait_for_function("() => /zu lang/.test(document.querySelector('#fu-mn-err').textContent)")
+        assert "höchstens 1.000 Zeichen" in p.inner_text("#fu-mn-err") and eigen(A, "t1") == (None, None), "zu lang: Fehler am Feld, nichts gespeichert"
+        p.fill("#fu-mn-text", "Parkplatz  früh voll\r\n\r\n\r\nBus 7 fährt"); meine_speichern()
+        assert eigen(A, "t1") == (4, "Parkplatz  früh voll\n\nBus 7 fährt"), eigen(A, "t1")
+        z1 = zeile(A, "t1"); assert z1.locator(".fu-ms svg").count() == 4 and z1.locator("[data-a=notiz]").count() == 1; z1.locator("[data-a=notiz]").click()
+        assert "Deine Notiz zu dieser Buchtour. Sie steht nicht im Buch." in z1.locator(".fu-nw").inner_text() and "Bus 7 fährt" in z1.locator(".fu-nw").inner_text(); assert p.evaluate("id => DB.get('tours', id).then(t => [t.stars, t.note])", tid) == [3, "Brunnen am Wegrand"], "die Tour bleibt unberührt"
+        z1.locator("[data-a=notiz]").click()
+        # derselbe Stern noch einmal und „Bewertung entfernen“ nehmen die Bewertung zurück; Notiz löschen entfernt das Feld
+        meine_oeffnen(A, "t1"); assert p.locator("#fu-mn-rate .star.on").count() == 4 and p.is_visible("#fu-mn-clr") and p.input_value("#fu-mn-text") == "Parkplatz  früh voll\n\nBus 7 fährt"
+        p.click("#fu-mn-rate .star[data-n='4']"); assert p.locator("#fu-mn-rate .star.on").count() == 0; p.click("#fu-mn-rate .star[data-n='2']"); p.click("#fu-mn-clr"); assert p.locator("#fu-mn-rate .star.on").count() == 0 and p.is_hidden("#fu-mn-clr")
+        p.click("#fu-mn-rate .star[data-n='5']"); p.fill("#fu-mn-text", "  "); meine_speichern(); assert eigen(A, "t1") == (5, None), "leere Notiz entfernt das Feld"
+        meine_oeffnen(A, "t1"); p.fill("#fu-mn-text", "Parkplatz früh voll"); meine_speichern(); assert eigen(A, "t1") == (5, "Parkplatz früh voll"), eigen(A, "t1")
+        # 4. Mit gelaufener Tour (Alpha 01) gilt die Tour: Dialog sagt es, Bearbeiten ändert die Tour, die eigenen Felder der Buchtour bleiben
+        p.evaluate("async () => { await Buecher.aendere(l => { const t = l[0].touren.find(x => x.id === 't0'); t.ms = 2; t.mn = 'eigene Notiz der Buchtour'; return l; }); }")
+        geh("#/fuehrer", ".fu-book"); oeffne(A); meine_oeffnen(A, "t0")
+        assert "Diese Buchtour gehört zu deiner Tour „Alpha gelaufen“. Bewertung und Notiz gelten für die Tour und erscheinen auch dort." in p.inner_text("#fu-mn-lead") and p.locator("#fu-mn-rate .star.on").count() == 3 and p.input_value("#fu-mn-text") == "Brunnen am Wegrand" and p.get_attribute("#fu-mn-text", "maxlength") == "20000", "zeigt Tour, nicht die eigenen Felder"
+        bad += layout("Bewertung und Notiz (Tour gilt)", widths=((360, 100), (390, 130)))
+        p.click("#fu-mn-rate .star[data-n='5']"); p.fill("#fu-mn-text", "Brunnen am Wegrand\nund eine Bank"); meine_speichern()
+        t = tour_wert(tid); assert t["stars"] == 5 and t["starsMan"] == 1 and t["note"] == "Brunnen am Wegrand\nund eine Bank", t
+        assert eigen(A, "t0") == (2, "eigene Notiz der Buchtour"), "eigene Felder der Buchtour unverändert gespeichert"
+        z0 = zeile(A, "t0"); assert z0.locator(".fu-ms svg").count() == 5 and z0.locator("[data-a=notiz]").count() == 1
+        geh("#/tour/" + tid, "#rate"); assert p.locator("#rate .star.on").count() == 5 and "und eine Bank" in p.input_value("#tnote"), "die Tourseite zeigt dieselbe Bewertung und Notiz"
+        geh("#/fuehrer", ".fu-book"); oeffne(A); meine_oeffnen(A, "t0"); p.click("#fu-mn-clr"); p.fill("#fu-mn-text", ""); meine_speichern()
+        t = tour_wert(tid); assert not t.get("stars") and t["starsMan"] == 1 and not (t.get("note") or "").strip(), t
+        z0 = zeile(A, "t0"); assert z0.locator(".fu-ms").count() == 0 and z0.locator("[data-a=notiz]").count() == 0, "Tour ohne Bewertung und Notiz: die Zeile zeigt nichts (nicht die versteckten eigenen Felder)"
+        assert eigen(A, "t0") == (2, "eigene Notiz der Buchtour")
+        p.evaluate("async id => { const t = await DB.get('tours', id); t.stars = 3; t.starsMan = 1; t.note = 'Brunnen am Wegrand'; await DB.put('tours', t); Tours.invalidate(); }", tid)
+        # 5. Suche findet die Notiz (eigene der Buchtour und die der Tour); die Beschreibung bleibt „Treffer“ am Beschreibungsknopf
+        geh("#/fuehrer", "#fu-q"); p.fill("#fu-q", "parkplatz"); p.wait_for_function("A => document.querySelectorAll(`.fu-book[data-id='${A}'] .fu-trow`).length === 1", arg=A)
+        zs = zeile(A, "t1"); assert zs.locator("[data-a=notiz]").inner_text().strip() == "Notiz · Treffer" and zs.locator("[data-a=notiz]").evaluate("e => e.classList.contains('treffer')") and zs.locator("[data-a=beschr]").evaluate("e => !e.classList.contains('treffer')")
+        p.fill("#fu-q", "brunnen"); p.wait_for_function("A => document.querySelectorAll(`.fu-book[data-id='${A}'] .fu-trow`).length === 1 && !!document.querySelector(`.fu-book[data-id='${A}'] .fu-trow[data-b='t0']`)", arg=A)
+        assert zeile(A, "t0").locator("[data-a=notiz]").inner_text().strip() == "Notiz · Treffer", "Notiz der Tour wird gefunden"
+        p.fill("#fu-q", "versteckt"); p.wait_for_selector("#fu-leer"); p.fill("#fu-q", "eigene notiz"); p.wait_for_selector("#fu-leer")      # die verdeckten eigenen Felder der Buchtour zählen nicht, solange die Tour gilt
+        p.fill("#fu-q", "waldwirt"); p.wait_for_function("A => !!document.querySelector(`.fu-book[data-id='${A}'] .fu-trow[data-b='t0']`)", arg=A); assert zeile(A, "t0").locator("[data-a=beschr]").evaluate("e => e.classList.contains('treffer')"), "Treffer in der Beschreibung bleibt"
+        p.fill("#fu-q", ""); p.wait_for_function("A => document.querySelectorAll(`.fu-book[data-id='${A}'] .fu-trow`).length === 3", arg=A)
+        # 6. Buch und deine Tour im Vergleich: nur bei gelaufener Buchtour und sicheren Werten (Alpha 01); Alpha 02 ist nicht gelaufen
+        t = tour_wert(tid); km, up, dur = t["dist"] / 1000, t["up"], t["dur"]
+        zeile(A, "t0").locator("[data-a=beschr]").click(); p.wait_for_selector("#fu-si")
+        zl = {r.get_attribute("data-k"): [x.strip() for x in r.locator("th, td").all_inner_texts()] for r in p.locator("#fu-si tbody tr").all()}
+        assert list(zl) == ["km", "up", "dauer"], zl
+        assert [x.strip() for x in p.locator("#fu-si thead th").all_inner_texts()][1:] == ["Laut Buch", "Deine Tour", "Abweichung"] and p.inner_text("#fu-si h4").strip() == "Buch und deine Tour im Vergleich"
+        assert zl["km"][0] == "Strecke" and zl["km"][1] == "4,0 km" and zl["km"][3] == abw(4.0, round(km, 3)), zl["km"]
+        assert zl["up"][0] == "Aufstieg" and zl["up"][1] == "200 m" and zl["up"][3] == abw(200, up), zl["up"]
+        assert zl["dauer"][0] == "Dauer" and zl["dauer"][1] == "2:00 Std." and zl["dauer"][3] == abw(7200, dur), zl["dauer"]
+        assert p.evaluate("([k, u, d]) => [F.km(k * 1000), F.m(u), F.dur(d)]", [km, up, dur]) == [zl["km"][2].replace(" ", " ") if False else p.evaluate("k => F.km(k * 1000)", km), p.evaluate("u => F.m(u)", up), p.evaluate("d => F.dur(d)", dur)]
+        assert zl["km"][2] == p.evaluate("k => F.km(k * 1000)", km).replace(" ", " ") and zl["up"][2] == p.evaluate("u => F.m(u)", up).replace(" ", " ") and zl["dauer"][2] == p.evaluate("d => F.dur(d)", dur).replace(" ", " ")
+        assert "Die Werte deiner Tour (GPX) gelten. Die Angaben aus dem Buch sind nur ein Hinweis." in p.inner_text("#fu-si"), "nur ein Hinweis"
+        assert p.evaluate("id => DB.get('tours', id).then(t => [t.dist, t.up, t.dur])", tid) == [t["dist"], t["up"], t["dur"]], "nur Anzeige: die Tour ist unverändert"
+        shot("vergleich"); bad += layout("Beschreibung mit Vergleich"); bad += dunkel("Beschreibung mit Vergleich")
+        zu(p)
+        zeile(A, "t1").locator("[data-a=beschr]").click(); p.wait_for_selector("#fu-bt-text"); assert p.locator("#fu-si").count() == 0, "nicht gelaufen und „k. A.“: kein Vergleich"; zu(p)
+        # gelaufen, aber der Text nennt nichts Eindeutiges oder widerspricht sich: nichts zeigen; Text bearbeiten rechnet neu
+        p.evaluate("async () => { await Buecher.setzeText('gm000001', 't0', 'Länge: 8 km\\nSpäter: Länge: 15 km\\nGehzeit: 3.30 Std.'); }")
+        zeile(A, "t0").locator("[data-a=beschr]").click(); p.wait_for_selector("#fu-bt-text"); assert p.locator("#fu-si").count() == 0, "widersprüchlich oder mehrdeutig: nichts"
+        p.click("#fu-bs-edit"); p.fill("#fu-bs-text", TXT_A1); p.click("#fu-bs-save"); p.wait_for_selector("#fu-si"); assert p.locator("#fu-si tbody tr").count() == 3, "nach dem Speichern wieder gerechnet"; zu(p)
+        # eigener Wanderführer: der Text nennt die eigenen Werte, kein Buchwert
+        p.evaluate("async () => { await Buecher.aendere(l => { l[0].auswahl = { region: '', regionName: '', sports: [], min: 4, ts: 1, gesehen: [] }; return l; }); }")
+        geh("#/fuehrer", ".fu-book"); oeffne(A); zeile(A, "t0").locator("[data-a=beschr]").click(); p.wait_for_selector("#fu-bt-text"); assert p.locator("#fu-si").count() == 0, "Buch mit Auswahl: kein Vergleich"; zu(p)
+        p.evaluate("async () => { await Buecher.aendere(l => { delete l[0].auswahl; return l; }); }")
+        # 7. Einkehr-Liste: beide Bücher, Platzhalter und „Quellen“ zählen nicht, Suche, Filter Buch/Ordner, Link zur Buchtour
+        geh("#/fuehrer", "#fu-einkehr"); p.click("#fu-einkehr"); p.wait_for_selector("#fu-ek .fu-ei")
+        e = p.eval_on_selector_all("#fu-el .fu-ei", "l => l.map(x => [x.querySelector('.fu-et').textContent, x.querySelector('.fu-eh small').textContent, [...x.querySelectorAll('.fu-es b')].map(b => b.textContent)])")
+        assert e == [["Rhein 01", "Rhein Buch · Wanderwege", ["Einkehr und Rast"]], ["Alpha 01", "Testbuch Alpha", ["Einkehr und Rast"]], ["Alpha 02", "Testbuch Alpha", ["Einkehr / Gastgeber am Weg (laut Broschüre)"]]], e      # Ordner zuerst, wie auf der Seite
+        assert "3 Buchtouren" in p.inner_text("#fu-ecnt") and "Waldwirt, Dorfplatz 1" in p.inner_text("#fu-el") and "Rastplätze" not in p.inner_text("#fu-el") and "egal" not in p.inner_text("#fu-el"), "nur Einkehr-Abschnitte, nicht Tipps oder Quellen"
+        assert p.inner_text("#fu-ek-hinweis").strip() == "Öffnungszeiten prüfen, Angaben aus dem Buch." and (lambda o: o[:3] == ["Alle Bücher", "Wanderwege", "Ohne Ordner"] and sorted(o[3:]) == ["Rhein Buch", "Testbuch Alpha"])(p.eval_on_selector_all("#fu-ef option", "l => l.map(o => o.textContent)"))
+        assert p.eval_on_selector_all("#fu-ef optgroup", "l => l.map(o => o.label)") == ["Ordner", "Bücher"]
+        shot("einkehr"); bad += layout("Einkehr und Rast"); bad += dunkel("Einkehr und Rast")
+        p.fill("#fu-eq", "STRANDCAFE"); p.wait_for_function("() => document.querySelectorAll('#fu-el .fu-ei').length === 1"); assert "Rhein 01" in p.inner_text("#fu-el") and "1 Treffer" in p.inner_text("#fu-ecnt"), "ohne Groß/Klein und Akzente"
+        p.fill("#fu-eq", "gibtesnicht"); p.wait_for_selector("#fu-enone"); assert "Keine Einkehr zu „gibtesnicht“ gefunden." in p.inner_text("#fu-enone"); p.fill("#fu-eq", "")
+        p.select_option("#fu-ef", "f:Wanderwege"); p.wait_for_function("() => document.querySelectorAll('#fu-el .fu-ei').length === 1"); p.select_option("#fu-ef", "b:Testbuch Alpha"); p.wait_for_function("() => document.querySelectorAll('#fu-el .fu-ei').length === 2")
+        p.select_option("#fu-ef", ""); p.wait_for_function("() => document.querySelectorAll('#fu-el .fu-ei').length === 3")
+        # Link: Blatt zu, Suche und Filter zurückgesetzt, Buch und Beschreibung offen
+        p.evaluate("() => { Buecher.ui.suche = 'xyz'; Buecher.ui.filter = 'offen'; Buecher.ui.offen.clear(); }"); p.locator("#fu-el .fu-ei[data-bt='t6'], #fu-el .fu-ei:has-text('Rhein 01') .fu-et").first.click()
+        p.wait_for_selector(".sheet[aria-label='Rhein 01'] #fu-bt-text"); p.wait_for_function("() => document.querySelectorAll('.sheet').length === 1")
+        assert "Aus dem Buch: Rhein Buch" in p.inner_text("#fu-bs-kopf") and "Strandcafé am Rhein" in p.text_content("#fu-bt-text"), (p.inner_text("#fu-bs")[:300], p.text_content("#fu-bt-text")[:300])
+        assert p.evaluate("[Buecher.ui.suche, Buecher.ui.filter, Buecher.ui.offen.has('gm000002')]") == ["", "alle", True] and p.input_value("#fu-q") == "" and zeile(R, "t5").count() == 1, "Filter und Suche zurückgesetzt, Buch offen"; zu(p)
+        # „Mehr anzeigen“ ab 40 Einträgen
+        p.evaluate("""async () => { const L = eval(arguments[0]); }""") if False else None
+        p.evaluate("""async lin => { const L = eval(lin), z = L(8), ts = []; for (let k = 0; k < 45; k++) ts.push({ id: 't' + k, ord: k, title: 'Masse ' + String(k).padStart(2, '0'), km: 5, up: 100, la: z[0].lat, lo: z[0].lon, bb: Fuehrer.umrandung(z), n: z.length, f: '' });
+          await DB.kvSet('guidepts:gm000003', Object.fromEntries(ts.map(t => [t.id, Fuehrer.packe(z)]))); await Buecher.aendere(l => { l.push({ id: 'gm000003', name: 'Massenbuch', created: 9, next: 50, cover: 0, touren: ts }); return l; });
+          await DB.kvSet('guidetext:gm000003', { t: Object.fromEntries(ts.map(t => [t.id, { t: 'EINKEHR\\n- Wirtshaus ' + t.title, e: 0 }])) }); }""", FZ_LIN)
+        geh("#/fuehrer", "#fu-einkehr"); p.click("#fu-einkehr"); p.wait_for_selector("#fu-emore"); assert p.locator("#fu-el .fu-ei").count() == 40 and "48 Buchtouren" in p.inner_text("#fu-ecnt") and "40 von 48" in p.inner_text(".fu-emore"), p.inner_text("#fu-ecnt")
+        p.click("#fu-emore"); p.wait_for_function("() => document.querySelectorAll('#fu-el .fu-ei').length === 48"); assert p.locator("#fu-emore").count() == 0
+        p.fill("#fu-eq", "Masse 07"); p.wait_for_function("() => document.querySelectorAll('#fu-el .fu-ei').length === 1"); zu(p)
+        p.evaluate("async () => { await Buecher.entferne('gm000003'); }")
+        # 8. Export: die EIGENEN Felder der Buchtour (auch bei gelaufener Tour), nie die der Tour; Version bleibt 1
+        geh("#/fuehrer", "#fu-export"); p.click("#fu-export"); p.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
+        ex = _json.loads(p.evaluate("window.__saved.text")); eb = {b["id"]: {t["title"]: t for t in b["touren"]} for b in ex["buecher"]}
+        assert ex["version"] == 1 and ex["format"] == "tourentagebuch-wanderfuehrer", "Version 1"
+        a1, a2, a3 = eb[A]["Alpha 01"], eb[A]["Alpha 02"], eb[A]["Alpha 03"]
+        assert a1["meineSterne"] == 2 and a1["meineNotiz"] == "eigene Notiz der Buchtour", ("eigene Felder der Buchtour, nicht Sterne und Notiz der Tour", a1.get("meineSterne"), a1.get("meineNotiz"))
+        assert a2["meineSterne"] == 5 and a2["meineNotiz"] == "Parkplatz früh voll" and "meineSterne" not in a3 and "meineNotiz" not in a3 and not any("meine" in k for k in eb[R]["Rhein 01"]), "nur gesetzte Felder"
+        assert "Brunnen" not in p.evaluate("window.__saved.text"), "die Notiz der Tour steht nicht in der Datei"
+        zu(p) if p.locator(".sheet").count() else None
+        # 9. Import der ECHTEN Datei aus Meine Touren 3.103.0 (ins Gerät mit anderen Büchern): Felder kommen mit; Vorschau nennt sie
+        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(mt))
+        sm = p.inner_text("#fu-im-sum"); assert "2 neue Bücher" in sm and "3 eigene Bewertungen oder Notizen" not in sm and "4 eigene Bewertungen oder Notizen" in sm, sm      # Hirzenach (Sterne+Notiz), Saarschleife (Sterne), Widerspruch (Notiz), Gelaufen (Sterne+Notiz) = 4 Buchtouren
+        assert "füllen nur Leeres" in p.inner_text("#fu-im-meine"); bad += layout("Import mit eigenen Bewertungen", widths=((360, 100), (390, 100), (360, 130)))
+        leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert: .*4 eigene Bewertungen oder Notizen", 60000); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 4")
+        def mt_buch(name): return [b for b in liste() if b["name"] == name][0]
+        def titel_wert(b): return {t["title"]: (t.get("ms"), t.get("mn")) for t in b["touren"]}
+        rb = mt_buch("Rother Testgebirge"); assert titel_wert(rb) == {"Hirzenach": (4, "Parkplatz früh voll\n\nBus 7 fährt"), "Saarschleife": (5, None), "Widerspruch": (None, "Nur eine Notiz mit Umlauten: Gänsemarsch, Öl, ß")}, titel_wert(rb)
+        gb = mt_buch("Beste Wandern – Rhein"); assert titel_wert(gb) == {"Gelaufen": (2, "Eigene Notiz der Buchtour")}, titel_wert(gb)
+        # 10. Rundlauf Meine Touren → Tagebuch → Datei: dieselben Felder je Buchtour wie in der Datei aus Meine Touren
+        geh("#/fuehrer", "#fu-export"); p.click("#fu-export"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
+        ex2 = _json.loads(p.evaluate("window.__saved.text")); ts2 = {(b["name"], t["title"]): (t.get("meineSterne"), t.get("meineNotiz")) for b in ex2["buecher"] for t in b["touren"]}
+        for b in mt["buecher"]:
+            for t in b["touren"]:
+                assert ts2[(b["name"], t["title"])] == (t.get("meineSterne"), t.get("meineNotiz")), ("Rundlauf", b["name"], t["title"], ts2[(b["name"], t["title"])])
+        zu(p) if p.locator(".sheet").count() else None
+        # zweiter Import derselben Datei: nichts Neues; fehlende Teile werden gefüllt, vorhandene bleiben (auch einzeln)
+        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(mt)); assert "Nichts Neues" in p.inner_text("#fu-im-sum") and p.locator("#fu-im-ok").is_disabled(), p.inner_text("#fu-im-sum"); p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached")
+        rid = rb["id"]; ti = {t["title"]: t["id"] for t in rb["touren"]}
+        p.evaluate("async ([bid, h, s, w]) => { await Buecher.aendere(l => { const b = l.find(x => x.id === bid); b.touren.forEach(t => { if (t.id === h) { t.ms = 1; delete t.mn; } if (t.id === s) { delete t.ms; delete t.mn; } if (t.id === w) t.mn = 'meine eigene'; }); return l; }); }", [rid, ti["Hirzenach"], ti["Saarschleife"], ti["Widerspruch"]])
+        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(mt)); sm = p.inner_text("#fu-im-sum"); assert "2 eigene Bewertungen oder Notizen" in sm, sm      # Hirzenach (Notiz fehlt), Saarschleife (beides fehlt); Widerspruch hat die Notiz schon und die Datei keine Sterne
+        leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert", 60000); p.wait_for_function("([rid, h]) => Buecher.liste().then(l => (l.find(b => b.id === rid).touren.find(t => t.id === h) || {}).mn !== undefined)", arg=[rid, ti["Hirzenach"]])
+        rb = [b for b in liste() if b["id"] == rid][0]
+        assert titel_wert(rb) == {"Hirzenach": (1, "Parkplatz früh voll\n\nBus 7 fährt"), "Saarschleife": (5, None), "Widerspruch": (None, "meine eigene")}, ("Sterne 1 bleiben, Notiz gefüllt; Sterne gefüllt; vorhandene Notiz bleibt", titel_wert(rb))
+        # ungültige und fehlende Felder in der Datei: ignoriert, der Rest kommt; ältere Datei (3.102.0) bleibt lesbar
+        bos = _json.loads(_json.dumps(mt)); bk = bos["buecher"][1]; bk.update(id="bos1", name="Böses Buch")
+        vals = [{"meineSterne": 9, "meineNotiz": 5}, {"meineSterne": "4", "meineNotiz": "  \n "}, {"meineSterne": True}, {"meineSterne": 2, "meineNotiz": "x" * 5000}]
+        bk["touren"] = [dict({k: x for k, x in bk["touren"][0].items() if not k.startswith("meine")}, title="Bös " + str(i), **v) for i, v in enumerate(vals)]
+        for i, t in enumerate(bk["touren"]): t["pts"] = {"la": [t["pts"]["la"][0] + 100000 * (i + 1)] + t["pts"]["la"][1:], "lo": t["pts"]["lo"]}; t.pop("meineSterne", None) if False else None
+        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(bos)); sm = p.inner_text("#fu-im-sum"); assert "1 eigene Bewertung oder Notiz" in sm, sm
+        leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert", 60000); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 5")
+        bw = titel_wert(mt_buch("Böses Buch")); assert bw["Bös 0"] == (None, None) and bw["Bös 1"] == (None, None) and bw["Bös 2"] == (None, None) and bw["Bös 3"][0] == 2 and len(bw["Bös 3"][1]) == 1000, "ungültig = leer, Notiz auf 1000 Zeichen gekürzt: " + str(bw)
+        alt = _json.loads(open(os.path.join(datadir, "mt-3.102.0-wanderfuehrer.json"), encoding="utf-8").read()); geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(alt)); sm = p.inner_text("#fu-im-sum")
+        assert "eigene Bewertung" not in sm and "3 neue Bücher" in sm and p.locator("#fu-im-meine").count() == 0, sm; p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached")
+        # 11. Sicherung: die Felder stehen in der Bücherliste; beim Einspielen füllen sie nur Leeres
+        bk = p.evaluate("Backup.collect()"); gl = [k["v"] for k in bk["kv"] if k["k"] == "guides"][0]; assert any(t.get("ms") for b in gl for t in b["touren"]) and any(t.get("mn") for b in gl for t in b["touren"]), "Sicherung enthält Sterne und Notizen"
+        p.evaluate("async ([bid, h]) => { await Buecher.aendere(l => { const b = l.find(x => x.id === bid); b.touren.forEach(t => { if (t.id === h) { delete t.ms; delete t.mn; } else t.ms = 3; }); return l; }); }", [rid, ti["Hirzenach"]])
+        n = p.evaluate("kv => Backup.restoreKv(kv)", bk["kv"]); assert n >= 1
+        rb = [b for b in liste() if b["id"] == rid][0]; assert titel_wert(rb) == {"Hirzenach": (1, "Parkplatz früh voll\n\nBus 7 fährt"), "Saarschleife": (3, None), "Widerspruch": (3, "meine eigene")}, ("leere Felder kommen zurück, vorhandene bleiben", titel_wert(rb))
+        # 12. Gestaltung: Seite mit Sternen, aufgeklappter Notiz und Leiste (360–430 px, 130 %, hell und dunkel)
+        p.evaluate("() => { Buecher.ui.offen.clear(); Buecher.ui.suche = ''; Buecher.ui.filter = 'alle'; Buecher.ui.nopen.clear(); }"); geh("#/fuehrer", ".fu-book"); oeffne(A); zeile(A, "t1").locator("[data-a=notiz]").click(); zeile(A, "t0").locator("[data-a=notiz]").click()
+        bad += layout("Wanderführer mit Bewertung und Notiz"); bad += dunkel("Wanderführer mit Bewertung und Notiz")
+        assert p.locator(".fu-bsr .btn").evaluate_all("l => l.every(e => e.getBoundingClientRect().height >= 43.5)"), "Knöpfe mindestens 44 px hoch"
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])
+        raise
+    finally:
+        ctx.close()
+    assert not fehler, "\n".join(fehler)
+    return bad
+
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -9133,6 +9373,7 @@ def main():
         bad += fuehrer_ordner_2460(pg)      # 2.46.0: Wanderführer-Seite mit Ordnern wie in Meine Touren (Austausch mit Meine Touren)
         bad += fuehrer_beschr_2470(pg)      # 2.47.0: Beschreibung und Bilder der Buchtouren, Austausch mit Meine Touren 3.101.0
         bad += fuehrer_eigen_2480(pg)      # 2.48.0: Eigener Wanderführer (Auswahl, Beschreibung aus Eckdaten, Tourfotos, Ziehen, Austausch mit Meine Touren 3.102.0)
+        bad += fuehrer_meine_2490(pg)      # 2.49.0: Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr-Liste, Austausch mit Meine Touren 3.103.0
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)
         bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)

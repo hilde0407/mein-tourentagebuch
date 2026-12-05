@@ -79,6 +79,7 @@ const ICONS = {
   target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>',
   chat: '<path d="M4 5.5h16v11H10l-4.5 3.5v-3.5H4z"/>',
   note: '<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8.5 8.5h7M8.5 12h4.5"/>',      // 2.43.0: Notiz zur Tour (Zettel mit Eselsohr)
+  einkehr: '<path d="M7 3v7a2 2 0 0 0 2 2v9"/><path d="M4.5 3v5a2.5 2.5 0 0 0 2.5 2.5M9.5 3v5A2.5 2.5 0 0 1 7 10.5"/><path d="M17 21V3c-2.2 1.2-3.5 3.6-3.5 6.5 0 2 1.2 3 3.5 3"/>',      // 2.49.0: Einkehr (Gabel und Messer)
   flame: '<path d="M12 21a6 6 0 0 1-6-6c0-3 2-4.5 3-7 .5 2 1.5 3 2.5 3.5C11 8 12 5 14.5 3c0 4 3.5 6 3.5 12a6 6 0 0 1-6 6z"/>',
   bike: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5.5 17l4-7h5l4 7M9.5 10l3 7M14 7h3"/>',
   bolt: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',

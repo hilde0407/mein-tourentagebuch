@@ -13,6 +13,9 @@
    2.47.0: Beschreibung und Bilder wie in Meine Touren 3.101.0 – je Buchtour optional `beschreibung` (Text, höchstens 20 000 Zeichen) und `bilder` (Base64-Daten-Adressen JPEG/PNG/WebP, im Export 400 px und nur auf Wunsch),
    je Buch optional `beschreibung` (Buchtext). Dateien ohne diese Felder gelten unverändert (die Version bleibt 1; ältere Leser ignorieren die Felder). Der Import füllt NUR Leeres: ein vorhandener oder bearbeiteter Text
    und vorhandene Bilder bleiben. Grenzen: Text 20 000 Zeichen, 6 Bilder je Buchtour, ein Bild höchstens 300 000 Zeichen, alle Bilder der Datei zusammen 60 Mio. Zeichen (Rest bleibt draußen und wird gezählt).
+   2.49.0: Eigene Bewertung und Notiz wie in Meine Touren 3.103.0 – je Buchtour optional `meineSterne` (Ganzzahl 1–5) und `meineNotiz` (Text, höchstens 1000 Zeichen): die EIGENEN Felder der Buchtour (Eintrag `ms`/`mn` in der Bücherliste,
+   nie die Bewertung oder Notiz einer verknüpften Tour). Ungültige Werte werden ignoriert, ältere Dateien ohne die Felder bleiben unverändert lesbar (die Version bleibt 1). Der Import füllt NUR Leeres: vorhandene Sterne oder eine
+   vorhandene Notiz bleiben (auch einzeln); die Vorschau nennt „n eigene Bewertungen oder Notizen“.
    Läuft im Browser (globales `FuehrerDatei`) und in Node. */
 (function (root) {
   const node = typeof module !== 'undefined' && module.exports;
@@ -20,6 +23,7 @@
   const FO = node ? require('./calc-fuehrer-ordner.js') : root.FuehrerOrdner;
   const FT = node ? require('./calc-fuehrer-text.js') : root.FuehrerText;
   const FE = node ? require('./calc-fuehrer-eigen.js') : root.FuehrerEigen;      // 2.48.0: Auswahl eines eigenen Wanderführers
+  const FM = node ? require('./calc-fuehrer-meine.js') : root.FuehrerMeine;      // 2.49.0: eigene Bewertung und Notiz
   const FORMAT = 'tourentagebuch-wanderfuehrer', VERSION = 1;
   const COVER_MAX = 200000;           // Zeichen der Daten-Adresse (das Titelbild ist ≈ 400 px und meist unter 90 000)
   const MAX_BUECHER = 200, MAX_TOUREN = 500;
@@ -49,6 +53,7 @@
         if (g.length) r.gewandert = g;
         const bt = FT.dateiText(tx.t && tx.t[t.id] && tx.t[t.id].t); if (bt) r.beschreibung = bt;
         const bl = FT.exportBilder(bi[t.id], platz); if (bl.length) r.bilder = bl;
+        const eg = FM.eigene(t); if (eg.sterne) r.meineSterne = eg.sterne; if (eg.notiz.trim()) r.meineNotiz = eg.notiz.slice(0, FM.NOTIZ_MAX);      // 2.49.0: die EIGENEN Felder der Buchtour (nie die der verknüpften Tour)
         e.touren.push(r);
       }
       if (opts.mitCover && covers && istCover(covers[b.id])) e.cover = covers[b.id];
@@ -80,7 +85,8 @@
         if (!ok || punkte.length < 3) { defekt++; continue; }
         const db = FT.dateiBilder(t.bilder, platz); bilderWeg += db.weg;      // 2.47.0: Beschreibung und Bilder (optional; nur gültige Daten-Adressen)
         touren.push({ title: t.title.trim().slice(0, 200), km: Math.round(t.km * 1000) / 1000, up: typeof t.up === 'number' && isFinite(t.up) ? Math.round(t.up) : null, f: typeof t.f === 'string' ? t.f.slice(0, 200) : '', pts: t.pts, punkte,
-          beschr: FT.dateiText(t.beschreibung), bilder: db.liste });
+          beschr: FT.dateiText(t.beschreibung), bilder: db.liste,
+          ms: FM.sterneOk(t.meineSterne), mn: typeof t.meineNotiz === 'string' ? FT.textSauber(t.meineNotiz).slice(0, FM.NOTIZ_MAX) : '' });      // 2.49.0: eigene Bewertung/Notiz (ungültig = leer)
       }
       buecher.push({ id: typeof b.id === 'string' && /^[\w-]{1,40}$/.test(b.id) ? b.id : null, name: b.name.trim().slice(0, 120), created: typeof b.created === 'number' ? b.created : null,
         cover: istCover(b.cover) ? b.cover : null, ordner: FO.lesName(b.ordner) || null, beschr: FT.dateiText(b.beschreibung), auswahl: FE.auswahlLesen(b.auswahl), touren });
@@ -154,6 +160,7 @@
     FO.alle(opts.ordnerListe, lokal).forEach(n => { FO.kanon(n, kn); bekanntK.add(FO.schluessel(n)); });
     const dl = (datei.ordnerListe || []).map(n => FO.kanon(n, kn));
     const jetzt = typeof opts.jetzt === 'number' ? opts.jetzt : Date.now();
+    out.meine = []; out.nMeine = 0;      // 2.49.0: eigene Bewertungen/Notizen: { id: Buch, tour: Buchtour, ms, mn } nur für vorhandene Buchtouren, die noch keine haben (nur Leeres); neue Buchtouren bringen sie in ihrem Eintrag mit
     out.nAuswahl = 0;      // 2.48.0: Auswahlen (Eigener Wanderführer), die gesetzt würden – nur für Bücher ohne Auswahl
     out.texte = []; out.bilder = []; out.buchtexte = []; out.nBeschr = 0; out.nBilder = 0; out.bilderVoll = 0;      // 2.47.0: Beschreibungen und Bilder, die gefüllt würden (nur Leeres)
     const lt = opts.lokalText || {}, lb = opts.lokalBilder || {}, gefuellt = new Set(); let platzBilder = typeof opts.bilderPlatz === 'number' ? opts.bilderPlatz : Infinity;
@@ -162,6 +169,12 @@
       const k = bid + '\u0001' + tid; if (!l.length || gefuellt.has('b' + k)) return; gefuellt.add('b' + k);
       const ok = []; for (const u of l) { if (u.length > platzBilder) { out.bilderVoll++; continue; } platzBilder -= u.length; ok.push(u); }
       if (ok.length) { out.bilder.push({ id: bid, tour: tid, uris: ok }); out.nBilder += ok.length; }
+    };
+    /** 2.49.0: eigene Felder der Datei für eine vorhandene Buchtour: nur, was dort noch fehlt (Sterne und Notiz einzeln). */
+    const nimmMeine = (bid, da, t) => {
+      const k = 'm' + bid + '\u0001' + da.id; if (gefuellt.has(k)) return;
+      const ms = t.ms && !FM.sterneOk(da.ms) ? t.ms : 0, mn = t.mn && !(typeof da.mn === 'string' && da.mn.trim()) ? t.mn : '';
+      if (!ms && !mn) return; gefuellt.add(k); out.meine.push({ id: bid, tour: da.id, ms, mn }); out.nMeine++;
     };
     const nimmText = (bid, tid, text, rec) => {
       const k = 't' + bid + '\u0001' + tid; if (!text || gefuellt.has(k) || !FT.fuelleText(rec, text)) return; gefuellt.add(k);
@@ -183,13 +196,13 @@
         const da = a.touren.find(x => gleicheBuchtour(x, t, () => ptsVon(a, x), () => t.punkte));
         if (da) {
           out.schon++;
-          if (a.lokal && a.lokal.touren.includes(da)) { nimmText(a.id, da.id, t.beschr, lokalEintrag(a.id, da.id)); if (!lokalAnzahl(a.id, da.id)) nimmBilder(a.id, da.id, t.bilder || []); }      // vorhandene Buchtour: nur Leeres füllen
+          if (a.lokal && a.lokal.touren.includes(da)) { nimmText(a.id, da.id, t.beschr, lokalEintrag(a.id, da.id)); if (!lokalAnzahl(a.id, da.id)) nimmBilder(a.id, da.id, t.bilder || []); nimmMeine(a.id, da, t); }      // vorhandene Buchtour: nur Leeres füllen
           continue;
         }
         const gleicherName = a.lokal && a.touren.find(x => normT(x.title) === normT(t.title));
         if (gleicherName) { out.konflikte.push('„' + t.title + '“ in „' + a.name + '“: in der Datei ' + kmText(t.km) + ', bei dir ' + kmText(gleicherName.km) + ' – nicht übernommen.'); continue; }
         while (belegt.has('t' + a.next)) a.next++;
-        const meta = metaVon(t, a.next++); belegt.add(meta.id); a.touren.push(meta); a.zuwachs.push(meta); a.pts[meta.id] = t.pts; punkteNeu.set(meta, t.punkte);
+        const meta = metaVon(t, a.next++); belegt.add(meta.id); if (meta.ms || meta.mn) out.nMeine++; a.touren.push(meta); a.zuwachs.push(meta); a.pts[meta.id] = t.pts; punkteNeu.set(meta, t.punkte);
         nimmText(a.id, meta.id, t.beschr, null); nimmBilder(a.id, meta.id, t.bilder || []);
       }
     };
@@ -198,9 +211,10 @@
       if (!a || !a.lokal) return false;
       const br = lt[a.id] && lt[a.id].b; if (fb.beschr && FT.leer(br) && !(br && br.e)) return true;
       for (const t of fb.touren) {
-        if (!t.beschr && !(t.bilder || []).length) continue;
+        if (!t.beschr && !(t.bilder || []).length && !t.ms && !t.mn) continue;
         const da = a.touren.find(x => a.lokal.touren.includes(x) && gleicheBuchtour(x, t, () => ptsVon(a, x), () => t.punkte)); if (!da) continue;
         const r = lokalEintrag(a.id, da.id); if (t.beschr && FT.leer(r) && !(r && r.e)) return true;
+        if ((t.ms && !FM.sterneOk(da.ms)) || (t.mn && !(typeof da.mn === 'string' && da.mn.trim()))) return true;      // 2.49.0: eigene Bewertung/Notiz für Leeres
         if ((t.bilder || []).length && !lokalAnzahl(a.id, da.id)) return true;
       }
       return false;
@@ -280,7 +294,9 @@
   /** Kennzahlen einer Buchtour aus der Datei, wie Fuehrer.buchtour sie anlegt (Umrandung und Startpunkt aus der Strecke neu gerechnet). */
   function metaVon(t, ord) {
     const p = t.punkte;
-    return { id: 't' + ord, ord, title: t.title, km: t.km, up: t.up, la: p[0].lat, lo: p[0].lon, bb: Fu.umrandung(p), n: p.length, f: t.f || '' };
+    const m = { id: 't' + ord, ord, title: t.title, km: t.km, up: t.up, la: p[0].lat, lo: p[0].lon, bb: Fu.umrandung(p), n: p.length, f: t.f || '' };
+    if (t.ms) m.ms = t.ms; if (t.mn) m.mn = t.mn;      // 2.49.0: eigene Bewertung/Notiz einer neuen Buchtour kommen mit (sie ist neu, es gibt nichts zu überschreiben)
+    return m;
   }
   /** Kurze Zusammenfassung für die Rückfrage. */
   function zusammenfassung(pl) {
@@ -295,6 +311,7 @@
     if (pl.nBeschr) t.push(pl.nBeschr === 1 ? '1 Beschreibung' : pl.nBeschr + ' Beschreibungen');      // 2.47.0
     if (pl.nBilder) t.push(pl.nBilder === 1 ? '1 Bild' : pl.nBilder + ' Bilder');
     if (pl.ordnerNeu && pl.ordnerNeu.length) t.push(pl.ordnerNeu.length === 1 ? '1 neuer Ordner' : pl.ordnerNeu.length + ' neue Ordner');
+    if (pl.nMeine) t.push(pl.nMeine === 1 ? '1 eigene Bewertung oder Notiz' : pl.nMeine + ' eigene Bewertungen oder Notizen');      // 2.49.0
     if (pl.nAuswahl) t.push(pl.nAuswahl === 1 ? '1 Auswahl (Eigener Wanderführer)' : pl.nAuswahl + ' Auswahlen (Eigener Wanderführer)');      // 2.48.0
     return t.length ? t.join(' · ') : 'Nichts Neues in der Datei';
   }

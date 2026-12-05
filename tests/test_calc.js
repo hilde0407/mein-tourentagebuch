@@ -3156,4 +3156,52 @@ global.__st = (async () => {
       const d2 = FD.lies(JSON.stringify(aus)); ok(d2.buecher.every(b => b.auswahl && b.auswahl.region === nm(b.name).auswahl.region), 'Rundlauf: zweite Runde gleich');
       const keine = FD.exportiere([Object.assign({}, buecher[0], { auswahl: undefined })], ptsN, {}, {}, {}); ok(!('auswahl' in keine.buecher[0]), 'Buch ohne Auswahl: kein Feld in der Datei (wie vor 2.48.0)'); }
   }
+  /* ---------- 2.49.0: eigene Bewertung und Notiz, Soll-Ist, Einkehr – gleiche Rechnung wie Meine Touren 3.103.0 (Fixtures aus Meine Touren) ---------- */
+  {
+    const fs = require('fs'), FM = require(W + 'calc-fuehrer-meine.js'), FD = require(W + 'calc-fuehrer-datei.js'), FT = require(W + 'calc-fuehrer-text.js');
+    const erw = JSON.parse(fs.readFileSync(__dirname + '/data/mt-3.103.0-erwartet.json', 'utf8')), roh = fs.readFileSync(__dirname + '/data/mt-3.103.0-wanderfuehrer.json', 'utf8'), mt = JSON.parse(roh);
+    const ok = (c, m) => { A.ok(c, m); }, neueId = () => { let i = 0; return () => 'neu' + (i++); };
+    // Buchwerte und Abweichung: Zeile für Zeile wie Meine Touren
+    for (const c of erw.buchwerte) A.deepStrictEqual(FM.buchwerte(c.text), { km: c.werte.km == null ? null : c.werte.km, up: c.werte.up == null ? null : c.werte.up, dauer: c.werte.dauer == null ? null : c.werte.dauer }, 'buchwerte: ' + JSON.stringify(c.text));
+    for (const c of erw.abweichung) A.strictEqual(FM.abweichung(c.buch, c.echt), c.abw, 'abweichung ' + JSON.stringify(c));
+    { const txt = mt.buecher[0].touren[0].beschreibung, r = FM.sollIst(txt, erw.sollIstTour, false); A.deepStrictEqual(r.map(x => [x.k, x.buch, x.echt, x.abw]), erw.sollIst.map(x => [x.k, x.buch, x.echt, x.abw]), 'Soll-Ist wie Meine Touren'); }
+    A.deepStrictEqual(FM.sollIst('Länge: 8 km', erw.sollIstTour, true), [], 'eigenes Buch: kein Vergleich');
+    A.deepStrictEqual(FM.sollIst('Länge: 8 km', null, false), [], 'nicht gelaufen: kein Vergleich');
+    A.strictEqual(FM.abwText(10), '+10\u00a0%'); A.strictEqual(FM.abwText(-10), '−10\u00a0%'); A.strictEqual(FM.abwText(0), '0\u00a0%');
+    // Notiz und Sterne
+    A.strictEqual(FM.sterneOk(4), 4); for (const v of [0, 6, -1, 2.5, '3', true, null, undefined, NaN]) A.strictEqual(FM.sterneOk(v), 0, 'ungültige Sterne ' + String(v));
+    A.strictEqual(FM.notizPruefe('x'.repeat(1000)).zuLang, false); A.strictEqual(FM.notizPruefe('x'.repeat(1001)).zuLang, true);
+    { const bt = { id: 'a' }; FM.setzeEigene(bt, { sterne: 3, notiz: 'a\r\n\r\n\r\nb' }); A.deepStrictEqual([bt.ms, bt.mn], [3, 'a\n\nb']); FM.setzeEigene(bt, { sterne: 0 }); A.deepStrictEqual([bt.ms, bt.mn], [undefined, 'a\n\nb'], 'nur Sterne entfernt'); FM.setzeEigene(bt, { notiz: '  ' }); A.ok(!('mn' in bt) && !('ms' in bt)); }
+    // Die Tour gilt, wenn verknüpft
+    { const bt = { id: 'b', ms: 2, mn: 'eigen' }, t = { id: 't', name: 'T', stars: 5, note: 'tour' };
+      let g = FM.gilt(bt, null); A.deepStrictEqual([g.quelle, g.sterne, g.notiz, g.max], ['buch', 2, 'eigen', 1000]);
+      g = FM.gilt(bt, t); A.deepStrictEqual([g.quelle, g.sterne, g.notiz], ['tour', 5, 'tour']); A.ok(g.max > 1000);
+      A.ok(FM.notizTrifft(bt, null, 'eigen') && !FM.notizTrifft(bt, t, 'eigen') && FM.notizTrifft(bt, t, 'tour'), 'Suche in der geltenden Notiz');
+      const t2 = { id: 'u' }; A.ok(FM.setzeTourSterne(t2, 4) && t2.stars === 4 && t2.starsMan === 1 && !FM.setzeTourSterne(t2, 4) && FM.setzeTourSterne(t2, 0) && !t2.stars && t2.starsMan === 1); }
+    // Einkehr: dieselben Abschnitte wie Meine Touren (aus der Datei von Meine Touren)
+    { const buecher = mt.buecher.map((b, i) => ({ id: 'x' + i, name: b.name, ordner: b.ordner, touren: b.touren.map((t, j) => ({ id: 't' + j, ord: j, title: t.title })) })), texte = Object.fromEntries(mt.buecher.map((b, i) => ['x' + i, { t: Object.fromEntries(b.touren.map((t, j) => ['t' + j, { t: t.beschreibung || '' }])) }]));
+      const l = FM.einkehrListe(buecher, texte, () => null, 40);
+      A.deepStrictEqual(l.map(i => ({ title: i.title, book: i.book, ordner: i.ordner, abschnitte: i.abschnitte.map(a => ({ titel: a.titel, text: a.text })) })), erw.einkehr, 'Einkehr wie Meine Touren');
+      A.strictEqual(FM.einkehrFilter(l, 'rebstock', '').length, 1); A.strictEqual(FM.einkehrFilter(l, '', 'b:Rother Testgebirge').length, 2); A.strictEqual(FM.einkehrFilter(l, '', 'b:Anderes').length, 0); A.strictEqual(FM.einkehrFilter(l, '', 'f:Rhein').length, 1); }
+    // Austausch: eigene Felder aus Meine Touren 3.103.0
+    const d = FD.lies(roh), nm = n => d.buecher.find(b => b.name === n), tt = (b, n) => nm(b).touren.find(t => t.title === n);
+    A.deepStrictEqual([tt('Rother Testgebirge', 'Hirzenach').ms, tt('Rother Testgebirge', 'Hirzenach').mn], [4, 'Parkplatz früh voll\n\nBus 7 fährt']);
+    A.deepStrictEqual([tt('Rother Testgebirge', 'Saarschleife').ms, tt('Rother Testgebirge', 'Saarschleife').mn], [5, '']);
+    const pl = FD.plane([], d, {}, neueId(), { standard: 'skip', jetzt: 1700000000000 });
+    A.strictEqual(pl.nMeine, 4); A.ok(/4 eigene Bewertungen oder Notizen/.test(FD.zusammenfassung(pl)), FD.zusammenfassung(pl));
+    // Rundlauf: Datei aus Meine Touren → Tagebuch → Datei, dieselben Felder
+    { const buecher = pl.neu.map(n => n.buch), ptsN = Object.fromEntries(pl.neu.map(n => [n.buch.id, n.pts])), aus = FD.exportiere(buecher, ptsN, {}, {}, {});
+      for (const b of mt.buecher) for (const t of b.touren) { const q = aus.buecher.find(x => x.name === b.name).touren.find(x => x.title === t.title); A.strictEqual(q.meineSterne, t.meineSterne, 'meineSterne ' + t.title); A.strictEqual(q.meineNotiz, t.meineNotiz, 'meineNotiz ' + t.title); } }
+    // nur Leeres: vorhandene Felder bleiben; fehlende kommen
+    { const nb = JSON.parse(JSON.stringify(pl.neu.find(n => n.buch.name === 'Rother Testgebirge').buch)), ptsL = {}; pl.neu.forEach(n => { ptsL[n.buch.id] = n.pts; });
+      const h = nb.touren.find(t => t.title === 'Hirzenach'), sc = nb.touren.find(t => t.title === 'Saarschleife'); h.ms = 1; delete h.mn; delete sc.ms; delete sc.mn;
+      const dd = FD.lies(JSON.stringify({ format: 'tourentagebuch-wanderfuehrer', version: 1, buecher: [mt.buecher.find(b => b.name === 'Rother Testgebirge')] })), p2 = FD.plane([nb], dd, {}, neueId(), { standard: 'merge', jetzt: 5, lokalPts: ptsL });
+      A.strictEqual(p2.nMeine, 2, 'Hirzenach (Notiz) und Saarschleife'); const m = Object.fromEntries(p2.meine.map(x => [x.tour, x])); A.ok(!('ms' in m[h.id]) || !m[h.id].ms, 'vorhandene Sterne bleiben'); A.ok(m[h.id].mn && m[sc.id].ms === 5); }
+    // ungültig = leer; Notiz auf 1000 gekürzt; ältere Datei unverändert
+    { const rohB = JSON.stringify({ format: 'tourentagebuch-wanderfuehrer', version: 1, buecher: [{ name: 'B', touren: [{ title: 'x', meineSterne: 9, meineNotiz: 5 }, { title: 'y', meineSterne: '4', meineNotiz: '  ' }, { title: 'z', meineSterne: true }, { title: 'w', meineSterne: 2, meineNotiz: 'q'.repeat(5000) }].map((t, i) => Object.assign({ id: 't' + i, ord: i, km: 5, up: 100, f: '', pts: mt.buecher[0].touren[0].pts }, t)) }] }), dd = FD.lies(rohB), b = dd.buecher[0];
+      A.deepStrictEqual(b.touren.slice(0, 3).map(t => [t.ms || 0, t.mn || '']), [[0, ''], [0, ''], [0, '']]); A.ok(b.touren[3].ms === 2 && b.touren[3].mn.length === 1000); }
+    { const alt = FD.lies(fs.readFileSync(__dirname + '/data/mt-3.102.0-wanderfuehrer.json', 'utf8')), pa = FD.plane([], alt, {}, neueId(), { standard: 'skip', jetzt: 1 }); A.strictEqual(pa.nMeine || 0, 0); A.ok(!/eigene Bewertung/.test(FD.zusammenfassung(pa))); }
+    // mischeFelder
+    { const a = [{ id: 'B', touren: [{ id: '1', ms: 3 }, { id: '2' }] }], b = [{ id: 'B', touren: [{ id: '1', ms: 5, mn: 'n' }, { id: '2', ms: 1, mn: 'm' }, { id: '3', ms: 4 }] }, { id: 'C', touren: [{ id: '1', ms: 2 }] }]; const n = FM.mischeFelder(a, b); A.deepStrictEqual(a[0].touren, [{ id: '1', ms: 3, mn: 'n' }, { id: '2', ms: 1, mn: 'm' }]); A.strictEqual(n, 2); }
+  }
 })().catch(e => { console.error(e); process.exit(1); });

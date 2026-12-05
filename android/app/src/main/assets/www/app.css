@@ -784,6 +784,26 @@ body:has(.sheet-back.on) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 
 .fu-trow{border-bottom:1px solid var(--line)}.fu-trow .li{border-bottom:0}.fu-trow .fu-nm{margin:0;width:auto}
 /* 2.47.0: Beschreibung und Bilder der Buchtouren */
 .fu-bsr{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 10px 0}.fu-bsr .btn{flex:0 1 auto;max-width:100%;text-align:left}.fu-bsr .btn[data-has='1']{border-color:var(--acc);color:var(--acc)}.fu-bsr .btn.treffer{background:var(--accbg)}
+/* 2.49.0: eigene Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr */
+.fu-ms{display:flex;gap:1px;margin-top:2px;color:var(--ink)}.fu-ms .ic{flex:none}
+.fu-bsr .btn.fu-nk,.fu-bsr .btn.fu-mb{display:inline-flex;align-items:center;gap:6px}
+.fu-bsr .btn.fu-nk.treffer{background:var(--accbg)}
+.fu-nw{margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--edge);background:var(--soft);border-radius:0 var(--r-s) var(--r-s) 0;min-width:0;overflow-wrap:anywhere}
+.fu-nw[hidden]{display:none}.fu-nw .fu-nt{margin:0}.fu-nw .fu-nq{margin:6px 0 0}.fu-nw .fu-nq a{color:var(--acc);text-decoration:underline;display:inline-flex;align-items:center;min-height:48px;min-width:48px}
+#fu-mn{min-width:0}#fu-mn .fu-mt{margin:0 0 6px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}#fu-mn .fu-ml{margin:0 0 8px}
+#fu-mn .fu-rate{margin:0}
+.fu-mst{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:6px 0 10px}.fu-mlbl{font-weight:600}.fu-rate{margin:0}
+#fu-mn textarea{min-height:7rem}#fu-mn-zahl{display:block;margin:2px 0 8px}
+.fu-si{margin:0 0 12px}.fu-si h4{margin:4px 0 6px;font-size:1rem}
+.fu-sit{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.fu-sit th,.fu-sit td{padding:6px 6px;text-align:right;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.fu-sit thead th{font-size:.88rem;font-weight:600;color:var(--muted)}.fu-sit tbody th{text-align:left;font-weight:600}.fu-sit .fu-sia{font-weight:700;white-space:nowrap}
+#fu-ek{min-width:0}.fu-ebar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.fu-ebar input{flex:1 1 180px;min-width:0;width:auto}.fu-ebar select{flex:1 1 150px;min-width:0;width:auto}
+.fu-el{min-width:0}.fu-ei{padding:10px 0;border-bottom:1px solid var(--line)}.fu-ei:last-child{border-bottom:0}
+.fu-eh{display:flex;flex-direction:column;gap:2px}.fu-eh small{overflow-wrap:anywhere}
+.fu-et{display:block;max-width:100%;min-height:var(--tipp);padding:6px 0;border:0;background:none;color:var(--acc);font:inherit;font-weight:700;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer;overflow-wrap:anywhere}
+.fu-es{margin:6px 0 0}.fu-es .fu-btt{margin:2px 0 0}
+.fu-emore{align-items:center;justify-content:center;gap:12px;margin:10px 0}
 .fu-planb{align-items:center;gap:8px;margin:4px 0}.fu-planb p{margin:0;flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
 #fu-bs{min-width:0}
 .fu-bilder{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.fu-bilder .fu-th:first-child{grid-column:1/-1}

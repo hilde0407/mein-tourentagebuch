@@ -49,13 +49,14 @@ const Buecher = {
   /** Aus einer Sicherung: Bücher, die es hier noch nicht gibt, kommen dazu (Vorhandenes bleibt). Gibt die Zahl der neuen Bücher zurück. */
   async mergeFrom(list) {
     if (!Array.isArray(list)) return 0;
-    let n = 0;
+    let n = 0, m = 0;
     await Buecher.aendere(l => {
       const ids = new Set(l.map(b => b.id));
       for (const b of list) if (b && typeof b.id === 'string' && typeof b.name === 'string' && Array.isArray(b.touren) && !ids.has(b.id)) { l.push(b); ids.add(b.id); n++; }
-      return n ? l : undefined;
+      m = FuehrerMeine.mischeFelder(l, list);      // 2.49.0: eigene Bewertung/Notiz vorhandener Buchtouren: nur Leeres füllen
+      return n || m ? l : undefined;
     });
-    return n;
+    return n + m;
   },
 
   /* ---------- 2.46.0: Ordner (Rechnung in js/calc-fuehrer-ordner.js) ---------- */
@@ -428,16 +429,17 @@ const Buecher = {
     const dyn = h('div', { id: 'fu-im-dyn' });
     const zeichne = () => {
       pl = FuehrerDatei.plane(lokal, d, hat, () => uid().slice(-9), { lokalPts, dub, standard: 'skip', ordnerListe, lokalText, lokalBilder, bilderPlatz });      // 2.37.0: Vorgabe bei Doppelten „Überspringen“
-      ok.disabled = !pl.nTouren && !pl.cover.length && !pl.nNeu && !pl.ergaenzen.length && !pl.ordnerNeu.length && !pl.nBeschr && !pl.nBilder;
+      ok.disabled = !pl.nTouren && !pl.cover.length && !pl.nNeu && !pl.ergaenzen.length && !pl.ordnerNeu.length && !pl.nBeschr && !pl.nBilder && !pl.nMeine;
       const fr = FuehrerDatei.doppelteAus(pl), bt = FuehrerDatei.buecherText(pl);
       dyn.innerHTML = '';
       dyn.append(h('p', { id: 'fu-im-sum' }, FuehrerDatei.zusammenfassung(pl) + '.'),
         bt ? h('p', { id: 'fu-im-buecher', class: 'small' }, 'Bücher: ' + bt) : null,
+        pl.nMeine ? h('p', { class: 'muted small', id: 'fu-im-meine' }, 'Eigene Bewertungen und Notizen füllen nur Leeres: Was du schon eingetragen hast, bleibt.') : null,
         pl.nBeschr || pl.nBilder ? h('p', { class: 'muted small', id: 'fu-im-beschr' }, 'Beschreibungen und Bilder füllen nur Leeres: Was du schon hast oder selbst geändert hast, bleibt. Text und Bilder sind nur für deinen privaten Gebrauch.') : null,
         (d.bilderWeg || pl.bilderVoll) ? h('p', { class: 'muted small', id: 'fu-im-bweg' }, ((d.bilderWeg || 0) + (pl.bilderVoll || 0)) + (((d.bilderWeg || 0) + (pl.bilderVoll || 0)) === 1 ? ' Bild bleibt' : ' Bilder bleiben') + ' draußen (' + (pl.bilderVoll ? 'der Speicher für Bilder ist voll' : 'zu groß, kein gültiges Bild oder zu viele je Buchtour') + ').') : null,
         d.defekt ? h('p', { class: 'muted small', id: 'fu-im-defekt' }, d.defekt + (d.defekt === 1 ? ' Eintrag ist' : ' Einträge sind') + ' nicht lesbar und bleiben draußen.') : null,
         fr.length ? h('div', { id: 'fu-im-zu' }, h('h3', { class: 'sub' }, 'Mögliche Doppelte'),
-          h('p', { class: 'muted small' }, (fr.length === 1 ? 'Dieses Buch aus der Datei ist schon vorhanden. ' : 'Diese ' + fr.length + ' Bücher aus der Datei sind schon vorhanden. ') + (fr.some(z => z.doppelt.material) ? 'Bringt die Datei Beschreibungen oder Bilder für Leeres mit, ist Zusammenführen vorgewählt, sonst Überspringen; nichts wird überschrieben.' : 'Standard ist Überspringen; nichts wird überschrieben.')), fr.map(z => {
+          h('p', { class: 'muted small' }, (fr.length === 1 ? 'Dieses Buch aus der Datei ist schon vorhanden. ' : 'Diese ' + fr.length + ' Bücher aus der Datei sind schon vorhanden. ') + (fr.some(z => z.doppelt.material) ? 'Bringt die Datei Beschreibungen, Bilder oder eigene Bewertungen für Leeres mit, ist Zusammenführen vorgewählt, sonst Überspringen; nichts wird überschrieben.' : 'Standard ist Überspringen; nichts wird überschrieben.')), fr.map(z => {
           const k = z.doppelt, nm = 'fu-w-' + z.index;
           const radio = (wert, text, zusatz) => {
             const inp = h('input', { type: 'radio', name: nm, id: nm + '-' + wert, checked: z.wahl === wert, onchange: () => { dub[z.index] = wert; refokus = nm + '-' + wert; zeichne(); } });
@@ -474,6 +476,11 @@ const Buecher = {
         if (e.ordner && !b.ordner) b.ordner = e.ordner;      // 2.30.0: Ordner nur ergänzen, nie überschreiben
         if (e.auswahl && !b.auswahl) b.auswahl = e.auswahl;      // 2.48.0: Auswahl (Eigener Wanderführer) nur für ein Buch ohne Auswahl
         b.next = Math.max(b.next || 0, e.next, ...b.touren.map(t => t.ord + 1));
+      }
+      for (const m of pl.meine || []) {      // 2.49.0: eigene Bewertung/Notiz vorhandener Buchtouren – nur Leeres (beim Schreiben noch einmal geprüft)
+        const b = l.find(y => y.id === m.id), t = b && b.touren.find(x => x.id === m.tour); if (!t) continue;
+        if (m.ms && !FuehrerMeine.sterneOk(t.ms)) t.ms = m.ms;
+        if (m.mn && !(typeof t.mn === 'string' && t.mn.trim())) t.mn = m.mn;
       }
       return l;
     });
@@ -513,6 +520,13 @@ const Buecher = {
       const z = l.find(b => b.id === plan.zielId); if (!z) throw new Error('Das Zielbuch ist inzwischen nicht mehr da');
       const da = new Set(z.touren.map(t => t.id));
       for (const t of plan.neueTouren) if (!da.has(t.id)) z.touren.push(JSON.parse(JSON.stringify(t)));
+      for (const q of plan.quellen) {      // 2.49.0: eigene Bewertung/Notiz einer doppelten Buchtour, die entfällt: füllt nur Leeres der gleichen Buchtour im Ziel
+        const qb = snap.buecher[ids.indexOf(q.id)];
+        for (const k of Object.keys(plan.idMap[q.id] || {})) {
+          const x = plan.idMap[q.id][k]; if (!x || !x.mit) continue;
+          const von = qb && qb.touren.find(t => t.id === k), nach = z.touren.find(t => t.id === x.mit); if (von && nach) FuehrerMeine.mischeFelder([{ id: 'x', touren: [nach] }], [{ id: 'x', touren: [von] }]);
+        }
+      }
       z.next = Math.max(z.next || 0, plan.next, ...z.touren.map(t => (t.ord || 0) + 1));
       if (cov) z.cover = 1;
       if (plan.ordner && !z.ordner) z.ordner = plan.ordner;
@@ -770,7 +784,8 @@ Views['/fuehrer'] = async root => {
     ctl.append(h('div', { class: 'row fu-find' }, q),
       UI.chips([['alle', 'Alle'], ['offen', 'Offen'], ['gewandert', 'Gewandert']].map(([k, tx]) => UI.chip(tx, U.filter === k, () => { U.filter = k; U.ordnerZu = new Set(); drawCtl(); drawList(); }, { id: 'fu-f-' + k }))),
       UI.seg([['buch', 'Buchreihenfolge'], ['laenge', 'Nach Strecke']], U.sort, k => { U.sort = k; drawCtl(); drawList(); }, { label: 'Reihenfolge der Touren im Buch' }),
-      h('div', { class: 'row fu-obar' }, h('button', { class: 'btn sm', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', html: Ico.svg('plus', 16) + '<span>Neuer Ordner …</span>', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } })));
+      h('div', { class: 'row wrap fu-obar' }, h('button', { class: 'btn sm', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', html: Ico.svg('plus', 16) + '<span>Neuer Ordner …</span>', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } }),
+        h('button', { class: 'btn sm', id: 'fu-einkehr', 'aria-haspopup': 'dialog', html: Ico.svg('einkehr', 16) + '<span>Einkehr …</span>', onclick: () => Buecher.einkehrBlatt({ zeige: zeigeBuchtour }) })));      // 2.49.0: Einkehr-Liste aller Bücher
   }
   function drawSum() {
     drawNamen();
@@ -815,7 +830,24 @@ Views['/fuehrer'] = async root => {
   function row(b, bt) {
     const z = zeile(b, bt), tx = (bs.texte[b.id] || { t: {} }).t[bt.id], n = (bs.bilder[b.id] || {})[bt.id] || 0, q = U.suche.trim(), FT = FuehrerText;
     const trifft = q.length >= 2 && !FT.leer(tx) && FT.treffer(tx.t, q) && !Fuehrer.klein(bt.title).includes(Fuehrer.klein(q));
-    return h('div', { class: 'fu-trow', 'data-b': bt.id }, z.el, h('div', { class: 'fu-bsr' }, Buecher.beschrKnopf(b, bt, { text: !FT.leer(tx), bilder: n }, bsNeu, trifft), z.name));
+    /* 2.49.0: eigene Bewertung und Notiz – mit gelaufener Tour (oder eigenem Wanderführer) gelten die der Tour, sonst die eigenen Felder der Buchtour */
+    const tour = Buecher.tourFuer(b, bt, st, tourMap()), g = FuehrerMeine.gilt(bt, tour), kopf = z.el.querySelector('.li-t'), ms = Buecher.meineSterne(g.sterne);
+    if (kopf && ms) kopf.append(ms);
+    const hatNotiz = !!g.notiz.trim(), nw = hatNotiz ? Buecher.meineNotizBox(b, bt, g, 'fu-nw-' + b.id + '-' + bt.id) : null;
+    const nk = hatNotiz ? Buecher.meineNotizKnopf(b, bt, nw, q.length >= 2 && FuehrerMeine.notizTrifft(bt, tour, q) && !Fuehrer.klein(bt.title).includes(Fuehrer.klein(q))) : null;
+    const eb = h('button', { class: 'btn sm fu-mb', 'data-a': 'meine', 'aria-haspopup': 'dialog', onclick: () => Buecher.meineBlatt(b, bt, tour, meineNeu) }, h('span', { 'aria-hidden': 'true', html: Ico.svg('pencil', 16) }), h('span', null, 'Bewertung und Notiz bearbeiten …'));
+    eb.setAttribute('aria-label', 'Bewertung und Notiz bearbeiten für „' + bt.title + '“');
+    return h('div', { class: 'fu-trow', 'data-b': bt.id }, z.el, h('div', { class: 'fu-bsr' }, Buecher.beschrKnopf(b, bt, { text: !FT.leer(tx), bilder: n }, bsNeu, trifft), nk, eb, z.name), nw);
+  }
+  /** 2.49.0: nach einer Änderung an Bewertung oder Notiz (auch der Tour) Bücher, Stand und Tourenspeicher neu lesen und die Liste neu zeichnen. */
+  async function meineNeu() { buecher = await Buecher.liste(); await Tours.list(); st = await Buecher.stand(buecher); if (gone) return; drawSum(); drawList(); }
+  /** 2.49.0: Link in der Einkehr-Liste: Suche und Filter zurücksetzen, Buch (und seinen Ordner) aufklappen, die Buchtour zeigen und ihre Beschreibung öffnen. */
+  async function zeigeBuchtour(bid, tid) {
+    const b = buecher.find(x => x.id === bid), bt = b && b.touren.find(x => x.id === tid); if (!bt) return;
+    U.suche = ''; U.filter = 'alle'; U.ordnerZu = new Set(); U.offen.add(bid); zuSet.delete(FuehrerOrdner.zuSchluessel(b.ordner || null));      // der Ordner geht nur in dieser Ansicht auf (gespeichert wird nichts)
+    drawCtl(); drawList();
+    const el = list.querySelector('.fu-book[data-id="' + bid + '"] .fu-trow[data-b="' + tid + '"]'); if (el) { try { el.scrollIntoView({ block: 'center' }); } catch (e) { /* egal */ } }
+    Buecher.blatt(b, bt, bsNeu);
   }
   function zeile(b, bt) {
     const tm = tourMap(), hit = ((st.buecher[b.id] || { touren: {} }).touren[bt.id] || []).map(id => tm[id]).filter(Boolean).sort((x, y) => (y.start || 0) - (x.start || 0));
@@ -864,9 +896,9 @@ Views['/fuehrer'] = async root => {
     kartenAb(); list.innerHTML = '';
     if (!buecher.length) { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
       actions: [h('button', { class: 'btn pri', id: 'fu-add2', onclick: () => Buecher.anlegen(null, reload) }, 'Buch anlegen'), h('button', { class: 'btn', id: 'fu-eigen2', 'aria-haspopup': 'dialog', onclick: () => Buecher.eigenAnlegen(reload) }, 'Eigenen Wanderführer anlegen …')] })); return; }
-    const sq = U.suche.trim(), FT = FuehrerText;      // 2.47.0: die Suche findet auch Beschreibungstexte (Buchtouren und Bücher)
+    const sq = U.suche.trim(), FT = FuehrerText, bmap = new Map(buecher.map(b => [b.id, b])), tm = tourMap();      // 2.47.0: die Suche findet auch Beschreibungstexte (Buchtouren und Bücher)
     const v = Fuehrer.ansicht(buecher, st, { filter: U.filter, suche: U.suche, sort: U.sort,
-      textTrifft: (bid, tid) => { const r = bs.texte[bid] && bs.texte[bid].t[tid]; return !!r && FT.treffer(r.t, sq); },
+      textTrifft: (bid, tid) => { const r = bs.texte[bid] && bs.texte[bid].t[tid]; if (r && FT.treffer(r.t, sq)) return true; if (sq.length < 2) return false; const b = bmap.get(bid), bt = b && b.touren.find(x => x.id === tid); return !!bt && FuehrerMeine.notizTrifft(bt, Buecher.tourFuer(b, bt, st, tm), sq); },      // 2.49.0: auch die Notiz
       buchTrifft: bid => { const r = bs.texte[bid] && bs.texte[bid].b; return !!r && FT.treffer(r.t, sq); } }), suche = U.suche.trim() !== '', ordnerAlle = FuehrerOrdner.alle(olist, buecher);
     if (!v.length) list.append(h('p', { class: 'muted', id: 'fu-leer' }, suche ? 'Nichts gefunden.' : U.filter === 'offen' ? 'Alles gewandert: Es ist keine Buchtour mehr offen.' : 'Noch keine Buchtour gewandert.'));
     const buchSektion = ({ buch: b, touren, gesamt, fertig }) => {
