@@ -785,7 +785,8 @@ Views['/fuehrer'] = async root => {
       UI.chips([['alle', 'Alle'], ['offen', 'Offen'], ['gewandert', 'Gewandert']].map(([k, tx]) => UI.chip(tx, U.filter === k, () => { U.filter = k; U.ordnerZu = new Set(); drawCtl(); drawList(); }, { id: 'fu-f-' + k }))),
       UI.seg([['buch', 'Buchreihenfolge'], ['laenge', 'Nach Strecke']], U.sort, k => { U.sort = k; drawCtl(); drawList(); }, { label: 'Reihenfolge der Touren im Buch' }),
       h('div', { class: 'row wrap fu-obar' }, h('button', { class: 'btn sm', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', html: Ico.svg('plus', 16) + '<span>Neuer Ordner …</span>', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } }),
-        h('button', { class: 'btn sm', id: 'fu-einkehr', 'aria-haspopup': 'dialog', html: Ico.svg('einkehr', 16) + '<span>Einkehr …</span>', onclick: () => Buecher.einkehrBlatt({ zeige: zeigeBuchtour }) })));      // 2.49.0: Einkehr-Liste aller Bücher
+        h('button', { class: 'btn sm', id: 'fu-einkehr', 'aria-haspopup': 'dialog', html: Ico.svg('einkehr', 16) + '<span>Einkehr …</span>', onclick: () => Buecher.einkehrBlatt({ zeige: zeigeBuchtour }) }),      // 2.49.0: Einkehr-Liste aller Bücher
+        h('button', { class: 'btn sm', id: 'fu-vorschlag', 'aria-haspopup': 'dialog', html: Ico.svg('wuerfel', 16) + '<span>Vorschläge …</span>', onclick: () => Buecher.vorschlagBlatt({ zeige: zeigeBuchtour }) })));      // 2.50.0: drei Buchtouren zum Wandern
   }
   function drawSum() {
     drawNamen();

@@ -3204,4 +3204,116 @@ global.__st = (async () => {
     // mischeFelder
     { const a = [{ id: 'B', touren: [{ id: '1', ms: 3 }, { id: '2' }] }], b = [{ id: 'B', touren: [{ id: '1', ms: 5, mn: 'n' }, { id: '2', ms: 1, mn: 'm' }, { id: '3', ms: 4 }] }, { id: 'C', touren: [{ id: '1', ms: 2 }] }]; const n = FM.mischeFelder(a, b); A.deepStrictEqual(a[0].touren, [{ id: '1', ms: 3, mn: 'n' }, { id: '2', ms: 1, mn: 'm' }]); A.strictEqual(n, 2); }
   }
+  /* ---------- 2.50.0: Vorschläge („Drei Touren für Samstag“) – gleiche Rechnung wie Meine Touren 3.104.0 (Werte, die Meine Touren selbst gerechnet hat: tests/data/mt-3.104.0-erwartet.json) ---------- */
+  {
+    const V = require(W + 'calc-fuehrer-vorschlag.js'), E4 = require(__dirname + '/data/mt-3.104.0-erwartet.json');
+    // Konstanten wie in Meine Touren
+    A.strictEqual(V.MAX_ANZAHL, E4.konstanten.MAX_ANZAHL); A.strictEqual(V.ENTFERNUNG_HALB, E4.konstanten.ENTFERNUNG_HALB); A.strictEqual(V.OHNE_START, E4.konstanten.OHNE_START); A.strictEqual(V.SAISON_ABWERTUNG, E4.konstanten.SAISON_ABWERTUNG);
+    A.deepStrictEqual(Object.fromEntries(Object.entries(V.STERNE_GEWICHT).map(([k, v]) => [k, v])), E4.konstanten.STERNE_GEWICHT);
+    for (const [m, z] of E4.jahreszeit) A.strictEqual(V.jahreszeit(m), z, 'Jahreszeit ' + m);
+    // Hinweise im Text: Zeile für Zeile wie Meine Touren (100 Fälle)
+    for (const c of E4.hinweise) A.deepStrictEqual(V.saisonHinweis(c.text, c.monat), c.erg, 'Hinweis ' + JSON.stringify([c.text, c.monat]));
+    ok(E4.hinweise.filter(c => c.erg).length > 30 && E4.hinweise.filter(c => !c.erg).length > 20, 'Fixture enthält Treffer und Nichttreffer');
+    // Gewichte (180 Fälle), Luftlinie, gewichtete Ziehung mit Seed (Mersenne Twister wie Python, auch Seeds über 32 Bit)
+    for (const c of E4.gewichte) ok(Math.abs(V.gewicht(c.c) - c.g) < 1e-12, 'Gewicht ' + JSON.stringify(c));
+    for (const c of E4.luftlinie) ok(Math.abs(V.hav(c.a[0], c.a[1], c.b[0], c.b[1]) - c.km) < 1e-9, 'Luftlinie ' + JSON.stringify(c));
+    for (const z of E4.ziehung) {
+      const cs = z.ohneOrt ? E4.kandidaten.slice(0, 4).map(c => Object.assign({}, c, { ort: false, d: null })) : E4.kandidaten;
+      A.deepStrictEqual(V.waehle(cs, z.n, z.seed, z.ausser).map(c => c.id), z.ids, 'Ziehung ' + JSON.stringify([z.seed, z.ausser.length]));
+    }
+    ok(new Set(E4.ziehung.map(z => z.ids.join())).size > 8, 'Fixture zieht verschieden');
+    // Zufall: gleicher Seed = gleiche Folge, Werte in [0, 1)
+    { const a = V.Zufall(7), b = V.Zufall(7), c = V.Zufall(8); const xs = [a.random(), a.random(), a.random()], ys = [b.random(), b.random(), b.random()]; A.deepStrictEqual(xs, ys); ok(c.random() !== xs[0]); ok(xs.every(x => x >= 0 && x < 1));
+      A.strictEqual(V.Zufall(0).random(), V.Zufall(0).random()); A.strictEqual(V.Zufall(-5).random(), V.Zufall(5).random(), 'Vorzeichen zählt nicht (wie in Python)'); }
+    // Eigenschaften
+    A.strictEqual(V.saisonHinweis('Äpfel nur im Sommer', 7).text, 'nur im Sommer'); A.strictEqual(V.saisonHinweis('Bäbei Winter gesperrt', 7), null, 'Wortgrenze wie in Python (Unicode)');
+    A.deepStrictEqual(V.saisonHinweis('Im Winter  ist\n oft gesperrt', 7), { text: 'Im Winter ist oft gesperrt', passt: true }, 'Leerraum wird einfach');
+    A.strictEqual(V.saisonHinweis('Im Winter ist häufig gesperrt', 1).passt, false, 'Umlaute im eingeschobenen Wort');
+    // Auswahl aus Büchern: gewandert, Filter, Entfernung, Hinweis, Bewertung, eigener Wanderführer
+    const buecher = [
+      { id: 'A', name: 'Buch A', ordner: 'Ordner 1', touren: [
+        { id: 'a1', title: 'Alpha', km: 8, up: 250, ms: 5 }, { id: 'a2', title: 'Beta', km: 12, up: 400 }, { id: 'a3', title: 'Gamma', km: 22.04, up: 900, ms: 1 }, { id: 'a4', title: 'Delta' },
+        { id: 'a5', title: 'Epsilon', km: 9.96, up: 120.4 }, { id: 'a6', title: 'Gelaufen', km: 7 }] },
+      { id: 'E', name: 'Eigenes Buch', auswahl: { sports: ['bike'] }, touren: [{ id: 'e1', title: 'Rad eins', km: 30, tour: 'T9' }, { id: 'e2', title: 'Rad zwei', km: 40, tour: 'weg' }, { id: 'e3', title: 'Rad drei', km: 35 }] }];
+    const texte = { A: { t: { a1: { t: 'Schön, aber nur im Sommer begehbar.' }, a2: { t: 'Im Winter gesperrt.' } } } };
+    const starts = { A: { a1: [47.5, 11.0], a2: [47.6, 11.0], a3: [47.5, 11.5], a5: [48.0, 11.0], a6: [47.5, 11.0] }, E: { e2: [47.5, 11.0], e3: [47.5, 11.0] } };
+    const stand = { buecher: { A: { touren: { a6: ['T1'] } }, E: { touren: {} } } }, tm = { T1: { id: 'T1' }, T9: { id: 'T9' } };
+    const eing = (x) => Object.assign({ buecher, texte, bilder: { A: { a4: 2 } }, stand, tm, starts, ort: { la: 47.5, lo: 11.0 }, km: 0, sport: '', monat: 7 }, x);
+    const snap = JSON.stringify([buecher, texte, starts, stand]);
+    { const k = V.kandidaten(eing()); A.deepStrictEqual(k.cands.map(c => c.tid), ['a1', 'a2', 'a3', 'a4', 'a5', 'e2', 'e3'], 'gewanderte (Tour folgt; Tour des eigenen Wanderführers vorhanden) fallen heraus, e2 (Tour fehlt) bleibt'); A.deepStrictEqual(k.sportarten, { hike: 5, bike: 2 });
+      const a1 = k.cands[0]; A.deepStrictEqual([a1.d, a1.km, a1.up, a1.ms, a1.sport, a1.beschr, a1.book, a1.ordner], [0, 8, 250, 5, 'hike', 1, 'Buch A', 'Ordner 1']); A.deepStrictEqual(a1.hinweis, { text: 'nur im Sommer', passt: true });
+      A.strictEqual(k.cands[1].hinweis.passt, true, 'Im Winter gesperrt: im Juli passt es'); } 
+    A.strictEqual(V.kandidaten(eing({ monat: 1 })).cands[1].hinweis.passt, false, 'Winter gesperrt, Januar: passt nicht'); A.strictEqual(V.kandidaten(eing({ monat: 7 })).cands[1].hinweis.passt, true);
+    A.deepStrictEqual(V.kandidaten(eing({ km: 10 })).cands.map(c => c.tid), ['a1', 'a5'], 'Strecke bis 10 km (9,96 zählt, ohne Strecke fällt heraus)');
+    A.deepStrictEqual(V.kandidaten(eing({ km: 20 })).cands.map(c => c.tid), ['a1', 'a2', 'a5'], 'bis 20 km');
+    A.deepStrictEqual(V.kandidaten(eing({ sport: 'bike' })).cands.map(c => c.tid), ['e2', 'e3'], 'Sportart des eigenen Wanderführers');
+    A.deepStrictEqual(V.kandidaten(eing({ sport: 'bike' })).sportarten, { hike: 5, bike: 2 }, 'die Auswahl der Sportarten bleibt vollständig');
+    { const k = V.kandidaten(eing({ ort: null })); ok(k.cands.every(c => c.d === null && !c.ort), 'ohne Ausgangsort keine Entfernung'); }
+    { const k = V.kandidaten(eing()); A.strictEqual(k.cands.find(c => c.tid === 'a4').d, null, 'ohne Startpunkt keine Entfernung'); A.strictEqual(V.gewicht(k.cands.find(c => c.tid === 'a4')), V.OHNE_START); A.strictEqual(k.cands.find(c => c.tid === 'a4').beschr, 1, 'Bilder zählen als Beschreibung'); A.strictEqual(k.cands.find(c => c.tid === 'a5').beschr, 0); }
+    // „Drei Touren“: höchstens drei, deterministisch, nach Entfernung, Anders würfeln, Antwort wie in Meine Touren
+    { const r = V.vorschlaege(eing(), 11, []); A.strictEqual(r.touren.length, 3); A.strictEqual(r.passend, 7); A.strictEqual(r.jahreszeit, 'sommer'); A.strictEqual(r.monat, 7); A.deepStrictEqual(r.sportarten, [{ k: 'bike', n: 2 }, { k: 'hike', n: 5 }]);
+      A.deepStrictEqual(V.vorschlaege(eing(), 11, []), r, 'gleicher Seed = gleiche Antwort'); ok(!('ort' in r.touren[0]) && 'buchId' in r.touren[0] && 'tid' in r.touren[0]);
+      const ds = r.touren.map(t => t.d); A.deepStrictEqual(ds, [...ds].sort((a, b) => (a == null) - (b == null) || a - b), 'nach Entfernung, ohne Entfernung zuletzt');
+      const zweit = V.vorschlaege(eing(), 12, r.touren.map(t => t.id)); ok(zweit.touren.length === 3 && !zweit.touren.some(t => r.touren.some(u => u.id === t.id)), 'Anders würfeln: nichts Gezeigtes, solange es andere gibt');
+      const dritt = V.vorschlaege(eing(), 13, [...r.touren, ...zweit.touren].map(t => t.id)); A.strictEqual(dritt.touren.length, 3); ok(dritt.touren.some(t => ![...r.touren, ...zweit.touren].some(u => u.id === t.id)), 'bei zu wenigen anderen füllen Gezeigte auf'); }
+    { const r = V.vorschlaege(eing({ km: 10 }), 3, []); A.deepStrictEqual(r.touren.map(t => t.tid).sort(), ['a1', 'a5']); A.strictEqual(r.passend, 2); A.strictEqual(V.vorschlaege(eing({ km: 1 }), 3, []).touren.length, 0, 'nichts passt: leer'); }
+    { const w = []; for (let s = 1; s <= 200; s++) w.push(V.vorschlaege(eing({ km: 0, sport: 'hike' }), s, []).touren.length === 3); ok(w.every(Boolean)); }
+    { const erst = { a1: 0, a3: 0 }; for (let s = 1; s <= 300; s++) { const t = V.waehle(V.kandidaten(eing({ sport: 'hike' })).cands.filter(c => c.tid === 'a1' || c.tid === 'a3'), 1, s, []); erst[t[0].tid]++; } ok(erst.a1 > erst.a3 * 3, 'nahe und gut bewertete Buchtour wird bevorzugt: ' + JSON.stringify(erst)); }
+    { // Jahreszeit wertet ab, schließt nie aus
+      const cs = V.kandidaten(eing({ monat: 1, sport: 'hike', km: 20 })).cands.filter(c => c.tid === 'a1' || c.tid === 'a2');
+      ok(cs.every(c => V.waehle(cs, 2, 5, []).length === 2) && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].some(s => V.waehle(cs, 1, s, [])[0].tid === 'a1'), 'abgewertet, aber nie ausgeschlossen'); }
+    A.strictEqual(JSON.stringify([buecher, texte, starts, stand]), snap, 'ändert die Eingaben nicht');
+    // Eingaben
+    A.strictEqual(V.zahl('', 0, 10, 'x'), null); A.strictEqual(V.zahl(null, 0, 10, 'x'), null); A.strictEqual(V.zahl('5', 0, 10, 'x'), 5); for (const v of ['abc', '11', '-1', 'NaN', 'Infinity']) A.throws(() => V.zahl(v, 0, 10, 'Strecke'), /Strecke: ungültiger Wert/);
+    ok(V.ortOk({ la: 47, lo: 11 }) && !V.ortOk({ la: 0, lo: 0 }) && !V.ortOk({ la: 91, lo: 0 }) && !V.ortOk({ la: 1, lo: 181 }) && !V.ortOk(null) && !V.ortOk({ la: NaN, lo: 1 }) && V.ortOk({ la: 0, lo: 5 }));
+    A.deepStrictEqual(V.STRECKEN, [0, 10, 15, 20]);
+  }
+  /* ---------- 2.50.0: Tour-PDF mit der Beschreibung der Buchtour (Wahl der Buchtour, Seitenumbruch) ---------- */
+  {
+    const FP = require(W + 'calc-fuehrer-pdf.js'), PD = require(W + 'calc-pdf.js');
+    const buecher = [{ id: 'A', name: 'Buch A', touren: [{ id: 'a1', title: 'Alpha' }, { id: 'a2', title: 'Beta' }, { id: 'a3', title: 'Gamma' }] },
+      { id: 'E', name: 'Eigenes Buch', auswahl: { sports: ['hike'] }, touren: [{ id: 'e1', title: 'Eigen' }] }, { id: 'T', name: 'Mit Tour', touren: [{ id: 't1', title: 'Verknüpft', tour: 'X' }] }];
+    const texte = { A: { t: { a1: { t: 'Text Alpha' }, a2: { t: '   ' } } }, E: { t: { e1: { t: 'Eigener Text' } } }, T: { t: { t1: { t: 'Text verknüpft' } } } };
+    // gemachte Tour: die erste Buchtour des Abgleichs mit Beschreibungstext (nicht eigen, nicht leer)
+    A.strictEqual(FP.waehleBuchtour({ status: 'done' }, [{ buchId: 'A', id: 'a1' }], buecher, texte).bt.id, 'a1');
+    A.strictEqual(FP.waehleBuchtour({ status: 'done' }, [{ buchId: 'A', id: 'a2' }, { buchId: 'A', id: 'a1' }], buecher, texte).bt.id, 'a1', 'leere Beschreibung zählt nicht, die nächste');
+    A.strictEqual(FP.waehleBuchtour({ status: 'done' }, [{ buchId: 'A', id: 'a2' }], buecher, texte), null, 'ohne Beschreibung unverändert');
+    A.strictEqual(FP.waehleBuchtour({ status: 'done' }, [{ buchId: 'A', id: 'a3' }], buecher, texte), null, 'kein Text gespeichert');
+    A.strictEqual(FP.waehleBuchtour({ status: 'done' }, [{ buchId: 'E', id: 'e1' }], buecher, texte), null, 'Buch mit Auswahl (eigener Wanderführer) zählt nicht');
+    A.strictEqual(FP.waehleBuchtour({ status: 'done' }, [{ buchId: 'T', id: 't1' }], buecher, texte), null, 'Buchtour mit Tour zählt nicht');
+    A.strictEqual(FP.waehleBuchtour({ status: 'done' }, [{ buchId: 'X', id: 'a1' }], buecher, texte), null, 'unbekanntes Buch');
+    A.strictEqual(FP.waehleBuchtour({ status: 'done' }, [], buecher, texte), null); A.strictEqual(FP.waehleBuchtour({ status: 'done' }, null, buecher, texte), null);
+    // geplante Tour: Herkunft aus srcId, der Streckenabgleich zählt dort nicht
+    A.strictEqual(FP.waehleBuchtour({ status: 'planned', srcId: 'fuehrer:A:a1' }, [], buecher, texte).bt.id, 'a1');
+    A.strictEqual(FP.waehleBuchtour({ status: 'planned', srcId: 'fuehrer:A:a1' }, [{ buchId: 'A', id: 'a3' }], buecher, texte).bt.id, 'a1');
+    A.strictEqual(FP.waehleBuchtour({ status: 'planned', srcId: 'komoot:123' }, [{ buchId: 'A', id: 'a1' }], buecher, texte), null);
+    A.strictEqual(FP.waehleBuchtour({ status: 'planned', srcId: 'fuehrer:E:e1' }, [], buecher, texte), null, 'eigener Wanderführer');
+    // Bildgröße: höchstens 400, nie hochgerechnet
+    A.deepStrictEqual(FP.bildGroesse(900, 600), { w: 400, h: 267 }); A.deepStrictEqual(FP.bildGroesse(600, 900), { w: 267, h: 400 }); A.deepStrictEqual(FP.bildGroesse(300, 200), { w: 300, h: 200 }); A.strictEqual(FP.bildGroesse(0, 5), null);
+    A.strictEqual(FP.BILD_SEITE, 400);
+    // Blöcke und Inhalt: Aufzählungen, „Quellen“ immer
+    A.deepStrictEqual(FP.bloecke('Zeile eins\nZeile zwei\n\n- Punkt a\n• Punkt b\n* Punkt c\nSchluss'), [{ punkt: false, text: 'Zeile eins\nZeile zwei' }, { punkt: true, text: 'Punkt a' }, { punkt: true, text: 'Punkt b' }, { punkt: true, text: 'Punkt c' }, { punkt: false, text: 'Schluss' }]);
+    { const el = FP.inhalt({ title: 'Alpha' }, 'Buch A', 'Einleitung.\n\nTIPPS\n- Eins\n\nQUELLEN\nBuch Seite 3'), k = el.filter(e => e.stil === 'kopf').map(e => e.text); A.deepStrictEqual(k, ['Tipps', 'Quellen']); A.strictEqual(el[el.length - 1].text, 'Buch Seite 3'); A.strictEqual(el[0].text, 'Einleitung.'); }
+    { const el = FP.inhalt({ title: 'Alpha' }, 'Buch A', 'Nur Text ohne Quellen.'); A.strictEqual(el[el.length - 2].text, 'Quellen'); A.strictEqual(el[el.length - 1].text, 'Wanderführer „Buch A“, Buchtour „Alpha“. Im Text sind keine weiteren Quellen genannt.'); }
+    { const el = FP.inhalt({ title: 'Alpha' }, '', 'Text\nQuelle: Heft 4'); A.deepStrictEqual(el.map(e => e.text), ['Text', 'Quellen', 'Quelle: Heft 4'], 'Schlusszeile „Quelle: …“ wird der Abschnitt Quellen'); }
+    // Seitenumbruch mit Messfunktion (0,5 em je Zeichen)
+    const mess = k => t => t.length * (FP.STIL[k].px * 0.5), g = { M: 90, IW: 1060, TOP: 150, BOT: 1624 };
+    const lauf = (txt, bild, extra) => FP.seiten(Object.assign({ titel: 'Alpha', buch: 'Buch A', werte: 'Laut GPX des Buchs: 4,0 km', bild, elemente: FP.inhalt({ title: 'Alpha' }, 'Buch A', txt), mess }, g, extra || {}));
+    { const r = lauf('Kurz.\n\nQUELLEN\nBuch', { w: 400, h: 267 }); A.strictEqual(r.seiten.length, 1); A.strictEqual(r.gekuerzt, false); A.deepStrictEqual(r.seiten[0].bild, { x: 90, y: 150 + 50 + 14, w: 400, h: 267 });
+      const t = r.seiten[0].ops.map(o => o.s).join('\n'); ok(/Nur für den privaten Gebrauch\./.test(t) && /Quellen/.test(t) && /Buch: Buch A/.test(t) && /Laut GPX des Buchs: 4,0 km/.test(t)); A.strictEqual(r.seiten[0].ops[0].s, FP.TITEL); }
+    { const r = lauf('Kurz.', null); A.strictEqual(r.seiten[0].bild, null); }
+    const lang = 'EINSTIEG\n' + Array.from({ length: 14 }, (_, i) => 'Absatz ' + i + ' ' + 'Wörter und mehr Text, damit Zeilen umbrechen. '.repeat(12)).join('\n\n') + '\n\nWEGPUNKTE\n' + Array.from({ length: 30 }, (_, i) => '- Punkt ' + i).join('\n') + '\n\nQUELLEN\nBuch, Seite 3';
+    { const r = lauf(lang, { w: 400, h: 267 }), alle = r.seiten.flatMap(s => s.ops);
+      ok(r.seiten.length >= 3 && r.seiten.length <= FP.SEITEN_MAX && !r.gekuerzt, 'mehrseitig: ' + r.seiten.length);
+      r.seiten.forEach((s, i) => { A.strictEqual(s.ops[0].s, i ? FP.TITEL + ' (Fortsetzung)' : FP.TITEL); ok(s.ops.every(o => o.y <= g.BOT && o.y >= g.TOP && o.x >= g.M), 'innerhalb der Ränder, Seite ' + i); ok(s.ops[s.ops.length - 1].stil !== 'kopf', 'keine Überschrift allein am Seitenende, Seite ' + i); ok(i === 0 ? !!s.bild : s.bild === null); });
+      A.strictEqual(alle.filter(o => o.s === 'Quellen').length, 1); A.strictEqual(alle[alle.length - 1].s, 'Buch, Seite 3'); A.strictEqual(alle.filter(o => o.s === '•').length, 30, 'jeder Aufzählungspunkt hat einen Punkt');
+      // jede Zeile des Texts kommt genau einmal vor (nichts geht beim Umbruch verloren)
+      const wortzahl = t => t.split(/\s+/).filter(Boolean).length; A.strictEqual(wortzahl(alle.filter(o => o.stil === 'p').map(o => o.s).join(' ')), wortzahl(Array.from({ length: 14 }, (_, i) => 'Absatz ' + i + ' ' + 'Wörter und mehr Text, damit Zeilen umbrechen. '.repeat(12)).join(' ')) + wortzahl('Buch, Seite 3'), 'kein Wort geht verloren (Text und Quellen)'); }
+    { const lawine = 'WEGPUNKTE\n' + Array.from({ length: 1600 }, (_, i) => '- Punkt ' + i).join('\n') + '\n\nQUELLEN\nBuch, Seite 3', r = lauf(lawine, null), alle = r.seiten.flatMap(s => s.ops);
+      ok(r.gekuerzt && r.seiten.length >= FP.SEITEN_MAX && r.seiten.length <= FP.SEITEN_MAX + 1, 'Deckel: ' + r.seiten.length); ok(alle.some(o => /gekürzt/.test(o.s))); A.strictEqual(alle[alle.length - 1].s, 'Buch, Seite 3'); A.strictEqual(alle.filter(o => o.s === 'Quellen').length, 1); }
+    { const a = lauf(lang, { w: 400, h: 267 }), b = lauf(lang, { w: 400, h: 267 }); A.deepStrictEqual(a, b, 'deterministisch'); }
+    // lange Wörter und Umlaute brechen sauber um
+    { const r = lauf('Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichen'.repeat(4) + ' Äußerste Größe', null); ok(r.seiten[0].ops.every(o => mess(o.stil)(o.s) <= (o.x > 90 ? 1060 : 1060) + 1), 'keine Zeile breiter als die Spalte'); }
+    A.strictEqual(PD.kuerzen('x', 5, () => 1), 'x');
+  }
 })().catch(e => { console.error(e); process.exit(1); });

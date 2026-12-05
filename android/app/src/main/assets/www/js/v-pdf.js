@@ -273,6 +273,35 @@ const PdfUI = {
     }
     return { cv, ctx };
   },
+  /** 2.50.0: Seiten „Beschreibung aus dem Wanderführer“ für die Tour t (Rechnung in js/calc-fuehrer-pdf.js, wie Meine Touren 3.104.0): die Buchtour, der die Tour folgt (Streckenabgleich) bzw. aus der die
+      Planung stammt, mit ihrer Beschreibung, höchstens einem Titelbild (400 px) und immer „Quellen“. Ohne Buchtour mit Beschreibung (und bei einem eigenen Wanderführer): null, das PDF bleibt unverändert.
+      Gibt { seiten, bild: Image oder null } zurück. Fehler lassen die Seiten weg (nie ein kaputtes PDF). */
+  async beschrDaten(t, d) {
+    try {
+      if (typeof FuehrerPdf === 'undefined' || typeof Buecher === 'undefined') return null;
+      const buecher = await Buecher.liste(); if (!buecher.length) return null;
+      const treffer = t.status === 'planned' ? [] : await Buecher.fuerTour(t, d.pts).catch(() => []), texte = {};
+      const ids = new Set(treffer.map(x => x.buchId)); const m = /^fuehrer:([^:]+):/.exec(String(t.srcId || '')); if (m && t.status === 'planned') ids.add(m[1]);
+      for (const id of ids) texte[id] = await Buecher.texte(id);
+      const w = FuehrerPdf.waehleBuchtour(t, treffer, buecher, texte); if (!w) return null;
+      let bild = null, bg = null;
+      const uri = ((await Buecher.bilderBuch(w.buch.id))[w.bt.id] || [])[0];
+      if (uri) { bild = await PdfUI.bild(uri, 4000); if (bild) bg = FuehrerPdf.bildGroesse(bild.naturalWidth, bild.naturalHeight); }
+      const { ctx } = PdfUI.page(''), { M, IW } = PdfUI;
+      const werte = [w.bt.km ? F.km(w.bt.km * 1000) : '', w.bt.up ? F.m(w.bt.up) + ' Aufstieg' : ''].filter(Boolean).join(' · ');
+      const sk = FuehrerPdf.seiten({ titel: w.bt.title, buch: w.buch.name, werte: werte ? 'Laut GPX des Buchs: ' + werte : '', bild: bild ? bg : null, elemente: FuehrerPdf.inhalt(w.bt, w.buch.name, w.text),
+        mess: k => PdfUI.measure(ctx, PdfUI.font(FuehrerPdf.STIL[k].w, FuehrerPdf.STIL[k].px, FuehrerPdf.STIL[k].fam)), M, IW, TOP: PdfUI.TOP, BOT: PdfUI.BOT });
+      return { seiten: sk.seiten, bild };
+    } catch (e) { console.warn('Beschreibung im PDF', e); return null; }
+  },
+  /** 2.50.0: Eine Seite der Beschreibung zeichnen (Kopfband „Beschreibung“, Text, Titelbild, Fußzeile). */
+  beschrSeite(sg, bild, i, n, datum) {
+    const { C } = PdfUI, { cv, ctx } = PdfUI.page('Beschreibung');
+    for (const op of sg.ops) { const st = FuehrerPdf.STIL[op.stil]; PdfUI.txt(ctx, op.s, op.x, op.y, PdfUI.font(st.w, st.px, st.fam), op.stil === 'klein' ? C.muted : C.ink); }
+    if (sg.bild && bild) { const b = sg.bild; ctx.save(); JahrKarte.rr(ctx, b.x, b.y, b.w, b.h, 8); ctx.clip(); ctx.drawImage(bild, b.x, b.y, b.w, b.h); ctx.restore(); }
+    PdfUI.fuss(ctx, i, n, datum);
+    return cv;
+  },
   /** Das ganze Tour-PDF in den Schreiber w. ctl: { upd(i, n, text), stop() }. Gibt die Seitenzahl zurück (0 bei Abbruch). */
   async tourPdf(w, t, ctl) {
     const now = new Date(), datum = Pdf.datum(now);
@@ -282,7 +311,8 @@ const PdfUI = {
     if (ctl.stop()) return 0;
     d.mitKarte = Set_.get('pdfKarte') !== false;
     ctl.upd(1, 3, 'Seite 1');
-    const s1 = await PdfUI.tourSeite1(t, d, now, ctl), zwei = d.bilder.length > 0 || s1.rest.length > 0, n = zwei ? 2 : 1;
+    const bd = await PdfUI.beschrDaten(t, d), nb = bd ? bd.seiten.length : 0;      // 2.50.0: Beschreibung der Buchtour hinten dran (sonst alles wie bisher)
+    const s1 = await PdfUI.tourSeite1(t, d, now, ctl), zwei = d.bilder.length > 0 || s1.rest.length > 0, n1 = zwei ? 2 : 1, n = n1 + nb;
     if (ctl.stop()) return 0;
     PdfUI.fuss(s1.ctx, 0, n, datum);
     let extra;
@@ -294,6 +324,11 @@ const PdfUI = {
       ctl.upd(2, 3, 'Seite 2');
       const s2 = PdfUI.tourSeite2(t, d, s1.rest, now, s1.fort);
       PdfUI.fuss(s2.ctx, 1, n, datum); w.addPage(await PdfUI.jpeg(s2.cv)); s2.cv.width = s2.cv.height = 0;
+    }
+    for (let k = 0; k < nb; k++) {
+      if (ctl.stop()) return 0;
+      ctl.upd(2, 3, 'Beschreibung ' + (k + 1) + ' von ' + nb);
+      const cv = PdfUI.beschrSeite(bd.seiten[k], bd.bild, n1 + k, n, datum); w.addPage(await PdfUI.jpeg(cv)); cv.width = cv.height = 0; await sleep(0);
     }
     ctl.upd(3, 3, '');
     return n;

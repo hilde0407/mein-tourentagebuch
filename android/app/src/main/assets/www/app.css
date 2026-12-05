@@ -935,3 +935,12 @@ button.li.auf::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 2p
 .fu-pf.on{border-color:var(--acc)}.fu-pf.on .fu-pk{background:var(--acc);border-color:var(--acc);color:var(--card)}.fu-pf.on .fu-pk::before{content:"\2713"}
 .fu-pf[data-schon] .fu-pk,.fu-pf[disabled]:not([data-schon]) .fu-pk{display:none}
 .fu-pf:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+
+/* 2.50.0: Vorschläge */
+#fu-vs{min-width:0}.fu-vs-o{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0}.fu-vs-l{color:var(--muted);font-size:.84rem;font-weight:500}.fu-vs-o b{flex:1 1 8rem;min-width:0;overflow-wrap:anywhere}
+.fu-vs-ed{margin:4px 0 8px;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.fu-vs-ed .row{margin:6px 0}.fu-vs-ed input{flex:1 1 10rem;min-width:0;width:auto}
+.fu-vs-ed [id=fu-vs-res] div{margin:2px 0}.fu-vs-r{max-width:100%;height:auto;min-height:var(--tipp);text-align:left;justify-content:flex-start;white-space:normal;overflow-wrap:anywhere}
+.fu-vs-sel{display:flex;flex-wrap:wrap;gap:0 14px}.fu-vs-sel .fld{flex:1 1 9rem;min-width:0;margin:8px 0}.fu-vs-sel select{width:100%}
+.fu-vl{min-width:0}.fu-vi{display:flex;flex-direction:column;gap:3px;padding:12px 0;border-bottom:1px solid var(--line)}.fu-vi:last-child{border-bottom:0}.fu-vi small{overflow-wrap:anywhere}.fu-vt{overflow-wrap:anywhere}
+.fu-vd{font-weight:600}.fu-vh{color:var(--muted)}.fu-vh q{font-style:italic;color:var(--ink)}.fu-vact{margin:4px 0 0}.fu-valle{margin:8px 0}
+.fu-vs-foot{justify-content:space-between;margin-top:14px}.fu-vnone{margin:12px 0}

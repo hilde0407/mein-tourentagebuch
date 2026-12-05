@@ -211,6 +211,15 @@ def main():
             pg.locator("[data-a=meine]").first.click(); pg.wait_for_selector("#fu-mn"); pg.click("#fu-mn-rate .star[data-n='3']"); pg.fill("#fu-mn-text", "Eine Notiz"); scan("Bewertung und Notiz"); zu()
             pg.locator("[data-a=beschr]").first.click(); pg.wait_for_selector("#fu-bs"); scan("Beschreibung mit Vergleich"); zu()
             pg.click("#fu-einkehr"); pg.wait_for_selector("#fu-ek .fu-ei"); scan("Einkehr und Rast"); pg.fill("#fu-eq", "gibtesnicht"); pg.wait_for_selector("#fu-enone"); scan("Einkehr und Rast, nichts gefunden"); zu()
+            # 2.50.0: Vorschläge (Heimatort, Hinweis aus der Beschreibung, Ort suchen, leer); Netz (Ortssuche) abgefangen
+            pg.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=json.dumps([{"display_name": "Bozen, Südtirol, Italien", "lat": "46.4983", "lon": "11.3548"}]), content_type="application/json", headers={"access-control-allow-origin": "*"}))
+            pg.evaluate("""async bid => { await Set_.set('homeName', 'Testort'); await Set_.set('homeLat', '28.00000'); await Set_.set('homeLon', '-15.60000'); const l = await Buecher.liste(), b = l.find(x => x.id === bid), k = JSON.parse(JSON.stringify(await DB.kvGet('guidetext:' + bid, null) || { t: {} }));
+              k.t[b.touren[1].id] = { t: 'Eine Runde, die nur im Sommer begehbar ist.', o: 'Eine Runde, die nur im Sommer begehbar ist.', e: 0 }; await DB.kvSet('guidetext:' + bid, k); }""", fid["bid"])
+            go("#/fuehrer", "#fu-vorschlag"); scan("Wanderführer, Knopf Vorschläge")
+            pg.click("#fu-vorschlag"); pg.wait_for_selector("#fu-vs .fu-vi, #fu-vs-none"); scan("Vorschläge")
+            pg.click("#fu-vs-aendern"); pg.fill("#fu-vs-q", "Bozen"); pg.click("#fu-vs-suchen"); pg.wait_for_selector("#fu-vs-res .fu-vs-r"); scan("Vorschläge, Ort suchen")
+            pg.locator("#fu-vs-res .fu-vs-r").first.click(); pg.select_option("#fu-vs-km", "10"); scan("Vorschläge, Strecke bis 10 km"); pg.select_option("#fu-vs-km", "0"); zu()
+            pg.unroute("**/nominatim.openstreetmap.org/**")
             go("#/start", "#fuehrer-home-row"); scan("Start, Wanderführer-Zeile")
             go("#/tour/" + fid["tid"], "#imbuch"); scan("Tour, Aus dem Buch")
             pg.evaluate("async (f) => { await Tours.remove(f.tid); for (const b of await Buecher.liste()) await Buecher.entferne(b.id); await DB.del('kv', 'guides'); await DB.del('kv', 'guideMatch'); }", fid)

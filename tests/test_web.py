@@ -8644,6 +8644,243 @@ def fuehrer_meine_2490(pg):
     return bad
 
 
+def _fu_pdf_text():
+    absatz = ("Vom Parkplatz am Dorfrand führt der markierte Weg zunächst über Wiesen, dann durch lichten Wald zur Aussicht. Hinter der Brücke steigt der Pfad steiler an, "
+              "bis nach etwa einer Stunde die Hütte erreicht ist; Größere Gruppen halten sich links, Ältere Wanderer nehmen den Fahrweg. Rückweg über Äcker und Hänge.")
+    teile = ["01 – Alpha 01", "Länge: 4,0 km | Aufstieg: 200 m", "", "EINSTIEG", absatz, "", "WEGVERLAUF", "\n\n".join(absatz + " Weiter " + str(k) for k in range(7))]
+    teile += ["", "WEGPUNKTE"] + ["- Wegpunkt %d: %s" % (k, "Kreuzung an der Kapelle, Abzweig nach links, danach geradeaus bis zum Bildstock") for k in range(1, 9)]
+    teile += ["", "EINKEHR UND RAST", "- Waldwirt, Dorfplatz 1", "- Almhütte (Ruhetag Dienstag)", "", "TIPPS UND BESONDERHEITEN", "\n\n".join(absatz + " Tipp " + str(k) for k in range(5)), "",
+              "QUELLEN", "Rother Wanderführer Gran Canaria, Seite 12", "https://example.org/quelle"]
+    return "\n".join(teile)
+
+
+FU_PDF_BILD_JS = """([w, h, farbe]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, farbe); gr.addColorStop(1, '#f0aa5a');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#2f6f4f'; g.beginPath(); g.moveTo(0, h); g.lineTo(w * 0.4, h * 0.35); g.lineTo(w * 0.7, h * 0.7); g.lineTo(w, h * 0.5); g.lineTo(w, h); g.fill(); return c.toDataURL('image/jpeg', 0.85); }"""
+
+FU_PDF_DATEN_JS = """async id => { const t = await DB.get('tours', id), d = await PdfUI.tourDaten(t), b = await PdfUI.beschrDaten(t, d);
+  return b ? { n: b.seiten.length, seiten: b.seiten.map(s => ({ ops: s.ops.map(o => [o.stil, o.s, o.x, o.y]), bild: s.bild })), hatBild: !!b.bild } : null; }"""
+
+
+def pdf_2500(p, A, E, tid, geh, sync_fertig, ruhig, shot):
+    """2.50.0: Tour-PDF mit der Beschreibung der Buchtour (Seiten, Titelbild höchstens 400 px, Hinweis, Quellen immer, mehrseitig, ohne Beschreibung und beim eigenen Wanderführer unverändert, geplante Tour)."""
+    import io as _io
+    from PIL import ImageChops
+    p.evaluate(PDF_FANG)
+    tid8 = p.evaluate("Tours.list().then(l => l.find(t => t.name === 'Rad gelaufen').id)")
+    bild = p.evaluate(FU_PDF_BILD_JS, [900, 600, "#1e5a78"]); bild2 = p.evaluate(FU_PDF_BILD_JS, [300, 200, "#3a7a5a"])
+    p.evaluate("async ([a, e, txt, b1, b2]) => { await Buecher.setzeText(a, 't0', txt); await DB.kvSet('guideimg:' + a, { t0: [b1, b2] }); await Buecher.setzeText(e, 't8', 'Eigene Runde mit dem Rad.\\n\\nQUELLEN\\nmeine Tour'); }", [A, E, _fu_pdf_text(), bild, bild2])
+    geh("#/fuehrer", ".fu-book")
+    ln = lambda s: s.replace(" ", " ")
+    def pdf_von(t_id, name):
+        p.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", t_id); p.wait_for_selector("#pdf-fertig", timeout=60000)
+        d = pdf_bytes(p, p.evaluate("window.__saved.name")); zu(p); return d
+    # 1. Tour „Alpha gelaufen“ folgt Alpha 01: Seite 1 wie bisher, dahinter die Beschreibung
+    bd = p.evaluate(FU_PDF_DATEN_JS, tid); assert bd and bd["hatBild"] and bd["n"] >= 3, bd and bd["n"]
+    s0 = bd["seiten"][0]; ops0 = [(o[0], ln(o[1])) for o in s0["ops"]]
+    assert ops0[0] == ("haupt", "Beschreibung aus dem Wanderführer") and ("titel", "Alpha 01") in ops0 and ("klein", "Buch: Testbuch Alpha") in ops0, ops0[:6]
+    assert ("klein", "Laut GPX des Buchs: 4,0 km · 100 m Aufstieg") in ops0, [o for o in ops0 if o[0] == "klein"]
+    assert "Nur für den privaten Gebrauch." in " ".join(o[1] for o in ops0 if o[0] == "klein") and "nicht zur Weitergabe bestimmt." in " ".join(o[1] for o in ops0 if o[0] == "klein")
+    assert s0["bild"] and max(s0["bild"]["w"], s0["bild"]["h"]) == 400 and (s0["bild"]["w"], s0["bild"]["h"]) == (400, 267), s0["bild"]      # 900 × 600 wird auf 400 Pixel verkleinert, nie größer
+    assert all(s["bild"] is None for s in bd["seiten"][1:]) and sum(1 for s in bd["seiten"] if s["bild"]) == 1, "ein Bild"
+    alle = [(i, o) for i, s in enumerate(bd["seiten"]) for o in s["ops"]]
+    assert ("kopf", "Einstieg") in [(o[0], ln(o[1])) for _, o in alle] and ("kopf", "Einkehr und Rast") in [(o[0], ln(o[1])) for _, o in alle] and ("kopf", "Quellen") in [(o[0], ln(o[1])) for _, o in alle]
+    assert [ln(o[1]) for _, o in alle].count("Quellen") == 1 and any(ln(o[1]) == "Rother Wanderführer Gran Canaria, Seite 12" for _, o in alle) and sum(1 for _, o in alle if o[1] == "•") >= 10, "Quellen immer, Aufzählungspunkte"
+    assert [i for i, o in alle if ln(o[1]) == "Quellen"][0] == bd["n"] - 1, "Quellen stehen ganz hinten"
+    for i, s in enumerate(bd["seiten"]):
+        assert s["ops"][0][1] == ("Beschreibung aus dem Wanderführer" if i == 0 else "Beschreibung aus dem Wanderführer (Fortsetzung)"), (i, s["ops"][0])
+        assert all(150 <= o[3] <= 1624 and 90 <= o[2] <= 1150 for o in s["ops"]), (i, "innerhalb der Ränder")
+        assert s["ops"][-1][0] != "kopf", (i, "keine Überschrift allein am Seitenende")
+    assert "Äcker und Hänge" in " ".join(o[1] for _, o in alle) and "Größere Gruppen" in " ".join(o[1] for _, o in alle), "Umlaute"
+    d1 = pdf_von(tid, "mit"); r1, b1 = pdf_pruefen(d1, 1 + bd["n"], "Tour mit Beschreibung", 0)
+    for k in range(bd["n"]): assert pdf_anteil(b1[1 + k], (90, 160, 1150, 1500)) > 0.02, ("Beschreibungsseite leer", k)
+    bx = s0["bild"]; assert pdf_anteil(b1[1], (bx["x"], bx["y"], bx["x"] + bx["w"], bx["y"] + bx["h"])) > 0.5, "Titelbild steht auf der Seite"
+    if os.environ.get("TD_SHOTS"):
+        for k in range(1 + bd["n"]): b1[k].save(os.path.join(os.environ["TD_SHOTS"], "tourblatt-%d.png" % (k + 1)))
+    # 2. Ohne Beschreibungstext ändert sich nichts: eine Seite, Seite 1 (ohne Fußzeile) Pixel für Pixel gleich
+    p.evaluate("async a => { await Buecher.setzeText(a, 't0', ''); }", A)
+    assert p.evaluate(FU_PDF_DATEN_JS, tid) is None, "Bilder allein genügen nicht"
+    d2 = pdf_von(tid, "ohne"); r2, b2 = pdf_pruefen(d2, 1, "Tour ohne Beschreibung", 0)
+    assert ImageChops.difference(b1[0].crop((0, 0, 1240, 1640)), b2[0].crop((0, 0, 1240, 1640))).getbbox() is None, "Seite 1 bleibt gleich"
+    # 3. Eigener Wanderführer: die Tour, der Buchtour „Rad eins“ folgt, bekommt keine Beschreibung (Text ist die eigene Tour)
+    assert p.evaluate(FU_PDF_DATEN_JS, tid8) is None; d3 = pdf_von(tid8, "eigen"); pdf_pruefen(d3, 1, "Tour des eigenen Wanderführers", 0)
+    # 4. Geplante Tour aus dem Buch (Alpha 02, ohne Quellen im Text, ohne Bild): eine Seite mit Ersatzzeile bei „Quellen“
+    pid = p.evaluate("""async lin => { const L = eval(lin); return (await Tours.add({ name: 'Plan Alpha 02', sport: 'hike', status: 'planned', src: 'plan', srcId: 'fuehrer:gm000001:t1', force: true, pts: L(1).map(x => ({ lat: x.lat, lon: x.lon, ele: x.ele, t: null })) })).tour.id; }""", FZ_LIN)
+    bp = p.evaluate(FU_PDF_DATEN_JS, pid); assert bp and bp["n"] == 1 and not bp["hatBild"] and bp["seiten"][0]["bild"] is None, bp and bp["n"]
+    tp = [(o[0], ln(o[1])) for o in bp["seiten"][0]["ops"]]
+    qi = tp.index(("kopf", "Quellen")); assert ("titel", "Alpha 02") in tp and ("kopf", "Tipps") in tp and " ".join(x[1] for x in tp[qi + 1:]) == "Wanderführer „Testbuch Alpha“, Buchtour „Alpha 02“. Im Text sind keine weiteren Quellen genannt.", tp[qi:]
+    d4 = pdf_von(pid, "plan"); pdf_pruefen(d4, 1 + bp["n"], "Geplante Tour mit Beschreibung", 0)
+    # 5. Sehr langer Text: mehrseitig; ohne Ende nie mehr als zwölf Seiten (dann Hinweis „gekürzt“), „Quellen“ bleiben ganz hinten
+    p.evaluate("async ([a, t]) => { await Buecher.setzeText(a, 't1', t); }", [A, "\n\n".join("Absatz %d. " % k + "Ein langer Absatz mit Umlauten: Größe, Übergang, Fußweg, Ähnliches. " * 8 for k in range(60)) + "\n\nQUELLEN\nBuch, Seite 3"])
+    bl = p.evaluate(FU_PDF_DATEN_JS, pid); assert bl and 5 <= bl["n"] <= 13, bl and bl["n"]
+    dl = pdf_von(pid, "lang"); pdf_pruefen(dl, 1 + bl["n"], "Langer Text", 0)
+    p.evaluate("async ([a, t]) => { await Buecher.setzeText(a, 't1', t); }", [A, "WEGPUNKTE\n" + "\n".join("- Punkt %d" % k for k in range(1600)) + "\n\nQUELLEN\nBuch, Seite 3"])
+    bk = p.evaluate(FU_PDF_DATEN_JS, pid); assert bk and 12 <= bk["n"] <= 13, bk and bk["n"]
+    tl = [(o[0], ln(o[1])) for o in bk["seiten"][-1]["ops"]]; assert ("kopf", "Quellen") in tl and tl[-1][1] == "Buch, Seite 3" and any("gekürzt" in x[1] for x in tl), tl[-5:]
+    p.evaluate("async a => { await Buecher.setzeText(a, 't1', 'Eine schöne Runde.\\n\\nTIPPS\\nDie Brücke ist nur im Sommer begehbar, sonst Schnee.'); }", A)
+
+
+def fuehrer_vorschlag_2500(pg):
+    """2.50.0: Wanderführer – Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0 (eigener Browser-Kontext, eigene Daten, keine festen Wartezeiten,
+    Netz abgefangen). Knopf neben „Einkehr …“, Blatt mit bis zu drei noch nicht gewanderten Buchtouren (gewanderte und Touren eines eigenen Wanderführers mit vorhandener Tour fallen heraus), Ausgangsort (Heimatort, Ortssuche
+    mit gemerktem Ort, „Mein Standort“ nur auf Tippen und nie gespeichert, abgelehnter Standort), Strecke (gemerkt) und Sportart als Filter, Hinweis aus der Beschreibung (nur Anzeige), „Anders würfeln“ (nichts Gezeigtes, solange
+    es andere gibt), Link zur Beschreibung, leere Zustände, keine Datenänderung; Tour-PDF mit Beschreibung (Seiten, Titelbild höchstens 400 px, Hinweis, Quellen immer, mehrseitig), ohne Beschreibung und beim eigenen
+    Wanderführer unverändert, geplante Tour aus dem Buch. Hell und dunkel, 360–430 px, 130 %. Gibt Layoutfehler zurück."""
+    import json as _json
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True, permissions=["geolocation"], geolocation={"latitude": 28.5, "longitude": -15.5})
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    cors = {"access-control-allow-origin": "*"}
+    orte = {"antwort": "ok"}
+    def nominatim(r):
+        if orte["antwort"] == "fehler": return r.fulfill(status=500, body="{}", content_type="application/json", headers=cors)
+        r.fulfill(status=200, body=_json.dumps([{"display_name": "Bozen, Südtirol, Italien", "lat": "46.4983", "lon": "11.3548"}, {"display_name": "Bozen, Anderswo, Land", "lat": "46.5", "lon": "11.4"}]), content_type="application/json", headers=cors)
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
+    p.route("**/nominatim.openstreetmap.org/**", nominatim)
+    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel)
+        if h.startswith("#/fuehrer"): sync_fertig()
+    def layout(label, widths=((360, 100), (390, 100), (430, 100), (360, 130))):
+        out = []
+        for w, fs in widths:
+            p.set_viewport_size({"width": w, "height": 800})
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            ruhig()
+            sheet_auf = p.evaluate("!!document.querySelector('.sheet-back.on')")
+            if sheet_auf and p.evaluate("(() => { const s = document.querySelector('.sheet-back.on .sheet'); return !!s && s.scrollWidth > s.clientWidth + 1 })()"): out.append(f"{label} {w} px, {fs} %: Blatt rollt quer")
+            ziel = ".sheet-b" if sheet_auf else "#view"; hoehe = p.evaluate("z => (document.querySelector(z) || document.body).scrollHeight", ziel); schritte = min(14, -(-hoehe // 400))
+            for k in range(max(1, schritte)):
+                p.evaluate("([z, k]) => { const e = document.querySelector(z); if (e) e.scrollTop = k * 400 }", [ziel, k]); ruhig()
+                out += [f"{label} {w} px, {fs} %: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); ruhig()
+        return sorted(set(out))
+    def dunkel(label):
+        p.emulate_media(color_scheme="dark"); ruhig(); r = layout(label + " (dunkel)", widths=((360, 100), (390, 130))); p.emulate_media(color_scheme="light"); ruhig(); return r
+    def shot(n):      # nur zum Ansehen: TD_SHOTS=<Ordner>
+        if os.environ.get("TD_SHOTS"): ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], n + ".png"))
+    def titel(): return p.locator("#fu-vs-list .fu-vi .fu-vt").all_inner_texts()
+    def vs_oeffnen():
+        leise(); p.click("#fu-vorschlag"); p.wait_for_selector("#fu-vs .fu-vi, #fu-vs-none"); ruhig()
+    def seeds(n0=100): p.evaluate("n0 => { window.__sc = n0; Buecher.vsNeuerSeed = () => ++window.__sc; }", n0)
+    def stand():      # alles, was Vorschläge nie ändern dürfen
+        return p.evaluate("""async () => ({ kv: await DB.kvGet('guides', null), tx: await Promise.all((await Buecher.liste()).map(b => DB.kvGet('guidetext:' + b.id, null))), tours: (await DB.all('tours')).map(t => [t.id, t.name, t.stars || 0, t.note || '']),
+            set: [Set_.get('homeName'), Set_.get('homeLat'), Set_.get('homeLon')], ls: Object.keys(localStorage).filter(k => !k.startsWith('fuvs_')).sort() })""")
+    ort = lambda: p.inner_text("#fu-vs-ort").strip()
+    def schliessen(): p.click("#fu-vs-x"); p.wait_for_selector(".sheet", state="detached")
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+        p.evaluate("async () => { try { localStorage.clear(); } catch (e) { /* egal */ } await Set_.set('pdfKarte', false); await Set_.set('homeName', 'Testort'); await Set_.set('homeLat', '28.30000'); await Set_.set('homeLon', '-15.70000'); }")
+        # Daten: Tour „Alpha gelaufen“ folgt Alpha 01; drei Bücher (Alpha mit 5, Rhein in einem Ordner mit 3, ein eigener Wanderführer für Rad mit 3 Buchtouren)
+        tid = p.evaluate("""async lin => { const L = eval(lin), base = Math.floor(Date.now() / 86400000) * 86400000 - 3 * 86400000 + 8 * 3600000;
+            const lauf = async (i, name) => { const q = L(i); return (await Tours.add({ name, sport: 'hike', src: 'file', force: true, pts: q.map((x, k) => ({ lat: x.lat, lon: x.lon, ele: x.ele, t: base + i * 7200000 + k * 300000 })) })).tour.id; };
+            const id = await lauf(0, 'Alpha gelaufen'), id8 = await lauf(8, 'Rad gelaufen'); Tours.invalidate();
+            const m = (i, ti, km, extra) => { const z = L(i); return Object.assign({ id: 't' + i, ord: i, title: ti, km, up: 100 + i * 20, la: z[0].lat, lo: z[0].lon, bb: Fuehrer.umrandung(z), n: z.length, f: '' }, extra || {}); };
+            const defs = [['gm000001', 'Testbuch Alpha', [[0, 'Alpha 01', 4], [1, 'Alpha 02', 6], [2, 'Alpha 03', 9], [3, 'Alpha 04', 12], [4, 'Alpha 05', 18]], {}],
+              ['gm000002', 'Rhein Buch', [[5, 'Rhein 01', 7], [6, 'Rhein 02', 14], [7, 'Rhein 03', null]], { ordner: 'Wanderwege' }],
+              ['gm000003', 'Rad Bestenliste', [[8, 'Rad eins', 30, { tour: id8 }], [9, 'Rad zwei', 25, { tour: 'weg' }], [10, 'Rad drei', 35]], { auswahl: { region: '', regionName: '', sports: ['bike'], min: 4, ts: 1, gesehen: [] } }]];
+            for (const [bid, , ts] of defs) await DB.kvSet('guidepts:' + bid, Object.fromEntries(ts.map(([i]) => ['t' + i, Fuehrer.packe(L(i))])));
+            await Buecher.aendere(l => { defs.forEach(([bid, name, ts, ex], k) => l.push(Object.assign({ id: bid, name, created: k + 1, next: 30, cover: 0, touren: ts.map(([i, ti, km, e2]) => m(i, ti, km, e2)) }, ex))); return l; });
+            await DB.kvSet('guideFolders', ['Wanderwege']); await DB.kvSet('guideFolderZu', []); return id; }""", FZ_LIN)
+        A, R, E = "gm000001", "gm000002", "gm000003"
+        p.evaluate("""async () => { await Buecher.setzeText('gm000001', 't1', 'Eine schöne Runde.\\n\\nTIPPS\\nDie Brücke ist nur im Sommer begehbar, sonst Schnee.');
+            await Buecher.setzeText('gm000001', 't2', 'Kurzer Anstieg. Im Winter gesperrt (Lawinen).'); await Buecher.setzeText('gm000001', 't3', 'Ganz ohne Hinweis auf die Jahreszeit.'); }""")
+        monat = p.evaluate("new Date().getMonth() + 1")
+        geh("#/fuehrer", ".fu-book"); sync_fertig()
+        st0 = stand()
+        # 1. Der Knopf steht neben „Einkehr …“ (gleiche Leiste), mit Symbol, Auslassung und aria-haspopup
+        assert p.inner_text("#fu-vorschlag").strip() == "Vorschläge …" and p.get_attribute("#fu-vorschlag", "aria-haspopup") == "dialog" and p.locator("#fu-vorschlag svg").count() == 1
+        assert p.evaluate("document.querySelector('#fu-vorschlag').parentElement === document.querySelector('#fu-einkehr').parentElement") and p.evaluate("document.querySelector('#fu-einkehr').nextElementSibling.id") == "fu-vorschlag"
+        bad += layout("Wanderführer mit Vorschläge-Knopf", widths=((360, 100), (360, 130)))
+        # 2. Blatt: Heimatort ist der Ausgangsort; bis zu drei Buchtouren; die gewanderte (Alpha 01) und die mit vorhandener Tour (Rad eins) fehlen; 9 von 11 passen
+        seeds(); vs_oeffnen()
+        assert p.get_attribute(".sheet", "aria-label") == "Vorschläge" and ort() == "Testort" and "Bis zu drei Buchtouren, die du noch nicht gewandert bist." in p.inner_text("#fu-vs-lead")
+        t1 = titel(); assert len(t1) == 3 and len(set(t1)) == 3 and not {"Alpha 01", "Rad eins"} & set(t1), t1
+        assert "3 Vorschläge" in p.inner_text("#fu-vs-cnt") and "Aus 9 passenden Buchtouren" in p.inner_text("#fu-vs-cnt") and "Jahreszeit: " + {12: "Winter", 1: "Winter", 2: "Winter", 3: "Frühling", 4: "Frühling", 5: "Frühling", 6: "Sommer", 7: "Sommer", 8: "Sommer"}.get(monat, "Herbst") in p.inner_text("#fu-vs-cnt")
+        assert p.is_hidden("#fu-vs-ed") and p.get_attribute("#fu-vs-aendern", "aria-expanded") == "false" and p.inner_text("#fu-vs-aendern").strip() == "Ändern …"
+        assert [o for o in p.locator("#fu-vs-km option").all_inner_texts()] == ["Beliebig", "Bis 10 km", "Bis 15 km", "Bis 20 km"] and p.input_value("#fu-vs-km") == "0"
+        assert p.locator("#fu-vs-spw").is_visible() and p.locator("#fu-vs-sp option").all_inner_texts() == ["Alle Sportarten", p.evaluate("Sports.label('bike')"), p.evaluate("Sports.label('hike')")], p.locator("#fu-vs-sp option").all_inner_texts()
+        z = p.locator("#fu-vs-list .fu-vi").first; assert z.locator(".fu-vd").count() == 1 and " km entfernt" in z.locator(".fu-vd").inner_text() and "Strecke " in z.locator(".fu-vm").inner_text() and "Aufstieg " in z.locator(".fu-vm").inner_text()
+        ds = [float(x.replace(".", "").replace(",", ".").split(" ")[0]) for x in p.locator("#fu-vs-list .fu-vd").all_inner_texts()]; assert ds == sorted(ds), ("nach Entfernung", ds)
+        shot("vorschlaege"); bad += layout("Vorschläge"); bad += dunkel("Vorschläge")
+        # 3. Gleicher Zufallswert = gleiche Auswahl; Anders würfeln: nichts Gezeigtes, solange es andere gibt; nach drei Zügen sind alle 9 gezeigt, der vierte füllt mit Gezeigtem auf
+        schliessen(); seeds(100); vs_oeffnen(); a1 = titel(); schliessen(); seeds(100); vs_oeffnen(); assert titel() == a1, "gleicher Seed, gleiche Auswahl"
+        zug = [a1]
+        for k in range(2):
+            p.click("#fu-vs-dice"); zug.append(titel())
+        alle = [t for z_ in zug for t in z_]; assert len(set(alle)) == 9 and all(len(z_) == 3 for z_ in zug), zug
+        p.click("#fu-vs-dice"); z4 = titel(); assert len(z4) == 3 and set(z4) <= set(alle), z4
+        assert p.evaluate("document.querySelector('#fu-vs-dice').classList.contains('pri')") and p.inner_text("#fu-vs-dice").strip() == "Anders würfeln" and p.evaluate("document.querySelector('#fu-vs-x').nextElementSibling.id") == "fu-vs-dice"
+        # 4. Strecke: Obergrenze als Filter (gemerkt); Hinweise aus der Beschreibung nur als Anzeige, nie als Filter
+        p.select_option("#fu-vs-km", "10"); p.wait_for_function("() => document.querySelector('#fu-vs-cnt').innerText.includes('Aus 3 passenden')")
+        assert sorted(titel()) == ["Alpha 02", "Alpha 03", "Rhein 01"] and "Das sind alle passenden Buchtouren." in p.inner_text("#fu-vs-alle"), titel()
+        h = p.locator("#fu-vs-list .fu-vh").all_inner_texts(); assert len(h) == 2 and all(x.startswith("Hinweis aus der Beschreibung: ") for x in h), h
+        assert p.locator("#fu-vs-list .fu-vi", has_text="Alpha 02").locator(".fu-vh q").inner_text() == "nur im Sommer" and p.locator("#fu-vs-list .fu-vi", has_text="Alpha 03").locator(".fu-vh q").inner_text() == "Im Winter gesperrt"
+        assert p.locator("#fu-vs-list .fu-vi", has_text="Rhein 01").locator(".fu-vh").count() == 0
+        assert p.locator("#fu-vs-list .fu-vi", has_text="Alpha 02").locator(".fu-vgo").inner_text() == "Beschreibung ansehen" and p.locator("#fu-vs-list .fu-vi", has_text="Rhein 01").locator(".fu-vgo").inner_text() == "Zur Buchtour"
+        shot("vorschlaege-hinweis"); bad += layout("Vorschläge mit Hinweis", widths=((360, 100), (360, 130))); bad += dunkel("Vorschläge mit Hinweis")
+        schliessen(); vs_oeffnen(); assert p.input_value("#fu-vs-km") == "10" and sorted(titel()) == ["Alpha 02", "Alpha 03", "Rhein 01"], "Strecke wird gemerkt"
+        p.select_option("#fu-vs-km", "15"); p.wait_for_function("() => document.querySelector('#fu-vs-cnt').innerText.includes('Aus 5 passenden')"); assert len(titel()) == 3
+        # 5. Sportart: nur bei mehr als einer; Auswahl des eigenen Wanderführers (Radfahren), leerer Zustand bei zu kurzer Strecke
+        p.select_option("#fu-vs-km", "0"); p.wait_for_function("() => document.querySelector('#fu-vs-cnt').innerText.includes('Aus 9 passenden')")
+        p.select_option("#fu-vs-sp", "bike"); p.wait_for_function("() => document.querySelector('#fu-vs-cnt').innerText.includes('Aus 2 passenden')")
+        assert sorted(titel()) == ["Rad drei", "Rad zwei"] and p.locator("#fu-vs-list .fu-vh").count() == 0 and p.locator("#fu-vs-list .fu-vgo").all_inner_texts() == ["Zur Buchtour", "Zur Buchtour"]
+        assert "Aus 2 passenden Buchtouren" in p.inner_text("#fu-vs-cnt") and p.is_visible("#fu-vs-alle")
+        p.select_option("#fu-vs-km", "20"); p.wait_for_selector("#fu-vs-none"); assert p.inner_text("#fu-vs-none").strip() == "Keine Buchtour passt. Wähle eine längere Strecke oder eine andere Sportart." and p.locator("#fu-vs-list .fu-vi").count() == 0
+        assert "Vorschlag" not in p.inner_text("#fu-vs-cnt") and p.is_enabled("#fu-vs-dice")
+        shot("vorschlaege-leer"); bad += layout("Vorschläge ohne Treffer", widths=((360, 100), (360, 130))); bad += dunkel("Vorschläge ohne Treffer")
+        p.select_option("#fu-vs-km", "0"); p.select_option("#fu-vs-sp", ""); p.wait_for_function("() => document.querySelector('#fu-vs-cnt').innerText.includes('Aus 9 passenden')")
+        # 6. Ausgangsort ändern: Ortssuche wie beim Heimatort, Ort wird gemerkt; Fehler der Ortssuche an der Stelle
+        p.click("#fu-vs-aendern"); assert p.is_visible("#fu-vs-ed") and p.get_attribute("#fu-vs-aendern", "aria-expanded") == "true"
+        p.fill("#fu-vs-q", "Bozen"); p.click("#fu-vs-suchen"); p.wait_for_selector("#fu-vs-res .fu-vs-r"); assert p.locator("#fu-vs-res .fu-vs-r").count() == 2 and "Bozen, Südtirol, Italien" in p.inner_text("#fu-vs-res")
+        shot("vorschlaege-ort"); bad += layout("Vorschläge, Ort suchen", widths=((360, 100), (390, 100), (360, 130))); bad += dunkel("Vorschläge, Ort suchen")
+        orte["antwort"] = "fehler"; p.click("#fu-vs-suchen"); p.wait_for_function("() => /Ortssuche nicht möglich/.test(document.querySelector('#fu-vs-res').innerText)"); orte["antwort"] = "ok"
+        p.fill("#fu-vs-q", "Bozen"); p.press("#fu-vs-q", "Enter"); p.wait_for_selector("#fu-vs-res .fu-vs-r"); p.locator("#fu-vs-res .fu-vs-r").first.click()
+        p.wait_for_function("() => document.querySelector('#fu-vs-ort').innerText.includes('Bozen')"); assert ort() == "Bozen, Südtirol" and p.is_hidden("#fu-vs-ed") and p.evaluate("JSON.parse(localStorage.getItem('fuvs_ort')).n") == "Bozen, Südtirol"
+        assert all(float(x.replace(".", "").replace(",", ".").split(" ")[0]) > 1000 for x in p.locator("#fu-vs-list .fu-vd").all_inner_texts()), "Entfernungen vom neuen Ort"
+        schliessen(); vs_oeffnen(); assert ort() == "Bozen, Südtirol", "zuletzt gewählter Ort ist die Vorgabe"
+        # 7. Mein Standort nur auf Tippen, nicht gespeichert; Heimatort zurück; abgelehnter Standort sagt es
+        p.click("#fu-vs-aendern"); p.click("#fu-vs-geo"); p.wait_for_function("() => document.querySelector('#fu-vs-ort').innerText === 'Mein Standort'")
+        assert p.evaluate("JSON.parse(localStorage.getItem('fuvs_ort')).n") == "Bozen, Südtirol" and all(float(x.replace(".", "").replace(",", ".").split(" ")[0]) < 60 for x in p.locator("#fu-vs-list .fu-vd").all_inner_texts()), "Standort gilt, ohne gespeichert zu werden"
+        schliessen(); vs_oeffnen(); assert ort() == "Bozen, Südtirol", "Mein Standort wird nicht gemerkt"
+        p.click("#fu-vs-aendern"); p.click("#fu-vs-heim"); p.wait_for_function("() => document.querySelector('#fu-vs-ort').innerText === 'Testort'"); assert p.evaluate("JSON.parse(localStorage.getItem('fuvs_ort')).n") == "Bozen, Südtirol"
+        ctx.clear_permissions(); p.click("#fu-vs-aendern"); p.click("#fu-vs-geo"); p.wait_for_function("() => /Standort ist nicht (erlaubt|verfügbar)/.test(document.querySelector('#fu-vs-res').innerText)", timeout=30000)
+        assert ort() == "Testort", "bei fehlendem Standort bleibt der Ort"; p.click("#fu-vs-aendern")
+        # 8. Ohne Ausgangsort zählt die Entfernung nicht (Hinweis, keine Entfernung in den Zeilen)
+        schliessen(); p.evaluate("async () => { localStorage.removeItem('fuvs_ort'); await Set_.set('homeLat', ''); await Set_.set('homeLon', ''); }"); vs_oeffnen()
+        assert "Kein Ausgangsort gewählt" in p.inner_text("#fu-vs-ort") and "Ohne Ausgangsort zählt die Entfernung nicht." in p.inner_text("#fu-vs-cnt") and p.locator("#fu-vs-list .fu-vd").count() == 0 and p.locator("#fu-vs-heim").count() == 0 and len(titel()) == 3
+        shot("vorschlaege-ohne-ort"); bad += layout("Vorschläge ohne Ausgangsort", widths=((360, 100), (360, 130)))
+        p.evaluate("async () => { await Set_.set('homeLat', '28.30000'); await Set_.set('homeLon', '-15.70000'); }")
+        # 9. Link: „Beschreibung ansehen“ schließt das Blatt, zeigt Buch und Buchtour und öffnet die Beschreibung; „Zur Buchtour“ ebenso
+        schliessen(); p.evaluate("localStorage.setItem('fuvs_km', '10')"); vs_oeffnen()
+        p.locator("#fu-vs-list .fu-vi", has_text="Alpha 02").locator(".fu-vgo").click(); p.wait_for_selector("#fu-vs", state="detached"); p.wait_for_selector("#fu-bs[data-tid='t1']"); assert p.get_attribute(".sheet", "aria-label") == "Alpha 02" and "nur im Sommer" in p.text_content("#fu-bs")
+        zu(p); assert p.locator(".fu-book[data-id='gm000001'] .fu-trow[data-b='t1']").count() == 1
+        vs_oeffnen(); p.locator("#fu-vs-list .fu-vi", has_text="Rhein 01").locator(".fu-vgo").click(); p.wait_for_selector("#fu-vs", state="detached"); p.wait_for_selector("#fu-bs[data-tid='t5']"); assert p.get_attribute(".sheet", "aria-label") == "Rhein 01"; zu(p)
+        # 10. Nichts wurde geändert (Bücher, Beschreibungen, Touren, Einstellungen)
+        st1 = stand(); assert st1["kv"] == st0["kv"] and st1["tx"] == st0["tx"] and st1["tours"] == st0["tours"] and st1["ls"] == st0["ls"], "Vorschläge ändern nichts"
+        assert st1["set"] == st0["set"], st1["set"]
+        # 11. Alles gewandert / keine Bücher: ruhige Meldungen
+        guides0 = p.evaluate("DB.kvGet('guides', null)")
+        p.evaluate("async () => { const l = await Buecher.liste(), t0 = (await Tours.list())[0].id; for (const b of l) for (const bt of b.touren) bt.tour = t0; await DB.kvSet('guides', l); }")
+        geh("#/fuehrer", ".fu-book"); p.evaluate("localStorage.setItem('fuvs_km', '0')"); vs_oeffnen()
+        assert p.inner_text("#fu-vs-none").strip() == "Keine Buchtour zum Vorschlagen: Alle sind schon gewandert." and not p.locator("#fu-vs-list .fu-vi").count(); zu(p)
+        p.evaluate("g => DB.kvSet('guides', g)", guides0)
+        # 12. Tour-PDF mit Beschreibung
+        pdf_2500(p, A, E, tid, geh, sync_fertig, ruhig, shot)
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])
+        raise
+    finally:
+        ctx.close()
+    assert not fehler, "\n".join(fehler)
+    return bad
+
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -9374,6 +9611,7 @@ def main():
         bad += fuehrer_beschr_2470(pg)      # 2.47.0: Beschreibung und Bilder der Buchtouren, Austausch mit Meine Touren 3.101.0
         bad += fuehrer_eigen_2480(pg)      # 2.48.0: Eigener Wanderführer (Auswahl, Beschreibung aus Eckdaten, Tourfotos, Ziehen, Austausch mit Meine Touren 3.102.0)
         bad += fuehrer_meine_2490(pg)      # 2.49.0: Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr-Liste, Austausch mit Meine Touren 3.103.0
+        bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)
         bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)
