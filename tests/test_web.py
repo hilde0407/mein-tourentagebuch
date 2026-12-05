@@ -8035,7 +8035,7 @@ def fuehrer_beschr_2470(pg):
         p.fill("#fu-bs-text", TEXT + "\nNachtrag"); p.locator("#fu-bs-bilder .fu-bz").nth(2).locator("[data-a=weg]").click(); p.wait_for_selector(".sheet[aria-label='Bild entfernen?']"); assert p.locator(".sheet .btn.pri.danger").inner_text() == "Entfernen"
         p.click(".sheet[aria-label='Bild entfernen?'] .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet[aria-label='Bild entfernen?']", state="detached"); assert len(kv("guideimg:gb000001")["t0"]) == 3, "Abbrechen entfernt nichts"
         p.locator("#fu-bs-bilder .fu-bz").nth(2).locator("[data-a=weg]").click(); p.wait_for_selector(".sheet[aria-label='Bild entfernen?']"); p.click(".sheet .btn.pri.danger"); p.wait_for_function("() => document.querySelectorAll('#fu-bs-bilder .fu-bz').length === 2")
-        kv_bis("guideimg:gb000001", "o => o && o.t0.length === 2")          # der Speicher zieht der Anzeige nach: auf den Wert warten, nicht auf einen Zeitpunkt
+        p.wait_for_function("() => DB.kvGet('guideimg:gb000001', null).then(o => !!o && o.t0.length === 2)")          # der Speicher zieht der Anzeige nach: auf den Wert warten, nicht auf einen Zeitpunkt
         assert p.input_value("#fu-bs-text").endswith("Nachtrag") and len(kv("guideimg:gb000001")["t0"]) == 2, ("Entfernen gilt sofort, der ungespeicherte Text bleibt im Feld", p.input_value("#fu-bs-text")[-30:], len(kv("guideimg:gb000001")["t0"]))
         bad += layout("Bilder bearbeiten"); p.click("#fu-bs-abbr"); p.wait_for_selector("#fu-bs-edit")
         assert p.locator("#fu-bs-text").count() == 0 and "Nachtrag" not in p.inner_text("#fu-bs"), "Abbrechen verwirft den ungespeicherten Text"
