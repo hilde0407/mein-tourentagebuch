@@ -602,6 +602,21 @@ Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und eine
 
 ![Aktionen eines Buches](handbuch/bilder/fuehrer-verwalten.png)
 
+### Beschreibung und Bilder (ab 2.47.0)
+
+Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne Netz.
+
+* Unter einer Buchtour steht der Knopf **Beschreibung hinzufügen** (hat sie schon eine: **Beschreibung**, mit Zahl der Bilder). Der Text zeigt zuerst die Einleitung; Abschnitte mit Überschriften in Großbuchstaben (zum Beispiel „WEGVERLAUF“) klappen auf Tipp auf, **Quellen** ist immer offen. Adressen mit `http://` oder `https://` öffnen erst auf deinen Tipp im Browser.
+* Darunter steht der Hinweis: **GPX-Werte gelten, nur privater Gebrauch** – Länge und Aufstieg kommen aus der GPX-Datei, nicht aus dem Text.
+* **Bearbeiten:** Text ändern (bis 20 000 Zeichen), Bilder **hinzufügen**, mit den Pfeilen **nach oben/unten** verschieben oder **entfernen** (mit Rückfrage). Das erste Bild ist das Titelbild. Ein Tipp auf ein Bild vergrößert es; mit den Knöpfen oder den Pfeiltasten blätterst du.
+* Hast du einen importierten Text geändert, steht **von dir geändert** daneben. **Aus Import wiederherstellen** holt die Fassung aus der Datei zurück (mit Rückfrage, weil deine Änderung verloren geht).
+* Das Buch selbst hat einen Text: **Aktionen … → Beschreibung des Buchs …**.
+* Das **Suchfeld** der Seite findet auch Wörter aus den Beschreibungen.
+* Bei einer geplanten Tour aus dem Wanderführer führt ein kleiner Knopf zur Beschreibung (Tourseite und Fenster der Buchtour).
+* **ZIP-Datei:** Beim **Buch anlegen** darf eine ZIP-Datei Ordner `01 - Tourname/` mit `Beschreibung.txt`, einer GPX-Datei und `Titelbild.jpg` enthalten. Eine Datei `00-Übersicht.txt` im Hauptordner wird der Buchtext, ein Bild im Hauptordner das Titelbild des Buchs.
+* **Austausch mit Meine Touren (ab Version 3.101.0):** Beim **Wanderführer exportieren** nimmt der Schalter **Bilder der Buchtouren mitnehmen** die Bilder (verkleinert auf 400 px) mit; Texte gehen immer mit. Beim Importieren werden nur **leere** Felder gefüllt, nichts wird überschrieben; die Vorschau nennt „n Beschreibungen, n Bilder“. Dateien ohne diese Felder gehen wie bisher.
+* **Sicherung:** Texte und Bilder sind in der Sicherung (.mtl). Bilder machen sie größer; die Seite zeigt, wie viele Beschreibungen und Bilder du hast.
+
 ### Bücher in Ordnern (ab 2.46.0)
 
 Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig: Solange du keinen angelegt hast, bleibt die Liste so flach wie bisher.
@@ -1417,6 +1432,7 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.41.0** | Kommentar zum Foto: ein Kommentar je Foto (bis 500 Zeichen) in der Vollbild-Ansicht und der Erzählung, speichert beim Weiterblättern und Schließen, Löschen mit Rückfrage; alte Kommentar-Listen werden übernommen |
 | **2.43.0** | Oberfläche aufgeräumt (Paket 1): Startseite mit höchstens einem Hinweiskasten und ohne doppelte Jahreszahlen, „Aufzeichnung starten“ nur im Willkommen; Tourseite mit den drei Wegen Ansehen, Bearbeiten, Teilen & Export statt des Menüs „⋮“, Sterne und Notiz kompakt; Aufzeichnen vor dem Start mit zwei Zeilen „Route: …“ und „Karte vorladen“ |
 | **2.45.0** | Planen: Ordner lassen sich ein- und ausklappen (Knopf mit Pfeil, Tastatur, Zustand bleibt; Trefferzahl am Kopf bei aktivem Filter) |
+| **2.47.0** | Wanderführer: Beschreibung und bis zu 6 Bilder je Buchtour (offline, Abschnitte, Vergrößerung), Buchtext, Suche findet Texte, ZIP-Import mit Beschreibung.txt, Austausch mit Meine Touren 3.101.0 (nur leere Felder werden gefüllt) |
 | **2.46.1** | Nur Test stabilisiert (Inhalt wie 2.46.0, Wanderführer: Bücher in Ordnern) |
 | **2.44.2** | Strecke mehrfach gemacht, zwei Lockerungen: Start und Ziel müssen nur für die kürzere Tour auf der längeren liegen (Anfahrt oder Abkürzung von 200 bis 400 m ist dieselbe Strecke), und Touren ohne Zeitstempel mit Datum (z. B. aus Meine Touren) zählen mit; derselbe Kalendertag ist ein Lauf |
 | **2.44.1** | Tourseite: Zeile „Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: … zählt nicht: …“ (Grund je Tour); Strecken-Rechnung merkt Ladefehler und versucht sie später erneut |

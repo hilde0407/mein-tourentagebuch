@@ -781,7 +781,23 @@ body:has(.sheet-back.on) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 
 
 /* 2.27.0: Tournamen an den Wanderführer angleichen */
 #fu-namen .banner p{margin:0}
-.fu-trow{border-bottom:1px solid var(--line)}.fu-trow .li{border-bottom:0}.fu-trow .fu-nm{margin:0 0 10px;width:100%}
+.fu-trow{border-bottom:1px solid var(--line)}.fu-trow .li{border-bottom:0}.fu-trow .fu-nm{margin:0;width:auto}
+/* 2.47.0: Beschreibung und Bilder der Buchtouren */
+.fu-bsr{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 10px 0}.fu-bsr .btn{flex:0 1 auto;max-width:100%;text-align:left}.fu-bsr .btn[data-has='1']{border-color:var(--acc);color:var(--acc)}.fu-bsr .btn.treffer{background:var(--accbg)}
+.fu-planb{align-items:center;gap:8px;margin:4px 0}.fu-planb p{margin:0;flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
+#fu-bs{min-width:0}
+.fu-bilder{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.fu-bilder .fu-th:first-child{grid-column:1/-1}
+.fu-th{display:block;padding:0;border:0;border-radius:var(--r-s);background:var(--soft);overflow:hidden;cursor:pointer;min-height:var(--tipp);position:relative}
+.fu-th img{display:block;width:100%;height:100%;object-fit:cover;aspect-ratio:4/3}.fu-bilder .fu-th:first-child img{aspect-ratio:16/10}
+.fu-bl{margin:6px 0}.fu-bz{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.fu-bz .fu-th{width:96px;height:72px}.fu-bz .fu-th img{aspect-ratio:auto;height:100%}
+.fu-bs2{display:flex;flex-direction:column;gap:2px;min-width:0}.fu-bk2{display:flex;gap:4px}.fu-bk2 .ico:disabled{opacity:.35;cursor:default}
+.fu-chg{margin:4px 0}.fu-chip{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--accbg);color:var(--acc);font-weight:600}
+.fu-bt{margin:8px 0}.fu-btt{white-space:pre-line;overflow-wrap:anywhere;line-height:1.5}.fu-bte{margin:0 0 6px}
+.fu-bts{border-top:1px solid var(--line)}.fu-bts>summary{padding:0}.fu-bts>.fu-btt{padding:0 0 12px}
+.fu-btq{border-top:1px solid var(--line);padding:8px 0}.fu-btq h4{margin:0 0 4px;font-size:1rem}.fu-btq a,.fu-btt a{color:var(--acc);text-decoration:underline;overflow-wrap:anywhere}.fu-btt a,.fu-btq a{display:inline-block;min-height:48px;padding:13px 0;box-sizing:border-box;line-height:1.35;vertical-align:top}
+.fu-bk svg{flex:none}
+.fu-gross{min-width:0}.fu-gbox{display:grid;place-items:center;background:var(--soft);border-radius:var(--r-s);overflow:hidden}.fu-gimg{display:block;max-width:100%;max-height:60vh;object-fit:contain}
+#fu-bs textarea{min-height:14rem;max-height:50vh}#fu-bs-zahl{display:block;margin:2px 0 8px}
 .fu-nall{margin:8px 0 0;gap:8px}.fu-nall .btn{flex:1 1 0}
 .fu-nlist{margin:8px 0}
 .fu-nrow{display:flex;align-items:flex-start;gap:12px;min-height:56px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}

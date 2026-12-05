@@ -176,6 +176,17 @@ def main():
             pg.evaluate("async () => { await Buecher.aendere(l => { delete l[0].ordner; return l; }); await DB.kvSet('guideFolders', []); }")
             go("#/fuehrer", ".fu-t"); pg.locator("button.fu-t.open").first.click(); pg.wait_for_selector("#fu-plan"); pg.wait_for_timeout(500); scan("Wanderführer, Karte der Buchtour"); zu()
             pg.locator("[data-a=manage]").first.click(); pg.wait_for_selector("#fu-m-del"); scan("Wanderführer, Buch verwalten"); zu()
+            # 2.47.0: Beschreibung und Bilder (Blatt lesen und bearbeiten, Bild vergrößern, Buchtext, Zeile mit Knopf)
+            pg.evaluate("""async ([bid, bild]) => { const l = await Buecher.liste(), b = l.find(x => x.id === bid), tid = b.touren[0].id;
+              const txt = 'Hiwweltour Alpha. Eine schöne Runde.\\n\\nWEGVERLAUF\\nVom Parkplatz zum Wald und zurück, siehe https://example.org/alpha\\n\\nEINKEHR\\nGasthaus am Weg.\\n\\nQUELLEN\\nhttps://example.org/quelle';
+              await DB.kvSet('guidetext:' + bid, { t: { [tid]: { t: txt + ' (geändert)', o: txt, e: 1 }, [b.touren[1].id]: { t: 'Kurzer Text ohne Abschnitte.', o: 'Kurzer Text ohne Abschnitte.', e: 0 } }, b: { t: 'Über das Buch.', o: 'Über das Buch.', e: 0 } });
+              await DB.kvSet('guideimg:' + bid, { [tid]: [bild, bild, bild] }); }""", [fid["bid"], pg.evaluate("() => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#2f6f4f'; g.fillRect(0, 0, 300, 200); g.fillStyle = '#f0aa5a'; g.fillRect(40, 40, 120, 90); return c.toDataURL('image/jpeg', .8); }")])
+            go("#/fuehrer", "[data-a=beschr][data-has='1']"); scan("Wanderführer, Buchtour mit Beschreibungsknopf")
+            pg.locator("[data-a=beschr][data-has='1']").first.click(); pg.wait_for_selector("#fu-bs"); scan("Wanderführer, Beschreibung lesen")
+            pg.locator(".fu-bs2 summary, #fu-bs summary").first.click(); scan("Wanderführer, Beschreibung mit offenem Abschnitt")
+            pg.locator(".fu-th").first.click(); pg.wait_for_selector("#fu-gross-x"); scan("Wanderführer, Bild vergrößert"); pg.click("#fu-gross-x"); pg.wait_for_selector("#fu-gross-x", state="detached")
+            pg.click("#fu-bs-edit"); pg.wait_for_selector("#fu-bs-text"); scan("Wanderführer, Beschreibung bearbeiten"); zu()
+            pg.locator("[data-a=manage]").first.click(); pg.wait_for_selector("#fu-m-beschr"); pg.click("#fu-m-beschr"); pg.wait_for_selector("#fu-bs"); scan("Wanderführer, Beschreibung des Buchs"); zu()
             go("#/start", "#fuehrer-home-row"); scan("Start, Wanderführer-Zeile")
             go("#/tour/" + fid["tid"], "#imbuch"); scan("Tour, Aus dem Buch")
             pg.evaluate("async (f) => { await Tours.remove(f.tid); for (const b of await Buecher.liste()) await Buecher.entferne(b.id); await DB.del('kv', 'guides'); await DB.del('kv', 'guideMatch'); }", fid)

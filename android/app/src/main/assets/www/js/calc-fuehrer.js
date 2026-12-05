@@ -279,11 +279,11 @@
   function ansicht(buecher, st, sel) {
     sel = sel || {}; const q = klein((sel.suche || '').trim()), f = sel.filter || 'alle', out = [];
     for (const b of buecher || []) {
-      const s = st && st.buecher[b.id] || { gesamt: b.touren.length, fertig: 0, touren: {} }, nameTrifft = q && klein(b.name).includes(q);
+      const s = st && st.buecher[b.id] || { gesamt: b.touren.length, fertig: 0, touren: {} }, nameTrifft = q && klein(b.name).includes(q), buchText = !!(q && sel.buchTrifft && sel.buchTrifft(b.id));
       let l = b.touren.filter(bt => {
         const done = (s.touren[bt.id] || []).length > 0;
         if (f === 'offen' && done) return false; if (f === 'gewandert' && !done) return false;
-        return !q || nameTrifft || klein(bt.title).includes(q);
+        return !q || nameTrifft || buchText || klein(bt.title).includes(q) || !!(sel.textTrifft && sel.textTrifft(b.id, bt.id));      // 2.47.0: auch Beschreibungstexte
       });
       l = l.slice().sort(sel.sort === 'laenge' ? (a, c) => (a.km - c.km) || (a.ord - c.ord) : (a, c) => a.ord - c.ord);
       if (!l.length && (q || f !== 'alle')) continue;
@@ -307,7 +307,7 @@
     return { punkte, ohne, fertig, gesamt: ((b && b.touren) || []).length };
   }
 
-  const api = { VERSION, VOLL, voll, R_BUCH, ANTEIL_BUCH, R_TOUR, ANTEIL_TOUR, MAX_BUCH, MAX_TOUR, lies, titel, laenge, aufstieg, duenne, packe, entpacke, umrandung, buchtour, natuerlich, istBild, bildWahl, bildTyp, BILD_MAX, vorbereiten, nah, abdeckung,
+  const api = { klein, VERSION, VOLL, voll, R_BUCH, ANTEIL_BUCH, R_TOUR, ANTEIL_TOUR, MAX_BUCH, MAX_TOUR, lies, titel, laenge, aufstieg, duenne, packe, entpacke, umrandung, buchtour, natuerlich, istBild, bildWahl, bildTyp, BILD_MAX, vorbereiten, nah, abdeckung,
     vergleiche, nahe, zaehlt, sig, leer, sauber, zeichen, setze, raeume, stand, rechne, fuerTour, prozent, ansicht, buchKarte, gueltigePos };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fuehrer = api;
 })(typeof window !== 'undefined' ? window : globalThis);

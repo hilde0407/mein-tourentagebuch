@@ -4,10 +4,12 @@
    Beim Einspielen kommen auch die eigenen Angaben zurück: Ziele, Notizen und Links der Planung, Einstellungen (Geburtsjahr, Startseite …), Namen von Reisen.
    2.4.0: auch die Wanderführer (Bücher, Buchstrecken, Titelbilder; kv „guides“, „guidepts:…“, „guidecover:…“) – ohne den Zwischenspeicher des Abgleichs („guideMatch“).
    2.19.0: Statistik-Gruppen („statGruppen“) und Favoriten-Sportarten („favAkt“) stehen in den Einstellungen; ältere App-Versionen übergehen die unbekannten Schlüssel.
+   2.47.0: auch die Beschreibungen und Bilder der Buchtouren und der Buchtext (kv „guidetext:…“ und „guideimg:…“; ohne den Zähler „guideimgIdx“). Beim Einspielen füllen sie nur Leeres (ein vorhandener Text und vorhandene Bilder bleiben);
+   die Bilder sind klein (≈ 600 px, ≈ 60 KB, höchstens 40 Mio. Zeichen im Gerät), damit die Sicherung nicht unhandlich wird.
    Ältere Sicherungen ohne diese Angaben laden unverändert. */
 const Backup = {
   /** Nicht in die Sicherung: Zugangsdaten (auch die Sitzung bei „Meine Touren“, kv „mt“) und Zwischenspeicher. */
-  SKIP: ['komoot', 'strava', 'zepp', 'mt', 'smb', 'webdav', 'heroMap', 'tilebg', 'lastBackup', 'backupSnooze', 'calcVer', 'calcNote', 'posVer', 'skiVer', 'abgleich', 'guideMatch', 'mtOffen', 'recRoute', 'autoBackupDay', 'dupBasis', 'dupSpaeter', 'importSkip', 'folderZu', 'guideFolderZu', 'mtFotoAuto', 'mtAbgleichLog'],
+  SKIP: ['komoot', 'strava', 'zepp', 'mt', 'smb', 'webdav', 'heroMap', 'tilebg', 'lastBackup', 'backupSnooze', 'calcVer', 'calcNote', 'posVer', 'skiVer', 'abgleich', 'guideMatch', 'mtOffen', 'recRoute', 'autoBackupDay', 'dupBasis', 'dupSpaeter', 'importSkip', 'folderZu', 'guideFolderZu', 'guideimgIdx', 'mtFotoAuto', 'mtAbgleichLog'],
   /** Diese Einträge werden beim Einspielen zurückgeholt, wenn es sie auf dem Gerät noch nicht gibt (Planung und Notizen einer Tour: die Sicherung gilt). */
   RESTORE_KEYS: ['goals', 'goals2', 'comments', 'places', 'tripHidden', 'tripNames', 'tripPeriod', 'tripRegion', 'tripSet', 'dupIgnore'],
   RESTORE_PREFIX: ['plan:', 'pn:'],
@@ -90,6 +92,17 @@ const Backup = {
         } else if (e.k === 'goals' || e.k === 'goals2') {
           if (await Goals.mergeFrom(e.k, e.v)) n++;
         } else if (e.k === 'guides') { if (await Buecher.mergeFrom(e.v)) n++; }      // 2.4.0: Wanderführer: neue Bücher kommen dazu, vorhandene bleiben
+        else if (e.k.startsWith('guidetext:')) {      // 2.47.0: Beschreibungen: nur Leeres füllen
+          const id = e.k.slice(10), r = FuehrerText.mischeText(await DB.kvGet(e.k, null), e.v);
+          if (r.geaendert) { await Buecher._seriell(() => Buecher._schreibeTexte(id, r.wert)); n++; }
+        } else if (e.k.startsWith('guideimg:')) {      // 2.47.0: Bilder: nur Buchtouren ohne Bilder füllen (höchstens 6 je Buchtour, Gesamtgrenze beachten)
+          const id = e.k.slice(9), alt = await Buecher.bilderBuch(id), neu = FuehrerText.mischeBilder(alt, e.v);
+          if (neu.geaendert) {
+            const st = await Buecher.bilderStand(), ok = FuehrerText.saubereBilder(alt); let platz = FuehrerText.GESAMT_ZEICHEN - st.z;
+            for (const k of Object.keys(neu.wert)) { if (ok[k]) continue; const l = []; for (const u of neu.wert[k]) { if (u.length > platz) continue; platz -= u.length; l.push(u); } if (l.length) ok[k] = l; }
+            if (FuehrerText.zeichen(ok) !== FuehrerText.zeichen(alt)) { await Buecher._seriell(() => Buecher._schreibeBilder(id, ok)); n++; }
+          }
+        }
         else if (e.k.startsWith('guidepts:') || e.k.startsWith('guidecover:')) { if ((await DB.get('kv', e.k)) === undefined) { await DB.kvSet(e.k, e.v); n++; } }
         else if (Backup.RESTORE_PREFIX.some(p => e.k.startsWith(p))) { await DB.kvSet(e.k, e.v); n++; }
         else if (e.k === 'comments') { await DB.kvSet('comments', FotoKommentarCalc.vereinigeListen(await DB.kvGet('comments', {}), e.v)); n++; }      // 2.41.0: alte Kommentar-Listen aus einer Sicherung: vereinigen, Tours.migrate übernimmt sie in das Feld „note“ der Fotos

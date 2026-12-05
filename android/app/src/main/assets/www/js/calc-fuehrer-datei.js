@@ -8,11 +8,15 @@
    2.30.0: Bücher werden auch INHALTLICH zugeordnet (Überdeckung der Buchtouren, nicht nur der Name) und bereits doppelte Bücher lassen sich zusammenführen (Abschnitt unten).
    2.46.0: Ordner wie in Meine Touren: je Buch das Feld „ordner“ (so liest und schreibt es Meine Touren seit 3.74.0) und – NEU, optional – oben in der Datei „ordnerListe“ (alle Ordnernamen, auch leere;
    ältere Dateien und ältere Versionen ohne das Feld bleiben gültig, unbekannte Felder werden überall ignoriert; die Version bleibt 1). Ordnernamen gelten ohne Groß-/Kleinschreibung und doppelte Leerzeichen als gleich (FuehrerOrdner.schluessel).
+   2.47.0: Beschreibung und Bilder wie in Meine Touren 3.101.0 – je Buchtour optional `beschreibung` (Text, höchstens 20 000 Zeichen) und `bilder` (Base64-Daten-Adressen JPEG/PNG/WebP, im Export 400 px und nur auf Wunsch),
+   je Buch optional `beschreibung` (Buchtext). Dateien ohne diese Felder gelten unverändert (die Version bleibt 1; ältere Leser ignorieren die Felder). Der Import füllt NUR Leeres: ein vorhandener oder bearbeiteter Text
+   und vorhandene Bilder bleiben. Grenzen: Text 20 000 Zeichen, 6 Bilder je Buchtour, ein Bild höchstens 300 000 Zeichen, alle Bilder der Datei zusammen 60 Mio. Zeichen (Rest bleibt draußen und wird gezählt).
    Läuft im Browser (globales `FuehrerDatei`) und in Node. */
 (function (root) {
   const node = typeof module !== 'undefined' && module.exports;
   const Fu = node ? require('./calc-fuehrer.js') : root.Fuehrer;
   const FO = node ? require('./calc-fuehrer-ordner.js') : root.FuehrerOrdner;
+  const FT = node ? require('./calc-fuehrer-text.js') : root.FuehrerText;
   const FORMAT = 'tourentagebuch-wanderfuehrer', VERSION = 1;
   const COVER_MAX = 200000;           // Zeichen der Daten-Adresse (das Titelbild ist ≈ 400 px und meist unter 90 000)
   const MAX_BUECHER = 200, MAX_TOUREN = 500;
@@ -23,13 +27,15 @@
   const istCover = c => typeof c === 'string' && c.startsWith('data:image/jpeg;base64,') && c.length <= COVER_MAX;
 
   /** Die Exportdatei als Objekt. buecher: Liste aus kv „guides“; pts: { buchId: { buchtourId: gepackt } }; covers: { buchId: Daten-Adresse } (nur bei opts.mitCover);
-      gewandert: { buchId: { buchtourId: [{ start, name }] } } (Auskunft, optional). opts.ordnerListe (2.46.0): alle Ordnernamen, auch leere (Feld „ordnerListe“ der Datei). */
+      gewandert: { buchId: { buchtourId: [{ start, name }] } } (Auskunft, optional). opts.ordnerListe (2.46.0): alle Ordnernamen, auch leere (Feld „ordnerListe“ der Datei).
+      2.47.0: opts.texte { buchId: { t: { buchtourId: { t } }, b: { t } } } (Beschreibungen, immer mit) und opts.bilder { buchId: { buchtourId: [Daten-Adresse] } } (nur auf Wunsch, schon auf 400 px verkleinert). */
   function exportiere(buecher, pts, covers, gewandert, opts) {
     opts = opts || {};
     const out = { format: FORMAT, version: VERSION, app: opts.app || 'Mein Tourentagebuch', erstellt: new Date(opts.now || Date.now()).toISOString(), buecher: [] };
     const ol = FO.lesListe(opts.ordnerListe); if (ol.length) out.ordnerListe = ol;
+    const platz = { rest: FT.EXPORT_GESAMT };
     for (const b of buecher || []) {
-      const bp = (pts && pts[b.id]) || {}, gw = (gewandert && gewandert[b.id]) || {};
+      const bp = (pts && pts[b.id]) || {}, gw = (gewandert && gewandert[b.id]) || {}, tx = (opts.texte && opts.texte[b.id]) || {}, bi = (opts.bilder && opts.bilder[b.id]) || {};
       const e = { id: b.id, name: b.name, touren: [] };
       if (b.created) e.created = b.created;
       if (FO.lesName(b.ordner)) e.ordner = FO.lesName(b.ordner);
@@ -38,9 +44,12 @@
         const r = { id: t.id, ord: t.ord, title: t.title, km: t.km, up: t.up == null ? null : t.up, f: t.f || '', pts: bp[t.id] };
         const g = (gw[t.id] || []).filter(x => x && x.start).map(x => ({ datum: tag(x.start), name: String(x.name || '').slice(0, 200) }));
         if (g.length) r.gewandert = g;
+        const bt = FT.dateiText(tx.t && tx.t[t.id] && tx.t[t.id].t); if (bt) r.beschreibung = bt;
+        const bl = FT.exportBilder(bi[t.id], platz); if (bl.length) r.bilder = bl;
         e.touren.push(r);
       }
       if (opts.mitCover && covers && istCover(covers[b.id])) e.cover = covers[b.id];
+      const buchtext = FT.dateiText(tx.b && tx.b.t); if (buchtext) e.beschreibung = buchtext;
       out.buecher.push(e);
     }
     return out;
@@ -56,8 +65,8 @@
     if (!d || d.format !== FORMAT) throw new Error('Das ist keine Wanderführer-Datei von Mein Tourentagebuch.');
     if (!(d.version >= 1) || d.version > VERSION) throw new Error('Die Datei stammt aus einer neueren Version der App. Bitte die App aktualisieren.');
     if (!Array.isArray(d.buecher)) throw new Error('In der Datei stehen keine Bücher.');
-    let defekt = 0;
-    const buecher = [];
+    let defekt = 0, bilderWeg = 0;
+    const buecher = [], platz = { rest: FT.EXPORT_GESAMT };
     for (const b of d.buecher.slice(0, MAX_BUECHER)) {
       if (!b || typeof b.name !== 'string' || !b.name.trim() || !Array.isArray(b.touren)) { defekt++; continue; }
       const touren = [];
@@ -65,12 +74,14 @@
         const ok = t && typeof t.title === 'string' && t.title.trim() && typeof t.km === 'number' && isFinite(t.km) && t.km >= 0;
         const punkte = ok ? Fu.entpacke(t.pts).filter(p => isFinite(p.lat) && isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180) : [];
         if (!ok || punkte.length < 3) { defekt++; continue; }
-        touren.push({ title: t.title.trim().slice(0, 200), km: Math.round(t.km * 1000) / 1000, up: typeof t.up === 'number' && isFinite(t.up) ? Math.round(t.up) : null, f: typeof t.f === 'string' ? t.f.slice(0, 200) : '', pts: t.pts, punkte });
+        const db = FT.dateiBilder(t.bilder, platz); bilderWeg += db.weg;      // 2.47.0: Beschreibung und Bilder (optional; nur gültige Daten-Adressen)
+        touren.push({ title: t.title.trim().slice(0, 200), km: Math.round(t.km * 1000) / 1000, up: typeof t.up === 'number' && isFinite(t.up) ? Math.round(t.up) : null, f: typeof t.f === 'string' ? t.f.slice(0, 200) : '', pts: t.pts, punkte,
+          beschr: FT.dateiText(t.beschreibung), bilder: db.liste });
       }
       buecher.push({ id: typeof b.id === 'string' && /^[\w-]{1,40}$/.test(b.id) ? b.id : null, name: b.name.trim().slice(0, 120), created: typeof b.created === 'number' ? b.created : null,
-        cover: istCover(b.cover) ? b.cover : null, ordner: FO.lesName(b.ordner) || null, touren });
+        cover: istCover(b.cover) ? b.cover : null, ordner: FO.lesName(b.ordner) || null, beschr: FT.dateiText(b.beschreibung), touren });
     }
-    return { buecher, defekt, erstellt: typeof d.erstellt === 'string' ? d.erstellt : null, ordnerListe: FO.lesListe(d.ordnerListe) };
+    return { buecher, defekt, bilderWeg, erstellt: typeof d.erstellt === 'string' ? d.erstellt : null, ordnerListe: FO.lesListe(d.ordnerListe) };
   }
 
   /* ---------- 2.30.0: Wann ist es dieselbe Buchtour, wann dasselbe Buch? ---------- */
@@ -124,6 +135,8 @@
       'skip' = Überspringen (Vorgabe in der Oberfläche, opts.standard), 'merge' = Zusammenführen (nur Fehlendes ergänzen, nichts überschreiben), 'neu' = Trotzdem neu anlegen.
       Ohne dub und standard gilt wie vor 2.37.0: Kennung/Name führen zusammen, Inhalt nach Überdeckung (≥ 80 % zusammenführen, sonst neu); opts.wahl 'zu'/'neu' bleibt als Kurzform für 'merge'/'neu'.
       2.46.0: opts.ordnerListe = die Ordnerliste im Gerät (leere Ordner); der Ordner eines Buchs aus der Datei erscheint in der Schreibweise, die es hier schon gibt (gleicher Schlüssel), und `ordnerNeu` nennt die Ordner der Datei-Liste, die hier fehlen.
+      2.47.0: opts.lokalText (guidetext je Buch), opts.lokalBilder { buchId: { buchtourId: Anzahl } }, opts.bilderPlatz (Zeichen, die im Gerät noch frei sind); gibt zusätzlich texte [{ id, tour, text }], bilder [{ id, tour, uris }],
+      buchtexte [{ id, text }], nBeschr, nBilder, bilderVoll zurück (nur Leeres wird gefüllt; Buchtouren mit eigenem Text oder eigenen Bildern bleiben unberührt).
       Gibt { neu: [{ buch, pts }], ergaenzen: [{ id, name, touren: [meta], pts: { id: gepackt }, next, ordner? }], cover: [{ id, data }], konflikte: [Text], schon, nNeu, nTouren,
       zuordnung: [{ index, name, art: 'kennung' | 'name' | 'inhalt' | 'neu', ziel: { id, name } | null, kandidat: { id, name, n, m, quote, stufe } | null, gewaehlt: 'zu' | 'neu',
       doppelt: { id, name, grund: 'kennung' | 'name' | 'inhalt', n, m, neue } | null (2.37.0: das vorhandene Gegenstück; n von m Buchtouren schon da, neue = so viele kämen bei „Zusammenführen“ dazu), wahl: 'skip' | 'merge' | 'neu' | null (null = kein Gegenstück) }],
@@ -136,6 +149,18 @@
     const kn = new Map(), bekanntK = new Set();      // 2.46.0: bekannte Ordner (Schlüssel → Schreibweise hier); der Ordner eines Buchs aus der Datei übernimmt die hiesige Schreibweise
     FO.alle(opts.ordnerListe, lokal).forEach(n => { FO.kanon(n, kn); bekanntK.add(FO.schluessel(n)); });
     const dl = (datei.ordnerListe || []).map(n => FO.kanon(n, kn));
+    out.texte = []; out.bilder = []; out.buchtexte = []; out.nBeschr = 0; out.nBilder = 0; out.bilderVoll = 0;      // 2.47.0: Beschreibungen und Bilder, die gefüllt würden (nur Leeres)
+    const lt = opts.lokalText || {}, lb = opts.lokalBilder || {}, gefuellt = new Set(); let platzBilder = typeof opts.bilderPlatz === 'number' ? opts.bilderPlatz : Infinity;
+    const lokalEintrag = (bid, tid) => (lt[bid] && lt[bid].t && lt[bid].t[tid]) || null, lokalAnzahl = (bid, tid) => ((lb[bid] && lb[bid][tid]) || 0);
+    const nimmBilder = (bid, tid, l) => {      // nur ganze Listen für Buchtouren ohne Bilder; was nicht mehr in den Speicher passt, bleibt draußen
+      const k = bid + '\u0001' + tid; if (!l.length || gefuellt.has('b' + k)) return; gefuellt.add('b' + k);
+      const ok = []; for (const u of l) { if (u.length > platzBilder) { out.bilderVoll++; continue; } platzBilder -= u.length; ok.push(u); }
+      if (ok.length) { out.bilder.push({ id: bid, tour: tid, uris: ok }); out.nBilder += ok.length; }
+    };
+    const nimmText = (bid, tid, text, rec) => {
+      const k = 't' + bid + '\u0001' + tid; if (!text || gefuellt.has(k) || !FT.fuelleText(rec, text)) return; gefuellt.add(k);
+      out.texte.push({ id: bid, tour: tid, text }); out.nBeschr++;
+    };
     out.ordnerNeu = []; for (const n of dl) if (!bekanntK.has(FO.schluessel(n)) && !out.ordnerNeu.includes(n)) out.ordnerNeu.push(n);
     const vergeben = new Set(lokal.map(b => b.id)), punkteNeu = new Map(), pc = new Map();
     const ptsLokal = (bid, tid) => {
@@ -149,12 +174,30 @@
     const fuege = (a, fb) => {
       const belegt = new Set(a.touren.map(t => t.id));
       for (const t of fb.touren) {
-        if (a.touren.some(x => gleicheBuchtour(x, t, () => ptsVon(a, x), () => t.punkte))) { out.schon++; continue; }
+        const da = a.touren.find(x => gleicheBuchtour(x, t, () => ptsVon(a, x), () => t.punkte));
+        if (da) {
+          out.schon++;
+          if (a.lokal && a.lokal.touren.includes(da)) { nimmText(a.id, da.id, t.beschr, lokalEintrag(a.id, da.id)); if (!lokalAnzahl(a.id, da.id)) nimmBilder(a.id, da.id, t.bilder || []); }      // vorhandene Buchtour: nur Leeres füllen
+          continue;
+        }
         const gleicherName = a.lokal && a.touren.find(x => normT(x.title) === normT(t.title));
         if (gleicherName) { out.konflikte.push('„' + t.title + '“ in „' + a.name + '“: in der Datei ' + kmText(t.km) + ', bei dir ' + kmText(gleicherName.km) + ' – nicht übernommen.'); continue; }
         while (belegt.has('t' + a.next)) a.next++;
         const meta = metaVon(t, a.next++); belegt.add(meta.id); a.touren.push(meta); a.zuwachs.push(meta); a.pts[meta.id] = t.pts; punkteNeu.set(meta, t.punkte);
+        nimmText(a.id, meta.id, t.beschr, null); nimmBilder(a.id, meta.id, t.bilder || []);
       }
+    };
+    /** 2.47.0: Bringt dieses Buch aus der Datei Beschreibungen oder Bilder mit, die bei einer vorhandenen Buchtour (oder dem Buch) noch fehlen? Dann ist „Zusammenführen“ vorgewählt (es kommt nur Leeres dazu, nie etwas Überschriebenes). */
+    const fuellbar = (a, fb) => {
+      if (!a || !a.lokal) return false;
+      const br = lt[a.id] && lt[a.id].b; if (fb.beschr && FT.leer(br) && !(br && br.e)) return true;
+      for (const t of fb.touren) {
+        if (!t.beschr && !(t.bilder || []).length) continue;
+        const da = a.touren.find(x => a.lokal.touren.includes(x) && gleicheBuchtour(x, t, () => ptsVon(a, x), () => t.punkte)); if (!da) continue;
+        const r = lokalEintrag(a.id, da.id); if (t.beschr && FT.leer(r) && !(r && r.e)) return true;
+        if ((t.bilder || []).length && !lokalAnzahl(a.id, da.id)) return true;
+      }
+      return false;
     };
     datei.buecher.forEach((fb, i) => {
       let ziel = null, art = 'neu', kandidat = null;
@@ -181,7 +224,8 @@
         const alt = ziel ? 'merge' : (kandidat.stufe === 'sicher' ? 'merge' : 'neu');      // wie vor 2.37.0
         const kurz = wahl[i] === 'zu' ? 'merge' : wahl[i] === 'neu' ? 'neu' : null;
         const gueltig = v => v === 'skip' || v === 'merge' || v === 'neu' ? v : null;
-        wahlDub = gueltig(dub[i]) || kurz || gueltig(opts.standard) || alt;
+        const material = fuellbar(gegen, fb); doppelt.material = material;
+        wahlDub = gueltig(dub[i]) || kurz || (material && opts.standard === 'skip' ? 'merge' : null) || gueltig(opts.standard) || alt;      // 2.47.0: bringt die Datei Beschreibungen/Bilder für Leeres mit: Vorgabe „Zusammenführen“
         if (wahlDub === 'merge') { ziel = gegen; if (art === 'neu') art = 'inhalt'; }
         else { ziel = null; if (wahlDub === 'neu') art = 'neu'; }
       }
@@ -195,6 +239,7 @@
         if (art === 'kennung' && normT(fb.name) !== normT(ziel.name)) out.konflikte.push('Buch „' + ziel.name + '“ heißt in der Datei „' + fb.name + '“ – dein Name bleibt.');
         out.buecher.zusammengefuehrt++;
         fuege(ziel, fb);
+        if (fb.beschr && !out.buchtexte.some(x => x.id === ziel.id) && FT.fuelleText(ziel.lokal ? (lt[ziel.id] && lt[ziel.id].b) : null, fb.beschr)) out.buchtexte.push({ id: ziel.id, text: fb.beschr });
         if (fb.ordner && !ziel.ordner && !(ziel.lokal && ziel.lokal.ordner)) ziel.ordner = FO.kanon(fb.ordner, kn);
         if (fb.cover) {
           if (ziel.lokal) { if (!hatCover[ziel.id] && !ziel.lokal.cover && !out.cover.some(c => c.id === ziel.id)) out.cover.push({ id: ziel.id, data: fb.cover }); else out.konflikte.push('Titelbild von „' + ziel.name + '“: deines bleibt.'); }
@@ -208,6 +253,7 @@
         if (fb.ordner) buch.ordner = FO.kanon(fb.ordner, kn);
         const a = { id, name: fb.name, lokal: null, buch, touren: buch.touren, zuwachs: [], pts: {}, next: 0, ordner: null };
         arb.push(a); fuege(a, fb); buch.next = a.next;
+        if (fb.beschr) out.buchtexte.push({ id, text: fb.beschr });
         out.neu.push({ buch, pts: a.pts }); out.nNeu++; out.buecher.neu++;
         if (fb.cover) out.cover.push({ id, data: fb.cover });
         ziel = a;
@@ -220,6 +266,7 @@
       if (a.lokal && (a.zuwachs.length || a.ordner)) { const e = { id: a.id, name: a.name, touren: a.zuwachs, pts: a.pts, next: a.next }; if (a.ordner) e.ordner = a.ordner; out.ergaenzen.push(e); }
     }
     for (const x of out.neu) x.buch.next = Math.max(x.buch.next, ...x.buch.touren.map(t => t.ord + 1), 0);
+    out.nBeschr += out.buchtexte.length;      // „n Beschreibungen“ zählt die Texte der Buchtouren und der Bücher
     return out;
   }
   /** Kennzahlen einer Buchtour aus der Datei, wie Fuehrer.buchtour sie anlegt (Umrandung und Startpunkt aus der Strecke neu gerechnet). */
@@ -237,6 +284,8 @@
     if (erg) t.push(erg === 1 ? '1 neue Buchtour in einem vorhandenen Buch' : erg + ' neue Buchtouren in vorhandenen Büchern');
     if (pl.schon) t.push(pl.schon === 1 ? '1 Buchtour ist schon da' : pl.schon + ' Buchtouren sind schon da');
     if (pl.cover.length) t.push(pl.cover.length === 1 ? '1 Titelbild' : pl.cover.length + ' Titelbilder');
+    if (pl.nBeschr) t.push(pl.nBeschr === 1 ? '1 Beschreibung' : pl.nBeschr + ' Beschreibungen');      // 2.47.0
+    if (pl.nBilder) t.push(pl.nBilder === 1 ? '1 Bild' : pl.nBilder + ' Bilder');
     if (pl.ordnerNeu && pl.ordnerNeu.length) t.push(pl.ordnerNeu.length === 1 ? '1 neuer Ordner' : pl.ordnerNeu.length + ' neue Ordner');
     return t.length ? t.join(' · ') : 'Nichts Neues in der Datei';
   }

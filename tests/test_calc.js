@@ -2992,4 +2992,104 @@ global.__st = (async () => {
     ok(r2.inkrementell && grp(r2) === grp(r) && d2_ < dauer / 2 + 50, 'eine neue Tour dazu: ' + d2_ + ' ms statt ' + dauer + ' ms');
     console.log('Strecken-Messung: eine neue Tour dazu ' + d2_ + ' ms (inkrementell, ' + r2.geprueft + ' Paare)');
   }
+  // 2.47.0: Beschreibung und Bilder der Buchtouren (calc-fuehrer-text.js) und Austausch mit Meine Touren 3.101.0 (Felder beschreibung/bilder; echte Datei aus Meine Touren als Vorlage)
+  { const FT = require(W + 'calc-fuehrer-text.js'), FD = require(W + 'calc-fuehrer-datei.js'), FuL = require(W + 'calc-fuehrer.js'), fs = require('fs');
+    // Text bereinigen wie Meine Touren (text_sauber)
+    ok(FT.textSauber('a\r\nb\rc \x07\x00d\n\n\n\n  e  \n') === 'a\nb\nc d\n\n  e' && FT.textSauber(null) === '' && FT.textSauber('x'.repeat(30000)).length === FT.TEXT_MAX, 'Text: Zeilenenden, Steuerzeichen, Leerzeilen, Länge');
+    // Abschnitte: Überschriften in Großbuchstaben, Einstieg, „Quellen“, Kopfzeile entfällt, Fallback ohne Überschrift
+    const T = '01 – Testtour Alpha\nEin schöner Einstieg.\n\nTIPPS UND BESONDERHEITEN\n- Rast an der Quelle\n\nSTART UND ANREISE (laut Broschüre)\nParken: Wanderparkplatz\n\nQUELLEN\n- https://example.org/alpha';
+    const ab = FT.abschnitte(T, 'Testtour Alpha');
+    ok(ab.length === 4 && ab[0].titel === '' && ab[0].text === 'Ein schöner Einstieg.' && ab[1].titel === 'Tipps und Besonderheiten' && ab[2].titel === 'Start und Anreise (laut Broschüre)' && ab[3].quellen && ab[3].titel === 'Quellen' && !ab[1].quellen, 'Abschnitte: Einstieg, Überschriften lesbar, Quellen: ' + JSON.stringify(ab.map(a => a.titel)));
+    ok(FT.abschnitte('Nur Fließtext ohne Überschrift.', 'x').length === 1 && FT.abschnitte('Nur Fließtext ohne Überschrift.', 'x')[0].titel === '' && FT.abschnitte('', 'x').length === 0, 'Fallback: ein Abschnitt, leer: keiner');
+    const q = FT.abschnitte('Einstieg\n\nQuelle: https://x.example', 'x'); ok(q.length === 2 && q[1].quellen && q[1].titel === 'Quellen' && q[0].text === 'Einstieg', 'Schlusszeile „Quelle: …“ wird zum Abschnitt „Quellen“');
+    ok(FT.ueberschrift('TIPPS') === true && FT.ueberschrift('Tipps') === false && FT.ueberschrift('LÄNGE: 8 KM') === false && FT.ueberschrift('- LISTE') === false && FT.ueberschrift('ABC') === false && FT.ueberschrift('GUT.') === false, 'Überschriften-Erkennung');
+    ok(FT.treffer('Rast an der Wasserquelle bei Köln', 'KOLN') && FT.treffer('Straße', 'strasse') && !FT.treffer('abc', 'a') && !FT.treffer('', 'abc'), 'Suche: ohne Groß/Klein und Akzente, mindestens 2 Zeichen');
+    // Einträge: Importstand, „von dir geändert“, Wiederherstellen, nur Leeres füllen
+    const e1 = FT.fuelleText(undefined, 'Aus dem Import'); ok(e1.t === 'Aus dem Import' && e1.o === 'Aus dem Import' && e1.e === 0, 'Import füllt leeren Eintrag (Stand gemerkt)');
+    ok(FT.fuelleText(e1, 'Anderer Text') === null && FT.fuelleText({ t: '', e: 1 }, 'x') === null && FT.fuelleText({ t: '   ' }, 'x').t === 'x' && FT.fuelleText(null, '  ') === null, 'Import überschreibt nie: vorhandener oder bearbeiteter Text bleibt; leerer Text füllt nichts');
+    const e2 = FT.setzeText(e1, 'Meine Fassung'); ok(e2.e === 1 && e2.o === 'Aus dem Import' && FT.kannWieder(e2), 'Bearbeitet: Kennzeichen, Importstand bleibt');
+    ok(FT.setzeText(e2, 'Aus dem Import').e === 0 && !FT.kannWieder(FT.setzeText(e2, 'Aus dem Import')), 'Text wie im Import: wieder unverändert');
+    ok(FT.stelleWieder(e2).t === 'Aus dem Import' && FT.stelleWieder(e2).e === 0 && FT.stelleWieder({ t: 'x', e: 1 }) === null, 'Wiederherstellen nur mit Importstand');
+    ok(FT.setzeText(null, 'Eigener Text').e === 1 && FT.setzeText(null, 'Eigener Text').o === undefined && FT.setzeText(null, '  ') === null && FT.setzeText(e1, '').t === '', 'Eigener Text ohne Importstand; leer ohne Stand entfällt, mit Stand bleibt ein leerer, geänderter Eintrag');
+    ok(FT.mischeText({ t: { a: { t: 'mein', e: 1 } } }, { t: { a: { t: 'fremd', o: 'fremd', e: 0 }, b: { t: 'neu', o: 'neu', e: 0 } }, b: { t: 'Buch', e: 0 } }).wert.t.a.t === 'mein', 'Sicherung: vorhandener Text bleibt');
+    { const m = FT.mischeText({ t: { a: { t: 'mein', e: 1 } } }, { t: { a: { t: 'fremd', e: 0 }, b: { t: 'neu', o: 'neu', e: 0 } }, b: { t: 'Buch', e: 0 } }); ok(m.geaendert && m.wert.t.b.t === 'neu' && m.wert.b.t === 'Buch' && !FT.mischeText(m.wert, m.wert).geaendert, 'Sicherung: leere Stellen werden gefüllt (Buchtext auch), nochmal ändert nichts'); }
+    // Bilder: Grenzen, Reihenfolge
+    const bild = n => 'data:image/jpeg;base64,' + 'A'.repeat(n);
+    ok(FT.istAdresse(bild(100)) && !FT.istAdresse('data:image/gif;base64,AAAA') && !FT.istAdresse('data:image/jpeg;base64,') && !FT.istAdresse('http://x') && !FT.istAdresse(5) && !FT.istAdresse(bild(FT.IMPORT_BILD_ZEICHEN)) && FT.istAdresse('data:image/png;base64,AAAA') && FT.istAdresse('data:image/webp;base64,AAAA'), 'Bild-Adressen: JPEG/PNG/WebP, Größe');
+    ok(FT.platzFuer([1, 2, 3, 4, 5, 6], 0, 10) !== null && FT.platzFuer([1], 0, 10) === null && FT.platzFuer([], FT.GESAMT_ZEICHEN - 5, 10) !== null && FT.platzFuer([], 0, 10) === null, 'höchstens 6 Bilder je Buchtour, Gesamtgrenze');
+    ok(FT.verschiebe(['a', 'b', 'c'], 1, -1).join() === 'b,a,c' && FT.verschiebe(['a', 'b', 'c'], 0, -1).join() === 'a,b,c' && FT.verschiebe(['a', 'b', 'c'], 2, 1).join() === 'a,b,c' && FT.verschiebe(['a', 'b', 'c'], 1, 1).join() === 'a,c,b' && FT.entferne(['a', 'b', 'c'], 0).join() === 'b,c', 'Bilder verschieben und entfernen (das erste ist das Titelbild)');
+    ok(FT.mischeBilder({ a: [bild(10)] }, { a: [bild(20)], b: [bild(30), 'kaputt'] }).wert.a.length === 1 && FT.mischeBilder({ a: [bild(10)] }, { b: [bild(30), 'kaputt'] }).wert.b.length === 1 && !FT.mischeBilder({ a: [bild(10)] }, { a: [bild(20)] }).geaendert, 'Sicherung: Bilder füllen nur Buchtouren ohne Bilder');
+    // ZIP: Ordner je Buchtour
+    const zn = ['00-Übersicht.txt', '01 - Eins/Beschreibung.txt', '01 - Eins/Eins.gpx', '01 - Eins/Titelbild.jpg', '01 - Eins/zweites.png', '02 - Zwei/Zwei.gpx', '02 - Zwei/Notizen.txt', '03 - Drei/a.gpx', '03 - Drei/b.gpx', '03 - Drei/Beschreibung.txt', 'Titelbild.jpg', '__MACOSX/01 - Eins/._Beschreibung.txt', '.versteckt/x.txt'];
+    const zz = FT.zipZuordnung(zn);
+    ok(zz.buchtext === '00-Übersicht.txt' && zz.touren['01 - Eins/Eins.gpx'].text === '01 - Eins/Beschreibung.txt' && zz.touren['01 - Eins/Eins.gpx'].bilder.join() === '01 - Eins/Titelbild.jpg,01 - Eins/zweites.png' && zz.touren['02 - Zwei/Zwei.gpx'].text === '02 - Zwei/Notizen.txt' && !zz.touren['03 - Drei/a.gpx'] && !FT.zipZuordnung(['lose.gpx', 'Beschreibung.txt', 'Titelbild.jpg']).touren['lose.gpx'] && zz.imTourordner.has('01 - Eins/Titelbild.jpg') && !zz.imTourordner.has('Titelbild.jpg'), 'ZIP: Material je Tourordner (nur bei genau einer GPX-Datei), Buchtext, lose Dateien gehören dem Buch: ' + JSON.stringify(zz.touren));
+    ok(FT.textLesen(new Uint8Array(Buffer.from('Grüße', 'utf8'))) === 'Grüße' && FT.textLesen(new Uint8Array([0xef, 0xbb, 0xbf, 0x41])) === 'A' && FT.textLesen(new Uint8Array([0x47, 0x72, 0xfc, 0xdf, 0x65])) === 'Grüße', 'Textdatei: UTF-8 (mit/ohne Kennzeichen) oder Windows-1252');
+
+    /* ---------- Austauschdatei: echte Datei aus Meine Touren 3.101.0 (hiw: Hiwweltouren Rheinhessen, 14 Buchtouren mit Beschreibung und Bild, Buchtext, Titelbild) ---------- */
+    const roh = fs.readFileSync(__dirname + '/data/mt-3.101.0-wanderfuehrer.json', 'utf8'), mt = JSON.parse(roh);
+    ok(/3\.101\.0/.test(mt.app) && mt.buecher[0].touren.every(t => t.beschreibung && t.bilder.length === 1 && /^data:image\/jpeg;base64,/.test(t.bilder[0])) && mt.buecher[0].beschreibung, 'Vorlage ist ein echter Export von Meine Touren 3.101.0 mit bilder=1');
+    const d = FD.lies(roh), bk = d.buecher[0];
+    ok(d.buecher.length === 1 && bk.touren.length === 14 && d.defekt === 0 && d.bilderWeg === 0 && bk.touren.every(t => t.beschr.length > 100 && t.bilder.length === 1) && bk.beschr.length > 100 && bk.cover, 'lies: Beschreibungen, Bilder, Buchtext, Titelbild aus der echten Datei');
+    ok(bk.touren[0].beschr === FT.textSauber(mt.buecher[0].touren[0].beschreibung) && bk.touren[0].bilder[0] === mt.buecher[0].touren[0].bilder[0], 'lies: Text und Bild unverändert');
+    let id0 = 0; const neueId = () => 'nid' + (++id0);
+    const leerPlan = FD.plane([], d, {}, neueId, { standard: 'skip' });
+    ok(leerPlan.nNeu === 1 && leerPlan.nTouren === 14 && leerPlan.nBeschr === 15 && leerPlan.nBilder === 14 && leerPlan.texte.length === 14 && leerPlan.bilder.length === 14 && leerPlan.buchtexte.length === 1 && /15 Beschreibungen/.test(FD.zusammenfassung(leerPlan)) && /14 Bilder/.test(FD.zusammenfassung(leerPlan)), 'Plan in leeres Gerät: ' + FD.zusammenfassung(leerPlan));
+    ok(leerPlan.texte.every(x => x.id === leerPlan.neu[0].buch.id && leerPlan.neu[0].buch.touren.some(t => t.id === x.tour)), 'Texte und Bilder tragen Buch und Buchtour des neuen Buchs');
+    // alte Datei ohne die neuen Felder und mit unbekannten Feldern: läuft unverändert
+    const alt = JSON.parse(roh); alt.buecher[0].touren.forEach(t => { delete t.beschreibung; delete t.bilder; t.mt_id = 5; t.unbekannt = { x: 1 }; }); delete alt.buecher[0].beschreibung; alt.zusatz = [1];
+    const da = FD.lies(alt), pa = FD.plane([], da, {}, neueId, { standard: 'skip' });
+    ok(da.buecher[0].touren.length === 14 && da.buecher[0].touren.every(t => t.beschr === '' && t.bilder.length === 0) && pa.nBeschr === 0 && pa.nBilder === 0 && pa.nTouren === 14 && !/Beschreibung|\bBilder?\b/.test(FD.zusammenfassung(pa)), 'Datei ohne die Felder: unverändert, keine Beschreibung/Bild in der Vorschau: ' + FD.zusammenfassung(pa));
+    // Import füllt NUR Leeres
+    const lokalBuch = { id: bk.id || 'lok1', name: bk.name, created: 1, next: 14, cover: 0, touren: leerPlan.neu[0].buch.touren.map(t => Object.assign({}, t)) };
+    const t0 = lokalBuch.touren[0].id, t1 = lokalBuch.touren[1].id, t2 = lokalBuch.touren[2].id, t3 = lokalBuch.touren[3].id;
+    const lokalText = { [lokalBuch.id]: { t: { [t0]: { t: 'MEIN TEXT', o: 'alt', e: 1 }, [t1]: { t: 'Vom Import', o: 'Vom Import', e: 0 }, [t2]: { t: '', e: 1 }, [t3]: { t: '   ', e: 0 } }, b: { t: 'Mein Buchtext', e: 1 } } };
+    const lokalBilder = { [lokalBuch.id]: { [t0]: 2, [t1]: 1 } };
+    const fp = FD.plane([lokalBuch], d, {}, neueId, { standard: 'merge', lokalText, lokalBilder });
+    const fx = new Set(fp.texte.map(x => x.tour)), bx = new Set(fp.bilder.map(x => x.tour));
+    ok(!fx.has(t0) && !fx.has(t1) && !fx.has(t2) && fx.has(t3) && fx.size === 11 && fp.buchtexte.length === 0, 'Texte: bearbeiteter, vorhandener und von dir geleerter Text bleiben; leerer Text wird gefüllt (' + fx.size + ' von 14, Buchtext bleibt)');
+    ok(!bx.has(t0) && !bx.has(t1) && bx.has(t2) && bx.size === 12 && fp.nBilder === 12 && fp.nBeschr === 11 && fp.nTouren === 0 && fp.schon === 14, 'Bilder: nur Buchtouren ohne Bilder (' + bx.size + ' von 14); nichts Neues an Buchtouren');
+    { const vor = FD.plane([lokalBuch], d, {}, neueId, { standard: 'skip', lokalText, lokalBilder });
+      ok(vor.buecher.zusammengefuehrt === 1 && vor.nBeschr === 11 && vor.zuordnung[0].doppelt.material === true && vor.zuordnung[0].wahl === 'merge', 'bringt die Datei Beschreibungen/Bilder für Leeres mit, ist „Zusammenführen“ vorgewählt');
+      ok(FD.plane([lokalBuch], d, {}, neueId, { standard: 'skip', dub: { 0: 'skip' }, lokalText, lokalBilder }).nBeschr === 0, 'Buch ausdrücklich übersprungen: nichts gefüllt');
+      const voll2 = {}; voll2[lokalBuch.id] = { t: Object.fromEntries(lokalBuch.touren.map(t => [t.id, { t: 'da', e: 1 }])), b: { t: 'da', e: 1 } };
+      const nichts = FD.plane([lokalBuch], d, {}, neueId, { standard: 'skip', lokalText: voll2, lokalBilder: { [lokalBuch.id]: Object.fromEntries(lokalBuch.touren.map(t => [t.id, 1])) } });
+      ok(nichts.zuordnung[0].wahl === 'skip' && nichts.zuordnung[0].doppelt.material === false && nichts.nBeschr === 0, 'alles schon da: Vorgabe bleibt „Überspringen“'); }
+    const voll = FD.plane([], d, {}, neueId, { standard: 'skip', bilderPlatz: 100000 }); ok(voll.bilderVoll > 0 && voll.nBilder < 14 && /Bild/.test(FD.zusammenfassung(voll)), 'Speicher fast voll: Bilder bleiben draußen und werden gezählt (' + voll.nBilder + ' kommen, ' + voll.bilderVoll + ' nicht)');
+    // kaputte Felder
+    const kaputt = JSON.parse(roh); const k0 = kaputt.buecher[0].touren;
+    k0[0].beschreibung = 42; k0[1].beschreibung = 'x'.repeat(30000); k0[2].beschreibung = 'A\r\nB\x07C'; k0[3].bilder = 'kein Array'; k0[4].bilder = ['data:text/html;base64,AAAA', 7, null, bild(400000), 'data:image/gif;base64,AAAA', 'data:image/png;base64,iVBORw0KGgo='];
+    k0[5].bilder = Array.from({ length: 9 }, () => bild(50)); kaputt.buecher[0].beschreibung = { a: 1 };
+    const dk = FD.lies(kaputt), tk = dk.buecher[0].touren;
+    ok(tk[0].beschr === '' && tk[1].beschr.length === FT.TEXT_MAX && tk[2].beschr === 'A\nBC' && tk[3].bilder.length === 0 && tk[4].bilder.length === 1 && tk[4].bilder[0].startsWith('data:image/png') && tk[5].bilder.length === FT.BILD_MAX && dk.buecher[0].beschr === '' && dk.bilderWeg === 5 + 3, 'kaputte Felder: Text gekürzt/bereinigt, nur gültige Bilder, höchstens 6 je Buchtour, Rest gezählt (' + dk.bilderWeg + ')');
+    // große Datei: Gesamtgrenze der Bilder (60 Mio. Zeichen)
+    { const gross = { format: 'tourentagebuch-wanderfuehrer', version: 1, buecher: [{ name: 'Groß', touren: [] }] };
+      const pk = FuL.packe(Array.from({ length: 5 }, (_, k) => ({ lat: 47 + k * 0.001, lon: 11, ele: 500 })));
+      for (let i = 0; i < 60; i++) gross.buecher[0].touren.push({ id: 't' + i, ord: i, title: 'Tour ' + i, km: 1 + i, up: 1, f: '', pts: pk, bilder: Array.from({ length: 6 }, () => bild(190000)) });
+      const dg = FD.lies(JSON.stringify(gross)), nb = dg.buecher[0].touren.reduce((a, t) => a + t.bilder.length, 0), z = dg.buecher[0].touren.reduce((a, t) => a + t.bilder.reduce((s2, u) => s2 + u.length, 0), 0);
+      ok(dg.buecher[0].touren.length === 60 && z <= FT.EXPORT_GESAMT && nb === Math.floor(FT.EXPORT_GESAMT / (190000 + 23)) && dg.bilderWeg === 360 - nb, 'große Datei: alle Bilder zusammen höchstens 60 Mio. Zeichen (' + nb + ' von 360 Bildern, ' + Math.round(z / 1e6) + ' Mio.)'); }
+    // Export: Beschreibungen immer, Bilder nur mit der Liste; Felder wie in Meine Touren
+    const bchr = { id: 'b1', name: 'Buch', created: 1, next: 2, cover: 0, touren: [{ id: 't0', ord: 0, title: 'Eins', km: 5, up: 100, la: 47, lo: 11, bb: [47, 11, 47.1, 11.1], n: 5, f: '' }, { id: 't1', ord: 1, title: 'Zwei', km: 6, up: 50, la: 47, lo: 11, bb: [47, 11, 47.1, 11.1], n: 5, f: '' }] };
+    const pts = { b1: { t0: FuL.packe(Array.from({ length: 5 }, (_, k) => ({ lat: 47 + k * 0.001, lon: 11, ele: 500 }))), t1: FuL.packe(Array.from({ length: 5 }, (_, k) => ({ lat: 47.1 + k * 0.001, lon: 11, ele: 500 }))) } };
+    const texte = { b1: { t: { t0: { t: 'Text eins', e: 1 }, t1: { t: '   ' } }, b: { t: 'Buchtext' } } }, bilder = { b1: { t0: [bild(100), 'kaputt', bild(200)], t1: [] } };
+    const ex1 = FD.exportiere([bchr], pts, {}, {}, { texte }), ex2 = FD.exportiere([bchr], pts, {}, {}, { texte, bilder });
+    ok(ex1.buecher[0].touren[0].beschreibung === 'Text eins' && !('beschreibung' in ex1.buecher[0].touren[1]) && ex1.buecher[0].beschreibung === 'Buchtext' && !('bilder' in ex1.buecher[0].touren[0]) && ex1.version === 1, 'Export ohne Bilder: Beschreibungen mit, keine Bilder, Version 1');
+    ok(ex2.buecher[0].touren[0].bilder.length === 2 && !('bilder' in ex2.buecher[0].touren[1]), 'Export mit Bildern: nur gültige, leere Listen entfallen');
+    ok(!('beschreibung' in FD.exportiere([bchr], pts, {}, {}, {}).buecher[0].touren[0]) && !('beschreibung' in FD.exportiere([bchr], pts, {}, {}, {}).buecher[0]), 'Export ohne Beschreibungen: wie vor 2.47.0');
+    // Rundlauf Meine Touren → Tagebuch → Meine-Touren-Format: alles, was ankommt, geht auch wieder hinaus
+    { const ls = {}, lb = {};
+      leerPlan.texte.forEach(x => { (ls[x.id] = ls[x.id] || { t: {} }).t[x.tour] = FT.fuelleText(null, x.text); }); leerPlan.buchtexte.forEach(x => { (ls[x.id] = ls[x.id] || { t: {} }).b = FT.fuelleText(null, x.text); });
+      leerPlan.bilder.forEach(x => { (lb[x.id] = lb[x.id] || {})[x.tour] = x.uris; });
+      const buch = leerPlan.neu[0].buch, ptsN = { [buch.id]: leerPlan.neu[0].pts };
+      const aus = FD.exportiere([buch], ptsN, {}, {}, { texte: ls, bilder: lb }), rd = FD.lies(aus);
+      ok(rd.buecher[0].touren.length === 14 && rd.buecher[0].touren.every((t, i) => t.beschr === d.buecher[0].touren[i].beschr && t.bilder.join() === d.buecher[0].touren[i].bilder.join()) && rd.buecher[0].beschr === d.buecher[0].beschr && rd.bilderWeg === 0, 'Rundlauf: Texte und Bilder kommen unverändert zurück');
+      ok(aus.buecher[0].touren.every((t, i) => t.title === mt.buecher[0].touren[i].title && t.km === mt.buecher[0].touren[i].km && Object.keys(t).every(k => ['id', 'ord', 'title', 'km', 'up', 'f', 'pts', 'beschreibung', 'bilder', 'gewandert'].includes(k))), 'Rundlauf: nur bekannte Felder, Titel und Länge wie in der Vorlage');
+      // zweiter Import derselben Datei: nichts Neues
+      const zw = FD.plane([Object.assign({}, buch)], rd, {}, neueId, { standard: 'merge', lokalText: ls, lokalBilder: Object.fromEntries(Object.entries(lb).map(([b2, m]) => [b2, Object.fromEntries(Object.entries(m).map(([t, u]) => [t, u.length]))])) });
+      ok(zw.nBeschr === 0 && zw.nBilder === 0 && zw.nTouren === 0, 'derselbe Import noch einmal: keine Beschreibung und kein Bild kommt dazu'); }
+    // Bücher zusammenführen: Texte und Bilder wandern mit
+    { const ab2 = FT.abbildAus({ t0: { neu: 't5', mit: undefined }, t1: { neu: null, mit: 't2' }, t2: { neu: null, mit: null } }); ok(ab2.t0 === 't5' && ab2.t1 === 't2' && !('t2' in ab2), 'Abbildung der Buchtouren beim Zusammenführen');
+      const rt = FT.uebertrageText({ t: { t2: { t: 'bleibt', e: 1 } } }, { t: { t0: { t: 'wandert', o: 'wandert', e: 0 }, t1: { t: 'fällt weg', e: 0 } }, b: { t: 'Buchtext Quelle' } }, ab2);
+      ok(rt.wert.t.t5.t === 'wandert' && rt.wert.t.t2.t === 'bleibt' && rt.wert.b.t === 'Buchtext Quelle' && rt.geaendert, 'Texte wandern mit, Vorhandenes bleibt, Buchtext nur wenn das Ziel keinen hat');
+      const rb = FT.uebertrageBilder({ t2: [bild(10)] }, { t0: [bild(20)], t1: [bild(30)] }, ab2); ok(rb.wert.t5.length === 1 && rb.wert.t2.length === 1 && rb.wert.t2[0] === bild(10), 'Bilder wandern mit, vorhandene bleiben'); }
+  }
 })().catch(e => { console.error(e); process.exit(1); });

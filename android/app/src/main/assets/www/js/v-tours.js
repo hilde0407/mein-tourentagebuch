@@ -428,7 +428,7 @@ Views['/tour'] = async (root, [id]) => {
   const done = (await Tours.list()).filter(x => x.status !== 'planned' && !x.hidden), planned = t.status === 'planned';
   const ranBy = planned ? done.filter(x => x.plan === t.id).sort((a, b) => b.start - a.start)[0] : null;
   buchTreffer = planned ? [] : await Buecher.fuerTour(t, pts).catch(() => []);      // 2.27.0: einmal rechnen für die Zeile und „Name aus Wanderführer übernehmen …“
-  const imBuch = planned ? null : await Buecher.zeile(t, pts, buchTreffer).catch(() => null);      // 2.4.0: „Aus dem Buch: Titel (Buch)“
+  const imBuch = planned ? await Buecher.planZeile(t).catch(() => null) : await Buecher.zeile(t, pts, buchTreffer).catch(() => null);      // 2.4.0: „Aus dem Buch: Titel (Buch)“; 2.47.0: bei einer aus dem Buch geplanten Tour „Beschreibung ansehen“
   const helpDone = planned ? null : ((t.plan && await TourHelp.ergebnis(t)) || TourHelp.rueckblick(Object.assign({}, t, { plan: null }), done));
   const pmeta = planned ? await PlanMeta.get(t.id) : null;
   const helpPlan = planned ? [await TourHelp.passt(t, done, pmeta), TourHelp.notizen(t, pmeta)] : [];

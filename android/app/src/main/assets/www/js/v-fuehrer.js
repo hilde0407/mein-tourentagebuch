@@ -8,9 +8,10 @@
    Die Rechnung steht in js/calc-fuehrer.js. 2.30.0: ein Buch kann einen Ordner tragen (Feld ordner, kommt aus der Wanderführer-Datei; wird beim Import nur ergänzt, nie überschrieben).
    2.46.0: Die Seite gruppiert die Bücher in Ordnern wie Meine Touren (anlegen, umbenennen, löschen, Bücher verschieben, ein-/ausklappen; Rechnung in js/calc-fuehrer-ordner.js).
      guideFolders     Liste aller Ordnernamen (damit auch leere Ordner bleiben; kommt mit in die Sicherung und in die Wanderführer-Datei, Feld „ordnerListe“)
-     guideFolderZu    eingeklappte Ordner (Schlüssel; nur dieses Gerät, nicht in der Sicherung – wie „folderZu“ bei Planen) */
+     guideFolderZu    eingeklappte Ordner (Schlüssel; nur dieses Gerät, nicht in der Sicherung – wie „folderZu“ bei Planen)
+   2.47.0: Beschreibung und Bilder je Buchtour, Buchtext je Buch (kv „guidetext:<Buch>“ und „guideimg:<Buch>“, Teil der Sicherung; Speicher, Blatt und Austausch in js/v-fuehrer-text.js und js/calc-fuehrer-text.js). */
 const Buecher = {
-  KEY: 'guides', COVER_PX: 400,
+  KEY: 'guides', COVER_PX: 400, DATEI_MAX: 120 * 1024 * 1024,
   _q: Promise.resolve(), _run: null, _neu: false, _hoerer: new Set(), coverMem: {},
   ui: { filter: 'alle', suche: '', sort: 'buch', offen: new Set(), karte: new Set(), ordnerZu: new Set() },      // Zustand der Seite (nur im Speicher)
 
@@ -40,6 +41,7 @@ const Buecher = {
   async entferne(id) {
     await Buecher.aendere(l => l.filter(b => b.id !== id));
     await DB.del('kv', 'guidepts:' + id); await DB.del('kv', 'guidecover:' + id); delete Buecher.coverMem[id]; Buecher.ui.offen.delete(id);
+    await Buecher.textEntferne(id);      // 2.47.0: Beschreibungen und Bilder des Buchs
   },
   async umbenenne(id, name) { await Buecher.aendere(l => { const b = l.find(x => x.id === id); if (!b) return; b.name = name.slice(0, 120); return l; }); },
   /** Aus einer Sicherung: Bücher, die es hier noch nicht gibt, kommen dazu (Vorhandenes bleibt). Gibt die Zahl der neuen Bücher zurück. */
@@ -127,33 +129,37 @@ const Buecher = {
   },
   /** Dateien lesen: GPX direkt, ZIP-Dateien werden ausgepackt (alle .gpx darin). → [{name, text}], die nicht lesbaren Namen und ein Bild fürs Titelbild (aus einer ZIP oder als einzelne Bilddatei), sonst null. */
   async lese(files, fort) {
-    const ok = [], bad = []; let bild = null;
+    const ok = [], bad = []; let bild = null, buchtext = null;
     for (let i = 0; i < files.length; i++) {
       const f = files[i]; if (fort) fort(i + 1, files.length, f.name);
       try {
         const buf = await Import.fetchBuf(f.url), isZip = /\.zip$/i.test(f.name) || (buf[0] === 0x50 && buf[1] === 0x4b);
         if (isZip) {
           const z = fflate.unzipSync(buf); let n = 0;
-          const bn = bild ? null : Fuehrer.bildWahl(Object.keys(z)); if (bn && z[bn].length <= Fuehrer.BILD_MAX) bild = { name: bn, bytes: z[bn] };
-          for (const k of Object.keys(z)) if (/\.gpx$/i.test(k) && !/(^|\/)(__MACOSX|\.)/.test(k)) { ok.push({ name: k, text: new TextDecoder('utf-8').decode(z[k]) }); n++; }
+          const mat = Buecher.zipMaterial(z);      // 2.47.0: Ordner je Buchtour mit Beschreibung.txt, GPX-Datei und Bildern; 00-Übersicht.txt = Buchtext
+          const bn = bild ? null : Fuehrer.bildWahl(Object.keys(z).filter(k => !mat.imTourordner.has(k))); if (bn && z[bn].length <= Fuehrer.BILD_MAX) bild = { name: bn, bytes: z[bn] };      // Bilder in Tourordnern gehören der Buchtour, nicht dem Buch
+          if (!buchtext && mat.buchtext) buchtext = mat.buchtext;
+          for (const k of Object.keys(z)) if (/\.gpx$/i.test(k) && !/(^|\/)(__MACOSX|\.)/.test(k)) { ok.push({ name: k, text: new TextDecoder('utf-8').decode(z[k]), material: mat.touren[k] || null }); n++; }
           if (!n) bad.push(f.name);
         } else if (Fuehrer.istBild(f.name)) { if (!bild && buf.length <= Fuehrer.BILD_MAX) bild = { name: f.name, bytes: buf }; }
         else ok.push({ name: f.name, text: new TextDecoder('utf-8').decode(buf) });
       } catch (e) { bad.push(f.name); }
       if (i % 5 === 4) await sleep(0);
     }
-    return { ok, bad, bild };
+    return { ok, bad, bild, buchtext };
   },
-  /** Buchtouren aus den gelesenen Dateien. Gibt {neu: [{meta, pts}], schon, bad: [Namen]} zurück; `vorhanden` = schon vorhandene Buchtouren (gleicher Titel und gleiche Länge zählen nicht doppelt). */
+  /** Buchtouren aus den gelesenen Dateien. Gibt {neu: [{meta, pts, material}], schon, bad: [Namen], vorMat: [{tid, material}]} zurück; `vorhanden` = schon vorhandene Buchtouren (gleicher Titel und gleiche Länge zählen nicht doppelt;
+      2.47.0: bei einer vorhandenen Buchtour kommt das Material der ZIP-Datei (Beschreibung, Bilder) in vorMat – gefüllt wird später nur Leeres). */
   baue(gelesen, vorhanden, ord0) {
-    const out = { neu: [], schon: 0, bad: gelesen.bad.slice() };
+    const out = { neu: [], schon: 0, bad: gelesen.bad.slice(), vorMat: [] };
     const l = gelesen.ok.slice().sort((a, b) => Fuehrer.natuerlich(a.name, b.name));
     let ord = ord0;
     for (const f of l) {
       try {
         const g = Fuehrer.lies(f.text, f.name);
-        if (vorhanden.concat(out.neu.map(x => x.meta)).some(t => t.title === g.titel && Math.abs(t.km - g.km) < 0.05)) { out.schon++; continue; }
-        out.neu.push(Fuehrer.buchtour(g, ord++, f.name));
+        const da = vorhanden.concat(out.neu.map(x => x.meta)).find(t => t.title === g.titel && Math.abs(t.km - g.km) < 0.05);
+        if (da) { out.schon++; if (f.material && vorhanden.includes(da)) out.vorMat.push({ tid: da.id, material: f.material }); continue; }
+        const nb = Fuehrer.buchtour(g, ord++, f.name); nb.material = f.material || null; out.neu.push(nb);
       } catch (e) { out.bad.push(f.name); }
     }
     return out;
@@ -162,7 +168,10 @@ const Buecher = {
   async speichere(id, name, gelesen) {
     const alt = id ? (await Buecher.liste()).find(b => b.id === id) : null;
     const bid = id || uid().slice(-9), b = Buecher.baue(gelesen, alt ? alt.touren : [], alt ? alt.next : 0);
-    if (!b.neu.length) return { buch: alt, anzahl: 0, schon: b.schon, bad: b.bad, cover: alt && !alt.cover && gelesen.bild ? await Buecher.coverAusBild(alt.id, gelesen.bild) : null };
+    if (!b.neu.length) {
+      const mt = alt ? await Buecher.materialSpeichere(alt.id, b, gelesen.buchtext) : { beschr: 0, bilder: 0 };
+      return { buch: alt, anzahl: 0, schon: b.schon, bad: b.bad, cover: alt && !alt.cover && gelesen.bild ? await Buecher.coverAusBild(alt.id, gelesen.bild) : null, beschr: mt.beschr, bilder: mt.bilder };
+    }
     const pts = alt ? await DB.kvGet('guidepts:' + bid, {}) : {};
     for (const t of b.neu) pts[t.meta.id] = Fuehrer.packe(t.pts);
     await DB.kvSet('guidepts:' + bid, pts);
@@ -176,7 +185,21 @@ const Buecher = {
     });
     // Ein Bild in der Datei wird das Titelbild – nur wenn das Buch noch keins hat (ein selbst gewähltes bleibt)
     const cover = gelesen.bild && !(alt && alt.cover) ? await Buecher.coverAusBild(bid, gelesen.bild) : null;
-    return { buch, anzahl: b.neu.length, schon: b.schon, bad: b.bad, cover };
+    const mt = await Buecher.materialSpeichere(bid, b, gelesen.buchtext);      // 2.47.0: Beschreibungen, Bilder und Buchtext aus der ZIP-Datei (nur Leeres)
+    return { buch, anzahl: b.neu.length, schon: b.schon, bad: b.bad, cover, beschr: mt.beschr, bilder: mt.bilder };
+  },
+  /** 2.47.0: Material aus der ZIP-Datei speichern (neue Buchtouren und vorhandene, gefüllt wird nur Leeres). Gibt { beschr, bilder } zurück (übernommen). */
+  async materialSpeichere(bid, b, buchtext) {
+    const texte = [], bilder = [], ziele = b.neu.map(t => ({ tid: t.meta.id, material: t.material })).concat(b.vorMat);
+    for (const z of ziele) {
+      if (!z.material) continue;
+      if (z.material.text) texte.push({ id: bid, tour: z.tid, text: z.material.text });
+      const uris = []; for (const bi of z.material.bilder) { try { uris.push(await Buecher.bildAusBytes(bi.bytes, bi.name)); } catch (e) { /* unlesbares Bild bleibt draußen */ } }
+      if (uris.length) bilder.push({ id: bid, tour: z.tid, uris });
+    }
+    if (!texte.length && !bilder.length && !buchtext) return { beschr: 0, bilder: 0 };
+    const r = await Buecher.textAnwenden({ texte, bilder, buchtexte: buchtext ? [{ id: bid, text: buchtext }] : [] });
+    return { beschr: r.beschr, bilder: r.bilder };
   },
 
   /* ---------- Titelbild ---------- */
@@ -188,7 +211,7 @@ const Buecher = {
     finally { if (url) URL.revokeObjectURL(url); }
   },
   /** Bild verkleinern (längste Kante höchstens px) und als kleines JPEG (Daten-Adresse) zurückgeben. Das Original wird nie gespeichert. */
-  async verkleinere(url, px) {
+  async verkleinere(url, px, ziel) {
     const blob = await (await fetch(url)).blob();
     let bmp;
     try { bmp = await createImageBitmap(blob); }
@@ -199,7 +222,7 @@ const Buecher = {
     const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
     if (bmp.close) bmp.close();
     let q = .82, d = cv.toDataURL('image/jpeg', q);
-    while (d.length > 90000 && q > .45) { q -= .12; d = cv.toDataURL('image/jpeg', q); }
+    while (d.length > (ziel || 90000) && q > .45) { q -= .12; d = cv.toDataURL('image/jpeg', q); }
     if (!d.startsWith('data:image/jpeg')) throw new Error('Bild nicht lesbar');
     return d;
   },
@@ -266,7 +289,7 @@ const Buecher = {
     const name = h('input', { type: 'text', id: 'fu-name', placeholder: 'z. B. Rother Wanderführer Gran Canaria', maxlength: 120, 'aria-label': 'Name des Buchs' }), err = h('p', { class: 'err', id: 'fu-err', role: 'alert' });
     const box = h('div');
     const s = sheet(id ? 'GPX-Dateien hinzufügen' : 'Buch anlegen', box);
-    const hinweis = h('p', { class: 'muted small' }, 'Wähle die GPX-Dateien des Buchs (bei Rother im Download-Bereich zum Buch). Du kannst mehrere auf einmal wählen; eine ZIP-Datei mit GPX-Dateien geht auch. Liegt ein Bild (JPG, PNG oder WebP) dabei, wird es das Titelbild des Buchs.');
+    const hinweis = h('p', { class: 'muted small' }, 'Wähle die GPX-Dateien des Buchs (bei Rother im Download-Bereich zum Buch). Du kannst mehrere auf einmal wählen; eine ZIP-Datei mit GPX-Dateien geht auch. Liegt ein Bild (JPG, PNG oder WebP) dabei, wird es das Titelbild des Buchs. Eine ZIP-Datei mit einem Ordner je Buchtour (Beschreibung.txt, GPX-Datei, Titelbild.jpg) bringt auch die Beschreibungen und Bilder der Buchtouren mit.');
     const go = h('button', { class: 'btn pri', id: 'fu-go', onclick: async () => {
       const nm = name.value.trim();
       if (!id && !nm) { err.textContent = 'Bitte einen Namen für das Buch eingeben.'; name.focus(); return; }
@@ -283,6 +306,8 @@ const Buecher = {
         const teile = [r.anzahl + (r.anzahl === 1 ? ' Buchtour' : ' Buchtouren') + (id ? ' hinzugefügt' : ' angelegt')];
         if (r.schon) teile.push(r.schon + ' schon vorhanden');
         if (r.cover) teile.push('Titelbild übernommen'); else if (r.cover === false) teile.push('Titelbild nicht lesbar');
+        if (r.beschr) teile.push(r.beschr + (r.beschr === 1 ? ' Beschreibung' : ' Beschreibungen'));
+        if (r.bilder) teile.push(r.bilder + (r.bilder === 1 ? ' Bild' : ' Bilder'));
         if (r.bad.length) teile.push(r.bad.length + ' nicht lesbar (' + r.bad.slice(0, 2).join(', ') + (r.bad.length > 2 ? ' …' : '') + ')');
         toast(r.anzahl || id ? teile.join(' · ') : 'Keine Buchtour gefunden: ' + (r.bad.length ? r.bad.slice(0, 2).join(', ') + ' nicht lesbar' : 'die Dateien enthalten keine Strecke'), 6000);
         if (r.buch) Buecher.ui.offen.add(r.buch.id);
@@ -298,45 +323,57 @@ const Buecher = {
   /* ---------- 2.13.0: als Datei übertragen (Rechnung in js/calc-fuehrer-datei.js) ---------- */
   /** Blatt „Wanderführer exportieren“: Schalter für die (selbst gewählten) Titelbilder, Vorgabe aus; dann JSON nach Download/Tourentagebuch. */
   exportBlatt() {
-    let mitCover = false;
+    let mitCover = false, mitBilder = false;
     const go = h('button', { class: 'btn pri', id: 'fu-ex-go', onclick: async () => {
       go.disabled = true;
-      try { const r = await Buecher.exportieren({ mitCover }); s.close(); if (r) toast('Wanderführer exportiert: ' + r.ort + ' · ' + r.buecher + (r.buecher === 1 ? ' Buch' : ' Bücher'), 6000); }
+      try { const r = await Buecher.exportieren({ mitCover, mitBilder }); s.close(); if (r) toast('Wanderführer exportiert: ' + r.ort + ' · ' + r.buecher + (r.buecher === 1 ? ' Buch' : ' Bücher') + (r.bilder ? ' · ' + r.bilder + (r.bilder === 1 ? ' Bild' : ' Bilder') : ''), 6000); }
       catch (e) { go.disabled = false; toastFehler('Export', e, 6000); }
     } }, 'Exportieren');
+    const bz = h('p', { class: 'muted small', id: 'fu-ex-bsz' });
     const s = sheet('Wanderführer exportieren', h('div', { id: 'fu-ex' },
       h('p', null, 'Speichert deine Bücher mit allen Buchtouren (Titel, Strecke mit Linie auf der Karte, Aufstieg) als Datei – zum Übertragen auf ein anderes Gerät oder zum Aufheben. Dabei steht auch, welche Buchtouren du gewandert bist (Datum und Name der Tour).'),
       h('p', { class: 'muted small' }, 'Keine Spuren deiner Touren, keine Fotos, keine Zugangsdaten. Die Datei bleibt auf dem Handy (Download/Tourentagebuch); weitergegeben wird sie nur, wenn du sie selbst verschickst.'),
       h('p', { class: 'muted small', id: 'fu-ex-ordner' }, 'Deine Ordner (auch leere) und welches Buch in welchem Ordner liegt, stehen mit in der Datei.'),
       UI.toggle('Titelbilder mitnehmen (deine eigenen Bilder, größere Datei)', false, v => { mitCover = !!v; }, { id: 'fu-ex-cover' }),
+      h('p', { class: 'muted small', id: 'fu-ex-text' }, 'Die Beschreibungen der Buchtouren und der Bücher stehen immer mit in der Datei. Text und Bilder aus Wanderführern sind nur für deinen privaten Gebrauch.'),
+      UI.toggle('Bilder der Buchtouren mitnehmen (größere Datei)', false, v => { mitBilder = !!v; }, { id: 'fu-ex-bilder' }), bz,
       h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Abbrechen'), go)));
+    Buecher.bilderStand().then(st => { bz.textContent = st.n ? st.n + (st.n === 1 ? ' Bild' : ' Bilder') + ' der Buchtouren, in der Datei auf 400 Pixel verkleinert (etwa ' + Math.max(0.1, st.n * FuehrerText.EXPORT_ZEICHEN * 0.75 / 1048576).toFixed(1).replace('.', ',') + ' MB).' : 'Noch keine Bilder bei den Buchtouren.'; }).catch(() => {});
     return s;
   },
-  /** Exportdatei schreiben. Gibt { ort, buecher, bytes } zurück (null ohne Bücher). */
+  /** Exportdatei schreiben. Gibt { ort, buecher, bytes, bilder } zurück (null ohne Bücher). o: { mitCover, mitBilder } – die Beschreibungen sind immer dabei, die Bilder der Buchtouren (auf 400 px verkleinert) nur auf Wunsch. */
   async exportieren(o) {
     const buecher = await Buecher.liste();
     if (!buecher.length) { toast('Noch kein Buch angelegt.'); return null; }
-    const pts = {}, covers = {}, gew = {}, st = await Buecher.stand(buecher), tm = Object.fromEntries((await Tours.list()).map(t => [t.id, t]));
+    const pts = {}, covers = {}, gew = {}, st = await Buecher.stand(buecher), tm = Object.fromEntries((await Tours.list()).map(t => [t.id, t])), texte = {}, bilder = {};
     for (const b of buecher) {
+      texte[b.id] = await Buecher.texte(b.id);
+      if (o && o.mitBilder) {      // 2.47.0: Bilder der Buchtouren, auf 400 px (≈ 35 KB) neu gerechnet; alle Bilder der Datei zusammen höchstens 60 Mio. Zeichen
+        const bm = await Buecher.bilderBuch(b.id); bilder[b.id] = {};
+        for (const tid of Object.keys(bm)) { bilder[b.id][tid] = []; for (const u of bm[tid]) { try { bilder[b.id][tid].push(await Buecher.verkleinere(u, FuehrerText.EXPORT_PX, FuehrerText.EXPORT_ZEICHEN)); } catch (e) { /* unlesbares Bild bleibt draußen */ } } }
+      }
       pts[b.id] = await DB.kvGet('guidepts:' + b.id, {});
       if (o && o.mitCover && b.cover) covers[b.id] = await Buecher.cover(b.id);
       const sb = (st.buecher[b.id] || { touren: {} }).touren; gew[b.id] = {};
       for (const k of Object.keys(sb)) gew[b.id][k] = (sb[k] || []).map(id => tm[id]).filter(Boolean).map(t => ({ start: t.start, name: t.name }));
     }
-    const data = FuehrerDatei.exportiere(buecher, pts, covers, gew, { mitCover: !!(o && o.mitCover), ordnerListe: await Buecher.ordnerAlle(buecher), app: 'Mein Tourentagebuch ' + (window.MTApp && MTApp.version ? MTApp.version() : '') });
+    const data = FuehrerDatei.exportiere(buecher, pts, covers, gew, { mitCover: !!(o && o.mitCover), texte, bilder, ordnerListe: await Buecher.ordnerAlle(buecher), app: 'Mein Tourentagebuch ' + (window.MTApp && MTApp.version ? MTApp.version() : '') });
     const text = JSON.stringify(data), name = FuehrerDatei.dateiname(Date.now());
     let ort;
     try { ort = await Native.json('saveFile', { name, mime: 'application/json', text }); }
     catch (e) { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); ort = name; }
-    return { ort, buecher: data.buecher.length, bytes: text.length };
+    return { ort, buecher: data.buecher.length, bytes: text.length, bilder: data.buecher.reduce((n, b) => n + b.touren.reduce((m, t) => m + (t.bilder ? t.bilder.length : 0), 0), 0) };
   },
   /** „Wanderführer importieren“: Datei wählen, prüfen, Rückfrage mit Zusammenfassung und Konflikten, dann zusammenführen (nichts wird überschrieben). */
   async importieren(fertig) {
     let files; try { files = await Buecher.waehle('.json,application/json', false); } catch (e) { toastFehler('Datei wählen', e, 5000); return; }
     if (!files || !files.length) return;
     let d;
-    try { d = FuehrerDatei.lies(new TextDecoder('utf-8').decode(await Import.fetchBuf(files[0].url))); }
-    catch (e) { toastFehler('Wanderführer importieren', e, 7000); return; }
+    try {
+      const buf = await Import.fetchBuf(files[0].url);
+      if (buf.length > Buecher.DATEI_MAX) throw new Error('Die Datei ist zu groß (höchstens ' + Math.round(Buecher.DATEI_MAX / 1048576) + ' MB)');      // 2.47.0: mit Bildern kann die Datei groß werden
+      d = FuehrerDatei.lies(new TextDecoder('utf-8').decode(buf));
+    } catch (e) { toastFehler('Wanderführer importieren', e, 7000); return; }
     return Buecher.zeigePlan(d, 'Wanderführer importieren', fertig);
   },
   /** 2.15.0: „Aus Meine Touren holen“ – nur bei „Mit Meine Touren zusammenarbeiten“ und bestehender Verbindung. Gleicher Netzweg wie „Aus Meine Touren holen“
@@ -373,29 +410,38 @@ const Buecher = {
     const holen = /Meine Touren/.test(titel);
     const lokal = await Buecher.liste(), hat = {}, lokalPts = {}, ordnerListe = await Buecher.ordnerListe();
     for (const b of lokal) { if (b.cover) hat[b.id] = true; lokalPts[b.id] = await DB.kvGet('guidepts:' + b.id, {}); }
+    const lokalText = {}, lokalBilder = {}; for (const b of lokal) lokalText[b.id] = await Buecher.texte(b.id);      // 2.47.0: nur Leeres füllen – dafür den Stand im Gerät kennen
+    const bst = await Buecher.bilderStand(lokal); for (const k of Object.keys(bst.buecher)) lokalBilder[k] = bst.buecher[k].t;
+    const bilderPlatz = FuehrerText.GESAMT_ZEICHEN - bst.z;
     const dub = {}; let pl = null, refokus = null;
     const ok = h('button', { class: 'btn pri', id: 'fu-im-ok', disabled: true, onclick: async () => {
       ok.disabled = true;
-      try { await Buecher.zusammenfuehren(pl); s.close(); toast((holen ? 'Geholt: ' : 'Importiert: ') + FuehrerDatei.zusammenfassung(pl) + (FuehrerDatei.buecherText(pl) ? ' (Bücher: ' + FuehrerDatei.buecherText(pl) + ')' : ''), 7000); if (fertig) fertig(); }
+      try {
+        const r = await Buecher.zusammenfuehren(pl); s.close();
+        toast((holen ? 'Geholt: ' : 'Importiert: ') + FuehrerDatei.zusammenfassung(pl) + (FuehrerDatei.buecherText(pl) ? ' (Bücher: ' + FuehrerDatei.buecherText(pl) + ')' : '') + (r && r.bilderBad ? ' · ' + r.bilderBad + (r.bilderBad === 1 ? ' Bild nicht lesbar' : ' Bilder nicht lesbar') : ''), 7000);
+        if (fertig) fertig();
+      }
       catch (e) { ok.disabled = false; toastFehler(holen ? 'Holen' : 'Importieren', e, 6000); }
     } }, holen ? 'Holen' : 'Importieren');      // 2.20.0: die Hauptaktion nennt, was passiert (statt „Übernehmen“)
     const dyn = h('div', { id: 'fu-im-dyn' });
     const zeichne = () => {
-      pl = FuehrerDatei.plane(lokal, d, hat, () => uid().slice(-9), { lokalPts, dub, standard: 'skip', ordnerListe });      // 2.37.0: Vorgabe bei Doppelten „Überspringen“
-      ok.disabled = !pl.nTouren && !pl.cover.length && !pl.nNeu && !pl.ergaenzen.length && !pl.ordnerNeu.length;
+      pl = FuehrerDatei.plane(lokal, d, hat, () => uid().slice(-9), { lokalPts, dub, standard: 'skip', ordnerListe, lokalText, lokalBilder, bilderPlatz });      // 2.37.0: Vorgabe bei Doppelten „Überspringen“
+      ok.disabled = !pl.nTouren && !pl.cover.length && !pl.nNeu && !pl.ergaenzen.length && !pl.ordnerNeu.length && !pl.nBeschr && !pl.nBilder;
       const fr = FuehrerDatei.doppelteAus(pl), bt = FuehrerDatei.buecherText(pl);
       dyn.innerHTML = '';
       dyn.append(h('p', { id: 'fu-im-sum' }, FuehrerDatei.zusammenfassung(pl) + '.'),
         bt ? h('p', { id: 'fu-im-buecher', class: 'small' }, 'Bücher: ' + bt) : null,
+        pl.nBeschr || pl.nBilder ? h('p', { class: 'muted small', id: 'fu-im-beschr' }, 'Beschreibungen und Bilder füllen nur Leeres: Was du schon hast oder selbst geändert hast, bleibt. Text und Bilder sind nur für deinen privaten Gebrauch.') : null,
+        (d.bilderWeg || pl.bilderVoll) ? h('p', { class: 'muted small', id: 'fu-im-bweg' }, ((d.bilderWeg || 0) + (pl.bilderVoll || 0)) + (((d.bilderWeg || 0) + (pl.bilderVoll || 0)) === 1 ? ' Bild bleibt' : ' Bilder bleiben') + ' draußen (' + (pl.bilderVoll ? 'der Speicher für Bilder ist voll' : 'zu groß, kein gültiges Bild oder zu viele je Buchtour') + ').') : null,
         d.defekt ? h('p', { class: 'muted small', id: 'fu-im-defekt' }, d.defekt + (d.defekt === 1 ? ' Eintrag ist' : ' Einträge sind') + ' nicht lesbar und bleiben draußen.') : null,
         fr.length ? h('div', { id: 'fu-im-zu' }, h('h3', { class: 'sub' }, 'Mögliche Doppelte'),
-          h('p', { class: 'muted small' }, fr.length === 1 ? 'Dieses Buch aus der Datei ist schon vorhanden. Standard ist Überspringen; nichts wird überschrieben.' : 'Diese ' + fr.length + ' Bücher aus der Datei sind schon vorhanden. Standard ist Überspringen; nichts wird überschrieben.'), fr.map(z => {
+          h('p', { class: 'muted small' }, (fr.length === 1 ? 'Dieses Buch aus der Datei ist schon vorhanden. ' : 'Diese ' + fr.length + ' Bücher aus der Datei sind schon vorhanden. ') + (fr.some(z => z.doppelt.material) ? 'Bringt die Datei Beschreibungen oder Bilder für Leeres mit, ist Zusammenführen vorgewählt, sonst Überspringen; nichts wird überschrieben.' : 'Standard ist Überspringen; nichts wird überschrieben.')), fr.map(z => {
           const k = z.doppelt, nm = 'fu-w-' + z.index;
           const radio = (wert, text, zusatz) => {
             const inp = h('input', { type: 'radio', name: nm, id: nm + '-' + wert, checked: z.wahl === wert, onchange: () => { dub[z.index] = wert; refokus = nm + '-' + wert; zeichne(); } });
             return h('label', { class: 'fu-nrow', for: nm + '-' + wert }, inp, h('span', { class: 'fu-ntx' }, h('b', null, text), zusatz ? h('small', null, zusatz) : null));
           };
-          const zus = k.neue ? (k.neue === 1 ? '1 neue Buchtour kommt dazu' : k.neue + ' neue Buchtouren kommen dazu') + '; fehlende Angaben (Titelbild, Ordner) werden ergänzt.' : 'Es kommt keine neue Buchtour dazu; fehlende Angaben (Titelbild, Ordner) werden ergänzt.';
+          const zus = k.neue ? (k.neue === 1 ? '1 neue Buchtour kommt dazu' : k.neue + ' neue Buchtouren kommen dazu') + '; fehlende Angaben (Titelbild, Ordner, Beschreibungen, Bilder) werden ergänzt.' : 'Es kommt keine neue Buchtour dazu; fehlende Angaben (Titelbild, Ordner, Beschreibungen, Bilder) werden ergänzt.';
           return h('fieldset', { class: 'fu-wahl', 'data-i': z.index },
             h('legend', null, 'Buch „' + z.name + '“ aus der Datei'),
             h('p', { class: 'fu-wahl-t' }, 'Schon vorhanden als „' + k.name + '“ (' + FuehrerDatei.vonText(k.n, k.m) + ').'),
@@ -412,7 +458,7 @@ const Buecher = {
       h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Abbrechen'), ok)));
     zeichne();
   },
-  /** Plan aus FuehrerDatei.plane anwenden: Punkte zuerst, dann die Bücherliste (eine Änderung), dann Titelbilder. */
+  /** Plan aus FuehrerDatei.plane anwenden: Punkte zuerst, dann die Bücherliste (eine Änderung), dann Titelbilder, dann (2.47.0) Beschreibungen und Bilder. Gibt { beschr, bilder, bilderBad } zurück (übernommen). */
   async zusammenfuehren(pl) {
     for (const x of pl.neu) if ((await DB.get('kv', 'guidepts:' + x.buch.id)) === undefined) await DB.kvSet('guidepts:' + x.buch.id, x.pts);
     for (const e of pl.ergaenzen) { const p = await DB.kvGet('guidepts:' + e.id, {}); for (const k of Object.keys(e.pts)) if (!p[k]) p[k] = e.pts[k]; await DB.kvSet('guidepts:' + e.id, p); }
@@ -430,6 +476,7 @@ const Buecher = {
     });
     for (const c of pl.cover) await Buecher.setzeCover(c.id, c.data);
     if (pl.ordnerNeu && pl.ordnerNeu.length) await Buecher.ordnerSpeichere((await Buecher.ordnerListe()).concat(pl.ordnerNeu));      // 2.46.0: auch leere Ordner aus der Datei
+    return Buecher.textAnwenden(pl);
   },
 
   /* ---------- 2.30.0: doppelte Bücher finden und zusammenführen (Rechnung in js/calc-fuehrer-datei.js) ----------
@@ -450,7 +497,8 @@ const Buecher = {
     const ids = [plan.zielId, ...plan.quellen.map(q => q.id)], liste = await Buecher.liste();
     if (!ids.every(id => liste.some(b => b.id === id))) throw new Error('Ein Buch ist inzwischen nicht mehr da');
     const snap = { ids, plan, pos: ids.map(id => liste.findIndex(b => b.id === id)), buecher: JSON.parse(JSON.stringify(ids.map(id => liste.find(b => b.id === id)))), pts: {}, cover: {}, cache: JSON.parse(JSON.stringify(await DB.kvGet('guideMatch', null))) };
-    for (const id of ids) { snap.pts[id] = await DB.kvGet('guidepts:' + id, {}); snap.cover[id] = await DB.kvGet('guidecover:' + id, null); }
+    snap.text = {}; snap.img = {};
+    for (const id of ids) { snap.pts[id] = await DB.kvGet('guidepts:' + id, {}); snap.cover[id] = await DB.kvGet('guidecover:' + id, null); snap.text[id] = await DB.kvGet('guidetext:' + id, null); snap.img[id] = await DB.kvGet('guideimg:' + id, null); }
     // 1. Strecken ins Ziel (zuerst: ohne Strecke wäre eine Buchtour leer), 2. Titelbild, 3. Bücherliste in einer Änderung, 4. Zwischenspeicher, 5. Quellbücher aufräumen
     const zp = JSON.parse(JSON.stringify(snap.pts[plan.zielId] || {}));
     for (const q of plan.quellen) for (const v of q.verschoben) { const p = snap.pts[q.id] && snap.pts[q.id][v.von]; if (p) zp[v.neu] = p; }
@@ -468,7 +516,13 @@ const Buecher = {
       return l.filter(b => !weg.has(b.id));
     });
     await DB.kvSet('guideMatch', FuehrerDatei.uebertrageCache(await DB.kvGet('guideMatch', null), plan));
-    for (const id of weg) { await DB.del('kv', 'guidepts:' + id); await DB.del('kv', 'guidecover:' + id); Buecher.ui.offen.delete(id); }
+    // 2.47.0: Beschreibungen, Buchtext und Bilder wandern mit (verschobene Buchtouren an die neue Stelle, doppelte füllen nur Leeres im Ziel)
+    await Buecher._seriell(async () => {
+      let zt = snap.text[plan.zielId], zb = snap.img[plan.zielId];
+      for (const q of plan.quellen) { const ab = FuehrerText.abbildAus(plan.idMap[q.id]); zt = FuehrerText.uebertrageText(zt, snap.text[q.id], ab).wert; zb = FuehrerText.uebertrageBilder(zb, snap.img[q.id], ab).wert; }
+      await Buecher._schreibeTexte(plan.zielId, FuehrerText.sauber(zt)); await Buecher._schreibeBilder(plan.zielId, FuehrerText.saubereBilder(zb));
+    });
+    for (const id of weg) { await DB.del('kv', 'guidepts:' + id); await DB.del('kv', 'guidecover:' + id); await Buecher.textEntferne(id); Buecher.ui.offen.delete(id); }
     Buecher.coverMem = {}; Buecher.ui.offen.add(plan.zielId);
     return snap;
   },
@@ -479,6 +533,7 @@ const Buecher = {
     for (const id of snap.ids) {
       await DB.kvSet('guidepts:' + id, snap.pts[id] || {});
       if (snap.cover[id]) await DB.kvSet('guidecover:' + id, snap.cover[id]); else await DB.del('kv', 'guidecover:' + id);
+      await Buecher._seriell(async () => { await Buecher._schreibeTexte(id, FuehrerText.sauber(snap.text && snap.text[id])); await Buecher._schreibeBilder(id, FuehrerText.saubereBilder(snap.img && snap.img[id])); });      // 2.47.0
     }
     await Buecher.aendere(l => {
       const rest = l.filter(b => !snap.ids.includes(b.id));
@@ -586,8 +641,10 @@ const Buecher = {
         s.close(); toast('Als Planung übernommen'); Nav.go('/tour/' + r.tour.id);
       } catch (e) { plan.disabled = false; toastFehler('Als Planung übernehmen', e, 5000); }
     } }, 'Als Planung übernehmen');
+    let beschr = null;      // 2.47.0: gibt es Beschreibung oder Bilder, ein stiller Knopf neben „Als Planung übernehmen“
+    try { const rec = (await Buecher.texte(b.id)).t[bt.id], n = ((await Buecher.bilderStand([b])).buecher[b.id] || { t: {} }).t[bt.id] || 0; if (!FuehrerText.leer(rec) || n) beschr = h('button', { class: 'btn', id: 'fu-kb-beschr', 'data-a': 'beschr', onclick: () => Buecher.blatt(b, bt) }, 'Beschreibung'); } catch (e) { /* ohne den Knopf */ }
     const s = sheet(bt.title, h('div', { class: 'fu-kb' }, h('p', { class: 'muted small' }, 'Aus dem Buch: ' + b.name),
-      UI.figs([[F.km(bt.km * 1000), 'Strecke'], bt.up != null ? ['↑ ' + F.m(bt.up), 'Aufstieg'] : null]), mapEl, h('div', { class: 'row end' }, plan)), { onclose: () => { MapKit.abbauen(map); } });
+      UI.figs([[F.km(bt.km * 1000), 'Strecke'], bt.up != null ? ['↑ ' + F.m(bt.up), 'Aufstieg'] : null]), mapEl, h('div', { class: 'row end' }, beschr, plan)), { onclose: () => { MapKit.abbauen(map); } });
     try {
       map = MapKit.create(mapEl);
       const layer = MapKit.line(pts, '#1565c0', 5).addTo(map);
@@ -687,13 +744,18 @@ Views['/fuehrer'] = async root => {
   const U = Buecher.ui, body = h('div', { class: 'pad fu', id: 'fuehrer' });
   let gone = false, buecher = await Buecher.liste(), st = await Buecher.stand(buecher), prog = null, tmap = {}, tmSrc = null;
   let olist = await Buecher.ordnerListe(), zuSet = new Set(await Buecher.ordnerZuListe());      // 2.46.0: Ordnerliste (auch leere Ordner) und eingeklappte Ordner
+  let bs = await Buecher.beschrStand(buecher);      // 2.47.0: Beschreibungen (Texte) und Zähler der Bilder, für den Knopf „Beschreibung“, die Suche und die Zeile zur Sicherung
   root.append(topbar('Wanderführer', { back: true, actions: h('button', { class: 'btn sm hbtn', id: 'fu-add', html: Ico.svg('plus') + '<span>Buch</span>', onclick: () => Buecher.anlegen(null, reload) }) }), body);
   const sum = h('p', { class: 'muted', id: 'fu-sum' }), sync = h('div', { class: 'fu-sync', id: 'fu-sync', role: 'status', 'aria-live': 'polite', hidden: true }), list = h('div', { id: 'fu-list' });
   const ctl = h('div', { id: 'fu-ctl' }), nm = h('div', { id: 'fu-namen' }), dp = h('div', { id: 'fu-doppelt' });
   let dpTok = 0;
   let np = new Map();      // 2.27.0: Vorschlag „Name angleichen“ je Tour (nur eindeutige Zuordnungen)
 
-  async function reload() { buecher = await Buecher.liste(); st = await Buecher.stand(buecher); olist = await Buecher.ordnerListe(); zuSet = new Set(await Buecher.ordnerZuListe()); if (gone) return; drawAll(); start(); drawDoppelt(); }
+  async function reload() { buecher = await Buecher.liste(); st = await Buecher.stand(buecher); olist = await Buecher.ordnerListe(); zuSet = new Set(await Buecher.ordnerZuListe()); bs = await Buecher.beschrStand(buecher); if (gone) return; drawAll(); start(); drawDoppelt(); drawBsz(); }
+  /** 2.47.0: nach einer Änderung an Beschreibung oder Bildern nur den Stand neu lesen und die Liste neu zeichnen. */
+  async function bsNeu() { bs = await Buecher.beschrStand(buecher); if (gone) return; drawList(); drawBsz(); }
+  const bsz = h('p', { class: 'muted small', id: 'fu-bsz', hidden: true });
+  function drawBsz() { const t = Buecher.beschrText(bs); bsz.hidden = !t; bsz.textContent = t ? 'Beschreibungen und Bilder: ' + t + ' – sie stehen mit in der Sicherung.' : ''; }
   /** 2.46.0: nach einer Ordner-Aktion nur Bücher und Ordner neu lesen und die Liste neu zeichnen (der Abgleich „gewandert“ bleibt, wie er ist). */
   async function ordnerNeu() { buecher = await Buecher.liste(); olist = await Buecher.ordnerListe(); zuSet = new Set(await Buecher.ordnerZuListe()); if (gone) return; drawAll(); }
   const tourMap = () => { if (Tours.cache && tmSrc !== Tours.cache) { tmSrc = Tours.cache; tmap = Object.fromEntries(tmSrc.map(t => [t.id, t])); } return tmap; };      // folgt dem Tourenspeicher (der sich bei Änderungen erneuert)
@@ -746,19 +808,25 @@ Views['/fuehrer'] = async root => {
     dp.append(UI.banner([h('p', { id: 'fu-dp-text' }, r.anzahl + '\u00a0' + (r.anzahl === 1 ? 'Buch scheint' : 'Bücher scheinen') + ' doppelt vorhanden.')],
       [h('button', { class: 'btn pri sm', id: 'fu-dp-open', onclick: () => Buecher.zusammenBlatt(r.gruppen, { nachher: reload }) }, 'Bücher zusammenführen …')], { id: 'fu-dp-banner' }));
   }
+  /** 2.47.0: Zeile der Buchtour mit dem Knopf „Beschreibung“ darunter (und, wo es passt, „Name aus Wanderführer übernehmen“). */
   function row(b, bt) {
+    const z = zeile(b, bt), tx = (bs.texte[b.id] || { t: {} }).t[bt.id], n = (bs.bilder[b.id] || {})[bt.id] || 0, q = U.suche.trim(), FT = FuehrerText;
+    const trifft = q.length >= 2 && !FT.leer(tx) && FT.treffer(tx.t, q) && !Fuehrer.klein(bt.title).includes(Fuehrer.klein(q));
+    return h('div', { class: 'fu-trow', 'data-b': bt.id }, z.el, h('div', { class: 'fu-bsr' }, Buecher.beschrKnopf(b, bt, { text: !FT.leer(tx), bilder: n }, bsNeu, trifft), z.name));
+  }
+  function zeile(b, bt) {
     const tm = tourMap(), hit = ((st.buecher[b.id] || { touren: {} }).touren[bt.id] || []).map(id => tm[id]).filter(Boolean).sort((x, y) => (y.start || 0) - (x.start || 0));
     if (hit.length) {
       const t = hit[0], e = np.get(t.id);
       const a = h('a', { class: 'li fu-t done', href: '#/tour/' + t.id, 'data-bt': bt.id },
         h('span', { class: 'li-i fu-ok', html: Ico.svg('check', 22) }),
         h('span', { class: 'li-t' }, h('b', null, bt.title), h('small', null, 'gewandert am ' + Buecher.datum(t.start) + ' · ' + Buecher.zahlen(bt) + (hit.length > 1 ? ' · +' + (hit.length - 1) + ' weitere' : ''))));
-      if (!e || e.btId !== bt.id || e.buchId !== b.id) return a;      // 2.27.0: heißt die Tour anders (und folgt nur dieser Buchtour), steht darunter „Name aus Wanderführer übernehmen“
-      return h('div', { class: 'fu-trow', 'data-bt': bt.id }, a, h('button', { class: 'btn sm fu-nm', 'data-a': 'name', onclick: () => Buecher.namenBlatt([e], { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: !e.teil, nachher: reload, hinweis: 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' }) }, 'Name aus Wanderführer übernehmen'));
+      if (!e || e.btId !== bt.id || e.buchId !== b.id) return { el: a };      // 2.27.0: heißt die Tour anders (und folgt nur dieser Buchtour), steht darunter „Name aus Wanderführer übernehmen“
+      return { el: a, name: h('button', { class: 'btn sm fu-nm', 'data-a': 'name', onclick: () => Buecher.namenBlatt([e], { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: !e.teil, nachher: reload, hinweis: 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' }) }, 'Name aus Wanderführer übernehmen') };
     }
-    return h('button', { class: 'li fu-t open', 'data-bt': bt.id, onclick: () => Buecher.karte(b, bt) },
+    return { el: h('button', { class: 'li fu-t open', 'data-bt': bt.id, onclick: () => Buecher.karte(b, bt) },
       h('span', { class: 'li-i' }, h('span', { class: 'fu-circ', 'aria-hidden': 'true' })),
-      h('span', { class: 'li-t' }, h('b', null, bt.title), h('small', null, 'offen · ' + Buecher.zahlen(bt))));
+      h('span', { class: 'li-t' }, h('b', null, bt.title), h('small', null, 'offen · ' + Buecher.zahlen(bt)))) };
   }
   const karten = new Map();      // 2.38.0: Buch-Id → Karte (nur offene Bücher mit eingeschalteter Karte); wird bei jedem Neuzeichnen abgebaut und neu aufgebaut
   function kartenAb() { karten.forEach(m => MapKit.abbauen(m)); karten.clear(); }
@@ -793,7 +861,10 @@ Views['/fuehrer'] = async root => {
     kartenAb(); list.innerHTML = '';
     if (!buecher.length) { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
       actions: [h('button', { class: 'btn pri', id: 'fu-add2', onclick: () => Buecher.anlegen(null, reload) }, 'Buch anlegen')] })); return; }
-    const v = Fuehrer.ansicht(buecher, st, { filter: U.filter, suche: U.suche, sort: U.sort }), suche = U.suche.trim() !== '', ordnerAlle = FuehrerOrdner.alle(olist, buecher);
+    const sq = U.suche.trim(), FT = FuehrerText;      // 2.47.0: die Suche findet auch Beschreibungstexte (Buchtouren und Bücher)
+    const v = Fuehrer.ansicht(buecher, st, { filter: U.filter, suche: U.suche, sort: U.sort,
+      textTrifft: (bid, tid) => { const r = bs.texte[bid] && bs.texte[bid].t[tid]; return !!r && FT.treffer(r.t, sq); },
+      buchTrifft: bid => { const r = bs.texte[bid] && bs.texte[bid].b; return !!r && FT.treffer(r.t, sq); } }), suche = U.suche.trim() !== '', ordnerAlle = FuehrerOrdner.alle(olist, buecher);
     if (!v.length) list.append(h('p', { class: 'muted', id: 'fu-leer' }, suche ? 'Nichts gefunden.' : U.filter === 'offen' ? 'Alles gewandert: Es ist keine Buchtour mehr offen.' : 'Noch keine Buchtour gewandert.'));
     const buchSektion = ({ buch: b, touren, gesamt, fertig }) => {
       const open = suche || U.offen.has(b.id), cov = h('span', { class: 'fu-cov', html: Ico.svg('book', 28), 'aria-hidden': 'true' });
@@ -845,6 +916,7 @@ Views['/fuehrer'] = async root => {
       ['pencil', 'Umbenennen …', async () => { const n = await askText('Name des Buchs', 'Name', b.name, 'Speichern'); if (n && n.trim()) { await Buecher.umbenenne(b.id, n.trim()); await reload(); } }, null, 'fu-m-ren'],
       ['folder', 'In Ordner verschieben …', async () => { if (await Buecher.ordnerWaehle(b)) ordnerNeu(); }, 'Ordner sind wie in Meine Touren; ein Buch liegt in höchstens einem Ordner.', 'fu-m-ordner'],
       b.ordner ? ['close', 'Aus Ordner entfernen', async () => { if (await Buecher.ordnerVerschiebe([b.id], null)) ordnerNeu(); }, null, 'fu-m-unordner'] : null,
+      ['book', 'Beschreibung des Buchs …', () => Buecher.buchBlatt(b, bsNeu), 'Ein Text zum ganzen Buch, zum Beispiel die Übersicht. Die Beschreibungen der Buchtouren stehen bei den Buchtouren.', 'fu-m-beschr'],
       ['photo', b.cover ? 'Titelbild ändern …' : 'Titelbild wählen …', () => Buecher.waehleCover(b, reload), 'Du wählst das Bild selbst aus deiner Galerie oder aus einer Datei.', 'fu-m-cov'],
       b.cover ? ['trash', 'Titelbild entfernen', async () => { await Buecher.setzeCover(b.id, null); await reload(); }, null, 'fu-m-covdel'] : null,
       ['plus', 'GPX-Dateien hinzufügen …', () => Buecher.anlegen(b.id, reload), null, 'fu-m-add'],
@@ -870,9 +942,9 @@ Views['/fuehrer'] = async root => {
   const xfer = UI.section('Übertragen', [h('p', { class: 'muted small' }, 'Bücher als Datei sichern oder auf ein anderes Gerät holen' + (mtKonto ? ', oder aus Meine Touren holen' : '') + '. Beim Importieren bleibt Vorhandenes unverändert.'),
     h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'fu-export', onclick: () => Buecher.exportBlatt() }, 'Wanderführer exportieren'),
       h('button', { class: 'btn', id: 'fu-import', onclick: () => Buecher.importieren(reload) }, 'Wanderführer importieren'),
-      mtKonto ? h('button', { class: 'btn', id: 'fu-mt', onclick: () => Buecher.ausMt(reload) }, 'Aus Meine Touren holen') : null)], { id: 'fu-xfer' });
+      mtKonto ? h('button', { class: 'btn', id: 'fu-mt', onclick: () => Buecher.ausMt(reload) }, 'Aus Meine Touren holen') : null), bsz], { id: 'fu-xfer' });
   body.append(sum, sync, nm, dp, ctl, list, xfer);
-  drawAll(); start(); drawDoppelt();
+  drawAll(); start(); drawDoppelt(); drawBsz();
   return () => { gone = true; kartenAb(); Buecher._hoerer.delete(hoerer); };
 };
 
