@@ -8,6 +8,8 @@
    2.30.0: Bücher werden auch INHALTLICH zugeordnet (Überdeckung der Buchtouren, nicht nur der Name) und bereits doppelte Bücher lassen sich zusammenführen (Abschnitt unten).
    2.46.0: Ordner wie in Meine Touren: je Buch das Feld „ordner“ (so liest und schreibt es Meine Touren seit 3.74.0) und – NEU, optional – oben in der Datei „ordnerListe“ (alle Ordnernamen, auch leere;
    ältere Dateien und ältere Versionen ohne das Feld bleiben gültig, unbekannte Felder werden überall ignoriert; die Version bleibt 1). Ordnernamen gelten ohne Groß-/Kleinschreibung und doppelte Leerzeichen als gleich (FuehrerOrdner.schluessel).
+   2.48.0: Eigener Wanderführer wie in Meine Touren 3.102.0 – je Buch optional `auswahl` { region, regionName, sports, minSterne, erstellt } (Kriterien; Werte siehe js/calc-fuehrer-eigen.js). Der Import liest sie nur, wenn sie gültig ist
+   (sonst kommt das Buch ohne), und setzt sie nur für ein Buch ohne Auswahl (nie überschreiben). Die Version bleibt 1.
    2.47.0: Beschreibung und Bilder wie in Meine Touren 3.101.0 – je Buchtour optional `beschreibung` (Text, höchstens 20 000 Zeichen) und `bilder` (Base64-Daten-Adressen JPEG/PNG/WebP, im Export 400 px und nur auf Wunsch),
    je Buch optional `beschreibung` (Buchtext). Dateien ohne diese Felder gelten unverändert (die Version bleibt 1; ältere Leser ignorieren die Felder). Der Import füllt NUR Leeres: ein vorhandener oder bearbeiteter Text
    und vorhandene Bilder bleiben. Grenzen: Text 20 000 Zeichen, 6 Bilder je Buchtour, ein Bild höchstens 300 000 Zeichen, alle Bilder der Datei zusammen 60 Mio. Zeichen (Rest bleibt draußen und wird gezählt).
@@ -17,6 +19,7 @@
   const Fu = node ? require('./calc-fuehrer.js') : root.Fuehrer;
   const FO = node ? require('./calc-fuehrer-ordner.js') : root.FuehrerOrdner;
   const FT = node ? require('./calc-fuehrer-text.js') : root.FuehrerText;
+  const FE = node ? require('./calc-fuehrer-eigen.js') : root.FuehrerEigen;      // 2.48.0: Auswahl eines eigenen Wanderführers
   const FORMAT = 'tourentagebuch-wanderfuehrer', VERSION = 1;
   const COVER_MAX = 200000;           // Zeichen der Daten-Adresse (das Titelbild ist ≈ 400 px und meist unter 90 000)
   const MAX_BUECHER = 200, MAX_TOUREN = 500;
@@ -50,6 +53,7 @@
       }
       if (opts.mitCover && covers && istCover(covers[b.id])) e.cover = covers[b.id];
       const buchtext = FT.dateiText(tx.b && tx.b.t); if (buchtext) e.beschreibung = buchtext;
+      const au = FE.auswahlExport(b.auswahl); if (au) e.auswahl = au;      // 2.48.0: optional, Kriterien eines eigenen Wanderführers (Meine Touren 3.102.0 liest dasselbe Feld; ältere Leser ignorieren es)
       out.buecher.push(e);
     }
     return out;
@@ -79,7 +83,7 @@
           beschr: FT.dateiText(t.beschreibung), bilder: db.liste });
       }
       buecher.push({ id: typeof b.id === 'string' && /^[\w-]{1,40}$/.test(b.id) ? b.id : null, name: b.name.trim().slice(0, 120), created: typeof b.created === 'number' ? b.created : null,
-        cover: istCover(b.cover) ? b.cover : null, ordner: FO.lesName(b.ordner) || null, beschr: FT.dateiText(b.beschreibung), touren });
+        cover: istCover(b.cover) ? b.cover : null, ordner: FO.lesName(b.ordner) || null, beschr: FT.dateiText(b.beschreibung), auswahl: FE.auswahlLesen(b.auswahl), touren });
     }
     return { buecher, defekt, bilderWeg, erstellt: typeof d.erstellt === 'string' ? d.erstellt : null, ordnerListe: FO.lesListe(d.ordnerListe) };
   }
@@ -149,6 +153,8 @@
     const kn = new Map(), bekanntK = new Set();      // 2.46.0: bekannte Ordner (Schlüssel → Schreibweise hier); der Ordner eines Buchs aus der Datei übernimmt die hiesige Schreibweise
     FO.alle(opts.ordnerListe, lokal).forEach(n => { FO.kanon(n, kn); bekanntK.add(FO.schluessel(n)); });
     const dl = (datei.ordnerListe || []).map(n => FO.kanon(n, kn));
+    const jetzt = typeof opts.jetzt === 'number' ? opts.jetzt : Date.now();
+    out.nAuswahl = 0;      // 2.48.0: Auswahlen (Eigener Wanderführer), die gesetzt würden – nur für Bücher ohne Auswahl
     out.texte = []; out.bilder = []; out.buchtexte = []; out.nBeschr = 0; out.nBilder = 0; out.bilderVoll = 0;      // 2.47.0: Beschreibungen und Bilder, die gefüllt würden (nur Leeres)
     const lt = opts.lokalText || {}, lb = opts.lokalBilder || {}, gefuellt = new Set(); let platzBilder = typeof opts.bilderPlatz === 'number' ? opts.bilderPlatz : Infinity;
     const lokalEintrag = (bid, tid) => (lt[bid] && lt[bid].t && lt[bid].t[tid]) || null, lokalAnzahl = (bid, tid) => ((lb[bid] && lb[bid][tid]) || 0);
@@ -241,6 +247,7 @@
         fuege(ziel, fb);
         if (fb.beschr && !out.buchtexte.some(x => x.id === ziel.id) && FT.fuelleText(ziel.lokal ? (lt[ziel.id] && lt[ziel.id].b) : null, fb.beschr)) out.buchtexte.push({ id: ziel.id, text: fb.beschr });
         if (fb.ordner && !ziel.ordner && !(ziel.lokal && ziel.lokal.ordner)) ziel.ordner = FO.kanon(fb.ordner, kn);
+        if (fb.auswahl && !ziel.auswahl && !(ziel.lokal && ziel.lokal.auswahl) && !(ziel.buch && ziel.buch.auswahl)) { const au = FE.ausDatei(fb.auswahl, jetzt); if (ziel.buch) ziel.buch.auswahl = au; else ziel.auswahl = au; out.nAuswahl++; }      // 2.48.0: nur für ein Buch ohne Auswahl, nie überschreiben
         if (fb.cover) {
           if (ziel.lokal) { if (!hatCover[ziel.id] && !ziel.lokal.cover && !out.cover.some(c => c.id === ziel.id)) out.cover.push({ id: ziel.id, data: fb.cover }); else out.konflikte.push('Titelbild von „' + ziel.name + '“: deines bleibt.'); }
           else if (!out.cover.some(c => c.id === ziel.id)) out.cover.push({ id: ziel.id, data: fb.cover });
@@ -251,6 +258,7 @@
         vergeben.add(id);
         const buch = { id, name: fb.name, created: fb.created || Date.now(), next: 0, cover: 0, touren: [] };
         if (fb.ordner) buch.ordner = FO.kanon(fb.ordner, kn);
+        if (fb.auswahl) { buch.auswahl = FE.ausDatei(fb.auswahl, jetzt); out.nAuswahl++; }
         const a = { id, name: fb.name, lokal: null, buch, touren: buch.touren, zuwachs: [], pts: {}, next: 0, ordner: null };
         arb.push(a); fuege(a, fb); buch.next = a.next;
         if (fb.beschr) out.buchtexte.push({ id, text: fb.beschr });
@@ -263,7 +271,7 @@
     });
     for (const a of arb) {
       out.nTouren += a.zuwachs.length;
-      if (a.lokal && (a.zuwachs.length || a.ordner)) { const e = { id: a.id, name: a.name, touren: a.zuwachs, pts: a.pts, next: a.next }; if (a.ordner) e.ordner = a.ordner; out.ergaenzen.push(e); }
+      if (a.lokal && (a.zuwachs.length || a.ordner || a.auswahl)) { const e = { id: a.id, name: a.name, touren: a.zuwachs, pts: a.pts, next: a.next }; if (a.ordner) e.ordner = a.ordner; if (a.auswahl) e.auswahl = a.auswahl; out.ergaenzen.push(e); }
     }
     for (const x of out.neu) x.buch.next = Math.max(x.buch.next, ...x.buch.touren.map(t => t.ord + 1), 0);
     out.nBeschr += out.buchtexte.length;      // „n Beschreibungen“ zählt die Texte der Buchtouren und der Bücher
@@ -287,6 +295,7 @@
     if (pl.nBeschr) t.push(pl.nBeschr === 1 ? '1 Beschreibung' : pl.nBeschr + ' Beschreibungen');      // 2.47.0
     if (pl.nBilder) t.push(pl.nBilder === 1 ? '1 Bild' : pl.nBilder + ' Bilder');
     if (pl.ordnerNeu && pl.ordnerNeu.length) t.push(pl.ordnerNeu.length === 1 ? '1 neuer Ordner' : pl.ordnerNeu.length + ' neue Ordner');
+    if (pl.nAuswahl) t.push(pl.nAuswahl === 1 ? '1 Auswahl (Eigener Wanderführer)' : pl.nAuswahl + ' Auswahlen (Eigener Wanderführer)');      // 2.48.0
     return t.length ? t.join(' · ') : 'Nichts Neues in der Datei';
   }
 

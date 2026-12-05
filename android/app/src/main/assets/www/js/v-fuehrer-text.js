@@ -6,7 +6,10 @@
    Speicher (kv, Teil der Sicherung):
      guidetext:<Buch>   { t: { <Buchtour>: { t, o?, e } }, b?: { t, o?, e } }      Beschreibungen (o = Stand aus dem Import, e = 1 von dir geändert), b = Buchtext
      guideimg:<Buch>    { <Buchtour>: [Daten-Adresse JPEG, …] }                    Bilder, höchstens 6 je Buchtour, ≈ 600 px und ≈ 60 KB
-     guideimgIdx        { <Buch>: { n, z, t: { <Buchtour>: Anzahl } } }            Zähler (nur im Gerät, nicht in der Sicherung): so braucht die Seite die Bilder nicht zu laden */
+     guideimgIdx        { <Buch>: { n, z, t: { <Buchtour>: Anzahl } } }            Zähler (nur im Gerät, nicht in der Sicherung): so braucht die Seite die Bilder nicht zu laden
+   2.48.0 (Eigener Wanderführer, js/v-fuehrer-eigen.js):
+     guidefoto:<Buch>   { <Buchtour>: [Foto-Kennung oder '' je Bild] }                     woher ein Bild stammt (Foto der eigenen Tour), parallel zu guideimg – nur damit „Aus Tourfotos wählen …“ „schon dabei“ zeigen kann;
+                        stimmt die Länge nicht mit der Bilderliste überein (z. B. nach dem Einspielen einer Sicherung), gilt die Herkunft als unbekannt */
 Object.assign(Buecher, {
   TEXT: 'guidetext:', BILD: 'guideimg:', IDX: 'guideimgIdx',
   _tq: Promise.resolve(),
@@ -58,28 +61,46 @@ Object.assign(Buecher, {
     return { n, z, buecher: out };
   },
   /** Bild (Daten-Adresse) ans Ende der Liste der Buchtour. Wirft mit verständlichem Grund (voll, zu viele). */
-  bildPlus(id, tid, uri) {
+  bildPlus(id, tid, uri, foto) {
     return Buecher._seriell(async () => {
       const o = await Buecher.bilderBuch(id), liste = o[tid] || [], st = await Buecher.bilderStand();
       const grund = FuehrerText.platzFuer(liste, st.z, uri.length); if (grund) throw new Error(grund);
-      o[tid] = liste.concat([uri]); await Buecher._schreibeBilder(id, o); return o[tid];
+      const f = await Buecher._herkunft(id, tid, liste.length);      // 2.48.0: Herkunft vor dem Schreiben lesen (Länge muss zur Liste passen)
+      o[tid] = liste.concat([uri]); await Buecher._schreibeBilder(id, o); await Buecher._schreibeHerkunft(id, tid, f.concat([foto || ''])); return o[tid];
     });
   },
   bildWeg(id, tid, i) {
     return Buecher._seriell(async () => {
-      const o = await Buecher.bilderBuch(id), l = FuehrerText.entferne(o[tid] || [], i);
+      const o = await Buecher.bilderBuch(id), f = await Buecher._herkunft(id, tid, (o[tid] || []).length), l = FuehrerText.entferne(o[tid] || [], i);
       if (l.length) o[tid] = l; else delete o[tid];
-      await Buecher._schreibeBilder(id, o); return l;
+      await Buecher._schreibeBilder(id, o); await Buecher._schreibeHerkunft(id, tid, l.length ? FuehrerText.entferne(f, i) : []); return l;
     });
   },
   bildVersch(id, tid, i, delta) {
     return Buecher._seriell(async () => {
-      const o = await Buecher.bilderBuch(id), l = FuehrerText.verschiebe(o[tid] || [], i, delta);
-      if (l.length) o[tid] = l; await Buecher._schreibeBilder(id, o); return l;
+      const o = await Buecher.bilderBuch(id), f = await Buecher._herkunft(id, tid, (o[tid] || []).length), l = FuehrerText.verschiebe(o[tid] || [], i, delta);
+      if (l.length) o[tid] = l; await Buecher._schreibeBilder(id, o); await Buecher._schreibeHerkunft(id, tid, FuehrerText.verschiebe(f, i, delta)); return l;
     });
   },
+  /** 2.48.0: Bilder per Ziehen sortieren. reihe: die alten Stellen (0-basiert) in der neuen Reihenfolge, z. B. [2, 0, 1]; nur eine echte Umordnung aller Bilder gilt, sonst bleibt alles. Gibt die neue Liste zurück. */
+  bildReihe(id, tid, reihe) {
+    return Buecher._seriell(async () => {
+      const o = await Buecher.bilderBuch(id), l = o[tid] || [], f = await Buecher._herkunft(id, tid, l.length);
+      if (!Array.isArray(reihe) || reihe.length !== l.length || new Set(reihe).size !== l.length || reihe.some(k => !Number.isInteger(k) || k < 0 || k >= l.length)) throw new Error('Ungültige Reihenfolge');
+      if (reihe.every((k, i) => k === i)) return l;
+      o[tid] = reihe.map(k => l[k]); await Buecher._schreibeBilder(id, o); await Buecher._schreibeHerkunft(id, tid, reihe.map(k => f[k])); return o[tid];
+    });
+  },
+  /** 2.48.0: Herkunft der Bilder einer Buchtour (Foto-Kennungen, '' = unbekannt); n = Zahl der Bilder (stimmt die gespeicherte Länge nicht, gilt alles als unbekannt). */
+  async _herkunft(id, tid, n) { const o = await DB.kvGet('guidefoto:' + id, null), l = o && Array.isArray(o[tid]) ? o[tid] : []; return l.length === n ? l.map(x => (typeof x === 'string' ? x : '')) : Array(n).fill(''); },
+  async _schreibeHerkunft(id, tid, l) {
+    const o = (await DB.kvGet('guidefoto:' + id, null)) || {};
+    if (l.some(x => x)) o[tid] = l; else delete o[tid];
+    if (Object.keys(o).length) await DB.kvSet('guidefoto:' + id, o); else await DB.del('kv', 'guidefoto:' + id);
+  },
+  async fotoIds(id, tid) { const n = ((await Buecher.bilderBuch(id))[tid] || []).length; return (await Buecher._herkunft(id, tid, n)).filter(Boolean); },
   /** Alle Texte und Bilder eines Buchs entfernen (Buch gelöscht). */
-  async textEntferne(id) { await DB.del('kv', Buecher.TEXT + id); await DB.del('kv', Buecher.BILD + id); const idx = await Buecher._idx(); if (idx[id]) { delete idx[id]; await DB.kvSet(Buecher.IDX, idx); } },
+  async textEntferne(id) { await DB.del('kv', Buecher.TEXT + id); await DB.del('kv', Buecher.BILD + id); await DB.del('kv', 'guidefoto:' + id); const idx = await Buecher._idx(); if (idx[id]) { delete idx[id]; await DB.kvSet(Buecher.IDX, idx); } },
 
   /** Bild aus einer Datei (URL, auch Daten-Adresse) als JPEG für den Speicher: längste Kante 600 px, ≈ 60 KB; ist es nach dem Verkleinern noch zu groß, wird es kleiner gerechnet. */
   async bildAus(url, px, ziel) {
@@ -182,6 +203,35 @@ Object.assign(Buecher, {
     else if (ok) toast(ok === 1 ? 'Bild gespeichert' : ok + ' Bilder gespeichert');
     return liste;
   },
+  /** 2.48.0: Bilder per Ziehen sortieren (zusätzlich zu den Pfeilen, die für die Tastatur bleiben): am Griff ziehen (Maus, Finger, Stift – Zeiger-Ereignisse); die Zeile wandert beim Ziehen live in der Liste,
+      beim Loslassen ruft fertig(reihe) auf – reihe: die alten Stellen in der neuen Reihenfolge (nur, wenn sich etwas geändert hat). Ein Abbruch stellt die alte Reihenfolge wieder her. */
+  ziehen(row, box, fertig) {
+    const grip = row.querySelector('.fu-grip'); if (!grip) return;
+    const reihe = () => [...box.querySelectorAll('.fu-bz')].map(r => +r.dataset.i);
+    grip.addEventListener('pointerdown', e => {
+      if (e.button) return;
+      e.preventDefault();
+      const alt = reihe(), pid = e.pointerId;
+      box.setPointerCapture(pid);      // Capture am Behälter: die Zeile selbst wird beim Ziehen im DOM verschoben (dabei ginge ein Capture an ihr verloren)
+      row.classList.add('ziehen');
+      const bewegt = ev => {
+        const rest = [...box.querySelectorAll('.fu-bz')].filter(r => r !== row), nach = rest.find(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+        if (nach) { if (row.nextElementSibling !== nach) box.insertBefore(row, nach); } else if (box.lastElementChild !== row) box.append(row);
+      };
+      let aus = false;
+      const ende = abbruch => {
+        if (aus) return; aus = true;
+        box.removeEventListener('pointermove', bewegt); box.removeEventListener('pointerup', hoch); box.removeEventListener('pointercancel', abbr); box.removeEventListener('lostpointercapture', abbr);
+        try { box.releasePointerCapture(pid); } catch (x) { /* schon frei */ }
+        row.classList.remove('ziehen');
+        const neu = reihe();
+        if (abbruch || neu.join() === alt.join()) { if (abbruch) alt.forEach(i => box.append(box.querySelector('.fu-bz[data-i="' + i + '"]'))); return; }
+        fertig(neu);
+      };
+      const hoch = () => ende(false), abbr = () => ende(true);
+      box.addEventListener('pointermove', bewegt); box.addEventListener('pointerup', hoch); box.addEventListener('pointercancel', abbr); box.addEventListener('lostpointercapture', abbr);
+    });
+  },
   /** Knopf „Beschreibung“ an einer Buchtour. stand: { text: bool, bilder: Zahl }; treffer: die Suche fand den Text. */
   beschrKnopf(b, bt, stand, nachher, treffer) {
     stand = stand || {}; const teile = [];
@@ -207,6 +257,7 @@ Object.assign(Buecher, {
     const bearbeiteBilder = () => {
       const ds = h('div', { class: 'fu-bl', id: 'fu-bs-bilder' });
       bilder.forEach((u, i) => ds.append(h('div', { class: 'fu-bz', 'data-i': i },
+        h('span', { class: 'fu-grip', title: 'Zum Sortieren ziehen', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>' }),      // 2.48.0: Ziehen (die Pfeile bleiben für die Tastatur)
         grossKnopf(i), h('div', { class: 'fu-bs2' }, h('b', null, i === 0 ? 'Titelbild' : 'Bild ' + (i + 1)),
           h('div', { class: 'fu-bk2' },
             h('button', { class: 'ico', 'data-a': 'hoch', disabled: i === 0, 'aria-label': 'Bild ' + (i + 1) + ' nach vorn schieben', title: 'Nach vorn', html: Ico.svg('up'), onclick: () => aendere(() => Buecher.bildVersch(id, tid, i, -1)) }),
@@ -214,6 +265,7 @@ Object.assign(Buecher, {
             h('button', { class: 'ico', 'data-a': 'weg', 'aria-label': 'Bild ' + (i + 1) + ' entfernen', title: 'Entfernen', html: Ico.svg('trash'), onclick: async () => {
               if (await confirmBox('Bild entfernen?', 'Das Bild wird von diesem Handy gelöscht. Deine Touren bleiben unverändert.', 'Entfernen', { gefahr: true })) await aendere(() => Buecher.bildWeg(id, tid, i));
             } }))))));
+      ds.querySelectorAll('.fu-bz').forEach(r => Buecher.ziehen(r, ds, reihe => aendere(() => Buecher.bildReihe(id, tid, reihe))));
       return ds;
     };
     const aendere = async fn => { try { bilder = await fn(); geaendert = true; } catch (e) { toastFehler('Bild ändern', e, 6000); } zeichne(); };
@@ -232,8 +284,10 @@ Object.assign(Buecher, {
       box.append(h('p', { class: 'muted small' }, 'Der Text gilt erst mit „Speichern“' + (bt ? '; Bilder werden sofort gespeichert.' : '.')), h('label', { class: 'fld' }, bt ? 'Beschreibung' : 'Beschreibung des Buchs', ta), zahl);
       if (bt) {
         box.append(h('h3', { class: 'sub' }, 'Bilder'), bilder.length ? bearbeiteBilder() : h('p', { class: 'muted small', id: 'fu-bs-keinbild' }, 'Noch keine Bilder. Das erste Bild ist das Titelbild der Buchtour.'),
-          h('div', { class: 'row' }, h('button', { class: 'btn sm', id: 'fu-bs-bild', disabled: bilder.length >= FT.BILD_MAX, onclick: async () => { const l = await Buecher.bilderWaehlen(id, tid, bilder.length); if (l) { bilder = l; geaendert = true; } zeichne(); } },
+          h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', id: 'fu-bs-bild', disabled: bilder.length >= FT.BILD_MAX, onclick: async () => { const l = await Buecher.bilderWaehlen(id, tid, bilder.length); if (l) { bilder = l; geaendert = true; } zeichne(); } },
             h('span', { 'aria-hidden': 'true', html: Ico.svg('plus', 16) }), h('span', null, 'Bild hinzufügen …')),
+          bt.tour ? h('button', { class: 'btn sm', id: 'fu-bs-foto', 'aria-haspopup': 'dialog', disabled: bilder.length >= FT.BILD_MAX, onclick: async () => { const l = await Buecher.eigenFotos(b, bt, bilder.length); if (l) { bilder = l; geaendert = true; zeichne(); } } },      // 2.48.0: Eigener Wanderführer – Fotos der Tour
+            h('span', { 'aria-hidden': 'true', html: Ico.svg('plus', 16) }), h('span', null, 'Aus Tourfotos wählen …')) : null,
           h('small', { class: 'muted', id: 'fu-bs-bz' }, bilder.length + ' von ' + FT.BILD_MAX)));
       }
       const wieder = FT.kannWieder(rec) ? h('button', { class: 'btn sm', id: 'fu-bs-wieder', onclick: async () => {

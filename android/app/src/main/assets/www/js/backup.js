@@ -6,6 +6,7 @@
    2.19.0: Statistik-Gruppen („statGruppen“) und Favoriten-Sportarten („favAkt“) stehen in den Einstellungen; ältere App-Versionen übergehen die unbekannten Schlüssel.
    2.47.0: auch die Beschreibungen und Bilder der Buchtouren und der Buchtext (kv „guidetext:…“ und „guideimg:…“; ohne den Zähler „guideimgIdx“). Beim Einspielen füllen sie nur Leeres (ein vorhandener Text und vorhandene Bilder bleiben);
    die Bilder sind klein (≈ 600 px, ≈ 60 KB, höchstens 40 Mio. Zeichen im Gerät), damit die Sicherung nicht unhandlich wird.
+   2.48.0: Eigener Wanderführer – die Auswahl (Feld `auswahl`) und die Verknüpfung (`tour`) stehen in der Bücherliste „guides“; dazu kv „guidefoto:…“ (woher ein Bild stammt, kommt nur zurück, wenn es noch keine gibt).
    Ältere Sicherungen ohne diese Angaben laden unverändert. */
 const Backup = {
   /** Nicht in die Sicherung: Zugangsdaten (auch die Sitzung bei „Meine Touren“, kv „mt“) und Zwischenspeicher. */
@@ -103,7 +104,7 @@ const Backup = {
             if (FuehrerText.zeichen(ok) !== FuehrerText.zeichen(alt)) { await Buecher._seriell(() => Buecher._schreibeBilder(id, ok)); n++; }
           }
         }
-        else if (e.k.startsWith('guidepts:') || e.k.startsWith('guidecover:')) { if ((await DB.get('kv', e.k)) === undefined) { await DB.kvSet(e.k, e.v); n++; } }
+        else if (e.k.startsWith('guidepts:') || e.k.startsWith('guidecover:') || e.k.startsWith('guidefoto:')) { if ((await DB.get('kv', e.k)) === undefined) { await DB.kvSet(e.k, e.v); n++; } }
         else if (Backup.RESTORE_PREFIX.some(p => e.k.startsWith(p))) { await DB.kvSet(e.k, e.v); n++; }
         else if (e.k === 'comments') { await DB.kvSet('comments', FotoKommentarCalc.vereinigeListen(await DB.kvGet('comments', {}), e.v)); n++; }      // 2.41.0: alte Kommentar-Listen aus einer Sicherung: vereinigen, Tours.migrate übernimmt sie in das Feld „note“ der Fotos
         else if (Backup.RESTORE_KEYS.includes(e.k) && (await DB.get('kv', e.k)) === undefined) { await DB.kvSet(e.k, e.v); n++; }

@@ -59,7 +59,8 @@ LAYOUT_JS = """() => {
   if (document.documentElement.scrollWidth > innerWidth + 1) out.push('Querrollen: Seite ' + document.documentElement.scrollWidth + ' px');
   const head = document.querySelector('#view > header.top:not(.over)'), tabs = document.querySelector('#tabs:not(.hide)');
   const over = document.querySelector('#view > header.top.over');      // schwebende Knöpfe der Tourseite: was darunter liegt, wird nach dem Rollen geprüft
-  const top = head ? head.getBoundingClientRect().bottom : over ? 64 : 0, bottom = tabs ? tabs.getBoundingClientRect().top - 32 : innerHeight;
+  const sh = document.querySelector('.sheet-back.on .sheet-h'), top = Math.max(head ? head.getBoundingClientRect().bottom : over ? 64 : 0, sh ? sh.getBoundingClientRect().bottom : 0), bottom0 = tabs ? tabs.getBoundingClientRect().top - 32 : innerHeight;
+  const stick = document.querySelector('.sheet-back.on .fu-nbar'), bottom = stick ? Math.min(bottom0, stick.getBoundingClientRect().top) : bottom0;      // 2.48.0: Kopf und angeheftete Knopfleiste eines Blatts verdecken, was dahinter rollt (wird nach dem Rollen geprüft)
   document.querySelectorAll('#view button, #view a[href], #view select, #view input, #view textarea, #view summary, #tabs a, .sheet button, .sheet a[href], .sheet select, .sheet input').forEach(el0 => {
     if (el0.closest('.leaflet-control-attribution, .leaflet-popup, .leaflet-marker-pane, .leaflet-overlay-pane')) return;
     const el = (el0.type === 'checkbox' || el0.type === 'radio') && el0.closest('label') ? el0.closest('label') : el0;      // beim Schalter zählt die ganze Zeile
@@ -8034,7 +8035,7 @@ def fuehrer_beschr_2470(pg):
         p.fill("#fu-bs-text", TEXT + "\nNachtrag"); p.locator("#fu-bs-bilder .fu-bz").nth(2).locator("[data-a=weg]").click(); p.wait_for_selector(".sheet[aria-label='Bild entfernen?']"); assert p.locator(".sheet .btn.pri.danger").inner_text() == "Entfernen"
         p.click(".sheet[aria-label='Bild entfernen?'] .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet[aria-label='Bild entfernen?']", state="detached"); assert len(kv("guideimg:gb000001")["t0"]) == 3, "Abbrechen entfernt nichts"
         p.locator("#fu-bs-bilder .fu-bz").nth(2).locator("[data-a=weg]").click(); p.wait_for_selector(".sheet[aria-label='Bild entfernen?']"); p.click(".sheet .btn.pri.danger"); p.wait_for_function("() => document.querySelectorAll('#fu-bs-bilder .fu-bz').length === 2")
-        assert p.input_value("#fu-bs-text").endswith("Nachtrag") and len(kv("guideimg:gb000001")["t0"]) == 2, "Entfernen gilt sofort, der ungespeicherte Text bleibt im Feld"
+        assert p.input_value("#fu-bs-text").endswith("Nachtrag") and len(kv("guideimg:gb000001")["t0"]) == 2, ("Entfernen gilt sofort, der ungespeicherte Text bleibt im Feld", p.input_value("#fu-bs-text")[-30:], len(kv("guideimg:gb000001")["t0"]))
         bad += layout("Bilder bearbeiten"); p.click("#fu-bs-abbr"); p.wait_for_selector("#fu-bs-edit")
         assert p.locator("#fu-bs-text").count() == 0 and "Nachtrag" not in p.inner_text("#fu-bs"), "Abbrechen verwirft den ungespeicherten Text"
         assert p.locator("#fu-bs-bilder .fu-th").count() == 2 and p.locator("#fu-bs-bilder .fu-th").first.evaluate("e => getComputedStyle(e).gridColumnStart") in ("1", "auto") and p.locator("#fu-bs-bilder .fu-th").first.evaluate("e => e.getBoundingClientRect().width") > p.locator("#fu-bs-bilder .fu-th").nth(1).evaluate("e => e.getBoundingClientRect().width"), "erstes Bild = Titelbild, groß"
@@ -8213,6 +8214,192 @@ def fuehrer_beschr_2470(pg):
     finally:
         ctx.close()
     assert not fehler, "\n".join(fehler)
+    return bad
+
+
+def fuehrer_eigen_2480(pg):
+    """2.48.0: Eigener Wanderführer (eigener Browser-Kontext, eigene Daten, keine festen Wartezeiten, Netz abgefangen).
+    Anlegen (Region, Sportart, Mindestbewertung, Vorschlag nach Bewertung/Datum, Abwählen, Name, Ordner), Ergebnis = normales Buch (Beschreibung aus Eckdaten und Notiz, Bilder aus Tourfotos, Auswahlzeile),
+    Neue Touren hinzufügen (nichts gelöscht, Abgewähltes nicht noch einmal), Aus Tourfotos wählen (schon dabei), Bilder ziehen (Pfeile bleiben), Export/Import mit Meine Touren 3.102.0 (echte Datei, nur Bücher ohne Auswahl),
+    Sicherung. Hell und dunkel, 360–430 px, 130 %. Gibt Layoutfehler zurück."""
+    import json as _json, io as _io
+    from PIL import Image as _Im
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    cors = {"access-control-allow-origin": "*"}
+    def _jpg(k):      # je Foto eine andere Farbe, damit die Bilder unterscheidbar sind (Reihenfolge prüfen)
+        _b = _io.BytesIO(); _Im.new("RGB", (900, 600), (30 + 30 * k, 120, 220 - 25 * k)).save(_b, "JPEG"); return _b.getvalue()
+    jpgs = [_jpg(k) for k in range(8)]; jpg_von = lambda r: jpgs[int(re.search(r"egf(\d)", r.request.url).group(1))]
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
+    p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="{}", content_type="application/json", headers=cors))
+    p.route("**/photo/egf*", lambda r: r.fulfill(status=200, body=jpg_von(r), content_type="image/jpeg", headers=cors))
+    p.route("**/thumb/egf*", lambda r: r.fulfill(status=200, body=jpg_von(r), content_type="image/jpeg", headers=cors))
+    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); sync_fertig()
+    def layout(label, widths=((360, 100), (390, 100), (430, 100), (360, 130))):
+        out = []
+        for w, fs in widths:
+            p.set_viewport_size({"width": w, "height": 800})
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            ruhig()
+            sheet_auf = p.evaluate("!!document.querySelector('.sheet-back.on')")
+            if sheet_auf and p.evaluate("(() => { const s = document.querySelector('.sheet-back.on .sheet'); return !!s && s.scrollWidth > s.clientWidth + 1 })()"): out.append(f"{label} {w} px, {fs} %: Blatt rollt quer")
+            ziel = ".sheet-b" if sheet_auf else "#view"; hoehe = p.evaluate("z => (document.querySelector(z) || document.body).scrollHeight", ziel); schritte = min(14, -(-hoehe // 400))
+            for k in range(max(1, schritte)):
+                p.evaluate("([z, k]) => { const e = document.querySelector(z); if (e) e.scrollTop = k * 400 }", [ziel, k]); ruhig()
+                out += [f"{label} {w} px, {fs} %: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); ruhig()
+        return sorted(set(out))
+    def dunkel(label, **kw):
+        p.emulate_media(color_scheme="dark"); ruhig(); r = layout(label + " (dunkel)", widths=((360, 100), (390, 130))); p.emulate_media(color_scheme="light"); ruhig(); return r
+    def kv(k): return p.evaluate("k => DB.kvGet(k, null)", k)
+    def kv_bis(k, bed):
+        """Wartet auf die Bedingung (JS-Funktion des gespeicherten Werts) – ohne feste Zeit, nur Abfragen im Takt der Seite."""
+        assert p.evaluate("async ([k, f]) => { const fn = eval(f); for (let i = 0; i < 400; i++) { if (fn(await DB.kvGet(k, null))) return true; await new Promise(r => requestAnimationFrame(r)); } return false; }", [k, bed]), "Speicher erreicht den Zustand nicht: " + k + " " + bed
+    def buch(name): return p.evaluate("n => Buecher.liste().then(l => l.find(b => b.name === n) || null)", name)
+    def oeffne(bid):
+        if p.locator(f".fu-book[data-id='{bid}'] .fu-body").count() == 0: p.click(f".fu-book[data-id='{bid}'] .fu-head"); p.wait_for_selector(f".fu-book[data-id='{bid}'] .fu-body")
+    NAME = "Beste Wandern – Gran Canaria"
+    def shot(n):      # nur zum Ansehen: TD_SHOTS=<Ordner>
+        if os.environ.get("TD_SHOTS"): ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], n + ".png"))
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+        # Touren: fünf auf Gran Canaria (Wandern 5★ mit Notiz und 7 Fotos, Wandern 4★, Wandern 3★, Rad 5★), eine auf Mallorca (Wandern 5★)
+        p.evaluate("""async () => {
+          const mk = async (name, sport, lat, lon, ago, stars, note) => {
+            const base = Math.floor(Date.now() / 86400000) * 86400000 + 8 * 3600000 - ago * 86400000;
+            const pts = Array.from({ length: 40 }, (_, i) => ({ lat: lat + i * 0.0009, lon: lon + i * 0.0011, ele: 300 + i * 9, t: base + i * 60000 }));
+            const id = (await Tours.add({ name, sport, pts, src: 'file', force: true })).tour.id, t = await DB.get('tours', id);
+            if (stars) { t.stars = stars; t.starsMan = 1; } if (note) t.note = note; await DB.put('tours', t); return id; };
+          const a = await mk('Gipfelrunde A', 'hike', 28.00, -15.60, 30, 5, 'Schöner Weg am Grat.');
+          await mk('Barranco B', 'hike', 28.05, -15.55, 20, 4, '');
+          await mk('Dritte C', 'hike', 28.10, -15.50, 10, 3, '');
+          await mk('Radrunde D', 'racebike', 28.02, -15.62, 8, 5, '');
+          await mk('Mallorca E', 'hike', 39.70, 2.80, 6, 5, '');
+          for (let k = 0; k < 7; k++) await DB.put('photos', { id: 'egf' + k + 'aaaaaaa', name: 'f' + k + '.jpg', ts: 1700000000000 + k * 1000, w: 900, h: 600, src: 'galerie', tour: a, pos: 'track', lat: 28.0, lon: -15.6 });
+          Tours.invalidate(); }""")
+        assert p.evaluate("Tours.list().then(l => l.filter(t => /Gipfelrunde|Barranco|Dritte/.test(t.name)).every(t => Reisen.regionOf(t, {}) === 'Gran Canaria'))"), "die Testtouren liegen auf Gran Canaria"
+        # 1. Abschnitt „Eigener Wanderführer“ auf der leeren Seite; Blatt öffnet; Vorgaben
+        geh("#/fuehrer", "#fu-eigen"); assert "Eigenen Wanderführer anlegen" in p.inner_text("#fu-eigen") and p.locator("#fu-eigen").evaluate("e => e.classList.contains('pri')") is False, "Knopf nicht gelb (der gelbe bleibt „Buch anlegen“)"
+        bad += layout("Eigener Wanderführer, Seite")
+        p.click("#fu-eigen"); p.wait_for_selector("#fue-rg"); p.wait_for_function("() => document.querySelectorAll('#fue-list label').length > 0 || document.querySelector('#fue-none')")
+        assert p.input_value("#fue-min") == "4" and p.eval_on_selector("#fue-min", "e => e.selectedOptions[0].textContent") == "ab 4 Sternen", "Vorgabe: ab 4 Sternen"
+        regs = p.eval_on_selector_all("#fue-rg option", "l => l.map(o => o.textContent)"); assert regs[0] == "Alle Regionen" and "Gran Canaria (4)" in regs and "Mallorca (1)" in regs, regs
+        p.select_option("#fue-rg", "Gran Canaria"); p.click("#fue-sp [data-sport=hike]")
+        p.wait_for_function("() => [...document.querySelectorAll('#fue-list label')].length === 2")
+        namen = p.eval_on_selector_all("#fue-list label b", "l => l.map(e => e.textContent)"); assert namen == ["Gipfelrunde A", "Barranco B"], ("Bewertung zuerst, 3 Sterne/Rad/Mallorca draußen", namen)
+        z0 = p.inner_text("#fue-list label >> nth=0"); assert "★★★★★" in z0 and "mit Notiz" in z0 and "7 Fotos" in z0 and "km" in z0 and "↑" in z0, z0
+        assert p.input_value("#fue-nm") == NAME and "2 von 2" in p.inner_text("#fue-cnt") and p.is_enabled("#fue-go"), (p.input_value("#fue-nm"), p.inner_text("#fue-cnt"))
+        p.select_option("#fue-min", "3"); p.wait_for_function("() => document.querySelectorAll('#fue-list label').length === 3"); assert p.eval_on_selector_all("#fue-list label b", "l => l.map(e => e.textContent)") == ["Gipfelrunde A", "Barranco B", "Dritte C"]
+        p.select_option("#fue-min", "4"); p.wait_for_function("() => document.querySelectorAll('#fue-list label').length === 2")
+        p.select_option("#fue-min", "5"); p.wait_for_function("() => document.querySelectorAll('#fue-list label').length === 1"); p.select_option("#fue-min", "4"); p.wait_for_function("() => document.querySelectorAll('#fue-list label').length === 2")
+        shot("anlegen"); p.emulate_media(color_scheme="dark"); shot("anlegen-dunkel"); p.emulate_media(color_scheme="light"); bad += layout("Eigenen Wanderführer anlegen"); bad += dunkel("Eigenen Wanderführer anlegen")
+        # Abwählen und Keine/Alle; Name doppelt
+        p.click("#fue-keine"); p.wait_for_function("() => document.querySelector('#fue-go').disabled"); p.click("#fue-alle"); p.wait_for_function("() => !document.querySelector('#fue-go').disabled")
+        p.uncheck("#fue-list label:has-text('Barranco B') input"); p.wait_for_function("() => /1 von 2/.test(document.querySelector('#fue-cnt').textContent)")
+        # „Weitere Tour hinzufügen …“ (Suche über alle eigenen Touren)
+        p.click("#fue-plus"); p.wait_for_selector("#fue-wq"); p.fill("#fue-wq", "dritte"); p.wait_for_function("() => document.querySelectorAll('#fue-wl label').length === 1")
+        bad += layout("Weitere Tour hinzufügen"); p.click("#fue-wabbr"); p.wait_for_selector("#fue-wq", state="detached")
+        # Anlegen
+        leise(); p.click("#fue-go"); toast_text(p, "Wanderführer „Beste Wandern – Gran Canaria“ angelegt · 1 Buchtour · 6 Bilder", 60000); p.wait_for_selector("#fue-rg", state="detached")
+        b = buch(NAME); assert b and len(b["touren"]) == 1 and b["touren"][0]["title"] == "Gipfelrunde A" and b["touren"][0]["tour"] and b["touren"][0]["km"] > 0, b
+        au = b["auswahl"]; assert au["region"] == "g:gran-canaria" and au["regionName"] == "Gran Canaria" and au["sports"] == ["hike"] and au["min"] == 4 and len(au["gesehen"]) == 2, au
+        bid, bt = b["id"], b["touren"][0]["id"]
+        # Beschreibung: Eckdaten und Notiz, „aus Import“-Stand, nicht „von dir geändert“; 6 Bilder aus Tourfotos
+        tx = kv("guidetext:" + bid)["t"][bt]; assert tx["e"] == 0 and tx["o"] == tx["t"] and tx["t"].startswith("Strecke: ") and "Aufstieg: " in tx["t"] and "Bewertung: 5 von 5 Sternen" in tx["t"] and tx["t"].endswith("\n\nSchöner Weg am Grat."), tx
+        im = kv("guideimg:" + bid)[bt]; assert len(im) == 6 and all(u.startswith("data:image/jpeg;base64,") for u in im), len(im)
+        fid = kv("guidefoto:" + bid)[bt]; assert len(fid) == 6 and all(f.startswith("egf") for f in fid) and len(set(fid)) == 6, fid
+        assert len(kv("guidepts:" + bid)) == 1, "Strecke gespeichert"
+        # Buchzeile: Auswahl und „Neue Touren hinzufügen …“
+        p.wait_for_selector(f".fu-book[data-id='{bid}']"); oeffne(bid)
+        assert p.inner_text(f".fu-book[data-id='{bid}'] .fu-auswahl").strip() == "Auswahl: Gran Canaria · " + p.evaluate("Sports.label('hike')") + " · ab 4 Sternen", p.inner_text(f".fu-book[data-id='{bid}'] .fu-auswahl")
+        assert p.locator(f".fu-book[data-id='{bid}'] [data-a=neu]").inner_text().strip() == "Neue Touren hinzufügen …"
+        shot("buch"); bad += layout("Buch mit Auswahl")
+        # 2. Neue Touren hinzufügen: eine neue passende Tour; die abgewählte „Barranco B“ kommt nicht wieder; Nichts wird gelöscht
+        p.evaluate("""async () => { const base = Math.floor(Date.now() / 86400000) * 86400000 + 8 * 3600000 - 2 * 86400000;
+          const pts = Array.from({ length: 40 }, (_, i) => ({ lat: 28.07 + i * 0.0009, lon: -15.57 + i * 0.0011, ele: 300, t: base + i * 60000 }));
+          const id = (await Tours.add({ name: 'Neu F', sport: 'hike', pts, src: 'file', force: true })).tour.id, t = await DB.get('tours', id); t.stars = 5; t.starsMan = 1; await DB.put('tours', t); Tours.invalidate(); }""")
+        vorher = kv("guideimg:" + bid)
+        p.click(f".fu-book[data-id='{bid}'] [data-a=neu]"); p.wait_for_selector("#fue-nl label")
+        assert p.eval_on_selector_all("#fue-nl label b", "l => l.map(e => e.textContent)") == ["Neu F"], "nur die neue Tour, Abgewähltes nicht noch einmal"
+        bad += layout("Neue Touren hinzufügen"); bad += dunkel("Neue Touren hinzufügen")
+        leise(); p.click("#fue-nok"); toast_text(p, "1 Buchtour", 60000); p.wait_for_selector("#fue-nl", state="detached")
+        b = buch(NAME); assert [t["title"] for t in b["touren"]] == ["Gipfelrunde A", "Neu F"] and b["touren"][0]["id"] == bt, "alte Buchtour bleibt, neue kommt dazu"
+        assert kv("guideimg:" + bid)[bt] == vorher[bt] and kv("guidetext:" + bid)["t"][bt] == tx, "nichts überschrieben"
+        p.click(f".fu-book[data-id='{bid}'] [data-a=neu]"); p.wait_for_selector("#fue-neu-keine"); assert "Keine neuen Touren" in p.inner_text("#fue-neu-keine"); p.click("#fue-neu-x"); p.wait_for_selector("#fue-neu", state="detached")
+        # 3. Aus Tourfotos wählen: ein Bild entfernen, dann das siebte Foto dazu; „schon dabei“ markiert
+        oeffne(bid); p.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{bt}']) [data-a=beschr]").click(); p.wait_for_selector("#fu-bs"); p.click("#fu-bs-edit"); p.wait_for_selector("#fu-bs-text")
+        assert p.locator("#fu-bs-bilder .fu-bz").count() == 6 and p.is_disabled("#fu-bs-foto"), "bei 6 Bildern ist „Aus Tourfotos wählen …“ aus"
+        assert p.inner_text("#fu-bs-foto").strip() == "Aus Tourfotos wählen …"
+        p.locator("#fu-bs-bilder .fu-bz").last.locator("[data-a=weg]").click(); p.click(".sheet .btn.pri.danger"); p.wait_for_function("() => document.querySelectorAll('#fu-bs-bilder .fu-bz').length === 5")
+        assert len(kv("guidefoto:" + bid)[bt]) == 5, "Herkunft bleibt parallel zu den Bildern"
+        p.click("#fu-bs-foto"); p.wait_for_selector("#fue-pg"); assert p.locator("#fue-pg .fu-pf").count() == 7 and p.locator("#fue-pg .fu-pf[data-schon]").count() == 5 and p.locator("#fue-pg .fu-pf:not([data-schon])").count() == 2, "7 Fotos, 5 schon dabei"
+        assert "schon dabei" in p.inner_text("#fue-pg") and "1 Bild" not in p.inner_text("#fue-fi") and "0 von 1" in p.inner_text("#fue-fi"), p.inner_text("#fue-fi")
+        shot("fotos"); p.emulate_media(color_scheme="dark"); shot("fotos-dunkel"); p.emulate_media(color_scheme="light"); bad += layout("Fotos der Tour wählen"); bad += dunkel("Fotos der Tour wählen")
+        frei = p.locator("#fue-pg .fu-pf:not([data-schon])"); frei.first.click(); p.wait_for_function("() => /1 von 1/.test(document.querySelector('#fue-fi').textContent)")
+        assert frei.nth(1).is_disabled(), "mehr als 6 Bilder gehen nicht"
+        leise(); p.click("#fue-fok"); toast_text(p, "^Bild gespeichert$", 30000); p.wait_for_selector("#fue-pg", state="detached")
+        p.wait_for_function("() => document.querySelectorAll('#fu-bs-bilder .fu-bz').length === 6"); assert len(kv("guideimg:" + bid)[bt]) == 6 and len(set(kv("guidefoto:" + bid)[bt])) == 6
+        # 4. Bilder ziehen (Griff), Pfeile bleiben
+        assert p.locator("#fu-bs-bilder .fu-bz .fu-grip").count() == 6 and p.locator("#fu-bs-bilder .fu-bz [data-a=hoch]").count() == 6, "Griff und Pfeile"
+        r0 = kv("guideimg:" + bid)[bt]; f0 = kv("guidefoto:" + bid)[bt]
+        g = p.locator("#fu-bs-bilder .fu-bz").nth(0).locator(".fu-grip").bounding_box(); ziel = p.locator("#fu-bs-bilder .fu-bz").nth(2).bounding_box()
+        p.mouse.move(g["x"] + g["width"] / 2, g["y"] + g["height"] / 2); p.mouse.down()
+        for k in range(1, 9): p.mouse.move(g["x"] + g["width"] / 2, g["y"] + g["height"] / 2 + (ziel["y"] + ziel["height"] - g["y"]) * k / 8)
+        p.wait_for_function("() => !!document.querySelector('#fu-bs-bilder .fu-bz.ziehen')"); p.mouse.up()
+        kv_bis("guidefoto:" + bid, "o => o && o['" + bt + "'][0] !== '" + f0[0] + "'")      # Herkunft wird nach den Bildern geschrieben: darauf warten
+        r1 = kv("guideimg:" + bid)[bt]; f1 = kv("guidefoto:" + bid)[bt]; assert sorted(r1) == sorted(r0) and r1 != r0 and r1[0] == r0[1], "Ziehen ändert die Reihenfolge"
+        assert [f1[r1.index(u)] for u in r0] == f0, ("Herkunft wandert mit den Bildern", f0, f1, [r0.index(u) for u in r1])
+        p.locator("#fu-bs-bilder .fu-bz").nth(1).locator("[data-a=hoch]").click(); kv_bis("guidefoto:" + bid, "o => o && o['" + bt + "'][0] === '" + f1[1] + "'"); assert kv("guideimg:" + bid)[bt][0] == r1[1], "Pfeil funktioniert weiter"
+        shot("bilder"); p.emulate_media(color_scheme="dark"); shot("bilder-dunkel"); p.emulate_media(color_scheme="light"); bad += layout("Bilder ziehen"); zu(p)
+        # 5. Export mit Auswahl
+        geh("#/fuehrer", "#fu-export"); p.click("#fu-export"); p.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
+        ex = _json.loads(p.evaluate("window.__saved.text")); eb = [x for x in ex["buecher"] if x["name"] == NAME][0]
+        assert eb["auswahl"]["region"] == "g:gran-canaria" and eb["auswahl"]["regionName"] == "Gran Canaria" and eb["auswahl"]["sports"] == ["hike"] and eb["auswahl"]["minSterne"] == 4 and len(eb["auswahl"]["erstellt"]) == 10 and "gesehen" not in eb["auswahl"], eb["auswahl"]
+        assert eb["touren"][0]["beschreibung"].endswith("Schöner Weg am Grat.") and ex["version"] == 1, "Beschreibung im Export"
+        open(os.environ.get("TD_EXPORT_OUT_2480", "/tmp/td-eigen-2480-export.json"), "w", encoding="utf-8").write(p.evaluate("window.__saved.text"))
+        # 6. Import einer ECHTEN Datei aus Meine Touren 3.102.0: Auswahl für neue Bücher; vorhandene Auswahl bleibt
+        fix = open(os.path.join(os.path.dirname(__file__), "data", "mt-3.102.0-wanderfuehrer.json"), encoding="utf-8").read(); mt = _json.loads(fix)
+        def importiere(text):
+            p.evaluate("t => { window.__pick = [{ name: 'mt.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }", text)
+            leise(); p.click("#fu-import"); p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum")
+        geh("#/fuehrer", "#fu-import"); importiere(fix)
+        sm = p.inner_text("#fu-im-sum"); assert "3 neue Bücher" in sm and "3 Auswahlen (Eigener Wanderführer)" in sm, sm
+        bad += layout("Import mit Auswahl")
+        leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert", 60000); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 4")
+        pf = buch("Beste Wandern – Pfälzerwald"); assert pf["auswahl"]["region"] == "g:pfaelzerwald" and pf["auswahl"]["sports"] == ["hike"] and pf["auswahl"]["min"] == 4 and pf["auswahl"]["gesehen"] == [], pf["auswahl"]
+        assert buch("Beste Wandern – Deutschland")["auswahl"]["region"] == "c|Deutschland" and buch("Beste Wandern – Tirol")["auswahl"]["region"] == "s|Österreich|Tirol" and buch("Beste Wandern – Tirol")["auswahl"]["min"] == 5
+        assert buch(NAME)["auswahl"]["region"] == "g:gran-canaria", "eigene Auswahl bleibt"
+        # zweiter Import derselben Datei ändert nichts an den Auswahlen
+        p.evaluate("""async () => { await Buecher.aendere(l => { l.find(b => /Tirol/.test(b.name)).auswahl.min = 2; return l; }); }""")
+        geh("#/fuehrer", "#fu-import"); importiere(fix); assert "Auswahl" not in p.inner_text("#fu-im-sum"), p.inner_text("#fu-im-sum"); zu(p)
+        assert buch("Beste Wandern – Tirol")["auswahl"]["min"] == 2, "vorhandene Auswahl wird nie überschrieben"
+        # Gebiet, das nur Meine Touren kennt: „Neue Touren hinzufügen …“ sagt es ehrlich; Land ohne passende Touren: keine neuen
+        geh("#/fuehrer", ".fu-book"); oeffne(pf["id"]); p.click(f".fu-book[data-id='{pf['id']}'] [data-a=neu]"); p.wait_for_selector("#fue-neu-nopr"); assert "Pfälzerwald" in p.inner_text("#fue-neu-nopr"), p.inner_text("#fue-neu-nopr")
+        bad += layout("Neue Touren, Gebiet unbekannt"); p.click("#fue-neu-x"); p.wait_for_selector("#fue-neu", state="detached")
+        de = buch("Beste Wandern – Deutschland"); oeffne(de["id"]); p.click(f".fu-book[data-id='{de['id']}'] [data-a=neu]"); p.wait_for_selector("#fue-neu-keine"); p.click("#fue-neu-x"); p.wait_for_selector("#fue-neu", state="detached")
+        # 7. Ungültige Auswahl in einer Datei: das Buch kommt trotzdem, ohne Auswahl
+        bad_d = {"format": "tourentagebuch-wanderfuehrer", "version": 1, "buecher": [{"name": "Ungültig", "auswahl": {"region": "<b>", "sports": ["hike"], "minSterne": 4}, "touren": [{"title": "T", "km": 1.0, "pts": mt["buecher"][0]["touren"][0]["pts"]}]}]}
+        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(bad_d)); p.wait_for_selector("#fu-im-ok:not([disabled])"); leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert", 60000); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 5")
+        assert buch("Ungültig") is not None and not buch("Ungültig").get("auswahl"), "ungültige Auswahl ignoriert, Buch da"
+        # 8. Sicherung: Auswahl (guides) und Herkunft der Bilder (guidefoto:) sind in der Sicherung
+        sich = p.evaluate("""async () => { const d = await Backup.collect(), k = Object.fromEntries(d.kv.map(e => [e.k, e.v])); return { foto: Object.keys(k).filter(x => x.startsWith('guidefoto:')), auswahl: JSON.stringify(k.guides).includes('g:gran-canaria') }; }""")
+        assert sich["foto"] and sich["auswahl"], ("Sicherung enthält guidefoto: und die Auswahl", sich)
+        p.evaluate("""async id => { const d = await Backup.collect(); await DB.del('kv', 'guidefoto:' + id); await Backup.restoreKv(d.kv); }""", bid)
+        assert kv("guidefoto:" + bid) and len(kv("guidefoto:" + bid)[bt]) == 6, "Wiederherstellen bringt guidefoto: zurück"
+        # 9. Löschen eines Buchs nimmt guidefoto: mit
+        p.evaluate("async id => { await Buecher.entferne(id); }", bid); assert kv("guidefoto:" + bid) is None and kv("guideimg:" + bid) is None, "Löschen räumt auf"
+        assert not fehler, fehler
+    finally:
+        ctx.close()
     return bad
 
 
@@ -8944,6 +9131,7 @@ def main():
         bad += warum_2441(pg)      # 2.44.1: Diagnosezeile zu „Mehrfach gelaufen“
         bad += fuehrer_ordner_2460(pg)      # 2.46.0: Wanderführer-Seite mit Ordnern wie in Meine Touren (Austausch mit Meine Touren)
         bad += fuehrer_beschr_2470(pg)      # 2.47.0: Beschreibung und Bilder der Buchtouren, Austausch mit Meine Touren 3.101.0
+        bad += fuehrer_eigen_2480(pg)      # 2.48.0: Eigener Wanderführer (Auswahl, Beschreibung aus Eckdaten, Tourfotos, Ziehen, Austausch mit Meine Touren 3.102.0)
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)
         bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)

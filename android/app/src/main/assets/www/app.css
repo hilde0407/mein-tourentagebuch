@@ -898,3 +898,20 @@ button.li.auf::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 2p
 .gp-neu{display:flex;width:100%;margin:2px 0 10px}
 .st-zeit{flex-wrap:wrap}.st-zeit select{flex:1 1 9rem;min-width:0}.st-jahrbtn{flex:none}
 .st-sec{margin-top:18px;scroll-margin-top:8px}.st-sec:empty{display:none}
+
+/* 2.48.0: Eigener Wanderführer – Bilder per Ziehen sortieren, Fotos der Tour wählen, Auswahl am Buch */
+.fu-bz{grid-template-columns:48px 80px minmax(0,1fr);gap:8px}.fu-bz .fu-th{width:80px;height:60px}
+.fu-grip{display:grid;place-items:center;width:48px;min-height:72px;color:var(--muted);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.fu-bz.ziehen{background:var(--soft);box-shadow:0 2px 8px rgba(0,0,0,.25);position:relative;z-index:2}.fu-bz.ziehen .fu-grip{cursor:grabbing}
+.fu-auswahl{margin:2px 0 8px;overflow-wrap:anywhere}
+#fue .fu-nlist{margin:4px 0}.fu-none{margin:12px 0}
+#fue-sp{margin-top:6px}#fue-sp .chip{min-height:48px}
+.fu-pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:8px 0}
+.fu-pf{position:relative;display:block;padding:0;border:2px solid transparent;border-radius:var(--r-s);overflow:hidden;background:var(--soft);cursor:pointer;line-height:0;min-height:var(--tipp);color:var(--ink)}
+.fu-pf img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.fu-pf[disabled]{cursor:default}.fu-pf[disabled]:not([data-schon]){opacity:.45}.fu-pf[data-schon] img{opacity:.55}
+.fu-pf small{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.72);color:#fff;font-size:.75rem;line-height:1.3;padding:2px 4px;text-align:center}
+.fu-pk{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:var(--card);border:2px solid var(--edge);display:grid;place-items:center;font-size:.875rem;line-height:1}
+.fu-pf.on{border-color:var(--acc)}.fu-pf.on .fu-pk{background:var(--acc);border-color:var(--acc);color:var(--card)}.fu-pf.on .fu-pk::before{content:"\2713"}
+.fu-pf[data-schon] .fu-pk,.fu-pf[disabled]:not([data-schon]) .fu-pk{display:none}
+.fu-pf:focus-visible{outline:3px solid var(--ink);outline-offset:2px}

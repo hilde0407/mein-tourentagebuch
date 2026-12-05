@@ -3092,4 +3092,68 @@ global.__st = (async () => {
       ok(rt.wert.t.t5.t === 'wandert' && rt.wert.t.t2.t === 'bleibt' && rt.wert.b.t === 'Buchtext Quelle' && rt.geaendert, 'Texte wandern mit, Vorhandenes bleibt, Buchtext nur wenn das Ziel keinen hat');
       const rb = FT.uebertrageBilder({ t2: [bild(10)] }, { t0: [bild(20)], t1: [bild(30)] }, ab2); ok(rb.wert.t5.length === 1 && rb.wert.t2.length === 1 && rb.wert.t2[0] === bild(10), 'Bilder wandern mit, vorhandene bleiben'); }
   }
+  // 2.48.0: Eigener Wanderführer (calc-fuehrer-eigen.js): Region/Sportart/Bewertung, Vorschlag, Neue Touren, Beschreibung, Bilder, Austausch mit Meine Touren 3.102.0 (echte Datei als Vorlage)
+  { const FE = require(W + 'calc-fuehrer-eigen.js'), FD = require(W + 'calc-fuehrer-datei.js'), FuL = require(W + 'calc-fuehrer.js'), fs = require('fs');
+    // Region: Werte wie in Meine Touren
+    ok(FE.regionWert('Mallorca') === 'g:mallorca' && FE.regionWert('La Réunion') === 'g:reunion' && FE.regionWert('Bayern') === 's|Deutschland|Bayern' && FE.regionWert('Tirol') === 's|Österreich|Tirol' && FE.regionWert('Frankreich') === 'c|Frankreich' && FE.regionWert('') === '', 'Region: Insel g:, Bundesland s|, Land c|');
+    ok(Object.keys(FE.INSELN).length === 16 && FE.regionName('g:teneriffa', '') === 'Teneriffa' && FE.regionName('g:pfaelzerwald', 'Pfälzerwald') === 'Pfälzerwald' && FE.regionName('s|Österreich|Tirol', '') === 'Tirol' && FE.regionName('c|Spanien', '') === 'Spanien', 'Region: Anzeigename');
+    ok(FE.regionPasst('c|Spanien', 'Mallorca') && FE.regionPasst('c|Deutschland', 'Bayern') && FE.regionPasst('c|Deutschland', 'Deutschland') && !FE.regionPasst('c|Deutschland', 'Tirol') && FE.regionPasst('s|Deutschland|Bayern', 'Bayern') && !FE.regionPasst('s|Deutschland|Bayern', 'Hessen') && FE.regionPasst('g:mallorca', 'Mallorca') && !FE.regionPasst('g:mallorca', 'Menorca') && FE.regionPasst('', 'irgendwo') && !FE.regionPasst('g:pfaelzerwald', 'Rheinland-Pfalz') && !FE.regionPasst('c|Spanien', ''), 'Region: passt (Land umfasst Inseln und Bundesländer, fremdes Gebiet nie)');
+    ok(FE.pruefbar('') && FE.pruefbar('g:mallorca') && FE.pruefbar('c|X') && !FE.pruefbar('g:pfaelzerwald'), 'Region: prüfbar nur bekannte Werte');
+    // Auswahl lesen/schreiben
+    ok(FE.minText(5) === '5 Sterne' && FE.minText(4) === 'ab 4 Sternen' && FE.minText(1) === 'ab 1 Stern' && FE.minOk('x') === 4 && FE.minOk(9) === 5 && FE.minOk(0) === 1, 'Mindestbewertung: Text und Grenzen');
+    const al = FE.auswahlLesen({ region: 'g:pfaelzerwald', regionName: 'Pfälzerwald', sports: ['hike', 'a b', 3, 'hike'], minSterne: 4, erstellt: '2026-01-02' });
+    ok(al && al.region === 'g:pfaelzerwald' && al.regionName === 'Pfälzerwald' && al.sports.join() === 'hike' && al.min === 4, 'Auswahl lesen: gültige Teile, doppelte und ungültige Sportarten weg');
+    ok(FE.auswahlLesen({ region: '<b>', sports: ['hike'], minSterne: 4 }) === null && FE.auswahlLesen('kaputt') === null && FE.auswahlLesen(null) === null && FE.auswahlLesen([1]) === null && FE.auswahlLesen({ region: 'g:x', sports: ['a b', 3], minSterne: 99 }).min === 4 && FE.auswahlLesen({ region: 'g:x', sports: ['a b', 3], minSterne: 99 }).sports.length === 0 && FE.auswahlLesen({ region: 'c|' + 'x'.repeat(100) }) === null, 'Auswahl lesen: Ungültiges ergibt null bzw. Vorgaben (wie Meine Touren)');
+    { const a = FE.neueAuswahl({ region: 'g:mallorca', sports: ['hike'], min: 5 }, Date.UTC(2026, 0, 5, 12), ['a', 'b']), ex = FE.auswahlExport(a);
+      ok(a.regionName === 'Mallorca' && a.min === 5 && a.gesehen.join() === 'a,b' && ex.region === 'g:mallorca' && ex.minSterne === 5 && /^2026-01-0[56]$/.test(ex.erstellt) && !('gesehen' in ex) && !('ts' in ex), 'Auswahl: neu, Export ohne gesehen/ts mit Tag');
+      ok(FE.auswahlExport(null) === null && FE.auswahlExport({ region: '<x>', sports: [], min: 3 }).region === '', 'Auswahl: Export ohne Auswahl null, ungültige Region fällt auf alle'); }
+    // Vorschlag
+    const ctx = { sterne: t => t.s, regionVon: t => t.reg, anzeige: s => (s === 'hiking' ? 'hike' : s), fotos: { a: 3 } };
+    const T0 = 1700000000000, tr = [
+      { id: 'a', name: 'Fünf alt', sport: 'hike', start: T0, dist: 9000, up: 300, dur: 7200, s: 5, reg: 'Mallorca', note: 'N' }, { id: 'b', name: 'Fünf neu', sport: 'hike', start: T0 + 5000, dist: 9000, up: 300, dur: 7200, s: 5, reg: 'Mallorca' },
+      { id: 'c', name: 'Vier', sport: 'hiking', start: T0 + 9000, dist: 5000, s: 4, reg: 'Mallorca' }, { id: 'd', name: 'Drei', sport: 'hike', start: T0 + 9500, dist: 5000, s: 3, reg: 'Mallorca' },
+      { id: 'e', name: 'Rad', sport: 'racebike', start: T0 + 9800, dist: 50000, s: 5, reg: 'Mallorca' }, { id: 'f', name: 'Anderswo', sport: 'hike', start: T0 + 9900, dist: 5000, s: 5, reg: 'Menorca' },
+      { id: 'g', name: 'Ohne', sport: 'hike', start: T0 + 9950, dist: 5000, s: 0, reg: 'Mallorca' }, { id: 'h', name: 'Geplant', sport: 'hike', start: T0 + 1, dist: 5000, s: 5, reg: 'Mallorca', status: 'planned' },
+      { id: 'i', name: 'Ausgeblendet', sport: 'hike', start: T0 + 2, dist: 5000, s: 5, reg: 'Mallorca', hidden: true }, { id: 'j', name: 'Ohne Strecke', sport: 'hike', start: T0 + 3, dist: 0, s: 5, reg: 'Mallorca' }].map(t => Object.assign({ bbox: [39, 2, 39.1, 2.1] }, t));
+    { const k = FE.kandidaten(tr, { region: 'g:mallorca', sports: ['hike'], min: 4 }, ctx);
+      ok(k.items.map(x => x.tour).join() === 'b,a,c' && k.ohneStrecke === 1, 'Vorschlag: Bewertung absteigend, dann neueste; 3 Sterne, Rad, andere Insel, ohne Bewertung, geplant, ausgeblendet, ohne Strecke draußen: ' + k.items.map(x => x.tour));
+      const x = k.items[1]; ok(x.name === 'Fünf alt' && x.stars === 5 && x.km === 9 && x.up === 300 && x.dauer === 7200 && x.note === true && x.fotos === 3, 'Vorschlag: Eckdaten');
+      ok(FE.kandidaten(tr, { region: 'g:mallorca', sports: ['hike'], min: 3 }, ctx).items.map(x => x.tour).join() === 'b,a,c,d' && FE.kandidaten(tr, { region: 'c|Spanien', min: 5 }, ctx).items.map(x => x.tour).join() === 'f,e,b,a' && FE.kandidaten(tr, { region: 'g:pfaelzerwald', min: 1 }, ctx).items.length === 0, 'Vorschlag: Mindestbewertung, Land umfasst Inseln, fremdes Gebiet findet nichts');
+      ok(FE.suche(tr, 'FÜNF', ctx).map(x => x.tour).join() === 'b,a' && FE.eintraege(tr, ['d', 'a', 'zzz', 'h'], ctx).map(x => x.tour).join() === 'a,d', 'Weitere Tour: Suche ohne Groß/Klein, gewählte Touren in Listenreihenfolge'); }
+    // Beschreibung, Name, Titelfoto
+    ok(FE.beschreibung({ km: 12.34, up: 450, dauer: 12000, stars: 4, ts: new Date(2025, 4, 12).getTime() }, 'Meine Notiz.') === 'Strecke: 12,3 km | Aufstieg: 450 m | Dauer: 3:20 h | Bewertung: 4 von 5 Sternen | Datum: 12.05.2025\n\nMeine Notiz.' && FE.beschreibung({ km: 3, up: null, dauer: 0, stars: 0, ts: 0 }, '  ') === 'Strecke: 3,0 km', 'Beschreibung: Eckdaten und Notiz');
+    ok(FE.buchname('Wandern', 'Pfälzerwald') === 'Beste Wandern – Pfälzerwald' && FE.buchname('', 'Mallorca') === 'Beste Touren – Mallorca' && FE.buchname('Radfahren', '') === 'Beste Radfahren' && FE.buchname('x'.repeat(100), 'y').length === 80, 'Buchname');
+    { const ph = (id, ts, o) => Object.assign({ id: 'p' + id, ts, tour: 't' }, o || {}), fs6 = [ph(1, 1, { faces: 2 }), ph(2, 2), ph(3, 3), ph(4, 4), ph(5, 5), ph(6, 6), ph(7, 7), ph(8, 8, { video: true }), ph(9, 9, { fman: true })];
+      const w = FE.fotoAuswahl(fs6, 6); ok(w.length === 6 && w[0].id === 'p2' && new Set(w.map(x => x.id)).size === 6 && !w.some(x => x.video) && !w.some(x => x.id === 'p9'), 'Fotos: Titelfoto ohne Person zuerst, verteilt, keine Videos, Personenfotos zuletzt: ' + w.map(x => x.id));
+      ok(FE.fotoAuswahl(fs6, 2).length === 2 && FE.fotoAuswahl([], 6).length === 0 && FE.fotoAuswahl(fs6, 0).length === 0 && FE.fotoAuswahl(fs6, 99).length === 6 && FE.fotoAuswahl([ph(1, 1, { faces: 3 })], 6)[0].id === 'p1', 'Fotos: Anzahl begrenzt, auch nur Personenfotos'); }
+    // Neue Touren: nie doppelt, Abgewähltes nicht noch einmal
+    { const k = FE.kandidaten(tr, { region: 'g:mallorca', sports: ['hike'], min: 4 }, ctx).items, buch = { touren: [{ title: 'Fünf neu', km: 9, tour: 'b' }, { title: 'Fünf alt', km: 9 }], auswahl: { gesehen: ['c'] } };
+      ok(FE.drin(k[0], buch) && FE.drin(k[1], buch) && !FE.drin(k[2], buch), 'drin: über Verknüpfung oder Titel und Länge');
+      ok(FE.neue(k, buch).length === 0 && FE.neue(k, { touren: buch.touren, auswahl: { gesehen: [] } }).map(x => x.tour).join() === 'c' && FE.neue(k, { touren: [], auswahl: { gesehen: ['a', 'b'] } }).map(x => x.tour).join() === 'c', 'Neue Touren: nicht im Buch und nie vorgeschlagen');
+      ok(FE.gesehenNach(['a'], k).sort().join() === 'a,b,c', 'gesehen: bisherige und alle jetzt passenden'); }
+
+    /* ---------- Austausch mit Meine Touren 3.102.0 (echte Datei) ---------- */
+    const roh = fs.readFileSync(__dirname + '/data/mt-3.102.0-wanderfuehrer.json', 'utf8'), mt = JSON.parse(roh), neueId = () => { let i = 0; return () => 'neu' + (i++); };
+    ok(mt.buecher.length === 3 && mt.buecher.every(b => b.auswahl && b.auswahl.region && b.auswahl.minSterne >= 4 && b.touren.every(t => t.beschreibung)), 'Vorlage ist ein echter Export von Meine Touren 3.102.0 mit Auswahl');
+    const d = FD.lies(roh), nm = n => d.buecher.find(b => b.name === n);
+    ok(d.buecher.length === 3 && nm('Beste Wandern – Pfälzerwald').auswahl.region === 'g:pfaelzerwald' && nm('Beste Wandern – Deutschland').auswahl.region === 'c|Deutschland' && nm('Beste Wandern – Tirol').auswahl.region === 's|Österreich|Tirol' && nm('Beste Wandern – Tirol').auswahl.min === 5 && nm('Beste Wandern – Pfälzerwald').auswahl.sports.join() === 'hike', 'Datei lesen: Auswahl aller drei Bücher (Gebiet, Land, Bundesland)');
+    const pl = FD.plane([], d, {}, neueId(), { standard: 'skip', jetzt: 1700000000000 });
+    ok(pl.nNeu === 3 && pl.nAuswahl === 3 && pl.neu.every(n => n.buch.auswahl && n.buch.auswahl.gesehen.length === 0 && n.buch.auswahl.ts === 1700000000000) && /3 Auswahlen \(Eigener Wanderführer\)/.test(FD.zusammenfassung(pl)), 'Import in leeres Gerät: Auswahl wird gesetzt: ' + FD.zusammenfassung(pl));
+    // nur für Bücher ohne Auswahl, nie überschreiben
+    { const ex0 = pl.neu.find(n => n.buch.name === 'Beste Wandern – Tirol'), buchOhne = JSON.parse(JSON.stringify(ex0.buch)), buchMit = JSON.parse(JSON.stringify(ex0.buch)), lokP = { [ex0.buch.id]: ex0.pts };
+      delete buchOhne.auswahl; buchMit.auswahl = { region: 'c|Italien', regionName: 'Italien', sports: [], min: 2, ts: 1, gesehen: ['x'] };
+      const dt = () => FD.lies(JSON.stringify({ format: 'tourentagebuch-wanderfuehrer', version: 1, buecher: [mt.buecher.find(b => b.name === 'Beste Wandern – Tirol')] }));
+      const pO = FD.plane([buchOhne], dt(), {}, neueId(), { standard: 'merge', jetzt: 5, lokalPts: lokP }), pM = FD.plane([buchMit], dt(), {}, neueId(), { standard: 'merge', jetzt: 5, lokalPts: lokP });
+      ok(pO.nAuswahl === 1 && pO.ergaenzen.length === 1 && pO.ergaenzen[0].auswahl.region === 's|Österreich|Tirol' && pO.ergaenzen[0].auswahl.ts === 5, 'Buch ohne Auswahl im Tagebuch bekommt die aus der Datei: ' + JSON.stringify(pO.ergaenzen.map(e => e.name)));
+      ok(pM.nAuswahl === 0 && pM.ergaenzen.every(e => !e.auswahl), 'Buch mit Auswahl: nie überschrieben'); }
+    // ungültige Auswahl wird ignoriert, das Buch kommt
+    { const pts = { la: [4800000, 100, 100], lo: [1100000, 100, 100] };
+      for (const a of [{ region: '<b>', sports: ['hike'], minSterne: 4 }, 'kaputt', 7]) { const dd = FD.lies(JSON.stringify({ format: 'tourentagebuch-wanderfuehrer', version: 1, buecher: [{ name: 'B', auswahl: a, touren: [{ title: 'T', km: 1.0, pts }] }] })), p = FD.plane([], dd, {}, neueId(), { standard: 'skip' });
+        ok(p.nNeu === 1 && p.nAuswahl === 0 && !p.neu[0].buch.auswahl, 'Ungültige Auswahl ' + JSON.stringify(a) + ': Buch kommt ohne Auswahl'); } }
+    // Rundlauf Meine Touren → Tagebuch → Datei: Auswahl kommt unverändert zurück
+    { const buecher = pl.neu.map(n => n.buch), ptsN = Object.fromEntries(pl.neu.map(n => [n.buch.id, n.pts])), aus = FD.exportiere(buecher, ptsN, {}, {}, {});
+      ok(aus.buecher.length === 3 && aus.buecher.every(b => { const q = mt.buecher.find(x => x.name === b.name); return q && b.auswahl.region === q.auswahl.region && b.auswahl.regionName === q.auswahl.regionName && b.auswahl.sports.join() === q.auswahl.sports.join() && b.auswahl.minSterne === q.auswahl.minSterne && /^\d{4}-\d\d-\d\d$/.test(b.auswahl.erstellt); }), 'Rundlauf: Auswahl geht unverändert zurück nach Meine Touren');
+      const d2 = FD.lies(JSON.stringify(aus)); ok(d2.buecher.every(b => b.auswahl && b.auswahl.region === nm(b.name).auswahl.region), 'Rundlauf: zweite Runde gleich');
+      const keine = FD.exportiere([Object.assign({}, buecher[0], { auswahl: undefined })], ptsN, {}, {}, {}); ok(!('auswahl' in keine.buecher[0]), 'Buch ohne Auswahl: kein Feld in der Datei (wie vor 2.48.0)'); }
+  }
 })().catch(e => { console.error(e); process.exit(1); });

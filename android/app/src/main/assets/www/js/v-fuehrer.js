@@ -9,7 +9,9 @@
    2.46.0: Die Seite gruppiert die Bücher in Ordnern wie Meine Touren (anlegen, umbenennen, löschen, Bücher verschieben, ein-/ausklappen; Rechnung in js/calc-fuehrer-ordner.js).
      guideFolders     Liste aller Ordnernamen (damit auch leere Ordner bleiben; kommt mit in die Sicherung und in die Wanderführer-Datei, Feld „ordnerListe“)
      guideFolderZu    eingeklappte Ordner (Schlüssel; nur dieses Gerät, nicht in der Sicherung – wie „folderZu“ bei Planen)
-   2.47.0: Beschreibung und Bilder je Buchtour, Buchtext je Buch (kv „guidetext:<Buch>“ und „guideimg:<Buch>“, Teil der Sicherung; Speicher, Blatt und Austausch in js/v-fuehrer-text.js und js/calc-fuehrer-text.js). */
+   2.47.0: Beschreibung und Bilder je Buchtour, Buchtext je Buch (kv „guidetext:<Buch>“ und „guideimg:<Buch>“, Teil der Sicherung; Speicher, Blatt und Austausch in js/v-fuehrer-text.js und js/calc-fuehrer-text.js).
+   2.48.0: Eigener Wanderführer (js/v-fuehrer-eigen.js, Rechnung js/calc-fuehrer-eigen.js): ein Buch aus den am besten bewerteten Touren einer Region und Sportart. Neue optionale Felder in der Bücherliste: am Buch `auswahl`
+   { region, regionName, sports, min, ts, gesehen }, an der Buchtour `tour` (Kennung der eigenen Tour, aus der sie entstand). Dazu kv „guidefoto:<Buch>“ (Herkunft der Bilder, siehe js/v-fuehrer-text.js). */
 const Buecher = {
   KEY: 'guides', COVER_PX: 400, DATEI_MAX: 120 * 1024 * 1024,
   _q: Promise.resolve(), _run: null, _neu: false, _hoerer: new Set(), coverMem: {},
@@ -470,6 +472,7 @@ const Buecher = {
         const da = new Set(b.touren.map(t => t.id));
         for (const t of e.touren) if (!da.has(t.id)) b.touren.push(t);
         if (e.ordner && !b.ordner) b.ordner = e.ordner;      // 2.30.0: Ordner nur ergänzen, nie überschreiben
+        if (e.auswahl && !b.auswahl) b.auswahl = e.auswahl;      // 2.48.0: Auswahl (Eigener Wanderführer) nur für ein Buch ohne Auswahl
         b.next = Math.max(b.next || 0, e.next, ...b.touren.map(t => t.ord + 1));
       }
       return l;
@@ -860,7 +863,7 @@ Views['/fuehrer'] = async root => {
   function drawList() {
     kartenAb(); list.innerHTML = '';
     if (!buecher.length) { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
-      actions: [h('button', { class: 'btn pri', id: 'fu-add2', onclick: () => Buecher.anlegen(null, reload) }, 'Buch anlegen')] })); return; }
+      actions: [h('button', { class: 'btn pri', id: 'fu-add2', onclick: () => Buecher.anlegen(null, reload) }, 'Buch anlegen'), h('button', { class: 'btn', id: 'fu-eigen2', 'aria-haspopup': 'dialog', onclick: () => Buecher.eigenAnlegen(reload) }, 'Eigenen Wanderführer anlegen …')] })); return; }
     const sq = U.suche.trim(), FT = FuehrerText;      // 2.47.0: die Suche findet auch Beschreibungstexte (Buchtouren und Bücher)
     const v = Fuehrer.ansicht(buecher, st, { filter: U.filter, suche: U.suche, sort: U.sort,
       textTrifft: (bid, tid) => { const r = bs.texte[bid] && bs.texte[bid].t[tid]; return !!r && FT.treffer(r.t, sq); },
@@ -878,7 +881,9 @@ Views['/fuehrer'] = async root => {
           h('div', { class: 'fu-acts' },
             h('button', { class: 'btn sm', 'data-a': 'cover', onclick: () => Buecher.waehleCover(b, reload) }, b.cover ? 'Titelbild ändern' : 'Titelbild wählen'),
             h('button', { class: 'btn sm', 'data-a': 'manage', onclick: () => verwalten(b) }, 'Aktionen …'),
-            h('button', { class: 'btn sm', 'data-a': 'map', 'aria-expanded': U.karte.has(b.id) ? 'true' : 'false', onclick: () => { if (U.karte.has(b.id)) U.karte.delete(b.id); else U.karte.add(b.id); drawList(); } }, 'Buchtouren auf der Karte')),
+            h('button', { class: 'btn sm', 'data-a': 'map', 'aria-expanded': U.karte.has(b.id) ? 'true' : 'false', onclick: () => { if (U.karte.has(b.id)) U.karte.delete(b.id); else U.karte.add(b.id); drawList(); } }, 'Buchtouren auf der Karte'),
+            b.auswahl ? h('button', { class: 'btn sm', 'data-a': 'neu', 'aria-haspopup': 'dialog', onclick: () => Buecher.eigenNeuBlatt(b, reload) }, 'Neue Touren hinzufügen …') : null),      // 2.48.0: nur Bücher mit Auswahl (Eigener Wanderführer)
+          b.auswahl ? h('p', { class: 'muted small fu-auswahl', 'data-b': b.id }, Buecher.eigenAuswahlText(b)) : null,
           U.karte.has(b.id) ? buchKarte(b) : null,
           UI.list(touren.map(bt => row(b, bt)))));
       }
@@ -943,7 +948,10 @@ Views['/fuehrer'] = async root => {
     h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'fu-export', onclick: () => Buecher.exportBlatt() }, 'Wanderführer exportieren'),
       h('button', { class: 'btn', id: 'fu-import', onclick: () => Buecher.importieren(reload) }, 'Wanderführer importieren'),
       mtKonto ? h('button', { class: 'btn', id: 'fu-mt', onclick: () => Buecher.ausMt(reload) }, 'Aus Meine Touren holen') : null), bsz], { id: 'fu-xfer' });
-  body.append(sum, sync, nm, dp, ctl, list, xfer);
+  // 2.48.0: Eigener Wanderführer – aus den am besten bewerteten Touren einer Region und Sportart (kein zweiter Hauptknopf: der Knopf „Buch“ oben bleibt die eine Hauptaktion der Seite)
+  const eigen = UI.section('Eigener Wanderführer', [h('p', { class: 'muted small' }, 'Stelle aus deinen am besten bewerteten Touren einer Region und Sportart ein eigenes Buch zusammen, mit Beschreibung und Bildern aus deinen Fotos.'),
+    h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'fu-eigen', 'aria-haspopup': 'dialog', onclick: () => Buecher.eigenAnlegen(reload) }, 'Eigenen Wanderführer anlegen …'))], { id: 'fu-eigensec' });
+  body.append(sum, sync, nm, dp, ctl, list, eigen, xfer);
   drawAll(); start(); drawDoppelt(); drawBsz();
   return () => { gone = true; kartenAb(); Buecher._hoerer.delete(hoerer); };
 };

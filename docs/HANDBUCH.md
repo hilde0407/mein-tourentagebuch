@@ -617,6 +617,17 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 * **Austausch mit Meine Touren (ab Version 3.101.0):** Beim **Wanderführer exportieren** nimmt der Schalter **Bilder der Buchtouren mitnehmen** die Bilder (verkleinert auf 400 px) mit; Texte gehen immer mit. Beim Importieren werden nur **leere** Felder gefüllt, nichts wird überschrieben; die Vorschau nennt „n Beschreibungen, n Bilder“. Dateien ohne diese Felder gehen wie bisher.
 * **Sicherung:** Texte und Bilder sind in der Sicherung (.mtl). Bilder machen sie größer; die Seite zeigt, wie viele Beschreibungen und Bilder du hast.
 
+### Eigener Wanderführer (ab 2.48.0)
+
+Aus deinen **am besten bewerteten Touren** einer **Region** und **Sportart** entsteht ein eigener Wanderführer mit Strecke, Eckdaten und Bildern. Es sind alle gelaufenen Touren dabei, egal ob aufgezeichnet, importiert oder aus Büchern übernommen.
+
+* **Anlegen:** Seite Wanderführer → **Eigener Wanderführer → Eigenen Wanderführer anlegen …**. Wähle **Region**, **Sportart** (eine oder mehrere, auch eine Gruppe aus der Statistik) und die **Mindestbewertung** (Vorgabe **ab 4 Sternen**). Die Liste zeigt die passenden Touren, beste Bewertung zuerst, bei gleicher Bewertung die neuere. Mit dem Häkchen wählst du Touren ab, **Weitere Tour hinzufügen …** nimmt eine andere dazu. Der Name ist **Beste <Sportart> – <Region>** (änderbar), optional ein Ordner.
+* **Region:** Das Tagebuch kennt keine Gebiete wie Meine Touren, sondern je Tour die **Insel**, das **Bundesland** (D, A, CH, I) oder das **Land**. Ein Land umfasst seine Inseln und Bundesländer. Die Orte werden im Hintergrund über die Ortssuche bestimmt (braucht einmal Netz).
+* **Ergebnis:** ein ganz normales Buch (Strecke, **gewandert**, Ordner, Export). Die Beschreibung jeder Buchtour ist mit **Eckdaten** (Strecke, Aufstieg, Dauer, Bewertung, Datum) und deiner **Notiz** vorbelegt und gilt nicht als „von dir geändert“. Bis zu 6 **Bilder** kommen aus den Fotos der Tour (Titelfoto ohne Person zuerst).
+* **Aus Tourfotos wählen …** (in der Beschreibung einer Buchtour mit Tour) zeigt die Fotos der Tour; schon verwendete sind markiert. Die **Bilder** lassen sich am Griff ziehen; die Pfeil-Knöpfe bleiben.
+* **Neue Touren hinzufügen …** (am Buch, es zeigt „Auswahl: Region · Sportart · ab 4 Sternen“) schlägt nur Touren vor, die noch nicht im Buch sind und noch nie vorgeschlagen wurden. Abgewählte kommen nicht wieder; es wird nie etwas gelöscht oder überschrieben.
+* **Austausch mit Meine Touren (ab 3.102.0):** Im Wanderführer-Export steht je Buch optional `auswahl` (`region`, `regionName`, `sports`, `minSterne`, `erstellt`). Region: `g:<Gebiet>` (Inseln gleich benannt), `s|<Land>|<Bundesland>`, `c|<Land>`. Der Import setzt die Auswahl nur bei Büchern ohne eine; Ungültiges wird ignoriert. Ein **Gebiet**, das nur Meine Touren kennt (zum Beispiel Pfälzerwald), bleibt erhalten und geht unverändert zurück; **Neue Touren hinzufügen …** findet dafür im Tagebuch nichts und sagt es.
+
 ### Bücher in Ordnern (ab 2.46.0)
 
 Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig: Solange du keinen angelegt hast, bleibt die Liste so flach wie bisher.
@@ -1432,6 +1443,7 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.41.0** | Kommentar zum Foto: ein Kommentar je Foto (bis 500 Zeichen) in der Vollbild-Ansicht und der Erzählung, speichert beim Weiterblättern und Schließen, Löschen mit Rückfrage; alte Kommentar-Listen werden übernommen |
 | **2.43.0** | Oberfläche aufgeräumt (Paket 1): Startseite mit höchstens einem Hinweiskasten und ohne doppelte Jahreszahlen, „Aufzeichnung starten“ nur im Willkommen; Tourseite mit den drei Wegen Ansehen, Bearbeiten, Teilen & Export statt des Menüs „⋮“, Sterne und Notiz kompakt; Aufzeichnen vor dem Start mit zwei Zeilen „Route: …“ und „Karte vorladen“ |
 | **2.45.0** | Planen: Ordner lassen sich ein- und ausklappen (Knopf mit Pfeil, Tastatur, Zustand bleibt; Trefferzahl am Kopf bei aktivem Filter) |
+| **2.48.0** | Eigener Wanderführer: aus den besten Touren einer Region und Sportart ein Buch (Eckdaten und Notiz als Beschreibung, Bilder aus Tourfotos, „Neue Touren hinzufügen“), Bilder ziehbar, Austausch mit Meine Touren 3.102.0 (Feld `auswahl`) |
 | **2.47.0** | Wanderführer: Beschreibung und bis zu 6 Bilder je Buchtour (offline, Abschnitte, Vergrößerung), Buchtext, Suche findet Texte, ZIP-Import mit Beschreibung.txt, Austausch mit Meine Touren 3.101.0 (nur leere Felder werden gefüllt) |
 | **2.46.1** | Nur Test stabilisiert (Inhalt wie 2.46.0, Wanderführer: Bücher in Ordnern) |
 | **2.44.2** | Strecke mehrfach gemacht, zwei Lockerungen: Start und Ziel müssen nur für die kürzere Tour auf der längeren liegen (Anfahrt oder Abkürzung von 200 bis 400 m ist dieselbe Strecke), und Touren ohne Zeitstempel mit Datum (z. B. aus Meine Touren) zählen mit; derselbe Kalendertag ist ein Lauf |
