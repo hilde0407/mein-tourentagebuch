@@ -8028,9 +8028,11 @@ def fuehrer_beschr_2470(pg):
         assert max(max(m) for m in mass) <= 600 and mass[0][0] == 600 and mass[2] == [300, 200], ("verkleinert auf höchstens 600 px, kleine Bilder werden nicht vergrößert", mass)
         assert p.locator("#fu-bs-bilder .fu-bz").first.inner_text().strip().startswith("Titelbild") and "Bild 2" in p.locator("#fu-bs-bilder .fu-bz").nth(1).inner_text() and p.locator("#fu-bs-bz").inner_text() == "3 von 6"
         assert p.locator("#fu-bs-bilder .fu-bz").first.locator("[data-a=hoch]").is_disabled() and p.locator("#fu-bs-bilder .fu-bz").last.locator("[data-a=runter]").is_disabled(), "erstes Bild nicht nach vorn, letztes nicht nach hinten"
-        vorher = list(im); p.locator("#fu-bs-bilder .fu-bz").nth(1).locator("[data-a=hoch]").click(); p.wait_for_function("(u) => DB.kvGet('guideimg:gb000001', null).then(o => o.t0[0] === u)", arg=vorher[1])
+        vorher = list(im)
+        neu_gezeichnet = lambda: p.wait_for_function("() => document.querySelector('#fu-bs-text') !== window.__ta0", timeout=30000)      # das Blatt zeichnet sich nach dem Speichern neu (das Feld ist dann ein neues Element); erst danach ins Feld schreiben, sonst geht der Text mit der späten Neuzeichnung verloren
+        p.evaluate("window.__ta0 = document.querySelector('#fu-bs-text')"); p.locator("#fu-bs-bilder .fu-bz").nth(1).locator("[data-a=hoch]").click(); p.wait_for_function("(u) => DB.kvGet('guideimg:gb000001', null).then(o => o.t0[0] === u)", arg=vorher[1]); neu_gezeichnet()
         assert kv("guideimg:gb000001")["t0"] == [vorher[1], vorher[0], vorher[2]], "Pfeil verschiebt: das zweite Bild ist jetzt das Titelbild"
-        p.locator("#fu-bs-bilder .fu-bz").nth(0).locator("[data-a=runter]").click(); p.wait_for_function("(u) => DB.kvGet('guideimg:gb000001', null).then(o => o.t0[0] === u)", arg=vorher[0])
+        p.evaluate("window.__ta0 = document.querySelector('#fu-bs-text')"); p.locator("#fu-bs-bilder .fu-bz").nth(0).locator("[data-a=runter]").click(); p.wait_for_function("(u) => DB.kvGet('guideimg:gb000001', null).then(o => o.t0[0] === u)", arg=vorher[0]); neu_gezeichnet()
         assert p.evaluate("document.querySelector('#fu-bs-text') !== null"), "Text bleibt im Bearbeiten stehen"
         p.fill("#fu-bs-text", TEXT + "\nNachtrag"); p.locator("#fu-bs-bilder .fu-bz").nth(2).locator("[data-a=weg]").click(); p.wait_for_selector(".sheet[aria-label='Bild entfernen?']"); assert p.locator(".sheet .btn.pri.danger").inner_text() == "Entfernen"
         p.click(".sheet[aria-label='Bild entfernen?'] .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet[aria-label='Bild entfernen?']", state="detached"); assert len(kv("guideimg:gb000001")["t0"]) == 3, "Abbrechen entfernt nichts"
