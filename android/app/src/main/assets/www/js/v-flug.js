@@ -1,5 +1,5 @@
 'use strict';
-/* 3D-Flug: die Tour als Kameraflug über das Gelände (MapLibre GL mit Höhendaten). Kamera folgt der Strecke, weicht Bergen aus,
+/* 3D-Strecke (bis 2.50: „3D-Flug“; seit 2.51.0 gehört „3D-Flug“ der Flug-Ansicht der Gleitschirmflüge, js/v-gleitschirm.js): die Tour als Kameraflug über das Gelände (MapLibre GL mit Höhendaten). Kamera folgt der Strecke, weicht Bergen aus,
    Tempo/Neigung/Karte wählbar, Fotos tauchen beim Vorbeifliegen auf.
    2.16.0: Darstellungsstufen (Flüssig/Normal/Schön, js/calc-flug.js), Kamera als reine Funktion der Flugposition (FlugCalc.kamera),
    gedrosselte Kopfzeile und Linie, Fotos als Kartenebene statt HTML-Marker, Anpassung bei langsamen Bildern, Flug.aktiv.stelleZeit(t).
@@ -120,7 +120,7 @@ Views['/flug'] = async (root, [id]) => {
   const tours = [];
   for (const x of (SET ? id.slice(4).split(',') : [id])) { const q = await DB.get('tours', x); if (q) tours.push(q); }
   tours.sort((a, b) => a.start - b.start);
-  if (!tours.length) { root.append(topbar('3D-Flug', { back: true }), UI.empty({ title: 'Diese Tour gibt es nicht mehr' })); return; }
+  if (!tours.length) { root.append(topbar('3D-Strecke', { back: true }), UI.empty({ title: 'Diese Tour gibt es nicht mehr' })); return; }
   const t = SET ? { name: Flug.title || 'Reiseflug', sport: tours[0].sport } : tours[0];
   const handy = Flug.handy();
   let st = FlugCalc.stufe(Set_.get('flugStufe'), handy), S_ = FlugCalc.STUFEN[st];      // 2.16.0: Darstellungsstufe (Einstellungen → Karte, oder hier im Flug)
@@ -362,7 +362,7 @@ Views['/flug'] = async (root, [id]) => {
     if (playing) {
       u += dt / 1000 / Ttot * speed;
       if (u >= 1) { u = 1; playing = false; pp.textContent = '↻ Nochmal'; }
-      if (!rec && !preparing) { const neu = FlugCalc.adaptivSchritt(ad, typeof Flug.bildzeit === 'function' ? Flug.bildzeit(frame) : frame); /* Flug.bildzeit: Prüfhaken für Tests */ if (neu) { setStufe(neu, true); toast('Flug vereinfacht', 4000); } }
+      if (!rec && !preparing) { const neu = FlugCalc.adaptivSchritt(ad, typeof Flug.bildzeit === 'function' ? Flug.bildzeit(frame) : frame); /* Flug.bildzeit: Prüfhaken für Tests */ if (neu) { setStufe(neu, true); toast('3D-Strecke vereinfacht', 4000); } }
     }
     draw(now, false);
     if (playing) photos.forEach(q => { if (prevU < q.u && u >= q.u) showPh(q); });
@@ -377,7 +377,7 @@ Views['/flug'] = async (root, [id]) => {
     kameraBei: sec => FlugCalc.kamera(Math.max(0, Math.min(1, sec / Ttot)), bahn, { neigung: pitchMode, basis: S_.neig, zBase, set: SET, rec: !!rec || !!exp }),
     fuelleNeigung() { fuelleNeig(0, true); return bahn.neig.w.filter(x => x == null).length; },
     stufe: () => st,
-    bildzeiten(l) { let r = null; l.forEach(ms => { const n = FlugCalc.adaptivSchritt(ad, ms); if (n) { r = n; setStufe(n, true); toast('Flug vereinfacht', 4000); } }); return r; },
+    bildzeiten(l) { let r = null; l.forEach(ms => { const n = FlugCalc.adaptivSchritt(ad, ms); if (n) { r = n; setStufe(n, true); toast('3D-Strecke vereinfacht', 4000); } }); return r; },
     zahlen: () => Object.assign({ ms: performance.now() - zahl.start, linie: keep.length, punkte: N }, zahl),
     /** 2.17.0: alles, was der Video-Export (js/v-flugvideo.js) vom laufenden Flug braucht. */
     video: () => videoKontext,

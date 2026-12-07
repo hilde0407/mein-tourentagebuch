@@ -10,7 +10,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 
 > **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt.
 
-> **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Flug als Video, den Abgleich mit Meine Touren, die Wanderführer-Namen, die Erkennung von Personen auf Fotos und das Zählen gleicher Strecken). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
+> **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Strecke als Video, den Abgleich mit Meine Touren, die Wanderführer-Namen, die Erkennung von Personen auf Fotos und das Zählen gleicher Strecken). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
 
 <a id="inhalt"></a>
 
@@ -26,7 +26,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 8. [Touren importieren](#k8)
 9. [Wanderführer](#k9)
 10. [Zusammenarbeit mit „Meine Touren“](#k10)
-11. [Karte, Offline-Karten und 3D-Flug](#k11)
+11. [Karte, Offline-Karten, 3D-Strecke und Flug](#k11)
 12. [Fotos und Videos](#k12)
 13. [Schlagwörter, Alben, Reisen und Mehrtagestouren](#k13)
 14. [Statistik und Auswertungen](#k14)
@@ -53,7 +53,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 * Touren **importieren**: aus Dateien (GPX, FIT, TCX, KML, ZIP), Komoot, Strava, Zepp/Amazfit, Bosch eBike Flow, per Teilen-Menü, über einen Link oder aus einem überwachten Ordner. Die App erkennt, was es schon gibt, und legt nichts doppelt an.
 * **Wanderführer** anlegen (Bücher mit GPX-Dateien) und sehen, welche Buchtouren du schon gewandert bist.
 * **Fotos und Videos** automatisch den Touren zuordnen, Diashow, Erzählung, Orte aus der Tour ergänzen, doppelte Fotos aufräumen.
-* **Karte** mit allen Touren, **Offline-Karten** für unterwegs ohne Netz, **3D-Flug** über die Tour.
+* **Karte** mit allen Touren, **Offline-Karten** für unterwegs ohne Netz, **3D-Strecke** über die Tour, bei Gleitschirmflügen die Seite **Flug**.
 * **Statistik** mit vier Reitern (**Übersicht** mit Jahresvergleich und Zielen, **Bestwerte**, **Auswertung** mit der Fitness-Einordnung, **Kalender**) und der **Jahresrückblick**.
 * **Teilen und Exportieren**: Tour als PDF oder Bild, GPX, Komoot-Paket; Jahresrückblick als PDF oder Bild.
 * **Sicherung** der Touren (Datei `.mtl`) und der Fotos und Videos (ZIP), auf Wunsch automatisch.
@@ -373,7 +373,7 @@ Unter dem Namen der Tour stehen drei Knöpfe. Jeder öffnet ein kurzes Blatt; Pu
 
 | Weg | Eintrag | Wirkung |
 | --- | --- | --- |
-| **Ansehen** | **3D-Flug über die Tour** | ([Kapitel 11](#k11)) |
+| **Ansehen** | **3D-Strecke über die Tour** | ([Kapitel 11](#k11)) |
 | | **Erzählung** | die Tour als Zeitleiste ([Kapitel 12](#k12)) |
 | | **Als Route nachgehen (mit Ansagen)** | startet die Aufzeichnung mit dieser Tour als Route ([Kapitel 5](#k5)) |
 | | **Mit Planung vergleichen …** | verknüpft die Tour mit einer geplanten Tour derselben Sportart (nur bei gemachten Touren ohne Planung) |
@@ -772,7 +772,7 @@ Der Abgleich läuft auch bei gesperrtem Bildschirm weiter.
 
 <a id="k11"></a>
 
-## 11. Karte, Offline-Karten und 3D-Flug
+## 11. Karte, Offline-Karten, 3D-Strecke und Flug
 
 ### Die Karte mit allen Touren
 
@@ -822,17 +822,34 @@ Gut zu wissen:
 * **Offline-Karten gehören nicht zur Sicherung**; du kannst sie jederzeit neu laden.
 * Liegt der ganze Ausschnitt eines Tour-PDFs in einer Offline-Karte, entsteht die Karte im PDF auch ohne Netz.
 
-### 3D-Flug
+### 3D-Strecke
 
-**Tour → Ansehen → 3D-Flug über die Tour:** Die Kamera fliegt die Strecke über das Gelände ab (3D-Höhendaten; Straßen-, Wander- oder Satellitenkarte). Du stellst Tempo (0,5 bis 8-fach), Flughöhe und Neigung ein, springst mit dem Schieber an eine Stelle und kannst mit **Kamera frei** selbst drehen, kippen und zoomen. Oben stehen Strecke, Höhe, Aufstieg und Puls; Fotos tauchen auf, wenn du an ihnen vorbeifliegst. Die Bedienelemente blenden sich beim Abspielen aus; ein Tipp auf die Karte bringt sie zurück. Der 3D-Flug braucht Internet und ein Handy mit WebGL.
+**Tour → Ansehen → 3D-Strecke über die Tour** (bis Version 2.50 hieß sie „3D-Flug“; der Name „3D-Flug“ gehört seit 2.51.0 der Seite **Flug** der Gleitschirmflüge, siehe unten): Die Kamera fliegt die Strecke über das Gelände ab (3D-Höhendaten; Straßen-, Wander- oder Satellitenkarte). Du stellst Tempo (0,5 bis 8-fach), Flughöhe und Neigung ein, springst mit dem Schieber an eine Stelle und kannst mit **Kamera frei** selbst drehen, kippen und zoomen. Oben stehen Strecke, Höhe, Aufstieg und Puls; Fotos tauchen auf, wenn du an ihnen vorbeifliegst. Die Bedienelemente blenden sich beim Abspielen aus; ein Tipp auf die Karte bringt sie zurück. Die 3D-Strecke braucht Internet und ein Handy mit WebGL.
 
-* **Darstellung:** Unter **Einstellungen → Karte und Planung → 3D-Flug** wählst du **Flüssig (empfohlen)** (weniger Bildpunkte, einfacheres Gelände), **Normal** oder **Schön** (schärfer, mit Geländeschatten; braucht ein starkes Handy). Ruckelt der Flug, schaltet die App selbst eine Stufe herunter.
-* **Video erzeugen:** Im 3D-Flug erzeugt **Video erzeugen** ein ruckelfreies Video, Bild für Bild gerechnet. Du wählst Auflösung (720p bis 4K), Format (quer, hoch, quadratisch), Dauer, Bilder je Sekunde, Darstellung und Einblendungen; vor dem Start stehen geschätzte Dateigröße und Rechenzeit. Das Erzeugen dauert länger als das Video selbst; es läuft mit Benachrichtigung und lässt sich abbrechen. Das Ergebnis liegt als `Flug_<Tourname>_<Datum>.mp4` in Movies/Tourentagebuch (Galerie, ab Android 10). **Schnellaufnahme** filmt den Flug in Echtzeit mit (schnell, kann ruckeln). Ton gibt es keinen.
+* **Darstellung:** Unter **Einstellungen → Karte und Planung → 3D-Strecke** wählst du **Flüssig (empfohlen)** (weniger Bildpunkte, einfacheres Gelände), **Normal** oder **Schön** (schärfer, mit Geländeschatten; braucht ein starkes Handy). Ruckelt die 3D-Strecke, schaltet die App selbst eine Stufe herunter.
+* **Video erzeugen:** In der 3D-Strecke erzeugt **Video erzeugen** ein ruckelfreies Video, Bild für Bild gerechnet. Du wählst Auflösung (720p bis 4K), Format (quer, hoch, quadratisch), Dauer, Bilder je Sekunde, Darstellung und Einblendungen; vor dem Start stehen geschätzte Dateigröße und Rechenzeit. Das Erzeugen dauert länger als das Video selbst; es läuft mit Benachrichtigung und lässt sich abbrechen. Das Ergebnis liegt als `Flug_<Tourname>_<Datum>.mp4` in Movies/Tourentagebuch (Galerie, ab Android 10). **Schnellaufnahme** filmt die Fahrt der Kamera in Echtzeit mit (schnell, kann ruckeln). Ton gibt es keinen.
 * **Reiseflug:** Auf der Seite einer Reise oder eines Albums ([Kapitel 13](#k13)) fliegt die Kamera nacheinander über alle Touren.
 
-> **Hinweis:** Laut den Versionsnotizen sind **Video erzeugen** und die Darstellung des 3D-Flugs auf dem Handy nur zum Teil geprüft, weil der Videokodierer vom Gerät abhängt. Probiere zuerst eine kurze Tour mit 1080p.
+> **Hinweis:** Laut den Versionsnotizen sind **Video erzeugen** und die Darstellung der 3D-Strecke auf dem Handy nur zum Teil geprüft, weil der Videokodierer vom Gerät abhängt. Probiere zuerst eine kurze Tour mit 1080p.
 
 <a id="k12"></a>
+
+### Flug (Gleitschirm)
+
+Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Strecke haben, zeigt die Tourseite eine Karte **Flug** mit dem Knopf **Flug ansehen ›**. Sonst bleibt die Tourseite, wie sie ist; bei anderen Sportarten oder ohne Zeit oder Höhe gibt es die Karte nicht (die Seite selbst sagt dann ruhig, warum es keine Flugdaten gibt). Die Seite rechnet alles auf dem Handy aus der Strecke in voller Auflösung; alle Werte sind **Schätzungen aus den GPS-Daten**.
+
+* **Kennzahlen:** Flugdauer, Max. Höhe, Aufstieg (Summe aller Höhengewinne), Strecke, Max. Steigen und Zahl der Thermiken.
+* **3D-Flug:** Der Flug über dem Gelände. Mit **Kamera** wählst du **Umkreisen** (Vorgabe), **Verfolger** oder **Pilotensicht** (der Blick geht in Flugrichtung; Ziehen schaut sich um, **Ansicht zurücksetzen** richtet ihn wieder nach vorn). Mit **Karte** wechselst du zwischen Karte und Satellit. **Tempo** ist ein stufenloser Regler von **Echtzeit (1×)** bis **480×**; die **Schnellwahl** 15× · 60× · 240× rastet genau ein. Der Zeitregler und die Wiedergabetaste steuern die Zeit; die Anzeige oben im Bild nennt Zeit, Höhe, Steigen und, wo bekannt, die Höhe über Grund. **Vollbild** vergrößert die Ansicht; die Zurück-Taste beendet zuerst das Vollbild. Tempo, Kamera und Karte merkt sich die App.
+* **Höhenprofil:** Die Höhe über der Zeit in Farben (Steigen ab +0,5 m/s, Gleiten, Sinken ab −2 m/s), die Thermiken sind hinterlegt. Antippen oder Ziehen setzt den Zeitzeiger und springt die 3D-Ansicht an die Stelle.
+* **Flugdaten:** Start und Landung (Uhrzeit, Höhe, Ort), Flugdauer, höchster Punkt, Aufstieg, Strecke, Luftlinie, größte Entfernung vom Start, Steigen und Sinken, **Gleitzahl**, Geschwindigkeit, Anteile Kreisen, Gleiten und Hangflug, Zahl der Messpunkte.
+* **Thermiken:** Jede Thermik mit Zeit, Höhengewinn, Steigen, Dauer, Kreisen, Drehrichtung und Ort; ein Tipp springt in der 3D-Ansicht zum Beginn der Thermik.
+* **Streckenwertung und Wind (Schätzung)** (eingeklappt): freie Strecke, flaches und FAI-Dreieck mit Punkten nach den Faktoren von XContest, dazu der Wind, geschätzt aus dem Versatz der Thermikkreise. Das ist keine offizielle Wertung.
+
+**Gelände und Internet:** Das Gelände braucht **WebGL** und **Höhenkacheln** (AWS Terrain Tiles) sowie Kartenkacheln. Die App lädt sie nur, wenn du die Seite **Flug** öffnest (höchstens 25 Höhen- und 64 Kartenkacheln, höchstens 4 gleichzeitig; die Straßenkarte nie vorab), und merkt sie sich: Ein zweiter Besuch braucht für die Höhen kein Netz mehr. Satellitenkacheln (Esri) kommen erst, wenn du **Satellit** wählst. Geht das Gelände nicht (kein WebGL, Höhenserver nicht erreichbar, Flug über ein sehr großes Gebiet), zeigt die Seite die **einfache Ansicht** ohne Gelände mit einer Meldung, nie einen leeren Bildschirm; **Noch einmal versuchen** holt das Gelände nach. Kamera und Pilotensicht gibt es nur im Gelände.
+
+**Standardname:** Ändert du die Sportart einer Tour mit **Sportart ändern …** auf der Tourseite und trägt sie noch ihren Standardnamen („Wandern am Mittag · 04.07.2026“), folgt der Name der neuen Sportart („Gleitschirm am Mittag · 04.07.2026“); das Blatt meldet „Name angepasst: …“. Eigene Namen und Namen aus Komoot bleiben immer.
+
+> **Hinweis:** Laut den Versionsnotizen ist die Flug-Seite bisher nur im Browser-Test mit nachgestellten Kacheln geprüft. Ob das Gelände auf deinem Handy flüssig läuft, wie sich die Pilotensicht anfühlt und ob die Höhenkacheln direkt geladen werden können, zeigt erst ein echter Flug auf dem Handy.
 
 ## 12. Fotos und Videos
 
@@ -1044,7 +1061,7 @@ Alle Wege, Daten aus der App herauszubringen, sind **ausdrücklich** und **ohne 
 | **Jahr als Bild** | Jahresrückblick → **Als Bild teilen** | Karte mit den wichtigsten Zahlen, ohne Tournamen und Orte |
 | **Jahr als PDF** | Jahresrückblick → **Als PDF exportieren** | Deckblatt mit den Zahlen, dann eine Zeile je Tour; mit **Mit Foto je Tour** (Vorgabe aus) ein kleines Bild je Tour |
 | **Wanderführer** | Wanderführer → **Wanderführer exportieren** | Datei mit Büchern und Buchtouren ([Kapitel 9](#k9)) |
-| **3D-Flug als Video** | 3D-Flug → **Video erzeugen** | MP4 in Movies/Tourentagebuch ([Kapitel 11](#k11)) |
+| **3D-Strecke als Video** | 3D-Strecke → **Video erzeugen** | MP4 in Movies/Tourentagebuch ([Kapitel 11](#k11)) |
 | **Sicherung** | Einstellungen → Sicherung | ([Kapitel 16](#k16)) |
 
 ![Tour als Bild teilen](handbuch/bilder/tour-bild.png)
@@ -1068,7 +1085,7 @@ Alle deine Daten liegen **nur auf dem Handy**. Geht es verloren oder wird die Ap
 | **Touren und Einstellungen** | Touren, Strecken, Einträge der Fotos und Videos (Zeit, Ort, Tour, Kommentare), Notizen, Pins, Ziele, Planungen mit Notizen und Links, Ordner, Wanderführer (Bücher, Strecken, Titelbilder), Statistik-Gruppen, Favoriten-Sportarten, Namen von Reisen und Einstellungen wie Geburtsjahr und Startseite | eine Datei `.mtl` |
 | **Fotos und Videos** | die Foto- und Videodateien selbst mit Vorschaubildern | eine oder mehrere ZIP-Dateien |
 
-**Nicht** in der Sicherung sind: Zugangsdaten und Anmeldungen (Komoot, Strava, Zepp, Meine Touren, SMB, WebDAV), **Offline-Karten**, Zwischenspeicher und Einstellungen, die zu diesem Handy gehören (automatische Sicherung, Zusammenarbeit mit Meine Touren, Darstellung des 3D-Flugs).
+**Nicht** in der Sicherung sind: Zugangsdaten und Anmeldungen (Komoot, Strava, Zepp, Meine Touren, SMB, WebDAV), **Offline-Karten**, Zwischenspeicher und Einstellungen, die zu diesem Handy gehören (automatische Sicherung, Zusammenarbeit mit Meine Touren, Darstellung der 3D-Strecke, Tempo, Kamera und Karte der Flug-Seite).
 
 **Wo?** **Mehr → Einstellungen → Sicherung.**
 
@@ -1123,7 +1140,7 @@ Darüber steht, wie viele Dateien es gibt und wie viele neu sind („15 Dateien 
 | --- | --- |
 | **Zusammenarbeit** | Schalter **Mit Meine Touren zusammenarbeiten** ([Kapitel 10](#k10)) |
 | **Sportarten** | **Katalog**, **Favoriten-Sportarten**, **Statistik-Gruppen** |
-| **Karte und Planung** | Streckenfarbe, Kartenquelle, Offline-Karten, Karte im Tour-PDF, 3D-Flug, Routing |
+| **Karte und Planung** | Streckenfarbe, Kartenquelle, Offline-Karten, Karte im Tour-PDF, 3D-Strecke, Routing |
 | **Aufzeichnung, Fotos und Videos** | Akku, Foto-Zeitfenster, Videos |
 | **Persönliches und Startseite** | Heimatort, Puls und Fitness, Bausteine der Startseite |
 | **Sicherung** | ([Kapitel 16](#k16)) |
@@ -1148,12 +1165,12 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 * **Kartenquelle:** Straßenkarte (OpenStreetMap), Wanderkarte (OpenTopoMap) oder **Eigener Kartenserver** (Kachel-Adresse und, falls nötig, Schlüssel).
 * **Offline-Karten** ([Kapitel 11](#k11)).
 * **Karte im Tour-PDF:** Schalter **Karte im PDF (braucht Internet)**.
-* **3D-Flug → Darstellung:** **Flüssig (empfohlen)**, **Normal**, **Schön (braucht ein starkes Handy)**.
+* **3D-Strecke → Darstellung:** **Flüssig (empfohlen)**, **Normal**, **Schön (braucht ein starkes Handy)**.
 * **Routing:** **Routing-Server (BRouter)** (Vorgabe `https://brouter.de/brouter`) und **Profil überschreiben (optional)** für „Wegen folgen“ in der Planung.
 
 ![Karte](handbuch/bilder/einstellungen-karte.png)
 
-![Karte im PDF, 3D-Flug, Routing](handbuch/bilder/einstellungen-karte2.png)
+![Karte im PDF, 3D-Strecke, Routing](handbuch/bilder/einstellungen-karte2.png)
 
 ### Aufzeichnung, Fotos und Videos
 
@@ -1194,7 +1211,7 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 | Berechtigung | Wofür | Wann gefragt |
 | --- | --- | --- |
 | **Standort** (genau und ungefähr) | Aufzeichnung, „Mein Standort“ auf der Karte | beim ersten Aufzeichnen |
-| **Vordergrunddienst** (Standort und Datenabgleich), **Wach halten** | die Aufzeichnung bei ausgeschaltetem Bildschirm; Hintergrundarbeiten wie Sicherung der Fotos, Offline-Karten, 3D-Flug-Video | ohne Nachfrage (Teil der Funktion) |
+| **Vordergrunddienst** (Standort und Datenabgleich), **Wach halten** | die Aufzeichnung bei ausgeschaltetem Bildschirm; Hintergrundarbeiten wie Sicherung der Fotos, Offline-Karten, 3D-Strecke als Video | ohne Nachfrage (Teil der Funktion) |
 | **Benachrichtigungen** | die Meldung „Aufzeichnung läuft“ und Fortschritt langer Arbeiten | auf neueren Android-Versionen bei der ersten Aufzeichnung |
 | **Fotos** und **Aufnahmeort der Fotos** | Fotos aus der Galerie lesen und Touren zuordnen, Ort aus dem Foto | beim ersten Foto-Import |
 | **Internet**, **Netzwerkstatus**, **WLAN-Status** | Karten, Routing, Importe, Update-Prüfung; „Nur über WLAN laden“ | – |
@@ -1207,9 +1224,9 @@ Die App nimmt nur Kontakt auf, wenn du eine Funktion benutzt, die ihn braucht:
 
 | Dienst | Wann | Was übertragen wird |
 | --- | --- | --- |
-| OpenStreetMap-Kartenserver (`tile.openstreetmap.org`) | Karte, Vorschaubilder, 3D-Flug, PDF und Bild mit Karte | Kachelnummern, also ungefähr der Ort, den du ansiehst |
+| OpenStreetMap-Kartenserver (`tile.openstreetmap.org`) | Karte, Vorschaubilder, 3D-Strecke, Flug-Seite (Karte), PDF und Bild mit Karte | Kachelnummern, also ungefähr der Ort, den du ansiehst |
 | OpenTopoMap (`tile.opentopomap.org`) | Wanderkarte, Offline-Karten | dasselbe |
-| Esri und Geländekacheln (Amazon S3) | 3D-Flug (Satellitenkarte, Gelände); **Höhe korrigieren** (Geländemodell) | Kachelnummern |
+| Esri und Geländekacheln (Amazon S3) | 3D-Strecke und Flug-Seite (Satellitenkarte, Gelände); **Höhe korrigieren** (Geländemodell) | Kachelnummern |
 | BRouter (`brouter.de`, einstellbar) | **Wegen folgen** in der Planung | die Punkte deiner Route |
 | Overpass (OpenStreetMap) | Wegkreuzungen für die Ansagen; Namensvorschläge (Gipfel) | ein Ausschnitt um die Route bzw. den Punkt |
 | Nominatim (OpenStreetMap) | **Suchen** des Heimatorts; Orts- und Regionsnamen in Reisen und Erzählung | Suchtext bzw. Koordinaten |
@@ -1466,6 +1483,7 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.45.0** | Planen: Ordner lassen sich ein- und ausklappen (Knopf mit Pfeil, Tastatur, Zustand bleibt; Trefferzahl am Kopf bei aktivem Filter) |
 | **2.49.0** | Wanderführer: eigene Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr-Liste, Austausch mit Meine Touren 3.103.0 (`meineSterne`, `meineNotiz`) |
 | **2.50.0** | Wanderführer: Vorschläge („Drei Touren für Samstag“, wie Meine Touren 3.104.0), Tour-PDF mit der Beschreibung der Buchtour (Quellen immer, Titelbild höchstens 400 px); Austauschformat unverändert |
+| **2.51.0** | Gleitschirm: Seite **Flug** (Kennzahlen, 3D-Flug mit Gelände und Pilotensicht, Höhenprofil, Thermiken, Streckenwertung und Wind, Tempo 1× bis 480×) wie in Meine Touren 3.105; „3D-Flug“ heißt jetzt „3D-Strecke“; der Standardname folgt „Sportart ändern“ |
 | **2.48.0** | Eigener Wanderführer: aus den besten Touren einer Region und Sportart ein Buch (Eckdaten und Notiz als Beschreibung, Bilder aus Tourfotos, „Neue Touren hinzufügen“), Bilder ziehbar, Austausch mit Meine Touren 3.102.0 (Feld `auswahl`) |
 | **2.47.0** | Wanderführer: Beschreibung und bis zu 6 Bilder je Buchtour (offline, Abschnitte, Vergrößerung), Buchtext, Suche findet Texte, ZIP-Import mit Beschreibung.txt, Austausch mit Meine Touren 3.101.0 (nur leere Felder werden gefüllt) |
 | **2.46.1** | Nur Test stabilisiert (Inhalt wie 2.46.0, Wanderführer: Bücher in Ordnern) |

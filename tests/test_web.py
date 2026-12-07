@@ -4807,7 +4807,7 @@ def flug_2160(pg):
     # (c) Anpassung über die echten Bilder: gestubbte Bildzeit 55 ms → eine Stufe tiefer, leise Meldung, gespeicherte Wahl bleibt
     leise(); pg.evaluate("Flug.bildzeit = () => 55")
     pg.wait_for_function("() => Flug.aktiv.stufe() === 'normal'", timeout=180000)
-    assert "Flug vereinfacht" in toast_text(pg, "vereinfacht")
+    assert "3D-Strecke vereinfacht" in toast_text(pg, "vereinfacht")
     pg.evaluate("Flug.bildzeit = () => 0")
     assert pg.evaluate("[window.__flug.getPixelRatio(), Set_.get('flugStufe')]") == [1.5, "schoen"]
     # Hysterese: sofort weitere langsame Bilder ändern nichts (Ruhezeit + neues Fenster), danach eine weitere Stufe, darunter nichts mehr
@@ -7309,7 +7309,7 @@ def oberflaeche_2430(pg):
         titel = lambda: [x.strip() for x in p.locator(".sheet .twblatt .li-t b").all_inner_texts()]
         def weg(w):
             p.click("#tw-" + w); p.wait_for_selector(".sheet .twblatt"); p.wait_for_timeout(150)
-        weg("ansehen"); assert p.get_attribute(".sheet", "aria-label") == "Ansehen" and titel() == ["3D-Flug über die Tour", "Erzählung", "Als Route nachgehen (mit Ansagen)", "Mit Planung vergleichen …"], titel(); blatt_zu(p)
+        weg("ansehen"); assert p.get_attribute(".sheet", "aria-label") == "Ansehen" and titel() == ["3D-Strecke über die Tour", "Erzählung", "Als Route nachgehen (mit Ansagen)", "Mit Planung vergleichen …"], titel(); blatt_zu(p)
         weg("bearbeiten"); assert p.get_attribute(".sheet", "aria-label") == "Bearbeiten"
         assert titel() == ["Umbenennen …", "Namensvorschläge …", "Sportart ändern …", "Schlagwörter & Alben …", "Orte der Fotos aus der Tour ergänzen …", "Doppelte Fotos prüfen", "Fotos aus der Galerie suchen", "Höhe korrigieren …", "GPS-Track korrigieren", "Kennzahlen neu berechnen"], titel()
         assert p.evaluate("(() => { const b = document.querySelector('#tour-del'), r = b.closest('.row'); return b.classList.contains('danger') && !r.nextElementSibling && b.innerText.trim() === 'Tour löschen …' && !!b.querySelector('svg') && getComputedStyle(r).borderTopWidth !== '0px'; })()"), "„Tour löschen …“ ganz unten, abgesetzt, rot, mit gezeichnetem Symbol"
@@ -7378,7 +7378,7 @@ def oberflaeche_2430(pg):
         # geplante Tour: dieselben drei Wege, andere Einträge
         pl = ids["plan"]; geh(p, "#/tour/" + pl, "#twege"); p.wait_for_selector(".banner")
         assert p.locator("#rate").count() == 0 and [x.strip() for x in p.locator("#twege .tweg").all_inner_texts()] == ["Ansehen", "Bearbeiten", "Teilen & Export"], "geplante Tour: keine Bewertung, drei Wege"
-        weg("ansehen"); assert titel() == ["3D-Flug über die Tour", "Erzählung", "Als Route nachgehen (mit Ansagen)"], titel(); blatt_zu(p)
+        weg("ansehen"); assert titel() == ["3D-Strecke über die Tour", "Erzählung", "Als Route nachgehen (mit Ansagen)"], titel(); blatt_zu(p)
         weg("bearbeiten"); assert titel() == ["Umbenennen …", "Namensvorschläge …", "Sportart ändern …", "Schlagwörter & Alben …", "Fotos aus der Galerie suchen", "Höhe korrigieren …", "GPS-Track korrigieren", "Kennzahlen neu berechnen"], titel()
         p.click("#tw-hoehe"); p.wait_for_selector("#ele-dem"); assert quellen() == ["Aus dem Geländemodell"] and "nur für gemachte Touren mit Zeiten" in p.inner_text("#ele-uhr-fehlt"), quellen(); blatt_zu(p)
         weg("teilen"); assert titel() == ["Als Bild teilen …", "Zusammenfassung teilen", "Als PDF exportieren", "Als GPX exportieren", "Komoot-Paket …"], titel(); blatt_zu(p)
@@ -8881,6 +8881,203 @@ def fuehrer_vorschlag_2500(pg):
     return bad
 
 
+def gleitschirm_2510(pg):
+    """2.51.0: Flug-Ansicht der Gleitschirmflüge (eigener Browser-Kontext, eigene Daten, Nominatim, Kacheln und GitHub nachgestellt mit CORS-Köpfen, kein echtes Netz, keine festen Wartezeiten).
+    (a) Einstiegskarte „Flug“ nur bei Sportart Gleitschirm mit Zeit und Höhe, sonst nicht; Tourseite sonst unverändert, nichts wird vorgeladen; (b) Seite: Kennzahlen, 3D-Flug mit Gelände (WebGL),
+    Höhenprofil mit Zeitzeiger, Flugdaten, Thermiken mit Sprung zur Zeit, Streckenwertung und Wind; (c) Tempo-Regler 1× bis 480× und Schnellwahl, Wiedergabe, Kamera (Pilotensicht), Vollbild und Zurück-Taste;
+    (d) Gelände wird gemerkt (zweiter Besuch ohne Höhenkacheln aus dem Netz), höchstens 25 Höhen- und 64 Kartenkacheln; (e) Rückfall auf die einfache Ansicht ohne Gelände mit ehrlicher Meldung
+    (Höhenserver antwortet mit Fehler, kein WebGL) und „Noch einmal versuchen“; (f) Touren ohne Gleitschirm, ohne Zeit, ohne Höhe; (g) „Sportart ändern“ passt nur den Standardnamen an; (h) die allgemeine
+    Ansicht heißt „3D-Strecke“. Hell und dunkel, 360–430 px, 130 %. Gibt Layoutfehler zurück."""
+    import io as _io, json as _json, math as _math
+    from PIL import Image as _Im
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    cors = {"access-control-allow-origin": "*"}
+    def png_bytes(farbe=None, hoehe=None):
+        im = _Im.new("RGB", (256, 256), farbe or (0, 0, 0))
+        if hoehe is not None:      # Terrarium: Höhe = R * 256 + G + B / 256 − 32768
+            px = im.load()
+            for y in range(256):
+                for x in range(256):
+                    v = hoehe + 0.8 * x + 0.5 * y + 40 * _math.sin(x / 17.0) * _math.cos(y / 23.0) + 32768
+                    px[x, y] = (int(v // 256), int(v) % 256, int((v - int(v)) * 256))
+        b = _io.BytesIO(); im.save(b, "PNG"); return b.getvalue()
+    dem_png, osm_png, sat_png = png_bytes(hoehe=1500), png_bytes((226, 232, 220)), png_bytes((90, 110, 80))
+    zahl = {"dem": 0, "osm": 0, "sat": 0}; modus = {"dem": "ok"}
+    def dem(r):
+        zahl["dem"] += 1
+        if modus["dem"] == "fehler": return r.fulfill(status=500, body="nein", content_type="text/plain", headers=cors)
+        r.fulfill(status=200, body=dem_png, content_type="image/png", headers=cors)
+    def osm(r): zahl["osm"] += 1; r.fulfill(status=200, body=osm_png, content_type="image/png", headers=cors)
+    def sat(r): zahl["sat"] += 1; r.fulfill(status=200, body=sat_png, content_type="image/png", headers=cors)
+    p.route("**/s3.amazonaws.com/elevation-tiles-prod/**", dem)
+    p.route("**/tile.openstreetmap.org/**", osm)
+    p.route("**/server.arcgisonline.com/**", sat)
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
+    p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json", headers=cors))
+    ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(sel)
+    def layout(label, widths=((360, 100), (390, 100), (430, 100), (360, 130))):
+        out = []
+        for w, fs in widths:
+            p.set_viewport_size({"width": w, "height": 800})
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            ruhig(); hoehe = p.evaluate("() => document.querySelector('#view').scrollHeight")
+            for k in range(max(1, min(16, -(-hoehe // 400)))):
+                p.evaluate("k => { document.querySelector('#view').scrollTop = k * 400 }", k); ruhig()
+                out += [f"{label} {w} px, {fs} %: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); ruhig()
+        return sorted(set(out))
+    def dunkel(label):
+        p.emulate_media(color_scheme="dark"); ruhig(); r = layout(label + " (dunkel)", widths=((360, 100), (390, 130))); p.emulate_media(color_scheme="light"); ruhig(); return r
+    def shot(n):      # nur zum Ansehen: TD_SHOTS=<Ordner>
+        if os.environ.get("TD_SHOTS"): ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], n + ".png"))
+    def ansicht(): return p.get_attribute("#gsstage", "data-ansicht")
+    def zeit(): return p.evaluate("() => +document.querySelector('#gsstage').dataset.t")
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+        p.evaluate("async () => { try { localStorage.clear(); } catch (e) { /* egal */ } await Set_.set('tileMerken', true); await Set_.set('gsTempo', 60); await Set_.set('gsKamera', 'orbit'); await Set_.set('gsStil', 'map'); await MapKit.clearCache(); }")
+        # Daten: synthetischer Flug (wie die Prüfdaten von Meine Touren: 30 s Stand, Gleiten, zwei Rechtsthermiken, Wind 3 m/s nach Osten), eine Wanderung, ein Flug ohne Zeit, ein Flug ohne Höhe, eine Wanderung mit Standardnamen
+        ids = p.evaluate("""async () => {
+          const START = Date.UTC(2026, 6, 4, 9, 0, 0), r = Math.PI / 180;
+          const flug = (zeit, hoehe, d) => { let lat = 47.0 + (d || 0), lon = 11.0, alt = 1800, hdg = 90, t = 0; const out = [];
+            const stand = k => { for (let i = 0; i < k; i++) { t++; out.push({ lat, lon, ele: hoehe ? alt : null, t: zeit ? START + t * 1000 : null }); } };
+            const schritt = (v, sink, turn) => { hdg = (hdg + turn + 360) % 360; lat += v * Math.cos(hdg * r) / 111320; lon += (v * Math.sin(hdg * r) + 3) / (111320 * Math.cos(lat * r)); alt += sink; t++; out.push({ lat, lon, ele: hoehe ? alt : null, t: zeit ? START + t * 1000 : null }); };
+            stand(30); for (let i = 0; i < 60; i++) schritt(10, -1, 0); for (let i = 0; i < 120; i++) schritt(9, 2, 9); for (let i = 0; i < 90; i++) schritt(10, -1, 0);
+            for (let i = 0; i < 100; i++) schritt(9, 1.5, 9); for (let i = 0; i < 80; i++) schritt(10, -1.1, 0); stand(40); return out; };
+          const lauf = () => Array.from({ length: 200 }, (_, k) => ({ lat: 47.3 + k * 0.0004, lon: 11.3 + 0.002 * Math.sin(k / 9), ele: 900 + k * 2, t: START + 86400000 + k * 20000 }));
+          const add = async (name, sport, pts, extra) => (await Tours.add(Object.assign({ name, sport, pts, src: 'file', force: true }, extra || {}))).tour.id;
+          const o = {};
+          o.flug = await add('Testflug Schnalstal', 'paraglide', flug(true, true));
+          o.wandern = await add('Gipfelrunde', 'hike', lauf());
+          o.ohneZeit = await add('Flug ohne Zeit', 'paraglide', flug(false, true, 0.2));
+          o.ohneHoehe = await add('Flug ohne Höhe', 'paraglide', flug(true, false, 0.4));
+          o.standard = await add('', 'hike', lauf().map(q => Object.assign(q, { t: q.t + 3 * 86400000 })));
+          o.eigen = await add('Mein Lieblingsweg', 'hike', lauf().map(q => Object.assign(q, { t: q.t + 5 * 86400000 })));
+          Tours.invalidate(); return o; }""")
+        # (a) Einstiegskarte nur bei Gleitschirm mit Zeit und Höhe; Tourseite sonst unverändert; nichts wird vorgeladen
+        geh("#/tour/" + ids["flug"], "#gsein")
+        assert p.inner_text("#gseh").strip() == "Flug" and p.inner_text("#gsego").strip() == "Flug ansehen ›" and p.get_attribute("#gsego", "href") == "#/tour/" + ids["flug"] + "/flug", p.inner_text("#gsein")
+        assert p.locator("#gsein").count() == 1 and p.locator(".tourp #twege .tweg").all_inner_texts() == ["Ansehen", "Bearbeiten", "Teilen & Export"], "Tourseite sonst unverändert"
+        for k in ("wandern", "ohneZeit", "ohneHoehe"):
+            geh("#/tour/" + ids[k], ".tourp .kpis.big"); assert p.locator("#gsein").count() == 0, "keine Karte bei " + k
+        assert zahl["dem"] == 0 and zahl["sat"] == 0, "Höhenkacheln werden nie vorgeladen: %s" % zahl
+        geh("#/tour/" + ids["flug"], "#gsein"); shot("flug-einstieg"); bad += layout("Tourseite mit Karte Flug", widths=((360, 100), (390, 100), (430, 100), (360, 130)))
+        # (h) die allgemeine Ansicht heißt „3D-Strecke“
+        p.click("#tw-ansehen"); p.wait_for_selector(".sheet-back.on"); tt = p.locator(".sheet .li-t b").all_inner_texts()
+        assert "3D-Strecke über die Tour" in tt and not any("3D-Flug" in x for x in tt), tt; p.evaluate("window.mtBack()"); p.wait_for_selector(".sheet", state="detached")
+        # (b) Seite öffnen: Knopf; WebGL und Höhenkacheln
+        p.click("#gsego"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => !Nav._busy", timeout=30000)
+        assert p.get_attribute("header.top h1", "data-x") is None and p.inner_text("header.top h1").strip() == "Flug" and p.evaluate("location.hash") == "#/tour/" + ids["flug"] + "/flug"
+        webgl = p.evaluate("FlugAnsicht.webgl()")
+        p.wait_for_function("() => ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=180000)
+        assert ansicht() == ("gelaende" if webgl else "einfach"), (webgl, ansicht(), p.inner_text("#gsmsg"))
+        figs = [x.strip().replace("\n", " | ") for x in p.locator("#gsfigs .kpi, #gsfigs2 .kpi").all_inner_texts()]
+        assert len(figs) == 6 and figs[1].startswith("2.040") and "Max. Höhe" in figs[1] and "Thermiken" in figs[5] and figs[5].startswith("2"), figs
+        assert [x.strip() for x in p.locator("#gsfigs .kpi small, #gsfigs2 .kpi small").all_inner_texts()] == ["Flugdauer", "Max. Höhe", "Aufstieg", "Strecke", "Max. Steigen", "Thermiken"]
+        assert [x.strip() for x in p.locator(".gsbody .sec-h h3").all_inner_texts()] == ["3D-Flug", "Höhenprofil", "Flugdaten", "Thermiken"] and "Streckenwertung und Wind (Schätzung)" in p.inner_text("#gswert summary")
+        assert p.locator(".gsth").count() == 2 and p.locator("#gsdaten .gsr").count() >= 12, "Thermiken und Flugdaten"
+        assert "Schätzung" in p.inner_text("#gssec-daten"), "Hinweis: aus GPS berechnet"
+        # Gelände: höchstens 25 Höhen- und 64 Kartenkacheln, gemerkt, Quellenangabe
+        if webgl:
+            assert p.evaluate("GS_STAGE && GS_STAGE.kind") == "terrain" and 1 <= zahl["dem"] <= 25 and 1 <= zahl["osm"] <= 64 and zahl["sat"] == 0, zahl
+            assert "OpenStreetMap" in p.inner_text("#gsattr") and "Terrain" in p.inner_text("#gsattr")
+            assert p.evaluate("async () => (await (await caches.open('gelaende-v1')).keys()).length") == zahl["dem"], "Höhenkacheln gemerkt"
+            assert p.evaluate("async () => (await (await caches.open('tiles-v1')).keys()).length") >= zahl["osm"] - 0, "Kartenkacheln im Kartenspeicher"
+            assert p.is_hidden("#gsmsg") and not p.is_hidden("#gsgl") and p.is_visible("#gscamw") and p.is_visible("#gsstylew")
+        else:
+            assert p.is_hidden("#gscamw") and "WebGL" in p.inner_text("#gsmsg")
+        shot("flug-seite")
+        # Höhenprofil: Zeitzeiger folgt der Zeit; Antippen und Ziehen springt; Variofarben
+        assert p.locator("#gsps .gsl1").count() >= 1 and p.locator("#gsps .gsl2").count() + p.locator("#gsps .gsl0").count() >= 1 and p.locator("#gsps .gsthr").count() == 2
+        p.locator("#gsprof").scroll_into_view_if_needed(); bb = p.locator("#gsprof").bounding_box(); p.mouse.click(bb["x"] + bb["width"] * 0.5, bb["y"] + bb["height"] * 0.5)
+        p.wait_for_function("() => Math.abs(+document.querySelector('#gsseek').value - 500) <= 15", timeout=20000)
+        assert abs(float(p.get_attribute("#gscur", "x1")) - 500) <= 15, p.get_attribute("#gscur", "x1")
+        # Thermik: Sprung zum Zeitpunkt
+        th = p.evaluate("[...document.querySelectorAll('.gsth')].map(b => +b.dataset.t)"); assert th[0] < th[1], th
+        p.locator(".gsth").nth(1).click(); p.wait_for_function("t => Math.abs(+document.querySelector('#gsstage').dataset.t - t) <= 1500", arg=th[1], timeout=20000)
+        p.locator(".gsth").nth(0).click(); p.wait_for_function("t => Math.abs(+document.querySelector('#gsstage').dataset.t - t) <= 1500", arg=th[0], timeout=20000)
+        assert "beste" not in p.inner_text("#gsthl"), "bei zwei Thermiken keine Rangfolge"
+        # Streckenwertung und Wind (eingeklappt, Schätzung)
+        assert not p.evaluate("document.querySelector('#gswert').open"); p.click("#gswert summary")
+        wt = p.inner_text("#gswert"); assert "Freie Strecke" in wt and "Schätzung" in wt and "Wind" in wt, wt
+        # (c) Tempo: stufenlos 1× bis 480×, Schnellwahl 15× / 60× / 240×, gemerkt
+        assert [x.strip() for x in p.locator("#gsstufen .gstb").all_inner_texts()] == ["15×", "60×", "240×"] and p.inner_text("#gsspdv").strip() == "60×" and p.get_attribute("#gsspd-60", "aria-pressed") == "true"
+        p.evaluate("() => { const r = document.querySelector('#gsspd'); r.value = '0'; r.dispatchEvent(new Event('input', { bubbles: true })); }"); assert p.inner_text("#gsspdv").strip() == "Echtzeit" and p.evaluate("GS_STAGE.speed") == 1
+        p.evaluate("() => { const r = document.querySelector('#gsspd'); r.value = '100'; r.dispatchEvent(new Event('input', { bubbles: true })); }"); assert p.inner_text("#gsspdv").strip() == "480×" and p.evaluate("GS_STAGE.speed") == 480
+        assert [p.get_attribute("#gsspd-" + str(f), "aria-pressed") for f in (15, 60, 240)] == ["false"] * 3
+        p.click("#gsspd-240"); assert p.inner_text("#gsspdv").strip() == "240×" and p.get_attribute("#gsspd-240", "aria-pressed") == "true" and p.eval_on_selector("#gsspd", "e => e.value") == "89"
+        p.click("#gsspd-15"); assert p.eval_on_selector("#gsspd", "e => e.value") == "44" and p.evaluate("GS_STAGE.speed") == 15
+        p.click("#gsspd-60"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsTempo === 60", timeout=10000)
+        # Wiedergabe: Abspielen läuft, Zeit wächst, Pause hält an; Tempo 480× bringt das Ende
+        p.evaluate("GS_STAGE.setT(+document.querySelector('.gsth').dataset.t)"); t_a = zeit()
+        p.click("#gsplay"); assert p.get_attribute("#gsplay", "aria-label") == "Pause"; p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t + 2000", arg=t_a, timeout=60000)
+        p.click("#gsplay"); assert p.get_attribute("#gsplay", "aria-label") == "Abspielen"
+        # Kamera: nur im Gelände; Pilotensicht mit eigenem Hinweis; gemerkt
+        if webgl:
+            p.select_option("#gscam", "pilot"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'pilot'", timeout=10000)
+            assert "Pilotensicht" in p.inner_text("#gshint") and "Ansicht zurücksetzen" in p.inner_text("#gshint"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsKamera === 'pilot'", timeout=10000)
+            t_b = zeit(); p.evaluate("GS_STAGE.setT(+document.querySelector('.gsth').dataset.t + 5000)"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t !== t", arg=t_b, timeout=20000)
+            shot("flug-pilot"); p.select_option("#gscam", "chase"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'chase'", timeout=10000); p.select_option("#gscam", "orbit")
+        # Vollbild: Knopf, Zurück-Taste der App beendet es zuerst
+        p.click("#gsfs"); assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull') && document.documentElement.classList.contains('gsfs')") and p.get_attribute("#gsfs", "aria-label") == "Vollbild beenden"
+        shot("flug-vollbild"); assert p.evaluate("window.mtBack()") is True and not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')") and p.evaluate("location.hash").endswith("/flug"), "Zurück beendet zuerst das Vollbild"
+        bad += layout("Flug-Seite"); bad += dunkel("Flug-Seite")
+        # (d) Verlassen räumt auf; zweiter Besuch holt die Höhenkacheln aus dem Speicher (nichts aus dem Netz)
+        n_dem = zahl["dem"]; p.evaluate("Nav.back()"); p.wait_for_selector("#gsein"); assert p.evaluate("GS_STAGE") is None and not p.evaluate("document.documentElement.classList.contains('gsfs')")
+        p.click("#gsego"); p.wait_for_selector("#gsstage")
+        p.wait_for_function("() => ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=180000)
+        assert ansicht() == ("gelaende" if webgl else "einfach") and zahl["dem"] == n_dem, ("zweiter Besuch lädt keine Höhenkacheln nach", zahl, n_dem)
+        # Satellit: Satellitenkacheln erst auf Wunsch
+        if webgl:
+            assert zahl["sat"] == 0; p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=60000)
+            assert 1 <= zahl["sat"] <= 64, zahl; p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsStil === 'sat'", timeout=10000); p.select_option("#gsstyle", "map")
+        # (e) Rückfall: Höhenserver antwortet mit Fehler (Speicher leer) → einfache Ansicht mit ehrlicher Meldung, Wiederholen klappt
+        if webgl:
+            p.evaluate("MapKit.clearCache()"); modus["dem"] = "fehler"; p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage")
+            p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=180000)
+            assert "Höhendaten sind nicht erreichbar" in p.inner_text("#gsmsg") and p.is_visible("#gsretry") and p.is_hidden("#gscamw") and p.is_visible("#gsov") and p.is_hidden("#gsgl")
+            assert "Umkreisen, Verfolger und Pilotensicht brauchen das Gelände" in p.inner_text("#gshint"), p.inner_text("#gshint")
+            assert p.evaluate("(() => { const c = document.querySelector('#gsov'); return c.width > 50 && c.height > 50; })()"), "kein leerer Bildschirm"
+            p.click("#gsplay"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t", arg=zeit(), timeout=60000); p.click("#gsplay")
+            shot("flug-einfach"); bad += layout("Flug-Seite einfach", widths=((360, 100), (360, 130))); bad += dunkel("Flug-Seite einfach")
+            modus["dem"] = "ok"; p.click("#gsretry"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
+            assert p.is_hidden("#gsmsg") and p.evaluate("GS_STAGE.kind") == "terrain", "Wiederholen holt das Gelände"
+            # ohne WebGL: einfache Ansicht mit Meldung
+            p.evaluate("FlugAnsicht.webgl = () => false"); p.evaluate("Nav.render()"); p.wait_for_function("() => document.querySelector('#gsstage') && document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=60000)
+            assert "kein WebGL" in p.inner_text("#gsmsg") and p.is_hidden("#gsretry") and p.is_visible("#gsov"), p.inner_text("#gsmsg")
+        # (f) Touren ohne Gleitschirm, ohne Zeit, ohne Höhe: ruhige Seite mit Grund, Weg zurück
+        for k, titel, text in (("wandern", "Kein Gleitschirmflug", "Sportart Gleitschirm"), ("ohneZeit", "Keine Flugdaten", "keine Zeitangaben"), ("ohneHoehe", "Keine Flugdaten", "keine Höhenangaben")):
+            geh("#/tour/" + ids[k] + "/flug", "#gskeine"); assert p.inner_text("#gskeine h2").strip() == titel and text in p.inner_text("#gskeine"), (k, p.inner_text("#gskeine"))
+            assert p.locator("#gsstage").count() == 0 and p.locator("#gskeine a.btn").count() == 1
+        shot("flug-keine-daten"); bad += layout("Flug-Seite ohne Daten", widths=((360, 100), (360, 130))); bad += dunkel("Flug-Seite ohne Daten")
+        geh("#/tour/gibtsnicht/flug", ".empty"); assert "nicht mehr" in p.inner_text("#view")
+        # (g) „Sportart ändern“: nur der Standardname folgt; eigene Namen bleiben
+        for k, soll in (("standard", None), ("eigen", "Mein Lieblingsweg")):
+            geh("#/tour/" + ids[k], "#tw-bearbeiten"); name0 = p.inner_text(".tourp > h1").strip()
+            p.click("#tw-bearbeiten"); p.click("#tw-sport"); p.wait_for_selector("#tsp-wahl"); p.click("#tsp-mehr"); p.click("#tsp-akt-paraglide"); p.click("#tsp-save")
+            p.wait_for_function("n => document.querySelector('.tourp > h1') && document.querySelector('.tourp > h1').innerText.trim() !== '' && !document.querySelector('.sheet-back.on')", arg=name0, timeout=20000)
+            neu = p.inner_text(".tourp > h1").strip()
+            if soll is None:
+                assert name0.startswith("Wandern") and neu == name0.replace("Wandern", "Gleitschirm", 1), (name0, neu)
+            else: assert neu == soll, neu
+        # nichts bleibt hängen: kein Seitenfehler, Vollbild-Merker leer
+        assert p.evaluate("window.__gsVoll || null") is None
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])
+        raise
+    finally:
+        ctx.close()
+    assert not fehler, "\n".join(fehler)
+    return bad
+
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -9612,6 +9809,7 @@ def main():
         bad += fuehrer_eigen_2480(pg)      # 2.48.0: Eigener Wanderführer (Auswahl, Beschreibung aus Eckdaten, Tourfotos, Ziehen, Austausch mit Meine Touren 3.102.0)
         bad += fuehrer_meine_2490(pg)      # 2.49.0: Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr-Liste, Austausch mit Meine Touren 3.103.0
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
+        bad += gleitschirm_2510(pg)      # 2.51.0: Flug-Ansicht der Gleitschirmflüge (Karte, Seite, 3D-Flug mit Gelände, Rückfall, Tempo, Pilotensicht, Namen)
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)
         bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)

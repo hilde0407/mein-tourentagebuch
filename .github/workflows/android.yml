@@ -34,6 +34,7 @@ jobs:
         run: |
           node tests/test_parse.js
           node tests/test_calc.js
+          node tests/test_gleitschirm.js
           node tests/test_begriffe.js
           mkdir -p /tmp/jc
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/TrackStore.java android/app/src/main/java/de/tourentagebuch/app/RecoveryPlan.java tests/android/TrackStoreCheck.java

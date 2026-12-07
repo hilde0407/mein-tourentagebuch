@@ -441,10 +441,10 @@ Views['/settings'] = async (root, args) => {
         UI.toggle('Karte im PDF (braucht Internet)', Set_.get('pdfKarte') !== false, v => Set_.set('pdfKarte', !!v), { id: 'pdf-karte' }),
         hint('Beim Tour-PDF lädt die App dafür einen Kartenausschnitt von OpenStreetMap (nur zum Zeichnen, nichts wird gespeichert). Vorhandene Kacheln nimmt sie zuerst: eine Offline-Karte, die den ganzen Ausschnitt enthält, oder gemerkte Kacheln. Fehlt etwas ohne Internet, oder ist der Schalter aus, steht die Streckenskizze im PDF.')),
       // 2.16.0: Darstellung des 3D-Flugs
-      karte('set-k-flug', 'set-flug-h', '3D-Flug', 'Wie fein der 3D-Flug über die Strecke gezeichnet wird.',
+      karte('set-k-flug', 'set-flug-h', '3D-Strecke', 'Wie fein die 3D-Strecke gezeichnet wird.',
         h('label', { class: 'fld' }, 'Darstellung', h('select', { id: 'set-flugstufe', onchange: async e => { await Set_.set('flugStufe', e.target.value); } },
           FlugCalc.WAHL.map(([v, l]) => h('option', { value: v, selected: FlugCalc.stufe(Set_.get('flugStufe'), Flug.handy()) === v }, l)))),
-        hint('„Flüssig“ rechnet mit weniger Bildpunkten und einfacherem Gelände, damit der Flug auch auf Handys ruhig läuft. „Schön“ zeichnet schärfer und mit Geländeschatten. Ruckelt der Flug, schaltet die App von selbst eine Stufe herunter.')),
+        hint('„Flüssig“ rechnet mit weniger Bildpunkten und einfacherem Gelände, damit die 3D-Strecke auch auf Handys ruhig läuft. „Schön“ zeichnet schärfer und mit Geländeschatten. Ruckelt die 3D-Strecke, schaltet die App von selbst eine Stufe herunter.')),
       karte('set-k-routing', 'set-routing-h', 'Routing', 'Server und Profil für „Wegen folgen“ in der Planung.',
         inp('Routing-Server (BRouter)', 'routeUrl', 'https://brouter.de/brouter', null, 'Routing-Server'), inp('Profil überschreiben (optional)', 'routeProfile', 'z. B. trekking', null, 'Profil'))], 'map'),
     bereich('aufzeichnung', 'set-g-aufn', 'Aufzeichnung, Fotos und Videos', null, () => [
@@ -514,7 +514,7 @@ Views['/settings'] = async (root, args) => {
     sportarten: async () => { const f = Aktiv.favoriten(Set_.get('favAkt')), r = StatGruppen.sauber(Set_.get('statGruppen')) || [];
       return nz(Sports.katalog.length, 'Sportart', 'Sportarten') + ' · ' + nz(f.length, 'Favoriten-Sportart', 'Favoriten-Sportarten') + ' · ' + (r.length ? nz(r.length, 'Statistik-Gruppe', 'Statistik-Gruppen') : 'keine Statistik-Gruppe'); },
     karte: async () => { const pv = MapKit.providers[Set_.get('tiles')], fl = FlugCalc.WAHL.find(x => x[0] === FlugCalc.stufe(Set_.get('flugStufe'), Flug.handy()));
-      return 'Karte: ' + (pv ? pv.name : 'OpenStreetMap') + ' · 3D-Flug: ' + (fl ? fl[1].replace(/ \(.*\)$/, '') : '–'); },
+      return 'Karte: ' + (pv ? pv.name : 'OpenStreetMap') + ' · 3D-Strecke: ' + (fl ? fl[1].replace(/ \(.*\)$/, '') : '–'); },
     aufzeichnung: async () => { const vl = VideoCalc.LIMITS.find(x => x[0] === String(Set_.get('videoLimit'))), pm = +Set_.get('photoMargin') || 0;
       return nbz('Längste Video-Aufnahme: ' + (vl ? vl[1] : '2 Minuten') + ' · Foto-Zeitfenster: ' + (pm ? pm + ' Minuten' : 'genau')); },
     persoenlich: async () => (Set_.get('homeName') ? 'Heimatort: ' + Set_.get('homeName') : 'Noch kein Heimatort') + (Set_.get('hrMax') ? ' · Maximalpuls ' + Set_.get('hrMax') + ' bpm' : ''),

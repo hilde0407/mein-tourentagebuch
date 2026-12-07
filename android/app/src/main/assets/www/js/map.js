@@ -98,7 +98,7 @@ const MapKit = {
   /** Lebt die Karte noch (nicht abgebaut, Oberfläche geladen)? Für Ereignis-Handler. */
   lebt(m) { return !!(m && !m._tot && m._loaded && m._mapPane); },
   async cacheCount() { try { return (await (await caches.open(MapKit.cacheName)).keys()).length; } catch (e) { return 0; } },
-  async clearCache() { try { await caches.delete(MapKit.cacheName); } catch (e) { /* egal */ } },
+  async clearCache() { try { await caches.delete(MapKit.cacheName); await caches.delete('gelaende-v1'); } catch (e) { /* egal */ } },      // 2.51.0: auch Höhen- und Satellitenkacheln der Flug-Ansicht
 
   line(pts, color, w) {
     const segs = []; let cur = [];

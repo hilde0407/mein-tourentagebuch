@@ -1,5 +1,5 @@
 'use strict';
-/* 2.17.0: 3D-Flug als Video – „Video erzeugen“ Bild für Bild, unabhängig davon, wie schnell das Handy live zeichnet.
+/* 2.17.0: 3D-Strecke als Video (bis 2.50 „3D-Flug als Video“) – „Video erzeugen“ Bild für Bild, unabhängig davon, wie schnell das Handy live zeichnet.
    Für jedes Bild: Kamera genau auf die Zeit stellen (Flug.aktiv.stelleZeit), warten bis Karte und Gelände geladen sind (idle, mit Zeitlimit und
    Wiederholung), das fertige Kartenbild im render-Ereignis abgreifen, Einblendungen darüber (Flug.zeichne), an den Kodierer geben.
    Kodierer: WebCodecs (VideoEncoder) im WebView, wenn er die Größe mit Hardware schafft – dann bleibt jedes Bild im WebView und nur die fertige,
@@ -196,7 +196,7 @@ FlugVideo.dialog = async (ctx, fIn) => {
     h('p', null, 'Rechnet den Flug Bild für Bild – ruckelfrei und scharf, dauert aber länger als der Flug. Die Schnellaufnahme nimmt dagegen in Echtzeit auf und kann ruckeln.'),
     opt('fv-aufl', 'Auflösung', [], alt.kurz),
     opt('fv-format', 'Format', V.VIDEO.FORMATE, alt.format),
-    opt('fv-dauer', 'Länge des Videos', V.VIDEO.DAUERN.map(([s, l]) => [s, l + (s === ctx.dauer && !/wie der Flug/.test(l) ? ' (wie der Flug)' : '')]), alt.dauer),
+    opt('fv-dauer', 'Länge des Videos', V.VIDEO.DAUERN.map(([s, l]) => [s, l + (s === ctx.dauer && !/wie die 3D-Strecke/.test(l) ? ' (wie die 3D-Strecke)' : '')]), alt.dauer),
     opt('fv-fps', 'Bilder je Sekunde', [[30, '30 (empfohlen)'], [60, '60 (doppelte Rechenzeit)']], alt.fps),
     opt('fv-stufe', 'Darstellung der Karte', [['schoen', 'Schön (empfohlen)'], ['normal', 'Normal'], ['fluessig', 'Flüssig']], alt.stufe),
     h('div', { class: 'fv-sw' }, h('b', { class: 'small' }, 'Einblendungen'),

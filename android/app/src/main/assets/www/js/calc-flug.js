@@ -163,7 +163,7 @@
   const VIDEO = {
     AUFL: [[720, '720p (HD)'], [1080, '1080p (Full HD)'], [1440, '1440p (2K)'], [2160, '2160p (4K)']],
     FORMATE: [['quer', 'Quer 16:9'], ['hoch', 'Hoch 9:16'], ['quadrat', 'Quadratisch 1:1']],
-    DAUERN: [[30, '30 Sekunden'], [60, '1 Minute'], [100, '100 Sekunden (wie der Flug)'], [120, '2 Minuten'], [180, '3 Minuten'], [300, '5 Minuten']],
+    DAUERN: [[30, '30 Sekunden'], [60, '1 Minute'], [100, '100 Sekunden (wie die 3D-Strecke)'], [120, '2 Minuten'], [180, '3 Minuten'], [300, '5 Minuten']],
     FPS: [30, 60],
     /** Datenrate (Mbit/s) bei 30 Bildern/s und 16:9, H.264. */
     MBIT: { 720: 8, 1080: 18, 1440: 30, 2160: 50 },

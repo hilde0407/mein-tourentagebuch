@@ -944,3 +944,75 @@ button.li.auf::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 2p
 .fu-vl{min-width:0}.fu-vi{display:flex;flex-direction:column;gap:3px;padding:12px 0;border-bottom:1px solid var(--line)}.fu-vi:last-child{border-bottom:0}.fu-vi small{overflow-wrap:anywhere}.fu-vt{overflow-wrap:anywhere}
 .fu-vd{font-weight:600}.fu-vh{color:var(--muted)}.fu-vh q{font-style:italic;color:var(--ink)}.fu-vact{margin:4px 0 0}.fu-valle{margin:8px 0}
 .fu-vs-foot{justify-content:space-between;margin-top:14px}.fu-vnone{margin:12px 0}
+
+/* ---------- 2.51.0 Gleitschirmflug: Einstiegskarte auf der Tourseite und Flug-Ansicht (#/tour/<id>/flug; js/v-gleitschirm.js, v-gleitschirm-3d.js) ----------
+   Gestaltung 2.0: keine Kästen mit Schatten, Gelb nur für die Hauptaktion (Schnellwahl gewählt), Schriftgrößen nur .84 / 1 / 1.2 rem, Tippflächen mindestens 48 px. */
+:root{--gs-up:var(--up);--gs-down:var(--down);--gs-th:rgba(242,194,48,.32)}
+.gsein{display:flex;align-items:center;gap:12px 14px;flex-wrap:wrap;margin:20px 0 0;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gseic{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--soft);color:var(--ink)}
+.gseb{flex:1 1 200px;min-width:0}.gseb h3{margin:0}.gseb p{margin:2px 0 0}
+.gsego{flex:none}
+.gsbody{padding-bottom:40px}
+.gssub{display:flex;flex-direction:column;gap:0;margin:0 0 4px}.gssub b{font-size:1.2rem;line-height:1.3;overflow-wrap:anywhere}
+.gsfigs{margin:10px 0}
+.gs3d{display:flex;flex-direction:column;gap:0}
+.gsstage{position:relative;aspect-ratio:3/4;max-height:72vh;width:100%;background:#0e2230;border-radius:var(--r);overflow:hidden;touch-action:none;color:#fff;user-select:none;-webkit-user-select:none}
+@media (min-width:700px){.gsstage{aspect-ratio:16/10}}
+.gsstage:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.gsgl,.gsov{position:absolute;inset:0;width:100%;height:100%;display:block}
+.gsov{touch-action:none;cursor:grab}.gsov:active{cursor:grabbing}
+.gshud{position:absolute;left:8px;top:8px;display:flex;flex-wrap:wrap;gap:2px 14px;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.6);font-size:.84rem;line-height:1.35;pointer-events:none;width:fit-content;max-width:calc(100% - 16px)}
+.gshud i{font-style:normal;opacity:.85;margin-right:4px}.gshud b{font-weight:600;font-variant-numeric:tabular-nums}
+.gstools{position:absolute;right:8px;bottom:28px;display:flex;flex-direction:column;gap:8px}
+.gstools .ico{background:rgba(0,0,0,.6);color:#fff;border-radius:50%}
+.gsmsg{position:absolute;left:8px;right:64px;bottom:28px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.7);font-size:.84rem;line-height:1.35}
+.gsmsg .btn{color:#fff;border-color:rgba(255,255,255,.7)}
+.gsattr{position:absolute;left:8px;bottom:6px;right:64px;font-size:.84rem;color:rgba(255,255,255,.85);text-shadow:0 1px 2px #000;pointer-events:none;overflow-wrap:anywhere;line-height:1.2}
+.gsbar{display:flex;align-items:center;gap:10px;margin-top:10px}
+.gsbar .ico{flex:none}
+.gsseek{flex:1 1 auto;min-width:0;width:auto;height:var(--tipp);margin:0;padding:0;border:0;background:none;min-height:var(--tipp);accent-color:var(--acc)}
+.gstime{flex:none;min-width:84px;text-align:right;font-size:.84rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.gstempo{margin-top:8px}
+.gstk{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.gstk label{font-size:.84rem;color:var(--muted)}
+.gsspdv{font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.gsspd{display:block;width:100%}
+.gsstufen{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.gstb{min-width:64px;justify-content:center;font-variant-numeric:tabular-nums}
+.gstb[aria-pressed=true]{background:var(--yellow);color:var(--yellow-ink);border-color:var(--yellow)}
+.gsopt{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:8px}
+.gsol{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 120px;max-width:220px}.gsol span{font-size:.84rem;color:var(--muted)}
+.gshint{margin:8px 0 0}
+.gs3d.gsfull{position:fixed;inset:0;z-index:1500;background:var(--bg);padding:8px;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:auto}
+.gs3d.gsfull .gsstage{flex:1 1 auto;aspect-ratio:auto;max-height:none;min-height:240px}
+html.gsfs,html.gsfs body{overflow:hidden}
+.gsprof{position:relative;height:176px;padding-bottom:22px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.gsprof svg{position:absolute;left:0;top:0;width:100%;height:calc(100% - 22px);display:block}
+.gsfl{fill:color-mix(in srgb,var(--acc) 18%,transparent);stroke:none}
+.gsl{fill:none;stroke-width:2.4;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.gsl0{stroke:var(--ink)}.gsl1{stroke:var(--gs-up)}.gsl2{stroke:var(--gs-down)}
+.gsthr{fill:var(--gs-th)}
+.gscur{stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}
+.gsax{position:absolute;font-size:.84rem;line-height:1.1;color:var(--muted);padding:0 4px;pointer-events:none;background:color-mix(in srgb,var(--bg) 82%,transparent);border-radius:4px}
+.gsax-hi{top:2px;left:2px}.gsax-lo{bottom:24px;left:2px}.gsax-t0{bottom:3px;left:2px}.gsax-t1{bottom:3px;right:2px}
+.gsleg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:.84rem;color:var(--muted)}
+.gsd{display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.gsd.gsl0{background:var(--ink)}.gsd.gsl1{background:var(--gs-up)}.gsd.gsl2{background:var(--gs-down)}.gsd.gsdth{height:10px;background:var(--gs-th)}
+.gsdl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:0 28px;margin:0}
+.gsr{display:flex;flex-direction:column;gap:1px;padding:8px 0;border-bottom:1px solid var(--line);min-width:0}
+.gsr dt{font-size:.84rem;color:var(--muted)}.gsr dd{margin:0;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.gsr dd small{display:block;font-weight:400;font-size:.84rem;color:var(--muted)}
+.gsnote{margin:10px 0 0}
+.gsthl{list-style:none;margin:0;padding:0}.gsthl li{border-bottom:1px solid var(--line)}.gsthl li:last-child{border:0}
+.gsth{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:12px;row-gap:2px;align-items:center;width:100%;min-height:var(--tipp);padding:8px 4px;background:none;border:0;color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.gsth:active{background:var(--soft)}
+.gsthn{grid-row:1/3;width:32px;height:32px;border-radius:50%;background:var(--soft);color:var(--ink);display:grid;place-items:center;font-weight:700}
+.gsthm{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;min-width:0}.gsthv{font-variant-numeric:tabular-nums}
+.gsbest{font-size:.84rem;border:1px solid var(--edge);border-radius:99px;padding:0 8px;color:var(--muted)}
+.gsths{grid-column:2;color:var(--muted);font-size:.84rem;overflow-wrap:anywhere}
+.gswert{margin-top:24px}
+.gswt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.gswt th,.gswt td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}.gswt th:first-child{text-align:left}.gswt thead th{font-size:.84rem;font-weight:600;color:var(--muted)}
+.gsw0 th,.gsw0 td{font-weight:700}
+.gswind{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin-top:12px}.gswl{color:var(--muted);font-size:.84rem}.gswind small{flex:1 1 100%;color:var(--muted);font-size:.84rem}
+.gskeine{margin-top:6px}
+@media (max-width:480px){.gsego{width:100%}.gstime{min-width:76px}}

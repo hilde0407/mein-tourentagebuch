@@ -73,6 +73,16 @@
   /** Wie viele Touren tragen einen übernommenen Buchnamen (und lassen sich zurücksetzen)? */
   const zaehleZurueck = touren => (touren || []).filter(kannZurueck).length;
 
-  const api = { MAX, GEKUERZT, vorschlag, gleichName, bereinige, plane, pruefe, anwende, kannZurueck, zurueck, zaehleZurueck };
+  /** 2.51.0 (wie Meine Touren 3.105.4): Standardname nach „Sportart ändern“. Trägt die Tour noch genau einen Standardnamen („Wandern am Mittag · 19.11.2026“, auch mit dem Wort einer
+      anderen Sportart des Katalogs), heißt sie danach so wie der Standardname der neuen Sportart bei gleichem Datum und gleicher Tageszeit; eigene Namen bleiben immer, Namen aus
+      Komoot (src „komoot“ oder nameKomoot) ebenso. auto(sport, startMs) liefert den Standardnamen (Tours.autoName), keys alle Sportarten-Schlüssel. Gibt den neuen Namen oder null zurück. */
+  function sportName(t, neu, auto, keys) {
+    if (!t || !neu || neu === t.sport || typeof t.name !== 'string' || !t.name) return null;
+    if (t.src === 'komoot' || t.nameKomoot != null || /^komoot:/.test(t.srcId || '')) return null;
+    if (!(keys || []).some(k => auto(k, t.start) === t.name)) return null;
+    const n = auto(neu, t.start);
+    return n && n !== t.name ? n : null;
+  }
+  const api = { sportName, MAX, GEKUERZT, vorschlag, gleichName, bereinige, plane, pruefe, anwende, kannZurueck, zurueck, zaehleZurueck };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.NamenCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

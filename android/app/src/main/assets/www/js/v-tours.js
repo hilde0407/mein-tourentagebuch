@@ -279,7 +279,8 @@ Views['/'] = async root => {
   return () => { gone = true; clearTimeout(qT); io.disconnect(); };
 };
 
-Views['/tour'] = async (root, [id]) => {
+Views['/tour'] = async (root, [id, unter]) => {
+  if (unter === 'flug') return FlugAnsicht.seite(root, id);      // 2.51.0: Sonderansicht „Flug“ der Gleitschirmflüge (js/v-gleitschirm.js)
   const t = await DB.get('tours', id);
   if (!t) { root.append(topbar('Tour', { back: true }), UI.empty({ title: 'Diese Tour gibt es nicht mehr', actions: [h('a', { class: 'btn', href: '#/' }, 'Zur Tourenliste')] })); return; }
   const pts = await Tours.points(id);
@@ -442,7 +443,7 @@ Views['/tour'] = async (root, [id]) => {
     t.status === 'planned' ? UI.banner('Geplante Tour', [h('a', { class: 'btn pri sm', href: '#/plan/' + t.id }, 'Im Planer öffnen'), h('button', { class: 'btn sm', onclick: () => startWith(t, pts) }, '● Mit Ansagen starten')]) : null,
     schonBox, malBox,
     (t.tags || []).length ? h('div', { class: 'chips wrap' }, t.tags.map(g => h('a', { class: 'chip', href: '#/album/' + encodeURIComponent(g) }, g))) : null,
-    main, more, mtInfo(), imBuch,
+    main, more, FlugAnsicht.eintrag(t), mtInfo(), imBuch,
     Notiz.el,      // 2.43.0: Notiz gleich unter den Zahlen (dort sucht man sie nach einer Tour zuerst), eingeklappt eine Zeile
     ranBy ? h('a', { class: 'banner', id: 'ranby', href: '#/tour/' + ranBy.id }, 'Gelaufen am ' + F.date(ranBy.start) + ': ' + ranBy.name) : null,
     ...helpPlan,
@@ -491,7 +492,7 @@ Views['/tour'] = async (root, [id]) => {
   }
   function wegAnsehen() {
     wegBlatt('Ansehen', (it, grp) => grp('', [
-      it('flight', '3D-Flug über die Tour', () => Nav.go('/flug/' + id), null, 'tw-flug'),
+      it('flight', '3D-Strecke über die Tour', () => Nav.go('/flug/' + id), null, 'tw-flug'),
       it('book', 'Erzählung', () => Nav.go('/story/' + id), null, 'tw-story'),
       it('compass', 'Als Route nachgehen (mit Ansagen)', () => startWith(t, pts), null, 'tw-route'),
       t.status !== 'planned' && !t.plan ? it('route', 'Mit Planung vergleichen …', () => TourHelp.linkSheet(t), null, 'tw-vergleich') : null]));
@@ -575,7 +576,7 @@ Views['/tour'] = async (root, [id]) => {
     const wahl = UI.sportWahl(t.sport, { idp: 'tsp' });
     const s = sheet('Sportart ändern', h('div', null, fremd, wahl,
       h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Abbrechen'),
-        h('button', { class: 'btn pri', id: 'tsp-save', onclick: async () => { const k = wahl.wert(); if (k !== t.sport) { t.sport = k; t.sportMan = 1; await Tours.save(t); toast('Sportart gespeichert'); } s.close(); Nav.render(); } }, 'Speichern'))));
+        h('button', { class: 'btn pri', id: 'tsp-save', onclick: async () => { const k = wahl.wert(); if (k !== t.sport) { const nn = NamenCalc.sportName(t, k, Tours.autoName, Sports.list.map(x => x[0])); t.sport = k; t.sportMan = 1; if (nn) t.name = nn; await Tours.save(t); toast(nn ? 'Sportart gespeichert · Name angepasst: ' + nn : 'Sportart gespeichert'); } s.close(); Nav.render(); } }, 'Speichern'))));      /* 2.51.0: Standardname folgt der Sportart (wie Meine Touren 3.105.4) */
   }
   async function exportGpx() {
     const wp = photos.filter(p => p.lat != null).map(p => ({ lat: p.lat, lon: p.lon, name: p.name }));

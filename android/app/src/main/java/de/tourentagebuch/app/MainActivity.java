@@ -956,8 +956,8 @@ public class MainActivity extends Activity {
             case "flugVideoDienst": {                  // Vordergrund-Dienst mit Wake-Lock und „Bild N von M“; Bildschirm an, solange der Export läuft
                 final boolean an = a.optBoolean("an");
                 String tx = a.optString("text", "");
-                if (a.optBoolean("neu")) ImportService.start(this, "3D-Flug wird zum Video", tx, a.optInt("i"), a.optInt("n"));
-                else if (an) ImportService.update(this, "3D-Flug wird zum Video", tx, a.optInt("i"), a.optInt("n"));
+                if (a.optBoolean("neu")) ImportService.start(this, "3D-Strecke wird zum Video", tx, a.optInt("i"), a.optInt("n"));
+                else if (an) ImportService.update(this, "3D-Strecke wird zum Video", tx, a.optInt("i"), a.optInt("n"));
                 else ImportService.stop(this, null);
                 runOnUiThread(() -> {
                     if (an) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
