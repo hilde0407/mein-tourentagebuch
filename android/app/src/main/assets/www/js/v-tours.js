@@ -439,7 +439,7 @@ Views['/tour'] = async (root, [id, unter]) => {
     t.status === 'planned' ? null : rateBox(),      // 2.43.0: Bewertung kompakt in der Kopfzeile, darunter die drei Wege
     wegeBox(),
     stageBox,
-    Fix.suspicious(t) && !t.elevFix && !t.elevSrc ? UI.banner('Der Aufstieg wirkt zu hoch (' + F.m(t.up) + ' auf ' + F.km(t.dist) + ').', [h('button', { class: 'btn pri sm', id: 'fixbanner', onclick: fixEle }, 'Höhe korrigieren')]) : null,
+    Fix.suspicious(t) && !t.elevFix && !t.elevSrc && !GsRechnung.istFlug(t) ? UI.banner('Der Aufstieg wirkt zu hoch (' + F.m(t.up) + ' auf ' + F.km(t.dist) + ').', [h('button', { class: 'btn pri sm', id: 'fixbanner', onclick: fixEle }, 'Höhe korrigieren')]) : null,
     t.status === 'planned' ? UI.banner('Geplante Tour', [h('a', { class: 'btn pri sm', href: '#/plan/' + t.id }, 'Im Planer öffnen'), h('button', { class: 'btn sm', onclick: () => startWith(t, pts) }, '● Mit Ansagen starten')]) : null,
     schonBox, malBox,
     (t.tags || []).length ? h('div', { class: 'chips wrap' }, t.tags.map(g => h('a', { class: 'chip', href: '#/album/' + encodeURIComponent(g) }, g))) : null,
@@ -535,11 +535,13 @@ Views['/tour'] = async (root, [id, unter]) => {
     const zepp = await DB.kvGet('zepp', null).catch(() => null);
     const uhr = !!(zepp && zepp.token) && !!t.timed && t.status !== 'planned';
     let s = null;
+    const flug = GsRechnung.istFlug(t);      // 2.51.1: Bei Gleitschirmflügen gilt die gemessene Flughöhe; das Geländemodell wird nicht angeboten
     const it = (ico, tx, fn, sub, rid) => UI.row({ icon: ico, title: tx, sub, id: rid, onclick: () => { s.close(); fn(); } });
     s = sheet('Höhe korrigieren', h('div', { class: 'twblatt', id: 'tw-hoehe-blatt' },
-      h('p', { class: 'muted small' }, 'Woher sollen die Höhen kommen? Die bisherigen Höhen bleiben gemerkt und lassen sich wiederherstellen.'),
+      flug ? h('p', { class: 'muted small', id: 'ele-flug-hinweis' }, 'Bei Gleitschirmflügen gilt die gemessene Flughöhe, keine Geländehöhe. Die Höhe aus dem Geländemodell wird hier nicht angeboten.' + (t.elevFix ? ' Diese Tour wurde früher mit dem Geländemodell korrigiert: Die Flug-Seite nutzt trotzdem die Originalhöhen; „Originalhöhen wiederherstellen“ macht es auch für die Tour selbst rückgängig.' : ''))
+        : h('p', { class: 'muted small' }, 'Woher sollen die Höhen kommen? Die bisherigen Höhen bleiben gemerkt und lassen sich wiederherstellen.'),
       UI.list([
-        it('peak', 'Aus dem Geländemodell', fixEle, t.elevFix ? 'schon korrigiert – neu berechnen (Internet nötig)' : 'Höhe des Geländes an jedem Punkt der Strecke (Internet nötig)', 'ele-dem'),
+        flug ? null : it('peak', 'Aus dem Geländemodell', fixEle, t.elevFix ? 'schon korrigiert – neu berechnen (Internet nötig)' : 'Höhe des Geländes an jedem Punkt der Strecke (Internet nötig)', 'ele-dem'),
         uhr ? it('watch', 'Aus der Uhr (Zepp)', zeppEle, t.elevSrc ? 'schon korrigiert – erneut holen' : 'Barometer-Höhen der passenden Zepp-Tour', 'ele-uhr') : null,
         t.elevFix || t.elevSrc ? it('undo', 'Originalhöhen wiederherstellen', async () => { Object.assign(t, await Fix.restoreEle(t)); toast('Originalhöhen wiederhergestellt'); Nav.render(); }, null, 'ele-orig') : null].filter(Boolean), { cls: 'menu' }),
       uhr ? null : h('p', { class: 'muted small', id: 'ele-uhr-fehlt' }, t.status === 'planned' || !t.timed ? 'Höhen aus der Uhr gibt es nur für gemachte Touren mit Zeiten.' : 'Höhen aus der Uhr stehen zur Wahl, sobald Zepp eingerichtet ist (Mehr → Touren importieren → Zepp).')));
@@ -576,7 +578,7 @@ Views['/tour'] = async (root, [id, unter]) => {
     const wahl = UI.sportWahl(t.sport, { idp: 'tsp' });
     const s = sheet('Sportart ändern', h('div', null, fremd, wahl,
       h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Abbrechen'),
-        h('button', { class: 'btn pri', id: 'tsp-save', onclick: async () => { const k = wahl.wert(); if (k !== t.sport) { const nn = NamenCalc.sportName(t, k, Tours.autoName, Sports.list.map(x => x[0])); t.sport = k; t.sportMan = 1; if (nn) t.name = nn; await Tours.save(t); toast(nn ? 'Sportart gespeichert · Name angepasst: ' + nn : 'Sportart gespeichert'); } s.close(); Nav.render(); } }, 'Speichern'))));      /* 2.51.0: Standardname folgt der Sportart (wie Meine Touren 3.105.4) */
+        h('button', { class: 'btn pri', id: 'tsp-save', onclick: async () => { const k = wahl.wert(); if (k !== t.sport) { const nn = NamenCalc.sportName(t, k, Tours.autoName, Sports.list.map(x => x[0]), Tours.autoNameKatalog); t.sport = k; t.sportMan = 1; if (nn) t.name = nn; await Tours.save(t); toast(nn ? 'Sportart gespeichert · Name angepasst: ' + nn : 'Sportart gespeichert'); } s.close(); Nav.render(); } }, 'Speichern'))));      /* 2.51.0: Standardname folgt der Sportart (wie Meine Touren 3.105.4) */
   }
   async function exportGpx() {
     const wp = photos.filter(p => p.lat != null).map(p => ({ lat: p.lat, lon: p.lon, name: p.name }));

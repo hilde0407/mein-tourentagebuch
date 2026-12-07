@@ -108,9 +108,9 @@ const Import = {
     /** Ist der Name einer Tour selbst erzeugt („Wandern am Mittag · 19.11.26“, auch mit früherer Sportart) oder leer? */
     autoNamed(e) {
       if (!e.name || !e.name.trim()) return true;
-      if (e.name === Tours.autoName(e.sport, e.start) || (e.sportAlt && e.name === Tours.autoName(e.sportAlt, e.start))) return true;
+      if (e.name === Tours.autoName(e.sport, e.start) || e.name === Tours.autoNameKatalog(e.sport, e.start) || (e.sportAlt && (e.name === Tours.autoName(e.sportAlt, e.start) || e.name === Tours.autoNameKatalog(e.sportAlt, e.start)))) return true;
       const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return new RegExp('^(' + Sports.list.map(x => esc(x[1])).concat(['Ski & Schnee', 'Tourenrad', 'Spazieren', 'Schneeschuh', 'Klettern'].map(esc))      /* 2.19.0: frühere Namen („Tourenrad“ heißt jetzt „Radtour“, „Spazieren“ jetzt „Spazieren / Gehen“ …) */.join('|') + ')( (am Morgen|am Mittag|am Nachmittag|am Abend) · .*)?$').test(e.name.trim());
+      return new RegExp('^(' + Sports.list.map(x => esc(x[1])).concat(['Ski & Schnee', 'Tourenrad', 'Spazieren', 'Schneeschuh', 'Klettern', 'Gleitschirmflug'].map(esc))      /* 2.19.0: frühere Namen („Tourenrad“ heißt jetzt „Radtour“, „Spazieren“ jetzt „Spazieren / Gehen“ …) */.join('|') + ')( (am Morgen|am Mittag|am Nachmittag|am Abend) · .*)?$').test(e.name.trim());
     },
     /** Namen von Komoot übernehmen (2.0.4): nur wenn der bisherige Name selbst erzeugt ist oder noch der zuletzt von Komoot übernommene –
         ein in der App von Hand vergebener Name bleibt. Gibt true zurück, wenn sich der Name geändert hat. */

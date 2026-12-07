@@ -4,11 +4,18 @@ const Tours = {
   cache: null,
   async list() { if (!Tours.cache) Tours.cache = (await DB.all('tours')).sort((a, b) => (b.start || 0) - (a.start || 0)); return Tours.cache; },
   invalidate() { Tours.cache = null; Tours._steine = null; },
-  autoName(sport, start) {
-    if (!start) return Sports.label(sport);
+  /** 2.51.1: Wort für den Standardnamen: je Sportart der Katalogname (Sports.label); nur der Gleitschirm heißt im Namen „Gleitschirmflug“ (wie in Meine Touren: „Gleitschirmflug 19.05.2024 08:57“).
+      Anzeige- und Sportartname bleibt „Gleitschirm“. */
+  NAMENSWORT: { paraglide: 'Gleitschirmflug' },
+  namensWort(sport) { return Tours.NAMENSWORT[Sports.anzeige(sport)] || Sports.label(sport); },
+  autoName(sport, start) { return Tours._auto(Tours.namensWort(sport), start); },
+  /** Standardname mit dem Katalogwort der Sportart, so hießen Gleitschirm-Touren in 2.51.0 („Gleitschirm am Mittag · …“); nur zum Erkennen alter Standardnamen. */
+  autoNameKatalog(sport, start) { return Tours._auto(Sports.label(sport), start); },
+  _auto(wort, start) {
+    if (!start) return wort;
     const hh = new Date(start).getHours();
     const part = hh < 11 ? 'am Morgen' : hh < 14 ? 'am Mittag' : hh < 18 ? 'am Nachmittag' : 'am Abend';
-    return Sports.label(sport) + ' ' + part + ' · ' + F.dshort(start);
+    return wort + ' ' + part + ' · ' + F.dshort(start);
   },
   /** Spur speichern. Gibt {tour, dup} zurück; dup=true, wenn es die Tour schon gab. */
   async add(o) {
@@ -156,10 +163,15 @@ const Tours = {
     if (n) { await DB.kvSet('calcNote', Object.assign({}, await DB.kvGet('calcNote', null), { pos: n })); Tours.invalidate(); }
     return n;
   },
-  async points(id) {
+  /** o.original (2.51.1, Flug-Seite): Höhen der Aufzeichnung statt der mit dem Geländemodell korrigierten. Nur wenn die Tour per „Aus dem Geländemodell“ korrigiert wurde und die
+      Originalhöhen (trk.origEle) vorliegen; Höhen aus der Uhr (Barometer, elevSrc) sind Flughöhen und bleiben. */
+  hoehenOriginal(trk, t) { return !!(trk && Array.isArray(trk.origEle) && trk.origEle.length === (trk.ele || []).length && t && t.elevFix && !t.elevSrc); },
+  async points(id, o) {
     const r = await DB.get('tracks', id);
     if (!r) return [];
-    return r.lat.map((la, i) => ({ lat: la, lon: r.lon[i], ele: r.ele[i], t: r.t[i], hr: (r.hr && r.hr[i]) || null, newSeg: !!(r.seg && r.seg[i]), skip: !!(r.skip && r.skip[i]) }));
+    let ele = r.ele;
+    if (o && o.original && Tours.hoehenOriginal(r, await DB.get('tours', id))) ele = r.origEle;
+    return r.lat.map((la, i) => ({ lat: la, lon: r.lon[i], ele: ele[i], t: r.t[i], hr: (r.hr && r.hr[i]) || null, newSeg: !!(r.seg && r.seg[i]), skip: !!(r.skip && r.skip[i]) }));
   },
   /** 2.28.0: Welche meiner gemachten Touren sind dieser Strecke schon gefolgt? t: die Tour (geplant, Buchtour …), pts: ihre Punkte (sonst aus der Datenbank). Rechenlogik: js/calc-schongelaufen.js.
       Gibt [{ id, name, start, grad: 'ganz' | 'ueberwiegend', … }] zurück, neueste zuerst; bei einem Fehler leer (der Hinweis ist nie Pflicht). */

@@ -112,4 +112,29 @@ nahe(G.kachelX(11, 10), (11 + 180) / 360 * 1024, 1e-9, 'Kachel-X'); ok(G.kachelY
   const t = { sport: 'hike', name: auto('hike', st), start: st }; const nn = N.sportName(t, 'paraglide', auto, keys); t.sport = 'paraglide'; t.name = nn;
   eq(N.sportName(t, 'hike', auto, keys), auto('hike', st), 'Rückänderung stellt den Standardnamen wieder her'); }
 
+/* 2.51.1: Standardname mit Wort „Gleitschirmflug“; Namen aus 2.51.0 („Gleitschirm am …“) gelten weiter als Standardname (frueher) */
+{ const wort = { hike: 'Wandern', paraglide: 'Gleitschirmflug', run: 'Laufen' }, kat = { hike: 'Wandern', paraglide: 'Gleitschirm', run: 'Laufen' }, tag = st => ' am Mittag · ' + new Date(st).getDate();
+  const auto = (sp, st) => wort[sp] + tag(st), frueher = (sp, st) => kat[sp] + tag(st), keys = ['hike', 'paraglide', 'run'], st = Date.UTC(2026, 6, 4, 11);
+  eq(N.sportName({ sport: 'hike', name: auto('hike', st), start: st }, 'paraglide', auto, keys, frueher), 'Gleitschirmflug am Mittag · 4', 'neues Wort');
+  eq(N.sportName({ sport: 'paraglide', name: 'Gleitschirm am Mittag · 4', start: st }, 'hike', auto, keys, frueher), 'Wandern am Mittag · 4', 'Name aus 2.51.0 wird bei Sportwechsel erkannt');
+  eq(N.sportName({ sport: 'paraglide', name: 'Gleitschirmflug am Mittag · 4', start: st }, 'hike', auto, keys, frueher), 'Wandern am Mittag · 4', 'zurück');
+  eq(N.sportName({ sport: 'paraglide', name: 'Gleitschirm am Mittag · 4', start: st }, 'hike', auto, keys), null, 'ohne frueher bleibt der alte Name unerkannt');
+  eq(N.sportName({ sport: 'paraglide', name: 'Mein Flug am Mittag · 4', start: st }, 'hike', auto, keys, frueher), null, 'eigener Name bleibt');
+  eq(N.sportName({ sport: 'paraglide', name: 'Gleitschirm am Mittag · 5', start: st }, 'hike', auto, keys, frueher), null, 'anderes Datum = eigener Name'); }
+
+/* 2.51.1: Flug-Seite nutzt die Originalhöhen (Tours.points mit original, js/store.js; hier mit gespielter Datenbank) */
+{ const fs = require('fs'), vm = require('vm'); const src = fs.readFileSync(W + 'store.js', 'utf8');
+  const m = src.match(/  hoehenOriginal\(trk, t\) \{[^\n]*\n  async points\(id, o\) \{[\s\S]*?\n  \},/);
+  ok(m, 'Quelltext von Tours.points gefunden');
+  const tracks = {}, tours = {}, Tours = {}; const DB = { get: async (s, id) => (s === 'tracks' ? tracks : tours)[id] };
+  const ctx = { DB, Array }; vm.runInNewContext('Tours = ({' + m[0] + '})', ctx); Object.assign(Tours, ctx.Tours); ctx.Tours = Tours; Object.assign(tracks, { a: { lat: [1, 2], lon: [1, 2], ele: [1000, 1000], origEle: [1500, 1800], t: [1, 2] }, b: { lat: [1, 2], lon: [1, 2], ele: [1000, 1000], t: [1, 2] }, c: { lat: [1, 2], lon: [1, 2], ele: [1200, 1300], origEle: [1500, 1800], t: [1, 2] } });
+  Object.assign(tours, { a: { elevFix: 1 }, b: { elevFix: 1 }, c: { elevSrc: 'zepp' } });
+  (async () => {
+    eq((await Tours.points('a', { original: true })).map(q => q.ele), [1500, 1800], 'Original bevorzugt');
+    eq((await Tours.points('a')).map(q => q.ele), [1000, 1000], 'ohne Option die gespeicherten Höhen');
+    eq((await Tours.points('b', { original: true })).map(q => q.ele), [1000, 1000], 'ohne Original die vorhandenen Höhen');
+    eq((await Tours.points('c', { original: true })).map(q => q.ele), [1200, 1300], 'Höhen aus der Uhr (Barometer) bleiben');
+    console.log('test_gleitschirm.js (Originalhöhen): ok');
+  })().catch(e => { console.error(e); process.exit(1); }); }
+
 console.log('test_gleitschirm.js: ' + n + ' Prüfungen ok');

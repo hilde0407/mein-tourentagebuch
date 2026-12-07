@@ -76,10 +76,11 @@
   /** 2.51.0 (wie Meine Touren 3.105.4): Standardname nach „Sportart ändern“. Trägt die Tour noch genau einen Standardnamen („Wandern am Mittag · 19.11.2026“, auch mit dem Wort einer
       anderen Sportart des Katalogs), heißt sie danach so wie der Standardname der neuen Sportart bei gleichem Datum und gleicher Tageszeit; eigene Namen bleiben immer, Namen aus
       Komoot (src „komoot“ oder nameKomoot) ebenso. auto(sport, startMs) liefert den Standardnamen (Tours.autoName), keys alle Sportarten-Schlüssel. Gibt den neuen Namen oder null zurück. */
-  function sportName(t, neu, auto, keys) {
+  function sportName(t, neu, auto, keys, frueher) {
     if (!t || !neu || neu === t.sport || typeof t.name !== 'string' || !t.name) return null;
     if (t.src === 'komoot' || t.nameKomoot != null || /^komoot:/.test(t.srcId || '')) return null;
-    if (!(keys || []).some(k => auto(k, t.start) === t.name)) return null;
+    /* 2.51.1: frueher(sport, start) = Standardname mit dem früheren Wort („Gleitschirm am Mittag · …“ aus 2.51.0) – gilt weiter als Standardname und wird angepasst. */
+    if (!(keys || []).some(k => auto(k, t.start) === t.name || (typeof frueher === 'function' && frueher(k, t.start) === t.name))) return null;
     const n = auto(neu, t.start);
     return n && n !== t.name ? n : null;
   }

@@ -9067,8 +9067,32 @@ def gleitschirm_2510(pg):
             p.wait_for_function("n => document.querySelector('.tourp > h1') && document.querySelector('.tourp > h1').innerText.trim() !== '' && !document.querySelector('.sheet-back.on')", arg=name0, timeout=20000)
             neu = p.inner_text(".tourp > h1").strip()
             if soll is None:
-                assert name0.startswith("Wandern") and neu == name0.replace("Wandern", "Gleitschirm", 1), (name0, neu)
+                assert name0.startswith("Wandern") and neu == name0.replace("Wandern", "Gleitschirmflug", 1), (name0, neu)      # 2.51.1: das Namenswort ist „Gleitschirmflug“ (wie in Meine Touren)
             else: assert neu == soll, neu
+        # 2.51.1: Sportart zurück auf Wandern: der Standardname mit „Gleitschirmflug“ wird wieder „Wandern …“; ein in 2.51.0 angepasster Name („Gleitschirm am …“) zählt weiter als Standardname
+        def sport_wechsel(tid, akt):
+            geh("#/tour/" + tid, "#tw-bearbeiten"); p.click("#tw-bearbeiten"); p.click("#tw-sport"); p.wait_for_selector("#tsp-wahl"); p.click("#tsp-mehr"); p.click("#tsp-akt-" + akt); p.click("#tsp-save")
+            p.wait_for_selector(".sheet-back.on", state="detached"); p.wait_for_function("() => document.querySelector('.tourp > h1') && !document.querySelector('.sheet-back.on')"); return p.inner_text(".tourp > h1").strip()
+        gs_name = p.evaluate("id => DB.get('tours', id).then(t => t.name)", ids["standard"]); assert gs_name.startswith("Gleitschirmflug am "), gs_name
+        zurueck = sport_wechsel(ids["standard"], "hike"); assert zurueck == gs_name.replace("Gleitschirmflug", "Wandern", 1), (gs_name, zurueck)
+        p.evaluate("""async id => { const t = await DB.get('tours', id); t.name = t.name.replace('Wandern', 'Gleitschirm'); await Tours.save(t); Tours.invalidate(); }""", ids["standard"])      # Name wie aus 2.51.0
+        alt = p.evaluate("id => DB.get('tours', id).then(t => t.name)", ids["standard"]); assert alt.startswith("Gleitschirm am "), alt
+        assert sport_wechsel(ids["standard"], "paraglide") == alt.replace("Gleitschirm", "Gleitschirmflug", 1), "alter Standardname wird erkannt und angepasst"
+        assert p.evaluate("() => [Sports.label('paraglide'), Tours.autoName('hike', Date.UTC(2026, 6, 4, 11)).split(' ')[0], Tours.autoName('paraglide', Date.UTC(2026, 6, 4, 11)).split(' ')[0]]") == ["Gleitschirm", "Wandern", "Gleitschirmflug"], "andere Sportarten unverändert, Sportartname bleibt „Gleitschirm“"
+        # 2.51.1: Höhe korrigieren bei Gleitschirm: Hinweis, kein Geländemodell; bei anderen Sportarten wie bisher
+        geh("#/tour/" + ids["wandern"], "#tw-bearbeiten"); p.click("#tw-bearbeiten"); p.click("#tw-hoehe"); p.wait_for_selector("#ele-dem"); assert p.locator("#ele-flug-hinweis").count() == 0
+        p.evaluate("sheet.stack.slice().forEach(x => x.close())"); p.wait_for_selector(".sheet-back.on", state="detached")
+        geh("#/tour/" + ids["flug"], "#tw-bearbeiten"); p.click("#tw-bearbeiten"); p.click("#tw-hoehe"); p.wait_for_selector("#ele-flug-hinweis")
+        assert "Bei Gleitschirmflügen gilt die gemessene Flughöhe, keine Geländehöhe" in p.inner_text("#ele-flug-hinweis") and p.locator("#ele-dem").count() == 0
+        p.evaluate("sheet.stack.slice().forEach(x => x.close())"); p.wait_for_selector(".sheet-back.on", state="detached")
+        # 2.51.1: Die Flug-Seite nutzt die Originalhöhen, auch wenn die Tour mit dem Geländemodell korrigiert wurde (Gelände = flach auf 1000 m); ohne Original gelten die vorhandenen Höhen
+        geh("#/tour/" + ids["flug"] + "/flug", "#gsfigs"); vorher = p.inner_text("#gsfigs")
+        p.evaluate("""async id => { const k = await DB.get('tracks', id), t = await DB.get('tours', id); k.origEle = k.ele.slice(); k.ele = k.ele.map(() => 1000 + 0); await DB.put('tracks', k); t.elevFix = 1; await Tours.save(t); Tours.invalidate(); }""", ids["flug"])
+        geh("#/tour/" + ids["flug"] + "/flug", "#gsfigs"); assert p.inner_text("#gsfigs") == vorher and "1.000 m" not in p.inner_text("#gsfigs"), (vorher, p.inner_text("#gsfigs"))
+        assert p.evaluate("async id => (await Tours.points(id, { original: true })).some(q => q.ele !== 1000) && (await Tours.points(id)).every(q => q.ele === 1000)", ids["flug"]), "Tours.points ohne Option liefert die gespeicherten Höhen"
+        p.evaluate("""async id => { const k = await DB.get('tracks', id); delete k.origEle; await DB.put('tracks', k); }""", ids["flug"])      # kein Original: die vorhandenen (flachen) Höhen
+        assert p.evaluate("async id => (await Tours.points(id, { original: true })).every(q => q.ele === 1000)", ids["flug"]), "ohne Original gelten die vorhandenen Höhen"
+        geh("#/tour/" + ids["flug"] + "/flug", "#gskeine"); assert "Keine Flugdaten" in p.inner_text("#gskeine h2") or "keinen Flug" in p.inner_text("#gskeine"), p.inner_text("#gskeine")
         # nichts bleibt hängen: kein Seitenfehler, Vollbild-Merker leer
         assert p.evaluate("window.__gsVoll || null") is None
     except Exception:

@@ -68,7 +68,7 @@ const FlugAnsicht = {
       e.append(h('div', { class: 'col' }, h('a', { class: 'btn', href: '#/tour/' + encodeURIComponent(String(t.id)) }, '‹ Zurück zur Tour')));
     };
     if (!GsRechnung.istFlug(t)) { stopp('Kein Gleitschirmflug', 'Die Flug-Ansicht gibt es nur für Touren mit der Sportart Gleitschirm. Auf der Tour änderst du die Sportart mit „Sportart ändern …“.'); return; }
-    const pts = await Tours.points(t.id);
+    const pts = await Tours.points(t.id, { original: true });      /* 2.51.1: Flughöhe der Aufzeichnung, nicht die per „Höhe korrigieren“ gespeicherte Geländehöhe */
     if (gen !== Nav.gen) return;
     const p = GsRechnung.ausPunkte(pts), pr = GsRechnung.pruefe(p);
     if (!pr.ok) { stopp('Keine Flugdaten', FlugAnsicht.KEINE[pr.grund] || FlugAnsicht.KEINE.keine); return; }
