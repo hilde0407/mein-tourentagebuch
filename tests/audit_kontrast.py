@@ -83,6 +83,15 @@ def main():
             def scan(label):
                 for item in pg.evaluate(JS): bad.setdefault((label, item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
             def go(h, sel): pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); pg.wait_for_selector(sel); ruhe(pg)
+            def tab(t): pg.evaluate("t => localStorage.setItem('fu_tab', t)", t)      # 2.52.0: Reiter der Wanderführer-Seite
+            def zk(key):      # 2.52.0: Aktion einer Buchtour über ihr Menü ⋮ (erste Zeile, die den Eintrag hat)
+                n = pg.locator(".fu-trow [data-a=tmenu]").count()
+                for i in range(n):
+                    pg.locator(".fu-trow [data-a=tmenu]").nth(i).click(); pg.wait_for_selector(".sheet .list.menu .li")
+                    if pg.locator(f"#fu-ta-{key}").count(): pg.click(f"#fu-ta-{key}"); return
+                    zu()
+                raise AssertionError("kein Zeilenmenü mit " + key)
+            def km(key): pg.click("#fu-menu"); pg.wait_for_selector(f"#fu-mm-{key}"); pg.click(f"#fu-mm-{key}")      # 2.52.0: Menü ⋯ der Kopfzeile
             neu = pg.evaluate("""async () => {
               const mk = async (name, ago, n, status) => { const base = Math.floor(Date.now() / 86400000) * 86400000 + 8 * 3600000 - ago * 86400000;
                 const pts = Array.from({ length: n }, (_, i) => ({ lat: 46 + ago * 0.01 + i * 0.0005, lon: 9, ele: 800 + i * 3, t: status ? null : base + i * 60000 }));
@@ -166,14 +175,14 @@ def main():
             pg.evaluate("Buecher.ui.filter = 'alle'; Buecher.ui.suche = 'gibtesnicht'"); go("#/fuehrer", "#fu-leer"); scan("Wanderführer, nichts gefunden"); pg.evaluate("Buecher.ui.suche = ''")
             # 2.46.0: Bücher in Ordnern (ein Ordner mit Buch, ein leerer, zugeklappt, Suche mit Treffern, Blatt „In Ordner verschieben“, Umbenennen, Löschen)
             pg.evaluate("async () => { await Buecher.aendere(l => { l[0].ordner = 'Kanaren'; return l; }); await DB.kvSet('guideFolders', ['Kanaren', 'Leer']); await DB.kvSet('guideFolderZu', []); }")
-            go("#/fuehrer", ".fu-ordner"); scan("Wanderführer, mit Ordnern")
+            tab("ordner"); go("#/fuehrer", ".fu-ordner"); scan("Wanderführer, mit Ordnern")
             pg.evaluate("DB.kvSet('guideFolderZu', ['leer', 'kanaren'])"); go("#/fuehrer", ".fu-ordner"); scan("Wanderführer, Ordner zugeklappt")
             pg.evaluate("Buecher.ui.suche = 'fantasia'"); go("#/fuehrer", ".fu-ordner"); scan("Wanderführer, Suche mit Treffern in Ordnern"); pg.evaluate("Buecher.ui.suche = ''")
             pg.evaluate("DB.kvSet('guideFolderZu', [])"); go("#/fuehrer", ".fu-ordner")
             pg.locator("[data-a=manage]").first.click(); pg.wait_for_selector("#fu-m-ordner"); pg.click("#fu-m-ordner"); pg.wait_for_selector(".sheet[aria-label='In Ordner verschieben']"); scan("Wanderführer, In Ordner verschieben"); zu()
             pg.locator("[data-a=ren-ordner]").first.click(); pg.wait_for_selector(".sheet input"); scan("Wanderführer, Ordner umbenennen"); zu()
             pg.locator("[data-a=del-ordner]").first.click(); pg.wait_for_selector(".sheet .btn.pri.danger"); scan("Wanderführer, Ordner löschen"); zu()
-            pg.evaluate("async () => { await Buecher.aendere(l => { delete l[0].ordner; return l; }); await DB.kvSet('guideFolders', []); }")
+            tab("buecher"); pg.evaluate("async () => { await Buecher.aendere(l => { delete l[0].ordner; return l; }); await DB.kvSet('guideFolders', []); }")
             go("#/fuehrer", ".fu-t"); pg.locator("button.fu-t.open").first.click(); pg.wait_for_selector("#fu-plan"); pg.wait_for_timeout(500); scan("Wanderführer, Karte der Buchtour"); zu()
             pg.locator("[data-a=manage]").first.click(); pg.wait_for_selector("#fu-m-del"); scan("Wanderführer, Buch verwalten"); zu()
             # 2.47.0: Beschreibung und Bilder (Blatt lesen und bearbeiten, Bild vergrößern, Buchtext, Zeile mit Knopf)
@@ -181,8 +190,8 @@ def main():
               const txt = 'Hiwweltour Alpha. Eine schöne Runde.\\n\\nWEGVERLAUF\\nVom Parkplatz zum Wald und zurück, siehe https://example.org/alpha\\n\\nEINKEHR\\nGasthaus am Weg.\\n\\nQUELLEN\\nhttps://example.org/quelle';
               await DB.kvSet('guidetext:' + bid, { t: { [tid]: { t: txt + ' (geändert)', o: txt, e: 1 }, [b.touren[1].id]: { t: 'Kurzer Text ohne Abschnitte.', o: 'Kurzer Text ohne Abschnitte.', e: 0 } }, b: { t: 'Über das Buch.', o: 'Über das Buch.', e: 0 } });
               await DB.kvSet('guideimg:' + bid, { [tid]: [bild, bild, bild] }); }""", [fid["bid"], pg.evaluate("() => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#2f6f4f'; g.fillRect(0, 0, 300, 200); g.fillStyle = '#f0aa5a'; g.fillRect(40, 40, 120, 90); return c.toDataURL('image/jpeg', .8); }")])
-            go("#/fuehrer", "[data-a=beschr][data-has='1']"); scan("Wanderführer, Buchtour mit Beschreibungsknopf")
-            pg.locator("[data-a=beschr][data-has='1']").first.click(); pg.wait_for_selector("#fu-bs"); scan("Wanderführer, Beschreibung lesen")
+            go("#/fuehrer", ".fu-trow [data-a=tmenu]"); pg.locator(".fu-trow [data-a=tmenu]").first.click(); pg.wait_for_selector("#fu-ta-beschr"); scan("Wanderführer, Menü ⋮ einer Buchtour"); zu()
+            zk("beschr"); pg.wait_for_selector("#fu-bs"); scan("Wanderführer, Beschreibung lesen")
             pg.locator(".fu-bs2 summary, #fu-bs summary").first.click(); scan("Wanderführer, Beschreibung mit offenem Abschnitt")
             pg.locator(".fu-th").first.click(); pg.wait_for_selector("#fu-gross-x"); scan("Wanderführer, Bild vergrößert"); pg.click("#fu-gross-x"); pg.wait_for_selector("#fu-gross-x", state="detached")
             pg.click("#fu-bs-edit"); pg.wait_for_selector("#fu-bs-text"); scan("Wanderführer, Beschreibung bearbeiten"); zu()
@@ -191,14 +200,14 @@ def main():
             pg.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
             pg.evaluate("""async tid => { const t = await DB.get('tours', tid); t.stars = 5; t.starsMan = 1; t.note = 'Schöne Aussicht.'; await DB.put('tours', t);
               for (let i = 0; i < 3; i++) await DB.put('photos', { id: 'aud' + i + 'aaaaaaaa', name: 'a.jpg', ts: t.start + (i + 1) * 60000, w: 900, h: 600, src: 'galerie', tour: tid, pos: 'track', lat: t.lat, lon: t.lon }); Tours.invalidate(); }""", fid["tid"])
-            go("#/fuehrer", "#fu-eigen"); scan("Wanderführer, Abschnitt Eigener Wanderführer")
+            tab("entdecken"); go("#/fuehrer", "#fu-eigen"); scan("Wanderführer, Reiter Entdecken")
             pg.click("#fu-eigen"); pg.wait_for_selector("#fue-rg"); pg.wait_for_selector("#fue-list label"); scan("Eigenen Wanderführer anlegen")
             pg.click("#fue-keine"); scan("Eigenen Wanderführer anlegen, nichts gewählt"); pg.click("#fue-alle")
             pg.click("#fue-plus"); pg.wait_for_selector("#fue-wq"); scan("Weitere Tour hinzufügen"); pg.click("#fue-wabbr"); pg.wait_for_selector("#fue-wq", state="detached")
             pg.select_option("#fue-min", "5"); pg.wait_for_selector("#fue-list label"); pg.fill("#fue-nm", "Beste Touren Audit")
             pg.click("#fue-go"); pg.wait_for_selector("#fue-rg", state="detached"); pg.wait_for_selector(".fu-auswahl"); scan("Wanderführer, Buch mit Auswahl")
-            pg.locator("[data-a=neu]").first.click(); pg.wait_for_selector("#fue-neu-keine"); scan("Neue Touren hinzufügen, keine neuen"); pg.click("#fue-neu-x"); pg.wait_for_selector("#fue-neu", state="detached")
-            pg.locator(".fu-book:has(.fu-auswahl) [data-a=beschr]").first.click(); pg.wait_for_selector("#fu-bs"); pg.click("#fu-bs-edit"); pg.wait_for_selector("#fu-bs-text"); scan("Wanderführer, Bilder mit Griff")
+            pg.locator(".fu-book:has(.fu-auswahl) [data-a=manage]").first.click(); pg.wait_for_selector("#fu-m-neu"); pg.click("#fu-m-neu"); pg.wait_for_selector("#fue-neu-keine"); scan("Neue Touren hinzufügen, keine neuen"); pg.click("#fue-neu-x"); pg.wait_for_selector("#fue-neu", state="detached")
+            pg.locator(".fu-book:has(.fu-auswahl) .fu-trow [data-a=tmenu]").first.click(); pg.wait_for_selector("#fu-ta-beschr"); pg.click("#fu-ta-beschr"); pg.wait_for_selector("#fu-bs"); pg.click("#fu-bs-edit"); pg.wait_for_selector("#fu-bs-text"); scan("Wanderführer, Bilder mit Griff")
             pg.click("#fu-bs-foto"); pg.wait_for_selector("#fue-pg"); pg.wait_for_timeout(300); scan("Fotos der Tour wählen"); pg.locator("#fue-pg .fu-pf:not([data-schon])").first.click(); scan("Fotos der Tour wählen, eines gewählt"); zu()
             pg.evaluate("async tid => { for (let i = 0; i < 3; i++) await DB.del('photos', 'aud' + i + 'aaaaaaaa'); const b = (await Buecher.liste()).find(x => x.name === 'Beste Touren Audit'); if (b) await Buecher.entferne(b.id); }", fid["tid"])
             pg.unroute("**/nominatim.openstreetmap.org/**")
@@ -207,19 +216,22 @@ def main():
               await Buecher.aendere(ls => { const x = ls.find(y => y.id === bid); x.touren[1].ms = 4; x.touren[1].mn = 'Parkplatz früh voll. Bus 7 fährt.'; return ls; });
               k.t[b.touren[0].id] = { t: 'Länge: 5 km | Aufstieg: 100 m\\nGehzeit: 1:00 h\\n\\nEINKEHR UND RAST\\n- Gasthaus am Weg', o: 'Länge: 5 km | Aufstieg: 100 m\\nGehzeit: 1:00 h\\n\\nEINKEHR UND RAST\\n- Gasthaus am Weg', e: 0 };
               await DB.kvSet('guidetext:' + bid, k); }""", fid["bid"])
-            go("#/fuehrer", ".fu-trow [data-a=meine]"); pg.locator("[data-a=notiz]").first.click(); scan("Wanderführer, Buchtour mit Sternen und Notiz")
-            pg.locator("[data-a=meine]").first.click(); pg.wait_for_selector("#fu-mn"); pg.click("#fu-mn-rate .star[data-n='3']"); pg.fill("#fu-mn-text", "Eine Notiz"); scan("Bewertung und Notiz"); zu()
-            pg.locator("[data-a=beschr]").first.click(); pg.wait_for_selector("#fu-bs"); scan("Beschreibung mit Vergleich"); zu()
-            pg.click("#fu-einkehr"); pg.wait_for_selector("#fu-ek .fu-ei"); scan("Einkehr und Rast"); pg.fill("#fu-eq", "gibtesnicht"); pg.wait_for_selector("#fu-enone"); scan("Einkehr und Rast, nichts gefunden"); zu()
+            tab("buecher"); go("#/fuehrer", ".fu-trow [data-a=tmenu]"); zk("notiz"); scan("Wanderführer, Buchtour mit Sternen und Notiz")
+            zk("meine"); pg.wait_for_selector("#fu-mn"); pg.click("#fu-mn-rate .star[data-n='3']"); pg.fill("#fu-mn-text", "Eine Notiz"); scan("Bewertung und Notiz"); zu()
+            zk("beschr"); pg.wait_for_selector("#fu-bs"); scan("Beschreibung mit Vergleich"); zu()
+            tab("entdecken"); go("#/fuehrer", "#fu-einkehr"); pg.click("#fu-einkehr"); pg.wait_for_selector("#fu-ek .fu-ei"); scan("Einkehr und Rast"); pg.fill("#fu-eq", "gibtesnicht"); pg.wait_for_selector("#fu-enone"); scan("Einkehr und Rast, nichts gefunden"); zu()
             # 2.50.0: Vorschläge (Heimatort, Hinweis aus der Beschreibung, Ort suchen, leer); Netz (Ortssuche) abgefangen
             pg.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=json.dumps([{"display_name": "Bozen, Südtirol, Italien", "lat": "46.4983", "lon": "11.3548"}]), content_type="application/json", headers={"access-control-allow-origin": "*"}))
             pg.evaluate("""async bid => { await Set_.set('homeName', 'Testort'); await Set_.set('homeLat', '28.00000'); await Set_.set('homeLon', '-15.60000'); const l = await Buecher.liste(), b = l.find(x => x.id === bid), k = JSON.parse(JSON.stringify(await DB.kvGet('guidetext:' + bid, null) || { t: {} }));
               k.t[b.touren[1].id] = { t: 'Eine Runde, die nur im Sommer begehbar ist.', o: 'Eine Runde, die nur im Sommer begehbar ist.', e: 0 }; await DB.kvSet('guidetext:' + bid, k); }""", fid["bid"])
-            go("#/fuehrer", "#fu-vorschlag"); scan("Wanderführer, Knopf Vorschläge")
+            go("#/fuehrer", "#fu-vorschlag"); scan("Wanderführer, Reiter Entdecken, Vorschläge")
             pg.click("#fu-vorschlag"); pg.wait_for_selector("#fu-vs .fu-vi, #fu-vs-none"); scan("Vorschläge")
             pg.click("#fu-vs-aendern"); pg.fill("#fu-vs-q", "Bozen"); pg.click("#fu-vs-suchen"); pg.wait_for_selector("#fu-vs-res .fu-vs-r"); scan("Vorschläge, Ort suchen")
             pg.locator("#fu-vs-res .fu-vs-r").first.click(); pg.select_option("#fu-vs-km", "10"); scan("Vorschläge, Strecke bis 10 km"); pg.select_option("#fu-vs-km", "0"); zu()
             pg.unroute("**/nominatim.openstreetmap.org/**")
+            pg.evaluate("Buecher.ui.tab = 'buecher'"); tab("buecher")
+            go("#/fuehrer", "#fu-next"); scan("Wanderführer, Als Nächstes"); pg.click("#fu-tabs-ordner"); pg.wait_for_selector("#fu-ordner-neu, .fu-ordner"); scan("Wanderführer, Reiter Ordner"); pg.click("#fu-tabs-buecher"); pg.wait_for_selector(".fu-book")
+            pg.click("#fu-tabs-entdecken"); pg.click("#fu-allkarte"); pg.wait_for_selector("#fu-akarte"); pg.wait_for_timeout(500); scan("Alle Buchtouren auf der Karte"); zu(); tab("buecher")
             go("#/start", "#fuehrer-home-row"); scan("Start, Wanderführer-Zeile")
             go("#/tour/" + fid["tid"], "#imbuch"); scan("Tour, Aus dem Buch")
             pg.evaluate("async (f) => { await Tours.remove(f.tid); for (const b of await Buecher.liste()) await Buecher.entferne(b.id); await DB.del('kv', 'guides'); await DB.del('kv', 'guideMatch'); }", fid)
@@ -253,17 +265,16 @@ def main():
             go("#/stats/rekorde", "#bestwerte"); pg.click("#bestwerte .seg button:has-text('Beste drei')"); pg.wait_for_timeout(300); scan("Statistik Bestwerte je Sportart (drei)"); pg.evaluate("Set_.set('bestN', 1)")
             pg.evaluate("tid => DB.get('tours', tid).then(t => TourBild.dialog(t))", tid); pg.wait_for_selector("#tb-bild[src]"); pg.wait_for_function("() => document.querySelector('#tb-vor').getAttribute('aria-busy') === 'false'", timeout=60000); scan("Als Bild teilen")
             pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_timeout(250)
-            go("#/fuehrer", "#fu-xfer"); scan("Wanderführer, Übertragen")
+            go("#/fuehrer", "#fu-menu"); pg.click("#fu-menu"); pg.wait_for_selector("#fu-mm-export"); scan("Wanderführer, Menü ⋯"); zu()
             # 2.15.0: „Aus Meine Touren holen“ (Knopf und Blatt), Frage auf der Startseite mit Touren, Einstellung ganz oben (aus)
-            pg.evaluate("DB.kvSet('mt', { base: 'https://mt.test', name: 'V', role: 'viewer', token: 'x' })"); go("#/fuehrer", "#fu-mt"); scan("Wanderführer, Aus Meine Touren holen")
-            pg.click("#fu-mt"); pg.wait_for_selector("#fu-mt-go"); pg.wait_for_timeout(250); scan("Wanderführer aus Meine Touren, Blatt")
+            pg.evaluate("DB.kvSet('mt', { base: 'https://mt.test', name: 'V', role: 'viewer', token: 'x' })"); go("#/fuehrer", "#fu-menu"); pg.click("#fu-menu"); pg.wait_for_selector("#fu-mm-mt"); scan("Wanderführer, Menü ⋯ mit Meine Touren"); zu(); km("mt"); pg.wait_for_selector("#fu-mt-go"); pg.wait_for_timeout(250); scan("Wanderführer aus Meine Touren, Blatt")
             pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_timeout(250); pg.evaluate("DB.del('kv', 'mt')")
             pg.evaluate("Set_.set('mtWahl', 'offen')"); go("#/start", "#mt-frage"); scan("Start, Frage Meine Touren")
-            pg.evaluate("async () => { Set_.v.mtAktiv = false; await Set_.set('mtWahl', 'nein'); }"); go("#/settings/zusammenarbeit", "#set-mt"); scan("Einstellungen, Meine Touren aus"); pg.evaluate(T.MT_AN); go("#/fuehrer", "#fu-xfer")
-            pg.click("#fu-export"); pg.wait_for_selector("#fu-ex-go"); pg.wait_for_timeout(250); scan("Wanderführer exportieren")
+            pg.evaluate("async () => { Set_.v.mtAktiv = false; await Set_.set('mtWahl', 'nein'); }"); go("#/settings/zusammenarbeit", "#set-mt"); scan("Einstellungen, Meine Touren aus"); pg.evaluate(T.MT_AN); go("#/fuehrer", "#fu-menu")
+            km("export"); pg.wait_for_selector("#fu-ex-go"); pg.wait_for_timeout(250); scan("Wanderführer exportieren")
             pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_timeout(250)
             pg.evaluate("() => { window.__pick = [{ name: 'f.json', url: URL.createObjectURL(new Blob([JSON.stringify({ format: 'tourentagebuch-wanderfuehrer', version: 1, buecher: [{ id: 'kx1', name: 'Kontrastbuch', touren: [{ title: 'A', km: 3, pts: { la: [4700000, 10, 10], lo: [1100000, 10, 10] } }] }] })])) }]; }")
-            pg.click("#fu-import"); pg.wait_for_selector("#fu-im-sum"); pg.wait_for_timeout(250); scan("Wanderführer importieren")
+            km("import"); pg.wait_for_selector("#fu-im-sum"); pg.wait_for_timeout(250); scan("Wanderführer importieren")
             pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close()); window.__pick = [];"); pg.wait_for_timeout(250)
             # 2.14.0: Doppelte Fotos – Gruppen, Rückfrage, leer; Schalter in „Fotos hinzufügen“
             pg.evaluate("""async tid => { for (const [id, src, lat] of [['kfd111111a', 'smb', 47.1], ['kfd222222b', 'rechner', null], ['kfd333333v', 'kamera', null], ['kfd444444v', 'kamera', null]])

@@ -1942,7 +1942,46 @@ def warte_text(pg, sel, regex, timeout=15000):
     pg.wait_for_function("([s, r]) => new RegExp(r).test(((document.querySelector(s) || {}).innerText || '').replace(/\u00a0/g, ' '))", arg=[sel, regex], timeout=timeout)
     return pg.inner_text(sel)
 
+FU_TAB = ["buecher"]      # 2.52.0: Reiter der Wanderführer-Seite, den go() vor dem Öffnen von #/fuehrer einstellt (die Seite merkt den letzten Reiter in localStorage „fu_tab“); fu_tab() ändert ihn
+
+def fu_tab(pg, tab):
+    """2.52.0: Reiter der Wanderführer-Seite (buecher · entdecken · ordner) für die folgenden go(pg, "#/fuehrer", …) festlegen; wirkt auch sofort auf die offene Seite beim nächsten Aufbau."""
+    FU_TAB[0] = tab; pg.evaluate("t => localStorage.setItem('fu_tab', t)", tab)
+
+def fu_menu(pg, key):
+    """2.52.0: Menü ⋯ der Wanderführer-Seite öffnen und den Eintrag wählen (ordner · sort · export · import · mt)."""
+    pg.click("#fu-menu"); pg.wait_for_selector(f"#fu-mm-{key}"); pg.click(f"#fu-mm-{key}")
+
+def fu_ent(pg, key):
+    """2.52.0: Eintrag im Reiter Entdecken öffnen (vorschlag · einkehr · eigen · allkarte); wechselt bei Bedarf den Reiter."""
+    if not pg.locator(f"#fu-{key}").count(): pg.click("#fu-tabs-entdecken"); pg.wait_for_selector(f"#fu-{key}")
+    pg.click(f"#fu-{key}"); pg.evaluate("t => localStorage.setItem('fu_tab', t)", FU_TAB[0])      # der Reiter bleibt für die Tests, was fu_tab() eingestellt hat
+
+def fu_suche(pg, text):
+    """2.52.0: Suchtext eingeben; die Suchzeile öffnet sich mit dem Suche-Symbol der Kopfzeile."""
+    if not pg.locator("#fu-q").count(): pg.click("#fu-suche"); pg.wait_for_selector("#fu-q")
+    pg.fill("#fu-q", text)
+
+def fu_za(pg, zeile, key):
+    """2.52.0: Aktion einer Buchtour-Zeile (zeile: Locator .fu-trow) über ihr Menü ⋮ (beschr · meine · notiz · karte · name)."""
+    zeile.locator("[data-a=tmenu]").click(); pg.wait_for_selector(f"#fu-ta-{key}"); pg.click(f"#fu-ta-{key}")
+
+def fu_zmenu(pg, zeile):
+    """2.52.0: Einträge des Zeilenmenüs ⋮ als { id-Schlüssel: Text } lesen und das Menü wieder schließen."""
+    zeile.locator("[data-a=tmenu]").click(); pg.wait_for_selector(".sheet .list.menu .li")
+    r = pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('.sheet .list.menu .li')].map(e => [e.id.replace('fu-ta-', ''), e.innerText.replace(/\\u00a0/g, ' ').trim()]))")
+    zu(pg); return r
+
+def fu_namen(pg):
+    """2.52.0: Zahl der Buchtour-Zeilen, deren Menü ⋮ „Name aus Wanderführer übernehmen“ anbietet, und dessen Text."""
+    n, tx, z = 0, "", pg.locator(".fu-trow")
+    for i in range(z.count()):
+        m = fu_zmenu(pg, z.nth(i))
+        if "name" in m: n += 1; tx = m["name"]
+    return n, tx
+
 def go(pg, h, sel):
+    if h == "#/fuehrer": pg.evaluate("t => localStorage.setItem('fu_tab', t)", FU_TAB[0])
     pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); pg.wait_for_selector(sel)
     pg.wait_for_function("() => typeof Nav === 'undefined' || !Nav._busy", timeout=30000)      # Seite ist fertig gezeichnet (nicht nur das erste passende Element da), dann erst die kurze Beruhigung
     pg.wait_for_timeout(200)
@@ -2761,7 +2800,7 @@ def fuehrer(pg):
     # --- 4. Abgleich: zwei Touren auf Buchtour 1 (die jüngste zählt), Rückweg auf Tour 3, fern: nichts ---
     assert "1 Buch · 2 von 6 Buchtouren gewandert" in pg.inner_text("#fu-sum"), pg.inner_text("#fu-sum")
     card = pg.locator(f".fu-book[data-id='{bid}']"); assert card.locator(".fu-name").inner_text() == "Rother Wanderführer Fantasia Süd" and "2 von 6 gewandert" in card.locator(".fu-sub").inner_text()
-    ring = card.locator("svg.fu-ring"); assert ring.get_attribute("role") == "img" and ring.get_attribute("aria-label") == "2 von 6 gewandert, 33 Prozent" and "33 %" in ring.text_content(), ring.get_attribute("aria-label")
+    assert card.locator(".fu-pz").inner_text().replace("\u00a0", " ") == "33 %" and card.locator("svg.fu-ring").count() == 0, "Prozent statt Ring (2.52.0)"
     assert card.locator(".fu-head").get_attribute("aria-expanded") == "true", "das neue Buch ist aufgeklappt"
     rows = card.locator(".fu-t"); assert rows.count() == 6
     assert [x.strip() for x in card.locator(".fu-t .li-t b").all_inner_texts()] == FU_TITEL[:6]
@@ -2801,15 +2840,15 @@ def fuehrer(pg):
     shot("3-filter-offen"); bad += ["Filter Offen: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
     pg.click("#fu-f-gewandert"); assert pg.locator("button.fu-t.open").count() == 0 and pg.locator("a.fu-t.done").count() == 2 and pg.locator(".fu-book").count() == 2, "Bücher ohne gewanderte Tour entfallen"
     pg.click("#fu-f-alle"); assert pg.locator(".fu-book").count() == 3 and pg.locator(".fu-t").count() == 6
-    pg.fill("#fu-q", "nublado"); assert pg.locator(".fu-book").count() == 1 and pg.locator(".fu-t").count() == 1 and "Pico Nublado" in pg.inner_text(".fu-t"), "Suche über alle Bücher, Treffer klappen auf"
-    pg.fill("#fu-q", "FANTASIA NORD"); assert pg.locator(".fu-book").count() == 1 and pg.locator(".fu-t").count() == 4 and pg.locator(".fu-name").inner_text() == "Wanderführer Fantasia Nord", "Buchname trifft: alle Touren des Buchs"
-    pg.fill("#fu-q", "gibtesnicht"); pg.wait_for_selector("#fu-leer"); assert "Nichts gefunden" in pg.inner_text("#fu-leer")
-    pg.fill("#fu-q", "wiese"); assert pg.locator(".fu-t").count() == 3
-    pg.fill("#fu-q", "Allgäu"); assert [x.split(" · ")[0] for x in pg.locator(".fu-t .li-t b").all_inner_texts()] == ["Allgäu 1", "Allgäu 2", "Allgäu 3"], "Buchreihenfolge"
-    pg.locator("#fu-ctl .seg button", has_text="Nach Strecke").click(); assert pg.locator("#fu-ctl .seg button.on").inner_text() == "Nach Strecke"
+    fu_suche(pg, "nublado"); assert pg.locator(".fu-book").count() == 1 and pg.locator(".fu-t").count() == 1 and "Pico Nublado" in pg.inner_text(".fu-t"), "Suche über alle Bücher, Treffer klappen auf"
+    fu_suche(pg, "FANTASIA NORD"); assert pg.locator(".fu-book").count() == 1 and pg.locator(".fu-t").count() == 4 and pg.locator(".fu-name").inner_text() == "Wanderführer Fantasia Nord", "Buchname trifft: alle Touren des Buchs"
+    fu_suche(pg, "gibtesnicht"); pg.wait_for_selector("#fu-leer"); assert "Nichts gefunden" in pg.inner_text("#fu-leer")
+    fu_suche(pg, "wiese"); assert pg.locator(".fu-t").count() == 3
+    fu_suche(pg, "Allgäu"); assert [x.split(" · ")[0] for x in pg.locator(".fu-t .li-t b").all_inner_texts()] == ["Allgäu 1", "Allgäu 2", "Allgäu 3"], "Buchreihenfolge"
+    fu_menu(pg, "sort"); pg.click("#fu-sort-laenge"); assert pg.evaluate("Buecher.ui.sort") == "laenge" and pg.locator("#fu-ctl .seg").count() == 0, "Reihenfolge steht im Menü ⋯, nicht mehr unter der Suche"
     assert [x.split(" · ")[0] for x in pg.locator(".fu-t .li-t b").all_inner_texts()] == ["Allgäu 3", "Allgäu 2", "Allgäu 1"], "nach Länge: kürzeste zuerst"
-    pg.locator("#fu-ctl .seg button", has_text="Buchreihenfolge").click(); assert [x.split(" · ")[0] for x in pg.locator(".fu-t .li-t b").all_inner_texts()][0] == "Allgäu 1"
-    pg.fill("#fu-q", "")
+    fu_menu(pg, "sort"); pg.click("#fu-sort-buch"); assert [x.split(" · ")[0] for x in pg.locator(".fu-t .li-t b").all_inner_texts()][0] == "Allgäu 1"
+    fu_suche(pg, "")
     pg.evaluate("id => { Buecher.ui.offen.clear(); Buecher.ui.offen.add(id); }", bid); go(pg, "#/fuehrer", ".fu-t"); sync_fertig()
 
     # --- 8. Mehr Dateien dazu: ZIP, natürliche Reihenfolge (7 vor 10), Doppelte ---
@@ -2864,18 +2903,18 @@ def fuehrer(pg):
     pg.evaluate("id => { Buecher.ui.offen.add(id); }", bid); go(pg, "#/fuehrer", ".fu-t"); sync_fertig()
     assert pg.locator(f".fu-book[data-id='{bid}'] .fu-cov img").count() == 0, "noch kein Titelbild"
     assert pg.locator(f".fu-book[data-id='{bid}'] .fu-cov svg").count() == 1, "ohne Titelbild: Buch-Symbol als Platzhalter"
-    fu_pick(pg, [("titel.png", cov)]); pg.locator(f".fu-book[data-id='{bid}'] [data-a=cover]").click(); toast_text(pg, "Titelbild gespeichert")
+    fu_pick(pg, [("titel.png", cov)]); pg.locator(f".fu-book[data-id='{bid}'] [data-a=manage]").click(); pg.click("#fu-m-cov"); toast_text(pg, "Titelbild gespeichert")
     pg.wait_for_selector(f".fu-book[data-id='{bid}'] .fu-cov img")
     ci = pg.evaluate("""id => DB.kvGet('guidecover:' + id, null).then(d => new Promise(ok => { const im = new Image(); im.onload = () => ok({ w: im.naturalWidth, h: im.naturalHeight, len: d.length, jpg: d.startsWith('data:image/jpeg') }); im.src = d; }))""", bid)
     assert ci["jpg"] and max(ci["w"], ci["h"]) == 400 and ci["w"] < ci["h"] and ci["len"] < 90000, f"auf 400 px Kante verkleinert, kleines JPEG: {ci}"
     assert pg.evaluate("id => Buecher.liste().then(l => l.find(b => b.id === id).cover)", bid) == 1
-    assert "Titelbild ändern" in pg.inner_text(f".fu-book[data-id='{bid}'] [data-a=cover]")
+    pg.locator(f".fu-book[data-id='{bid}'] [data-a=manage]").click(); pg.wait_for_selector("#fu-m-cov"); assert "Titelbild ändern" in pg.inner_text("#fu-m-cov") and pg.locator(f".fu-book[data-id='{bid}'] [data-a=cover]").count() == 0, "Titelbild: nur im Menü Aktionen …"; zu(pg)
     # Nord: zweites Titelbild; Allgäu bleibt beim Platzhalter
     nid = pg.evaluate("Buecher.liste().then(l => l.find(b => b.name.includes('Nord')).id)"); pg.evaluate("id => Buecher.ui.offen.add(id)", nid); go(pg, "#/fuehrer", ".fu-book"); sync_fertig()
-    fu_pick(pg, [("nord.png", cov2)]); leise(); pg.locator(f".fu-book[data-id='{nid}'] [data-a=cover]").click(); toast_text(pg, "Titelbild gespeichert"); pg.wait_for_selector(f".fu-book[data-id='{nid}'] .fu-cov img")
+    fu_pick(pg, [("nord.png", cov2)]); leise(); (pg.locator(f".fu-book[data-id='{nid}'] [data-a=manage]").click(), pg.click("#fu-m-cov")); toast_text(pg, "Titelbild gespeichert"); pg.wait_for_selector(f".fu-book[data-id='{nid}'] .fu-cov img")
     # kein Bild gewählt (Abbruch) und ein Nicht-Bild
-    fu_pick(pg, []); pg.locator(f".fu-book[data-id='{nid}'] [data-a=cover]").click(); pg.wait_for_timeout(300); assert pg.locator(f".fu-book[data-id='{nid}'] .fu-cov img").count() == 1, "Abbruch ändert nichts"
-    fu_pick(pg, [("kaputt.png", "kein Bild")]); leise(); pg.locator(f".fu-book[data-id='{nid}'] [data-a=cover]").click(); assert "lässt sich nicht lesen" in toast_text(pg, "nicht lesen")
+    fu_pick(pg, []); (pg.locator(f".fu-book[data-id='{nid}'] [data-a=manage]").click(), pg.click("#fu-m-cov")); pg.wait_for_timeout(300); assert pg.locator(f".fu-book[data-id='{nid}'] .fu-cov img").count() == 1, "Abbruch ändert nichts"
+    fu_pick(pg, [("kaputt.png", "kein Bild")]); leise(); (pg.locator(f".fu-book[data-id='{nid}'] [data-a=manage]").click(), pg.click("#fu-m-cov")); assert "lässt sich nicht lesen" in toast_text(pg, "nicht lesen")
     assert pg.locator(f".fu-book[data-id='{nid}'] .fu-cov img").count() == 1, "ein unlesbares Bild lässt das alte stehen"
     shot("1-titelbilder")
     # Verwalten, Titelbild entfernen (Nord), Menü prüfen
@@ -3449,9 +3488,9 @@ def fuehrer_2130(pg):
           await DB.kvSet('guidepts:fxbuch001', { t0: Fuehrer.packe(a), t1: Fuehrer.packe(b) });
           await DB.kvSet('guidecover:fxbuch001', cover); Buecher.coverMem = {};
           await Buecher.aendere(l => { l.push({ id: 'fxbuch001', name: 'Übertragungsbuch', created: 1, next: 2, cover: 1, touren: [m('t0', 0, 'Roque Nublo', 4.2, a), m('t1', 1, 'Barranco', 9.8, b)] }); return l; }); }""", cover)
-        go(pg, "#/fuehrer", "#fu-export")
+        go(pg, "#/fuehrer", "#fu-menu")
         # 1. Export: Vorgabe ohne Titelbild
-        pg.click("#fu-export"); pg.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']")
+        fu_menu(pg, "export"); pg.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']")
         assert not pg.is_checked("#fu-ex-cover input"), "Titelbilder: Vorgabe aus"
         bad = sheet_check_open(pg, "Wanderführer exportieren")
         pg.evaluate("window.__saved = null"); leise(); pg.click("#fu-ex-go")
@@ -3461,7 +3500,7 @@ def fuehrer_2130(pg):
         assert ex["format"] == "tourentagebuch-wanderfuehrer" and len(bk["touren"]) == 2 and "cover" not in bk and bk["touren"][0]["pts"]["la"], bk.keys()
         assert "lat" not in sv["text"] and "tracks" not in sv["text"], "keine Spuren eigener Touren"
         # mit Titelbild
-        pg.click("#fu-export"); pg.click("#fu-ex-cover"); pg.evaluate("window.__saved = null"); leise(); pg.click("#fu-ex-go"); toast_text(pg, "exportiert")
+        fu_menu(pg, "export"); pg.click("#fu-ex-cover"); pg.evaluate("window.__saved = null"); leise(); pg.click("#fu-ex-go"); toast_text(pg, "exportiert")
         ex2 = _json.loads(pg.evaluate("window.__saved.text")); assert [b for b in ex2["buecher"] if b["id"] == "fxbuch001"][0]["cover"] == cover
         # 2. Import: andere Länge (Unterschied), neue Buchtour, neues Buch mit Titelbild; Titelbild des vorhandenen Buchs bleibt
         imp = _json.loads(sv["text"]); bk = [b for b in imp["buecher"] if b["id"] == "fxbuch001"][0]
@@ -3470,7 +3509,7 @@ def fuehrer_2130(pg):
         bk["touren"].append(dict(bk["touren"][0], title="Pico de las Nieves", km=7.1, id="t9", ord=9))
         imp["buecher"].append({ "id": "fxbuch002", "name": "Zweites Buch", "cover": cover, "touren": [dict(bk["touren"][0], title="Tejeda", km=5.0)] })
         pg.evaluate("t => { window.__pick = [{ name: 'fuehrer.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }", _json.dumps(imp))
-        pg.click("#fu-import"); pg.wait_for_selector(".sheet[aria-label='Wanderführer importieren']")
+        fu_menu(pg, "import"); pg.wait_for_selector(".sheet[aria-label='Wanderführer importieren']")
         # 2.37.0: Das vorhandene Buch ist ein „Möglicher Doppelter“: Vorgabe Überspringen, erst „Zusammenführen“ ergänzt die neue Buchtour
         assert pg.is_checked("#fu-w-0-skip") and pg.inner_text("#fu-im-buecher") == "Bücher: 1 übersprungen, 1 neu", pg.inner_text("#fu-im-dyn")
         assert pg.inner_text("#fu-im-sum") == "1 neues Buch · 1 Titelbild.", pg.inner_text("#fu-im-sum")
@@ -3487,13 +3526,13 @@ def fuehrer_2130(pg):
         pg.wait_for_selector("[data-book=fxbuch002]")
         # zweiter Import derselben Datei: nichts Neues, Übernehmen gesperrt
         pg.evaluate("t => { window.__pick = [{ name: 'fuehrer.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }", _json.dumps(imp))
-        pg.click("#fu-import"); pg.wait_for_selector("#fu-im-sum"); assert pg.is_disabled("#fu-im-ok") and pg.inner_text("#fu-im-buecher") == "Bücher: 2 übersprungen", pg.inner_text("#fu-im-dyn")
+        fu_menu(pg, "import"); pg.wait_for_selector("#fu-im-sum"); assert pg.is_disabled("#fu-im-ok") and pg.inner_text("#fu-im-buecher") == "Bücher: 2 übersprungen", pg.inner_text("#fu-im-dyn")
         pg.click("#fu-w-0-merge"); pg.click("#fu-w-1-merge"); pg.wait_for_function("document.querySelector('#fu-im-sum').textContent.includes('schon da')")
         assert pg.is_disabled("#fu-im-ok") and "3 Buchtouren sind schon da" in pg.inner_text("#fu-im-sum"), pg.inner_text("#fu-im-sum")
         zu(pg)
         # 3. kaputte oder fremde Datei: verständliche Meldung, nichts geändert
         pg.evaluate("() => { window.__pick = [{ name: 'x.json', url: URL.createObjectURL(new Blob(['{\"app\":\"tourentagebuch\"}'])) }]; }")
-        leise(); pg.click("#fu-import"); assert "keine Wanderführer-Datei" in toast_text(pg, "Wanderführer-Datei")
+        leise(); fu_menu(pg, "import"); assert "keine Wanderführer-Datei" in toast_text(pg, "Wanderführer-Datei")
         return bad
     finally:
         pg.evaluate("""async () => { for (const id of ['fxbuch001', 'fxbuch002']) await Buecher.entferne(id); window.__pick = []; window.__saved = null; document.querySelectorAll('.sheet-back').forEach(e => e.remove()); sheet.stack = []; }""")
@@ -3574,7 +3613,7 @@ def fuehrer_2370(pg):
           await Buecher.aendere(l => { l.push({ id: 'fybuch001', name: 'Rother Gran Canaria', created: 1, next: 3, cover: 0, touren: [0, 1, 2].map(m) }, { id: 'fybuch002', name: 'Allgäu', created: 2, next: 8, cover: 0, touren: [6, 7].map(m) }); return l; }); }""", FZ_LIN)
         # Datei: (0) „ROTHER  Gran-Canaria“ mit 2 neuen Buchtouren, (1) „allgäu“ ohne Neues, (2) wirklich neues Buch
         fz_datei(pg, [{"id": "xk0", "name": "ROTHER  Gran-Canaria", "idx": [0, 1, 2, 3, 4], "ordner": "Kanaren"}, {"id": "xk1", "name": "allgäu", "idx": [6, 7]}, {"id": "xk2", "name": "Pyrenäen", "idx": [10, 11]}])
-        go(pg, "#/fuehrer", "#fu-import"); pg.click("#fu-import"); pg.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-zu")
+        go(pg, "#/fuehrer", "#fu-menu"); fu_menu(pg, "import"); pg.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-zu")
         assert pg.inner_text("#fu-im-zu h3") == "Mögliche Doppelte" and pg.locator("#fu-im-zu fieldset").count() == 2, pg.inner_text("#fu-im-zu")
         assert pg.is_checked("#fu-w-0-skip") and pg.is_checked("#fu-w-1-skip"), "Vorgabe: Überspringen"
         assert pg.inner_text("#fu-im-buecher") == "Bücher: 2 übersprungen, 1 neu", pg.inner_text("#fu-im-buecher")
@@ -3605,7 +3644,7 @@ def fuehrer_2370(pg):
         assert [t["title"] for t in r["a"]["touren"][:3]] == ["Fantasietour 00", "Fantasietour 01", "Fantasietour 02"] and r["pp"] == ["t0", "t1", "t2", "t3", "t4"] and r["p2"] == ["t6", "t7"], r
         assert sorted(map(tuple, r["neu"])) == [("Pyrenäen", 2), ("allgäu", 2)], r
         # zweiter Import: nichts geht verloren und doppelt sich nicht weiter (alles übersprungen)
-        fz_datei(pg, [{"id": "xk0", "name": "ROTHER  Gran-Canaria", "idx": [0, 1, 2, 3, 4]}]); go(pg, "#/fuehrer", "#fu-import"); pg.click("#fu-import"); pg.wait_for_selector("#fu-im-buecher")
+        fz_datei(pg, [{"id": "xk0", "name": "ROTHER  Gran-Canaria", "idx": [0, 1, 2, 3, 4]}]); go(pg, "#/fuehrer", "#fu-menu"); fu_menu(pg, "import"); pg.wait_for_selector("#fu-im-buecher")
         assert pg.is_disabled("#fu-im-ok") and pg.inner_text("#fu-im-buecher") == "Bücher: 1 übersprungen", pg.inner_text("#fu-im-dyn")
         # Escape schließt, nichts ändert sich
         pg.keyboard.press("Escape"); pg.wait_for_selector(".sheet", state="detached"); assert pg.evaluate("Buecher.liste().then(l => l.length)") == 4
@@ -3634,7 +3673,7 @@ def fuehrer_2300(pg):
 
         # 1. Ursache: gleiche Buchtouren, anderer Buchname (und eine neue dazu) → kein zweites Buch, sondern „passt zu“
         fz_datei(pg, [{"id": "Rother Wanderführer Gran Canaria", "name": "Rother Wanderführer Gran Canaria", "idx": [0, 1, 2, 3, 4, 5]}])
-        go(pg, "#/fuehrer", "#fu-import"); pg.click("#fu-import"); pg.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-zu")
+        go(pg, "#/fuehrer", "#fu-menu"); fu_menu(pg, "import"); pg.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-zu")
         assert pg.is_checked("#fu-w-0-skip") and pg.is_disabled("#fu-im-ok") and pg.inner_text("#fu-im-buecher") == "Bücher: 1 übersprungen", "2.37.0: Vorgabe Überspringen, nichts zu tun"
         pg.click("#fu-w-0-merge"); pg.wait_for_function("document.querySelector('#fu-im-sum').textContent.startsWith('1 Buch gehört')")
         assert pg.inner_text("#fu-im-sum") == "1 Buch gehört zu einem vorhandenen Buch · 1 neue Buchtour in einem vorhandenen Buch · 5 Buchtouren sind schon da.", pg.inner_text("#fu-im-sum")
@@ -3644,15 +3683,15 @@ def fuehrer_2300(pg):
         b = buecher(); assert len(b) == 1 and b[0]["name"] == "Rother Gran Canaria" and b[0]["n"] == 6 and b[0]["ordner"] == "Kanaren", b
         assert [x.split("|")[0] for x in b[0]["t"]][-1] == "Fantasietour 05", b
         # zweimal importieren: nichts Neues
-        go(pg, "#/fuehrer", "#fu-import"); fz_datei(pg, [{"id": "Rother Wanderführer Gran Canaria", "name": "Rother Wanderführer Gran Canaria", "idx": [0, 1, 2, 3, 4, 5]}])
-        pg.click("#fu-import"); pg.wait_for_selector("#fu-im-sum")
+        go(pg, "#/fuehrer", "#fu-menu"); fz_datei(pg, [{"id": "Rother Wanderführer Gran Canaria", "name": "Rother Wanderführer Gran Canaria", "idx": [0, 1, 2, 3, 4, 5]}])
+        fu_menu(pg, "import"); pg.wait_for_selector("#fu-im-sum")
         pg.click("#fu-w-0-merge"); pg.wait_for_function("document.querySelector('#fu-im-sum').textContent.includes('schon da')")
         assert pg.is_disabled("#fu-im-ok") and "6 Buchtouren sind schon da" in pg.inner_text("#fu-im-sum") and "neue" not in pg.inner_text("#fu-im-sum"), pg.inner_text("#fu-im-sum")
         zu(pg)
 
         # 2. unsicher (6 von 10 = 60 %): Auswahl, Vorgabe „Als neues Buch anlegen“; die Wahl ändert die Zusammenfassung, Fokus bleibt auf der Auswahl
         fz_datei(pg, [{"id": "fzbuch002", "name": "Zweites Buch", "idx": [0, 1, 2, 3, 4, 5, 10, 11, 12, 13], "ordner": "Wandern"}])
-        pg.click("#fu-import"); pg.wait_for_selector("#fu-im-zu")
+        fu_menu(pg, "import"); pg.wait_for_selector("#fu-im-zu")
         assert "Schon vorhanden als „Rother Gran Canaria“ (6 von 10 Buchtouren schon da)" in pg.inner_text("#fu-im-zu")
         assert pg.is_checked("#fu-w-0-skip") and pg.inner_text("#fu-im-sum") == "Nichts Neues in der Datei.", pg.inner_text("#fu-im-sum")
         pg.click("#fu-w-0-merge"); pg.wait_for_function("document.querySelector('#fu-im-sum').textContent.startsWith('1 Buch gehört')")
@@ -3720,7 +3759,8 @@ def fuehrer_2300(pg):
         b = buecher(); assert len(b) == 1 and b[0]["id"] == "fzbuch002" and b[0]["n"] == 10 and b[0]["cover"] == 1 and b[0]["ordner"] == "Wandern", b
         assert pg.evaluate("DB.kvGet('guidecover:fzbuch002', null)") == cover, "Titelbild des aufgegangenen Buchs übernommen, weil das Ziel keins hatte"
         go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_function("document.querySelector('.fu-book .fu-sub').textContent.includes('2 von 10 gewandert')")
-        assert pg.locator(".fu-ordner[data-ordner='Wandern'] .fu-book").count() == 1 and pg.locator("#fu-dp-text").count() == 0, "kein Hinweis mehr; das Buch liegt im Ordner „Wandern“ (seit 2.46.0 als Ordner gezeigt, nicht mehr in der Zeile)"
+        assert pg.locator(".fu-book").count() == 1 and "Ordner „Wandern“" in pg.inner_text(".fu-book .fu-sub") and pg.locator("#fu-dp-text").count() == 0, "kein Hinweis mehr; das Buch liegt im Ordner „Wandern“ (2.52.0: im Reiter Bücher steht der Ordner in der Zeile)"
+        fu_tab(pg, "ordner"); go(pg, "#/fuehrer", ".fu-ordner"); assert pg.locator(".fu-ordner[data-ordner='Wandern'] .fu-book").count() == 1, "im Reiter Ordner liegt das Buch im Ordner „Wandern“ (seit 2.46.0 als Ordner gezeigt)"; fu_tab(pg, "buecher"); go(pg, "#/fuehrer", ".fu-book")
         leise(); pg.wait_for_function("() => !document.querySelector('#toast.on')")
         bad += ["Nach dem Zusammenführen: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
         return bad
@@ -4053,7 +4093,7 @@ def mt_schalter_2150(pg):
       window.__fuReqs.push({ url: o.url, method: o.method || 'GET', cookie: (o.headers || {}).Cookie || '', accept: (o.headers || {}).Accept || '' });
       if (window.__fuNetz) throw new Error('offline'); const s = window.__fuStatus || 200; return { status: s, headers: {}, body: s === 200 ? JSON.stringify(fx) : '{"detail":"x"}' }; }; }""", FU_MT_ANTWORT)
     pg.evaluate("window.__netlog.length = 0")
-    go(pg, "#/fuehrer", "#fu-mt"); pg.click("#fu-mt"); pg.wait_for_selector("#fu-mt-go")
+    go(pg, "#/fuehrer", "#fu-menu"); fu_menu(pg, "mt"); pg.wait_for_selector("#fu-mt-go")
     assert not pg.is_checked("#fu-mt-cover input"), "Titelbilder: Vorgabe aus"
     bad += sheet_check_open(pg, "Wanderführer aus Meine Touren")
     pg.click("#fu-mt-go"); pg.wait_for_selector("#fu-im-sum")
@@ -4065,19 +4105,20 @@ def mt_schalter_2150(pg):
     assert pg.evaluate("Buecher.punkte('mt-3f2a1b2c').then(p => Object.values(p)[0] ? Object.values(p)[0].length : 0)") == 3
     leise()
     # mit Titelbildern: ?cover=1; zweites Mal nichts doppelt
-    go(pg, "#/fuehrer", "#fu-mt"); pg.click("#fu-mt"); pg.wait_for_selector("#fu-mt-go"); pg.click("#fu-mt-cover"); pg.click("#fu-mt-go"); pg.wait_for_selector("#fu-im-sum")
+    go(pg, "#/fuehrer", "#fu-menu"); fu_menu(pg, "mt"); pg.wait_for_selector("#fu-mt-go"); pg.click("#fu-mt-cover"); pg.click("#fu-mt-go"); pg.wait_for_selector("#fu-im-sum")
     assert pg.evaluate("window.__fuReqs[1].url") == "https://mt.test/api/guides/export?cover=1" and pg.inner_text("#fu-im-buecher") == "Bücher: 1 übersprungen", pg.inner_text("#fu-im-dyn")
     pg.click("#fu-w-0-merge"); pg.wait_for_function("document.querySelector('#fu-im-sum').textContent.includes('schon da')"); assert "schon da" in pg.inner_text("#fu-im-sum"), pg.inner_text("#fu-im-sum")
     zu(pg)
     # Fehler: 404/403 → Version nötig; kein Netz → verständlich; 401 → Anmeldung abgelaufen, Knopf verschwindet
     for st, rx in ((404, "3\\.56\\.0"), (403, "3\\.56\\.0"), ("netz", "nicht erreichbar")):
         pg.evaluate("s => { window.__fuStatus = s === 'netz' ? 0 : s; window.__fuNetz = s === 'netz'; }", st); leise()
-        go(pg, "#/fuehrer", "#fu-mt"); pg.click("#fu-mt"); pg.wait_for_selector("#fu-mt-go"); pg.click("#fu-mt-go"); m = toast_text(pg, rx)
+        go(pg, "#/fuehrer", "#fu-menu"); fu_menu(pg, "mt"); pg.wait_for_selector("#fu-mt-go"); pg.click("#fu-mt-go"); m = toast_text(pg, rx)
         pg.wait_for_selector(".sheet", state="detached"); assert pg.locator("#fu-im-sum").count() == 0, (st, m)
     pg.evaluate("window.__fuStatus = 401; window.__fuNetz = false"); leise()
-    go(pg, "#/fuehrer", "#fu-mt"); pg.click("#fu-mt"); pg.wait_for_selector("#fu-mt-go"); pg.click("#fu-mt-go")
+    go(pg, "#/fuehrer", "#fu-menu"); fu_menu(pg, "mt"); pg.wait_for_selector("#fu-mt-go"); pg.click("#fu-mt-go")
     _m = toast_text(pg, "abgelaufen"); assert _m.endswith("Die Anmeldung bei Meine Touren ist abgelaufen. Bitte neu anmelden.") and " nicht möglich: " in _m, _m
-    pg.wait_for_function("() => !Nav._busy && Nav.cur === '/fuehrer' && document.querySelector('#fu-xfer') && !document.querySelector('#fu-mt')")
+    pg.wait_for_function("() => !Nav._busy && Nav.cur === '/fuehrer' && document.querySelector('#fu-menu')")
+    pg.click("#fu-menu"); pg.wait_for_selector("#fu-mm-export"); assert pg.locator("#fu-mm-mt").count() == 0 and pg.locator("#fu-mm-import").count() == 1, "ohne Anmeldung kein Eintrag „Aus Meine Touren holen“ im Menü ⋯"; zu(pg)
     assert pg.evaluate("DB.kvGet('mt', null).then(a => [a.base, !!a.token])") == ["https://mt.test", False]
     assert all("mt.test" in u for u in pg.evaluate("window.__netlog"))
     leise()
@@ -5891,8 +5932,8 @@ def namen_2260(pg):
     nm = lambda i: pg.evaluate("id => DB.get('tours', id).then(t => [t.name, t.nameAlt, t.nameBuch])", ids["t%d" % i])
     go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_selector("#fu-nm-text")
     assert pg.inner_text("#fu-nm-text").replace(" ", " ") == "2 Touren heißen anders als ihre Buchtour.", pg.inner_text("#fu-nm-banner")
-    assert pg.locator("#fu-nm-zt").count() == 0 and pg.locator(".fu-trow [data-a=name]").count() == 2, "Knopf an den zwei Buchtouren, die anders heißen, nicht an der gleichnamigen"
-    assert "Name aus Wanderführer übernehmen" in pg.inner_text(".fu-trow [data-a=name]")
+    assert pg.locator("#fu-nm-zt").count() == 0 and fu_namen(pg)[0] == 2, "Eintrag im Zeilenmenü ⋮ an den zwei Buchtouren, die anders heißen, nicht an der gleichnamigen"
+    assert fu_namen(pg)[1].startswith("Name aus Wanderführer übernehmen")
     bad += ["Wanderführer mit Namenshinweis: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
     # Vorschau: nichts vorgewählt, Alle/Keine, Abbrechen ändert nichts
     pg.click("#fu-nm-open"); pg.wait_for_selector(".sheet[aria-label='Tournamen angleichen']")
@@ -5921,7 +5962,7 @@ def namen_2260(pg):
     assert toast_text(pg, "umbenannt").startswith("2 Touren umbenannt")
     assert nm(0) == [titel[0], "Meine Runde", titel[0]] and nm(1)[0] == titel[1] and nm(1)[1] is None and nm(2) == [titel[2], "Dritte Runde", titel[2]]
     pg.wait_for_selector("#fu-nm-zt"); assert pg.locator("#fu-nm-text").count() == 0 and pg.inner_text("#fu-nm-zt").replace(" ", " ") == "2 Touren tragen einen Namen aus dem Wanderführer."
-    assert pg.locator(".fu-trow [data-a=name]").count() == 0, "keine Knöpfe mehr: Namen sind gleich"
+    assert fu_namen(pg)[0] == 0, "keine Einträge mehr: Namen sind gleich"
     # Meine Touren: der Name wird weder überschrieben noch als Änderung gezählt; Kennungen bleiben; Doppelt-Gruppen unverändert
     r = pg.evaluate("""async id => { const e = await DB.get('tours', id), r = Import.MT.take(e, { id: 4711, name: 'Neuer Servername', start_ts: e.start / 1000, dist_m: e.dist, sport: '' }, { zahlen: false });
       return { name: r.name, ch: r.ch, n: e.name, mt: e.mtId, alt: e.nameAlt, nameMt: e.nameMt, auto: Import.Komoot.autoNamed(e), tk: Import.MT.takeName(e, 'Wieder anders') }; }""", ids["t2"])
@@ -6868,9 +6909,11 @@ def fuehrer_ordner_2460(pg):
           for (const [id, , idx] of defs) await DB.kvSet('guidepts:' + id, Object.fromEntries(idx.map(i => ['t' + i, Fuehrer.packe(L(i))])));
           await Buecher.aendere(l => { defs.forEach(([id, name, idx], k) => l.push({ id, name, created: k + 1, next: 30, cover: 0, touren: idx.map(m) })); return l; });
           await DB.kvSet('guideFolders', []); await DB.kvSet('guideFolderZu', []); await DB.kvSet('folders', []); await DB.kvSet('folderZu', []); }""", FZ_LIN)
-        # 1. Ohne Ordner: flache Liste wie bisher, „Neuer Ordner …“ ist da
-        geh("#/fuehrer", "#fu-list .fu-book")
-        assert p.locator(".fu-ordner").count() == 0 and p.locator(".fu-book").count() == 4 and p.is_visible("#fu-ordner-neu"), "ohne Ordner: flache Liste"
+        # 1. Ohne Ordner: Reiter Bücher = flache Liste aller Bücher; Reiter Ordner = Leerzustand mit „Neuer Ordner …“ (2.52.0; bis 2.51 stand der Knopf unter der Suche)
+        fu_tab(p, "buecher"); geh("#/fuehrer", "#fu-list .fu-book")
+        assert p.locator(".fu-ordner").count() == 0 and p.locator(".fu-book").count() == 4 and p.locator("#fu-ordner-neu").count() == 0, "ohne Ordner: im Reiter Bücher eine flache Liste"
+        fu_tab(p, "ordner"); geh("#/fuehrer", "#fu-ordner-neu")
+        assert p.locator(".fu-ordner").count() == 0 and p.locator(".fu-book").count() == 0 and "Noch keine Ordner" in p.inner_text("#fu-list") and p.is_visible("#fu-ordner-neu"), "ohne Ordner: im Reiter Ordner der Leerzustand mit „Neuer Ordner …“"
         # 2. Ordner anlegen (Enter), Fehler
         leise(); p.click("#fu-ordner-neu"); sheet_ok(); p.fill(".sheet input", "  Alpen  "); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached")
         assert toast_text(p, "gespeichert") == "Ordner „Alpen“ gespeichert"
@@ -6910,15 +6953,15 @@ def fuehrer_ordner_2460(pg):
         assert fo("Alpen").locator(".fu-ot").get_attribute("aria-expanded") == "false" and p.locator("#fu-oc-1").is_hidden() and fo("Kanaren").locator(".fu-ot").get_attribute("aria-expanded") == "true", "Zustand nach Neustart"
         assert namen() == ["Alpen", "Kanaren", ""] and (anz("Alpen"), anz("Kanaren"), anz("")) == ("2", "1", "1"), "Ordner und Zuordnung nach Neustart"
         # 5. Suche: Treffer nie in zugeklapptem Ordner; Trefferzahl am Kopf; Zuklappen dort gilt nur vorübergehend
-        p.fill("#fu-q", "pyr"); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 1")
+        fu_suche(p, "pyr"); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 1")
         assert namen() == ["Alpen"] and fo("Alpen").locator(".fu-ot").get_attribute("aria-expanded") == "true" and p.locator("#fu-oc-1 .fu-book[data-id='gobuch003']").is_visible(), namen()
         assert anz("Alpen") == "1 Treffer" and "1 Treffer" in fo("Alpen").locator(".fu-ot").get_attribute("aria-label"), anz("Alpen")
         fo("Alpen").locator(".fu-ot").tap(); p.wait_for_function("() => document.querySelector('#fu-oc-1').hidden"); assert zu_kv() == ["alpen"], "bei der Suche zugeklappt: nicht gemerkt"
-        p.fill("#fu-q", "pyre"); p.wait_for_function("() => !document.querySelector('#fu-oc-1').hidden"); assert p.locator("#fu-oc-1 .fu-book[data-id='gobuch003']").is_visible(), "neue Suche: Ordner mit Treffern geht wieder auf"
-        p.fill("#fu-q", "harz"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 1 && document.querySelector('.fu-ordner').dataset.ordner === ''")
-        assert anz("") == "1 Treffer" and "Ohne Ordner" in fo("").inner_text(); p.fill("#fu-q", "ordnertour 10"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 1 && document.querySelector('.fu-ordner').dataset.ordner === 'Alpen'")
-        p.fill("#fu-q", "zzz"); p.wait_for_selector("#fu-leer"); assert p.locator(".fu-ordner").count() == 0, "keine Treffer: keine leeren Ordnerköpfe"
-        p.fill("#fu-q", ""); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 3")
+        fu_suche(p, "pyre"); p.wait_for_function("() => !document.querySelector('#fu-oc-1').hidden"); assert p.locator("#fu-oc-1 .fu-book[data-id='gobuch003']").is_visible(), "neue Suche: Ordner mit Treffern geht wieder auf"
+        fu_suche(p, "harz"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 1 && document.querySelector('.fu-ordner').dataset.ordner === ''")
+        assert anz("") == "1 Treffer" and "Ohne Ordner" in fo("").inner_text(); fu_suche(p, "ordnertour 10"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 1 && document.querySelector('.fu-ordner').dataset.ordner === 'Alpen'")
+        fu_suche(p, "zzz"); p.wait_for_selector("#fu-leer"); assert p.locator(".fu-ordner").count() == 0, "keine Treffer: keine leeren Ordnerköpfe"
+        fu_suche(p, ""); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 3")
         assert fo("Alpen").locator(".fu-ot").get_attribute("aria-expanded") == "false" and anz("Alpen") == "2", "Suche beendet: gemerkter Zustand und Buchzahl"
         # 6. Umbenennen: Bücher folgen, eingeklappt bleibt gemerkt; Fehler
         p.click(".fu-ordner[data-ordner='Alpen'] [data-a=ren-ordner]"); sheet_ok(); assert p.input_value(".sheet input") == "Alpen"; p.fill(".sheet input", "kanaren"); leise(); p.press(".sheet input", "Enter"); toast_text(p, "^Ordner umbenennen nicht möglich: Einen Ordner „kanaren“ gibt es schon$"); zu(p)
@@ -6939,13 +6982,13 @@ def fuehrer_ordner_2460(pg):
         # 9. Austausch: Export mit Ordnern, auch leeren; Import derselben Datei in ein leeres Gerät
         verschiebe("gobuch003", "fu-ziel-0"); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Berge'] .fu-anz\").textContent === '1'")
         leise(); p.click("#fu-ordner-neu"); sheet_ok(); p.fill(".sheet input", "Leerer Ordner"); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached"); toast_text(p, "Leerer Ordner")
-        p.evaluate("window.__saved = null"); p.click("#fu-export"); p.wait_for_selector("#fu-ex-go"); assert "auch leere" in p.inner_text("#fu-ex-ordner"); leise(); p.click("#fu-ex-go"); p.wait_for_function("window.__saved && window.__saved.name.endsWith('.json')")
+        p.evaluate("window.__saved = null"); fu_menu(p, "export"); p.wait_for_selector("#fu-ex-go"); assert "auch leere" in p.inner_text("#fu-ex-ordner"); leise(); p.click("#fu-ex-go"); p.wait_for_function("window.__saved && window.__saved.name.endsWith('.json')")
         d = _json.loads(p.evaluate("window.__saved.text"))
         assert d["format"] == "tourentagebuch-wanderfuehrer" and d["version"] == 1 and d["ordnerListe"] == ["Berge", "Leerer Ordner"], (d["format"], d["version"], d.get("ordnerListe"))
         assert {b["id"]: b.get("ordner") for b in d["buecher"]} == {"gobuch001": None, "gobuch002": None, "gobuch003": "Berge", "gobuch004": None}, [(b["id"], b.get("ordner")) for b in d["buecher"]]
         datei = p.evaluate("window.__saved.text")
         p.evaluate("""async t => { for (const b of await Buecher.liste()) await Buecher.entferne(b.id); await DB.kvSet('guideFolders', []); await DB.kvSet('guideFolderZu', []); window.__pick = [{ name: 'f.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }""", datei)
-        go_ = lambda: (leise(), p.click("#fu-import"), p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum"))
+        go_ = lambda: (leise(), fu_menu(p, "import"), p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum"))
         geh("#/fuehrer", ".fu-empty, #fu-add2, .empty"); go_(); assert "4 neue Bücher" in p.inner_text("#fu-im-sum") and "2 neue Ordner" in p.inner_text("#fu-im-sum"), p.inner_text("#fu-im-sum")
         p.click("#fu-im-ok"); toast_text(p, "Importiert"); p.wait_for_selector(".fu-ordner")
         assert namen() == ["Berge", "Leerer Ordner", ""] and (anz("Berge"), anz("Leerer Ordner"), anz("")) == ("1", "0", "3") and "Leer." in fo("Leerer Ordner").inner_text(), "Import: Ordner, Zuordnung und leerer Ordner"
@@ -6975,7 +7018,7 @@ def fuehrer_ordner_2460(pg):
         # 14. Gestaltung: Tippflächen, 360–430 px, 130 %, hell und dunkel; Ordner zu und auf
         geh("#/fuehrer", ".fu-ordner")
         assert p.evaluate("[...document.querySelectorAll('.fu-ot, .fu-oh .ico')].every(e => { const r = e.getBoundingClientRect(); return r.height >= 43.5 && r.width >= 43.5 })"), "Tippflächen der Ordnerköpfe mindestens 44 px"
-        p.fill("#fu-q", ""); fo("Berge").locator(".fu-ot").tap()
+        fu_suche(p, ""); fo("Berge").locator(".fu-ot").tap()
         for sch in ("light", "dark"):
             p.emulate_media(color_scheme=sch); p.wait_for_timeout(120)
             bad += [f"Wanderführer mit Ordnern, {'hell' if sch == 'light' else 'dunkel'}: " + m for m in layout_check(p, ["#/fuehrer"])]
@@ -6989,7 +7032,7 @@ def fuehrer_ordner_2460(pg):
             p.locator(sel + " [data-a=manage]").first.click(); p.click(".sheet #fu-m-ordner"); p.wait_for_selector(".sheet[aria-label='In Ordner verschieben']")
         bad += sheet_check(p, "Wanderführer: In Ordner verschieben", oeffne_verschieben)
     finally:
-        ctx.close()
+        FU_TAB[0] = "buecher"; ctx.close()
     assert not fehler, "Seitenfehler in fuehrer_ordner_2460:\n" + "\n".join(fehler)
     return bad
 
@@ -7974,11 +8017,18 @@ def fuehrer_beschr_2470(pg):
           for (let i = 0; i < 400; i++) { g.fillStyle = 'hsl(' + ((i * 37) % 360) + ',70%,' + (25 + (i * 11) % 50) + '%)'; g.fillRect((i * 97) % w, (i * 53) % h, 40 + (i % 7) * 12, 30 + (i % 5) * 9); }
           return URL.createObjectURL(await new Promise(r => c.toBlob(r, typ, .95))); }""", [farbe, typ, w, h])
     def waehle(urls): p.evaluate("l => { window.__pick = l.map((u, i) => ({ name: 'bild' + i + (/png/.test(u.t) ? '.png' : '.jpg'), url: u.u })); }", [{"u": u, "t": t} for u, t in urls])
-    btn = lambda bid, tid: p.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{tid}']) [data-a=beschr]")
+    zl = lambda bid, tid: p.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{tid}'])")      # 2.52.0: Zeile der Buchtour; „Beschreibung“ steht in ihrem Menü ⋮
+    def beschr_text(bid, tid, soll=None):
+        """Text des Menüeintrags „Beschreibung“ (Titel · Untertitel); wartet, bis `soll` darin steht (die Liste zeichnet sich nach dem Schließen des Blatts neu)."""
+        for _ in range(40):
+            t = fu_zmenu(p, zl(bid, tid))["beschr"].replace("\n", " · ")
+            if soll is None or soll in t: return t
+            p.wait_for_timeout(250)
+        return t
     def oeffne_buch(bid):
         if p.locator(f".fu-book[data-id='{bid}'] .fu-body").count() == 0: p.click(f".fu-book[data-id='{bid}'] .fu-head"); p.wait_for_selector(f".fu-book[data-id='{bid}'] .fu-body")
     def oeffne_blatt(bid, tid):
-        oeffne_buch(bid); btn(bid, tid).click(); p.wait_for_selector("#fu-bs")
+        oeffne_buch(bid); fu_za(p, zl(bid, tid), "beschr"); p.wait_for_selector("#fu-bs")
     def bearbeiten(): p.click("#fu-bs-edit"); p.wait_for_selector("#fu-bs-text")
     def speichere(text):
         p.fill("#fu-bs-text", text); leise(); p.click("#fu-bs-save"); toast_text(p, "^Beschreibung gespeichert$"); p.wait_for_selector("#fu-bs-edit")
@@ -7993,9 +8043,9 @@ def fuehrer_beschr_2470(pg):
           await DB.kvSet('guideFolders', []); await DB.kvSet('guideFolderZu', []); }""", FZ_LIN)
         # 1. Knopf „Beschreibung“ je Buchtour; ohne Inhalt „… hinzufügen“
         geh("#/fuehrer", "#fu-list .fu-book"); oeffne_buch("gb000001")
-        assert p.locator(".fu-book[data-id='gb000001'] [data-a=beschr]").count() == 3 and btn("gb000001", "t0").inner_text().strip() == "Beschreibung hinzufügen" and btn("gb000001", "t0").get_attribute("data-has") == "0", "Knopf je Buchtour"
+        assert p.locator(".fu-book[data-id='gb000001'] .fu-trow [data-a=tmenu]").count() == 3 and p.locator("[data-a=beschr]").count() == 0 and beschr_text("gb000001", "t0").startswith("Beschreibung hinzufügen"), "Eintrag „Beschreibung hinzufügen“ im Menü ⋮ jeder Buchtour (kein Dauerknopf mehr)"
         assert p.locator("#fu-bsz").is_hidden(), "ohne Beschreibung keine Zeile zur Sicherung"
-        btn("gb000001", "t0").click(); p.wait_for_selector("#fu-bs"); assert p.get_attribute(".sheet", "aria-label") == "Alpha 01"
+        fu_za(p, zl("gb000001", "t0"), "beschr"); p.wait_for_selector("#fu-bs"); assert p.get_attribute(".sheet", "aria-label") == "Alpha 01"
         assert "Noch keine Beschreibung" in p.inner_text("#fu-bs-leer") and "GPX-Werte" in p.inner_text("#fu-bs-hinweis") and "privaten Gebrauch" in p.inner_text("#fu-bs-hinweis"), p.inner_text("#fu-bs")
         assert "Aus dem Buch: Beschreibungsbuch" in p.inner_text("#fu-bs-kopf")
         bad += layout("Beschreibung leer")
@@ -8015,8 +8065,7 @@ def fuehrer_beschr_2470(pg):
         a1 = p.locator("#fu-bt-text details[open] a"); assert a1.count() == 1 and a1.get_attribute("href") == "https://example.org/tipps" and "tipps." not in a1.inner_text() and p.inner_text("#fu-bt-text details[open] .fu-btt").rstrip().endswith("."), "Satzzeichen hinter der Adresse gehören nicht zum Link"
         e = kv("guidetext:gb000001"); assert e["t"]["t0"]["e"] == 1 and "o" not in e["t"]["t0"] and e["t"]["t0"]["t"] == TEXT, e
         bad += layout("Beschreibung mit Text")
-        zu(p); p.wait_for_function("() => document.querySelector(\".fu-book[data-id='gb000001'] [data-a=beschr]\").dataset.has === '1'")
-        assert btn("gb000001", "t0").inner_text().strip() == "Beschreibung" and "vorhanden" in btn("gb000001", "t0").get_attribute("aria-label"), "Knopf zeigt: vorhanden"
+        zu(p); t_ = beschr_text("gb000001", "t0", "Beschreibung · "); assert t_.startswith("Beschreibung · ") and "hinzufügen" not in t_, ("Eintrag zeigt: vorhanden", t_)
         assert "1 Beschreibung" in p.inner_text("#fu-bsz") and "Sicherung" in p.inner_text("#fu-bsz"), p.inner_text("#fu-bsz")
         # 3. Bilder: hinzufügen (verkleinert, JPEG), verschieben, entfernen, höchstens 6, Vergrößern
         oeffne_blatt("gb000001", "t0"); bearbeiten()
@@ -8046,7 +8095,7 @@ def fuehrer_beschr_2470(pg):
         s0 = p.get_attribute("#fu-gross img", "src"); p.click("#fu-gross-p"); p.wait_for_function("s => document.querySelector('#fu-gross img').src !== s", arg=s0); assert "Bild 1 von 2" in p.inner_text("#fu-gross-n")
         p.keyboard.press("Escape"); p.wait_for_selector("#fu-gross", state="detached"); assert p.locator("#fu-bs").count() == 1, "Escape schließt nur die Vergrößerung"
         bad += layout("Bilder ansehen"); zu(p)
-        p.wait_for_function("() => /2 Bilder/.test(document.querySelector(\".fu-book[data-id='gb000001'] [data-a=beschr]\").textContent)")
+        assert "2 Bilder" in beschr_text("gb000001", "t0", "2 Bilder"), "Menüeintrag nennt die Zahl der Bilder"
         # höchstens 6 Bilder
         oeffne_blatt("gb000001", "t0"); bearbeiten(); waehle([(bild_url("#c80", "image/jpeg", 500, 400), "image/jpeg")] * 5)
         leise(); p.click("#fu-bs-bild"); toast_text(p, "Mehr als 6 Bilder je Buchtour sind nicht möglich", 60000)
@@ -8061,15 +8110,15 @@ def fuehrer_beschr_2470(pg):
         p.evaluate("async () => { await Buecher.setzeText('gb000001', 't2', 'x'.repeat(25000) + '\\x07'); }"); assert len(kv("guidetext:gb000001")["t"]["t2"]["t"]) == 20000
         p.evaluate("async () => { await Buecher.setzeText('gb000001', 't2', ''); }"); assert "t2" not in kv("guidetext:gb000001")["t"], "leerer eigener Text entfällt"
         # 5. Suche findet auch Beschreibungstexte (ohne Rücksicht auf Groß-/Kleinschreibung und Akzente)
-        geh("#/fuehrer", "#fu-q"); p.fill("#fu-q", "WASSERFALL"); p.wait_for_function("() => document.querySelectorAll('.fu-t').length === 1")
-        assert p.locator(".fu-t .li-t b").inner_text() == "Alpha 01" and "Treffer" in p.locator("[data-a=beschr]").inner_text() and p.locator("[data-a=beschr].treffer").count() == 1, "Treffer im Beschreibungstext"
-        p.fill("#fu-q", "aussicht"); p.wait_for_function("() => document.querySelectorAll('.fu-t').length === 1"); p.fill("#fu-q", "a"); p.wait_for_function("() => document.querySelectorAll('.fu-t').length >= 3")
-        p.fill("#fu-q", "Alpha 02"); p.wait_for_function("() => document.querySelectorAll('.fu-t').length === 2 && !document.querySelector('[data-a=beschr].treffer')")
-        p.fill("#fu-q", "zzzxx"); p.wait_for_selector("#fu-leer"); p.fill("#fu-q", ""); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 2")
+        geh("#/fuehrer", "#fu-suche"); fu_suche(p, "WASSERFALL"); p.wait_for_function("() => document.querySelectorAll('.fu-t').length === 1")
+        assert p.locator(".fu-t .li-t b").inner_text() == "Alpha 01" and p.locator(".fu-tr").count() == 1 and "Treffer in der Beschreibung" in p.locator(".fu-tr").inner_text() and "Treffer" in beschr_text("gb000001", "t0"), "Treffer im Beschreibungstext (Zeile und Menü)"
+        fu_suche(p, "aussicht"); p.wait_for_function("() => document.querySelectorAll('.fu-t').length === 1"); fu_suche(p, "a"); p.wait_for_function("() => document.querySelectorAll('.fu-t').length >= 3")
+        fu_suche(p, "Alpha 02"); p.wait_for_function("() => document.querySelectorAll('.fu-t').length === 2 && !document.querySelector('.fu-tr')")
+        fu_suche(p, "zzzxx"); p.wait_for_selector("#fu-leer"); fu_suche(p, ""); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 2")
         # Buchtext: Suche findet das Buch
         oeffne_buch("gb000002"); p.click(".fu-book[data-id='gb000002'] [data-a=manage]"); p.click(".sheet #fu-m-beschr"); p.wait_for_selector(".sheet[aria-label='Beschreibung des Buchs'] #fu-bs"); assert p.locator("#fu-bs-bilder").count() == 0
         bearbeiten(); speichere("Das Zweitbuch handelt vom Hochmoor."); zu(p)
-        p.fill("#fu-q", "hochmoor"); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 1 && document.querySelector('.fu-name').textContent === 'Zweitbuch'"); p.fill("#fu-q", "")
+        fu_suche(p, "hochmoor"); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 1 && document.querySelector('.fu-name').textContent === 'Zweitbuch'"); fu_suche(p, "")
         p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 2")
         # 6. Karte und Planung: stiller Knopf „Beschreibung“, Link bei der geplanten Tour
         geh("#/fuehrer", ".fu-t"); oeffne_buch("gb000001")
@@ -8083,13 +8132,13 @@ def fuehrer_beschr_2470(pg):
         geh("#/fuehrer", ".fu-t"); oeffne_buch("gb000001"); p.locator(".fu-book[data-id='gb000001'] .fu-trow:has(.fu-t[data-bt='t2']) button.fu-t.open").click(); p.wait_for_selector("#fu-plan"); p.click("#fu-plan"); p.wait_for_selector(".tourp")
         assert p.locator("#plan-beschr").count() == 0, "ohne Beschreibung und Bilder kein Link"
         # 7. Export: Beschreibungen immer, Bilder nur mit Häkchen
-        geh("#/fuehrer", "#fu-export"); p.click("#fu-export"); p.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']"); p.wait_for_function("() => /Bild/.test(document.querySelector('#fu-ex-bsz').textContent)")
+        geh("#/fuehrer", "#fu-menu"); fu_menu(p, "export"); p.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']"); p.wait_for_function("() => /Bild/.test(document.querySelector('#fu-ex-bsz').textContent)")
         assert not p.is_checked("#fu-ex-bilder input") and "immer" in p.inner_text("#fu-ex-text") and "privaten Gebrauch" in p.inner_text("#fu-ex-text") and "Bilder der Buchtouren mitnehmen" in p.inner_text("#fu-ex-bilder"), "Bilder: Vorgabe aus"
         bad += layout("Wanderführer exportieren")
         p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert")
         ex = _json.loads(p.evaluate("window.__saved.text")); b1 = [b for b in ex["buecher"] if b["id"] == "gb000001"][0]; b2 = [b for b in ex["buecher"] if b["id"] == "gb000002"][0]
         assert ex["version"] == 1 and ex["format"] == "tourentagebuch-wanderfuehrer" and b1["touren"][0]["beschreibung"] == TEXT and all("bilder" not in t for t in b1["touren"]) and b2["beschreibung"] == "Das Zweitbuch handelt vom Hochmoor." and "beschreibung" not in b1["touren"][1], "Beschreibung immer, Bilder ohne Häkchen nicht"
-        p.click("#fu-export"); p.click("#fu-ex-bilder"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert: .* · 2 Bilder", 60000)
+        fu_menu(p, "export"); p.click("#fu-ex-bilder"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert: .* · 2 Bilder", 60000)
         ex = _json.loads(p.evaluate("window.__saved.text")); b1 = [b for b in ex["buecher"] if b["id"] == "gb000001"][0]; bl = b1["touren"][0]["bilder"]
         assert len(bl) == 2 and all(u.startswith("data:image/jpeg;base64,") and len(u) <= 60000 for u in bl), [len(u) for u in bl]
         assert p.evaluate("""async u => new Promise(r => { const i = new Image(); i.onload = () => r(Math.max(i.naturalWidth, i.naturalHeight)); i.src = u; })""", bl[0]) <= 400, "Bilder im Export höchstens 400 px"
@@ -8097,8 +8146,8 @@ def fuehrer_beschr_2470(pg):
         fix = open(os.path.join(os.path.dirname(__file__), "data", "mt-3.101.0-wanderfuehrer.json"), encoding="utf-8").read(); mt = _json.loads(fix)
         def importiere(text, warte_summe=True):
             p.evaluate("t => { window.__pick = [{ name: 'mt.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }", text)
-            leise(); p.click("#fu-import"); p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum")
-        geh("#/fuehrer", "#fu-import"); importiere(fix)
+            leise(); fu_menu(p, "import"); p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum")
+        geh("#/fuehrer", "#fu-menu"); importiere(fix)
         sm = p.inner_text("#fu-im-sum"); assert "15 Beschreibungen" in sm and "14 Bilder" in sm and "1 neues Buch" in sm, sm
         assert "nur Leeres" in p.inner_text("#fu-im-beschr") and "privaten Gebrauch" in p.inner_text("#fu-im-beschr")
         bad += layout("Import mit Beschreibung")
@@ -8111,12 +8160,12 @@ def fuehrer_beschr_2470(pg):
         mt_texte = {t["title"]: t["beschreibung"] for t in mt["buecher"][0]["touren"]}
         assert all(texte["t"][tid]["t"] == mt_texte[titel] for tid, titel in tt), "Text je Buchtour wie in der Datei"
         assert p.inner_text("#fu-bsz").startswith("Beschreibungen und Bilder: 17 Beschreibungen, 16 Bilder"), p.inner_text("#fu-bsz")
-        oeffne_buch(hid); tid1 = tt[1][0]; assert "1 Bild" in btn(hid, tid1).inner_text() and btn(hid, tid1).get_attribute("data-has") == "1"
+        oeffne_buch(hid); tid1 = tt[1][0]; assert "1 Bild" in beschr_text(hid, tid1)
         oeffne_blatt(hid, tid1); assert p.locator("#fu-bs-chg").count() == 0 and p.locator("#fu-bt-text details.fu-bts").count() >= 2 and p.locator("#fu-bt-text .fu-btq").count() == 1 and p.locator("#fu-bs-bilder .fu-th").count() == 1, "importierte Beschreibung: Abschnitte, Quellen, Bild"
         assert "GPX" in p.inner_text("#fu-bs-hinweis"); bad += layout("Importierte Beschreibung")
         # 8b. eigene Fassung, zweiter Import ändert nichts, Wiederherstellen nur mit Knopf und Rückfrage
         bearbeiten(); assert p.locator("#fu-bs-wieder").count() == 0, "unverändert: nichts wiederherzustellen"; speichere("Meine eigene Fassung dieser Tour."); assert p.locator("#fu-bs-chg").count() == 1
-        zu(p); geh("#/fuehrer", "#fu-import"); importiere(fix)
+        zu(p); geh("#/fuehrer", "#fu-menu"); importiere(fix)
         assert "Nichts Neues" in p.inner_text("#fu-im-sum") and p.locator("#fu-im-ok").is_disabled(), p.inner_text("#fu-im-sum")
         p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached")
         assert kv("guidetext:" + hid)["t"][tid1]["t"] == "Meine eigene Fassung dieser Tour.", "der Import überschreibt nie"
@@ -8137,7 +8186,7 @@ def fuehrer_beschr_2470(pg):
         assert kv("guidetext:" + hid)["t"][tid1]["t"] == mt_texte[tt[1][1]] and kv("guidetext:" + hid)["t"][tid1]["e"] == 0 and p.locator("#fu-bs-chg").count() == 0, "wieder der Text aus dem Import, Kennzeichen weg"
         zu(p)
         # 9. Rundlauf Meine Touren → Tagebuch → Datei: nichts geht verloren (die Datei geht in einem Test von Meine Touren zurück in die Seite)
-        geh("#/fuehrer", "#fu-export"); p.click("#fu-export"); p.click("#fu-ex-bilder"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
+        geh("#/fuehrer", "#fu-menu"); fu_menu(p, "export"); p.click("#fu-ex-bilder"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
         ex = _json.loads(p.evaluate("window.__saved.text")); hb = [b for b in ex["buecher"] if b["id"] == hid][0]
         assert [t["title"] for t in hb["touren"]] == [t["title"] for t in mt["buecher"][0]["touren"]] and hb["beschreibung"] == mt["buecher"][0]["beschreibung"], "Reihenfolge und Buchtext"
         erwartet = [t["beschreibung"] for t in mt["buecher"][0]["touren"]]; erwartet[2] = "NEUER TEXT " + tt[2][1]      # die Buchtour, die vorher ganz leer war, hat den Text der geänderten Datei bekommen
@@ -8213,7 +8262,7 @@ def fuehrer_beschr_2470(pg):
             oeffne_blatt(hid, tid1); p.locator("#fu-bt-text details.fu-bts > summary").first.click(); bad += layout("Beschreibungsblatt, " + nm, widths=((360, 100), (390, 100), (430, 100), (360, 130))); p.screenshot(path=f"/tmp/shot_beschreibung_{sch}.png"); zu(p)
             oeffne_blatt(hid, tid1); bearbeiten(); bad += layout("Beschreibung bearbeiten, " + nm, widths=((360, 100), (360, 130))); zu(p)
         p.emulate_media(color_scheme="light")
-        assert p.locator(".fu-bsr .btn").evaluate_all("l => l.every(e => e.getBoundingClientRect().height >= 43.5)"), "Knöpfe mindestens 44 px hoch"
+        assert p.locator(".fu-trow .fu-tm, .fu-trow .fu-pl").evaluate_all("l => l.length > 0 && l.every(e => e.getBoundingClientRect().height >= 43.5 && e.getBoundingClientRect().width >= 43.5)"), "Planen und ⋮ mindestens 44 px"
     finally:
         ctx.close()
     assert not fehler, "\n".join(fehler)
@@ -8291,9 +8340,9 @@ def fuehrer_eigen_2480(pg):
           Tours.invalidate(); }""")
         assert p.evaluate("Tours.list().then(l => l.filter(t => /Gipfelrunde|Barranco|Dritte/.test(t.name)).every(t => Reisen.regionOf(t, {}) === 'Gran Canaria'))"), "die Testtouren liegen auf Gran Canaria"
         # 1. Abschnitt „Eigener Wanderführer“ auf der leeren Seite; Blatt öffnet; Vorgaben
-        geh("#/fuehrer", "#fu-eigen"); assert "Eigenen Wanderführer anlegen" in p.inner_text("#fu-eigen") and p.locator("#fu-eigen").evaluate("e => e.classList.contains('pri')") is False, "Knopf nicht gelb (der gelbe bleibt „Buch anlegen“)"
-        bad += layout("Eigener Wanderführer, Seite")
-        p.click("#fu-eigen"); p.wait_for_selector("#fue-rg"); p.wait_for_function("() => document.querySelectorAll('#fue-list label').length > 0 || document.querySelector('#fue-none')")
+        fu_tab(p, "entdecken"); geh("#/fuehrer", "#fu-eigen"); assert "Eigener Wanderführer" in p.inner_text("#fu-eigen") and p.locator("#fu-eigen").evaluate("e => e.classList.contains('pri')") is False, "Zeile im Reiter Entdecken, nicht gelb (der gelbe Knopf bleibt „＋ Buch“)"
+        bad += layout("Eigener Wanderführer, Reiter Entdecken")
+        fu_tab(p, "buecher"); p.click("#fu-eigen"); p.wait_for_selector("#fue-rg"); p.wait_for_function("() => document.querySelectorAll('#fue-list label').length > 0 || document.querySelector('#fue-none')")
         assert p.input_value("#fue-min") == "4" and p.eval_on_selector("#fue-min", "e => e.selectedOptions[0].textContent") == "ab 4 Sternen", "Vorgabe: ab 4 Sternen"
         regs = p.eval_on_selector_all("#fue-rg option", "l => l.map(o => o.textContent)"); assert regs[0] == "Alle Regionen" and "Gran Canaria (4)" in regs and "Mallorca (1)" in regs, regs
         p.select_option("#fue-rg", "Gran Canaria"); p.click("#fue-sp [data-sport=hike]")
@@ -8324,22 +8373,22 @@ def fuehrer_eigen_2480(pg):
         # Buchzeile: Auswahl und „Neue Touren hinzufügen …“
         p.wait_for_selector(f".fu-book[data-id='{bid}']"); oeffne(bid)
         assert p.inner_text(f".fu-book[data-id='{bid}'] .fu-auswahl").strip() == "Auswahl: Gran Canaria · " + p.evaluate("Sports.label('hike')") + " · ab 4 Sternen", p.inner_text(f".fu-book[data-id='{bid}'] .fu-auswahl")
-        assert p.locator(f".fu-book[data-id='{bid}'] [data-a=neu]").inner_text().strip() == "Neue Touren hinzufügen …"
+        p.click(f".fu-book[data-id='{bid}'] [data-a=manage]"); p.wait_for_selector("#fu-m-neu"); assert p.inner_text("#fu-m-neu").startswith("Neue Touren hinzufügen …") and p.locator(f".fu-book[data-id='{bid}'] [data-a=neu]").count() == 0; zu(p)
         shot("buch"); bad += layout("Buch mit Auswahl")
         # 2. Neue Touren hinzufügen: eine neue passende Tour; die abgewählte „Barranco B“ kommt nicht wieder; Nichts wird gelöscht
         p.evaluate("""async () => { const base = Math.floor(Date.now() / 86400000) * 86400000 + 8 * 3600000 - 2 * 86400000;
           const pts = Array.from({ length: 40 }, (_, i) => ({ lat: 28.07 + i * 0.0009, lon: -15.57 + i * 0.0011, ele: 300, t: base + i * 60000 }));
           const id = (await Tours.add({ name: 'Neu F', sport: 'hike', pts, src: 'file', force: true })).tour.id, t = await DB.get('tours', id); t.stars = 5; t.starsMan = 1; await DB.put('tours', t); Tours.invalidate(); }""")
         vorher = kv("guideimg:" + bid)
-        p.click(f".fu-book[data-id='{bid}'] [data-a=neu]"); p.wait_for_selector("#fue-nl label")
+        (p.click(f".fu-book[data-id='{bid}'] [data-a=manage]"), p.click("#fu-m-neu")); p.wait_for_selector("#fue-nl label")
         assert p.eval_on_selector_all("#fue-nl label b", "l => l.map(e => e.textContent)") == ["Neu F"], "nur die neue Tour, Abgewähltes nicht noch einmal"
         bad += layout("Neue Touren hinzufügen"); bad += dunkel("Neue Touren hinzufügen")
         leise(); p.click("#fue-nok"); toast_text(p, "1 Buchtour", 60000); p.wait_for_selector("#fue-nl", state="detached")
         b = buch(NAME); assert [t["title"] for t in b["touren"]] == ["Gipfelrunde A", "Neu F"] and b["touren"][0]["id"] == bt, "alte Buchtour bleibt, neue kommt dazu"
         assert kv("guideimg:" + bid)[bt] == vorher[bt] and kv("guidetext:" + bid)["t"][bt] == tx, "nichts überschrieben"
-        p.click(f".fu-book[data-id='{bid}'] [data-a=neu]"); p.wait_for_selector("#fue-neu-keine"); assert "Keine neuen Touren" in p.inner_text("#fue-neu-keine"); p.click("#fue-neu-x"); p.wait_for_selector("#fue-neu", state="detached")
+        (p.click(f".fu-book[data-id='{bid}'] [data-a=manage]"), p.click("#fu-m-neu")); p.wait_for_selector("#fue-neu-keine"); assert "Keine neuen Touren" in p.inner_text("#fue-neu-keine"); p.click("#fue-neu-x"); p.wait_for_selector("#fue-neu", state="detached")
         # 3. Aus Tourfotos wählen: ein Bild entfernen, dann das siebte Foto dazu; „schon dabei“ markiert
-        oeffne(bid); p.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{bt}']) [data-a=beschr]").click(); p.wait_for_selector("#fu-bs"); p.click("#fu-bs-edit"); p.wait_for_selector("#fu-bs-text")
+        oeffne(bid); fu_za(p, p.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{bt}'])"), "beschr"); p.wait_for_selector("#fu-bs"); p.click("#fu-bs-edit"); p.wait_for_selector("#fu-bs-text")
         assert p.locator("#fu-bs-bilder .fu-bz").count() == 6 and p.is_disabled("#fu-bs-foto"), "bei 6 Bildern ist „Aus Tourfotos wählen …“ aus"
         assert p.inner_text("#fu-bs-foto").strip() == "Aus Tourfotos wählen …"
         p.locator("#fu-bs-bilder .fu-bz").last.locator("[data-a=weg]").click(); p.click(".sheet .btn.pri.danger"); p.wait_for_function("() => document.querySelectorAll('#fu-bs-bilder .fu-bz').length === 5")
@@ -8364,7 +8413,7 @@ def fuehrer_eigen_2480(pg):
         p.locator("#fu-bs-bilder .fu-bz").nth(1).locator("[data-a=hoch]").click(); kv_bis("guidefoto:" + bid, "o => o && o['" + bt + "'][0] === '" + f1[1] + "'"); assert kv("guideimg:" + bid)[bt][0] == r1[1], "Pfeil funktioniert weiter"
         shot("bilder"); p.emulate_media(color_scheme="dark"); shot("bilder-dunkel"); p.emulate_media(color_scheme="light"); bad += layout("Bilder ziehen"); zu(p)
         # 5. Export mit Auswahl
-        geh("#/fuehrer", "#fu-export"); p.click("#fu-export"); p.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
+        geh("#/fuehrer", "#fu-menu"); fu_menu(p, "export"); p.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
         ex = _json.loads(p.evaluate("window.__saved.text")); eb = [x for x in ex["buecher"] if x["name"] == NAME][0]
         assert eb["auswahl"]["region"] == "g:gran-canaria" and eb["auswahl"]["regionName"] == "Gran Canaria" and eb["auswahl"]["sports"] == ["hike"] and eb["auswahl"]["minSterne"] == 4 and len(eb["auswahl"]["erstellt"]) == 10 and "gesehen" not in eb["auswahl"], eb["auswahl"]
         assert eb["touren"][0]["beschreibung"].endswith("Schöner Weg am Grat.") and ex["version"] == 1, "Beschreibung im Export"
@@ -8373,8 +8422,8 @@ def fuehrer_eigen_2480(pg):
         fix = open(os.path.join(os.path.dirname(__file__), "data", "mt-3.102.0-wanderfuehrer.json"), encoding="utf-8").read(); mt = _json.loads(fix)
         def importiere(text):
             p.evaluate("t => { window.__pick = [{ name: 'mt.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }", text)
-            leise(); p.click("#fu-import"); p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum")
-        geh("#/fuehrer", "#fu-import"); importiere(fix)
+            leise(); fu_menu(p, "import"); p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum")
+        geh("#/fuehrer", "#fu-menu"); importiere(fix)
         sm = p.inner_text("#fu-im-sum"); assert "3 neue Bücher" in sm and "3 Auswahlen (Eigener Wanderführer)" in sm, sm
         bad += layout("Import mit Auswahl")
         leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert", 60000); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 4")
@@ -8383,15 +8432,15 @@ def fuehrer_eigen_2480(pg):
         assert buch(NAME)["auswahl"]["region"] == "g:gran-canaria", "eigene Auswahl bleibt"
         # zweiter Import derselben Datei ändert nichts an den Auswahlen
         p.evaluate("""async () => { await Buecher.aendere(l => { l.find(b => /Tirol/.test(b.name)).auswahl.min = 2; return l; }); }""")
-        geh("#/fuehrer", "#fu-import"); importiere(fix); assert "Auswahl" not in p.inner_text("#fu-im-sum"), p.inner_text("#fu-im-sum"); zu(p)
+        geh("#/fuehrer", "#fu-menu"); importiere(fix); assert "Auswahl" not in p.inner_text("#fu-im-sum"), p.inner_text("#fu-im-sum"); zu(p)
         assert buch("Beste Wandern – Tirol")["auswahl"]["min"] == 2, "vorhandene Auswahl wird nie überschrieben"
         # Gebiet, das nur Meine Touren kennt: „Neue Touren hinzufügen …“ sagt es ehrlich; Land ohne passende Touren: keine neuen
-        geh("#/fuehrer", ".fu-book"); oeffne(pf["id"]); p.click(f".fu-book[data-id='{pf['id']}'] [data-a=neu]"); p.wait_for_selector("#fue-neu-nopr"); assert "Pfälzerwald" in p.inner_text("#fue-neu-nopr"), p.inner_text("#fue-neu-nopr")
+        geh("#/fuehrer", ".fu-book"); oeffne(pf["id"]); (p.click(f".fu-book[data-id='{pf['id']}'] [data-a=manage]"), p.click("#fu-m-neu")); p.wait_for_selector("#fue-neu-nopr"); assert "Pfälzerwald" in p.inner_text("#fue-neu-nopr"), p.inner_text("#fue-neu-nopr")
         bad += layout("Neue Touren, Gebiet unbekannt"); p.click("#fue-neu-x"); p.wait_for_selector("#fue-neu", state="detached")
-        de = buch("Beste Wandern – Deutschland"); oeffne(de["id"]); p.click(f".fu-book[data-id='{de['id']}'] [data-a=neu]"); p.wait_for_selector("#fue-neu-keine"); p.click("#fue-neu-x"); p.wait_for_selector("#fue-neu", state="detached")
+        de = buch("Beste Wandern – Deutschland"); oeffne(de["id"]); (p.click(f".fu-book[data-id='{de['id']}'] [data-a=manage]"), p.click("#fu-m-neu")); p.wait_for_selector("#fue-neu-keine"); p.click("#fue-neu-x"); p.wait_for_selector("#fue-neu", state="detached")
         # 7. Ungültige Auswahl in einer Datei: das Buch kommt trotzdem, ohne Auswahl
         bad_d = {"format": "tourentagebuch-wanderfuehrer", "version": 1, "buecher": [{"name": "Ungültig", "auswahl": {"region": "<b>", "sports": ["hike"], "minSterne": 4}, "touren": [{"title": "T", "km": 1.0, "pts": mt["buecher"][0]["touren"][0]["pts"]}]}]}
-        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(bad_d)); p.wait_for_selector("#fu-im-ok:not([disabled])"); leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert", 60000); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 5")
+        geh("#/fuehrer", "#fu-menu"); importiere(_json.dumps(bad_d)); p.wait_for_selector("#fu-im-ok:not([disabled])"); leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert", 60000); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 5")
         assert buch("Ungültig") is not None and not buch("Ungültig").get("auswahl"), "ungültige Auswahl ignoriert, Buch da"
         # 8. Sicherung: Auswahl (guides) und Herkunft der Bilder (guidefoto:) sind in der Sicherung
         sich = p.evaluate("""async () => { const d = await Backup.collect(), k = Object.fromEntries(d.kv.map(e => [e.k, e.v])); return { foto: Object.keys(k).filter(x => x.startsWith('guidefoto:')), auswahl: JSON.stringify(k.guides).includes('g:gran-canaria') }; }""")
@@ -8453,12 +8502,12 @@ def fuehrer_meine_2490(pg):
         if p.locator(f".fu-book[data-id='{bid}'] .fu-body").count() == 0: p.click(f".fu-book[data-id='{bid}'] .fu-head"); p.wait_for_selector(f".fu-book[data-id='{bid}'] .fu-body")
     def tour_wert(tid): return p.evaluate("id => DB.get('tours', id)", tid)
     def meine_oeffnen(bid, tid):
-        oeffne(bid); zeile(bid, tid).locator("[data-a=meine]").click(); p.wait_for_selector("#fu-mn")
+        oeffne(bid); fu_za(p, zeile(bid, tid), "meine"); p.wait_for_selector("#fu-mn"); p.wait_for_function("document.querySelectorAll('.sheet').length === 1")
     def meine_speichern():
         leise(); p.click("#fu-mn-save"); toast_text(p, "^Bewertung und Notiz gespeichert$"); p.wait_for_selector("#fu-mn", state="detached"); sync_fertig()
     def importiere(text):
         p.evaluate("t => { window.__pick = [{ name: 'mt.json', url: URL.createObjectURL(new Blob([t], { type: 'application/json' })) }]; }", text)
-        leise(); p.click("#fu-import"); p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum")
+        leise(); fu_menu(p, "import"); p.wait_for_selector(".sheet[aria-label='Wanderführer importieren'] #fu-im-sum")
     def shot(n):      # nur zum Ansehen: TD_SHOTS=<Ordner>
         if os.environ.get("TD_SHOTS"): ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], n + ".png"))
     def abw(buch, echt):
@@ -8480,20 +8529,20 @@ def fuehrer_meine_2490(pg):
             await DB.kvSet('guideFolders', ['Wanderwege']); await DB.kvSet('guideFolderZu', []); return id; }""", FZ_LIN)
         A, R = "gm000001", "gm000002"
         # 1. Ohne Texte: Einkehr-Blatt sagt, dass noch nichts da ist; der Knopf steht in der Leiste der Seite
-        geh("#/fuehrer", "#fu-einkehr"); assert p.inner_text("#fu-einkehr").strip() == "Einkehr …" and p.get_attribute("#fu-einkehr", "aria-haspopup") == "dialog"
-        p.click("#fu-einkehr"); p.wait_for_selector("#fu-ek-hinweis"); assert p.inner_text("#fu-ek-hinweis").strip() == "Öffnungszeiten prüfen, Angaben aus dem Buch." and "noch keine Einkehr" in p.inner_text("#fu-enone") and p.locator("#fu-eq").count() == 0, p.inner_text("#fu-ek")
+        fu_tab(p, "entdecken"); geh("#/fuehrer", "#fu-einkehr"); assert "Einkehr und Rast" in p.inner_text("#fu-einkehr") and p.get_attribute("#fu-einkehr", "aria-haspopup") == "dialog", "Zeile „Einkehr und Rast“ im Reiter Entdecken"; fu_tab(p, "buecher")
+        fu_ent(p, "einkehr"); p.wait_for_selector("#fu-ek-hinweis"); assert p.inner_text("#fu-ek-hinweis").strip() == "Öffnungszeiten prüfen, Angaben aus dem Buch." and "noch keine Einkehr" in p.inner_text("#fu-enone") and p.locator("#fu-eq").count() == 0, p.inner_text("#fu-ek")
         assert p.get_attribute(".sheet", "aria-label") == "Einkehr und Rast"; bad += layout("Einkehr leer", widths=((360, 100), (360, 130))); zu(p)
         # Texte (Beschreibung) setzen: Alpha 01 (gelaufen, mit Werten), Alpha 02 (nicht gelaufen, „k. A.“), Rhein 01 (Einkehr)
         p.evaluate("async ([a, b, c]) => { await Buecher.setzeText('gm000001', 't0', a); await Buecher.setzeText('gm000001', 't1', b); await Buecher.setzeText('gm000002', 't5', c); }", [TXT_A1, TXT_A2, "EINKEHR UND RAST\n- Strandcafé am Rhein\n\nTIPPS\n- nichts"])
         geh("#/fuehrer", ".fu-book"); sync_fertig(); oeffne(A)
         # 2. Zeile: gelaufene Buchtour zeigt die Sterne und die Notiz DER TOUR; Knopf „Bewertung und Notiz bearbeiten …“ an jeder Buchtour
         z0 = zeile(A, "t0"); assert z0.locator(".fu-ms").get_attribute("aria-label") == "Meine Bewertung: 3 von 5 Sternen" and z0.locator(".fu-ms svg").count() == 3, "Sterne der Tour"
-        assert z0.locator("[data-a=notiz]").count() == 1 and z0.locator(".fu-nw").is_hidden() and z0.locator("[data-a=notiz]").get_attribute("aria-expanded") == "false", "Notiz eingeklappt"
-        z0.locator("[data-a=notiz]").click(); assert z0.locator(".fu-nw").is_visible() and z0.locator("[data-a=notiz]").get_attribute("aria-expanded") == "true" and "Brunnen am Wegrand" in z0.locator(".fu-nw").inner_text() and "Notiz aus deiner Tour: Alpha gelaufen" in z0.locator(".fu-nw").inner_text()
+        m0 = fu_zmenu(p, z0); assert m0["notiz"].startswith("Notiz zeigen") and z0.locator(".fu-nw").is_hidden() and z0.locator("[data-a=notiz]").count() == 0, "Notiz eingeklappt; das Menü ⋮ bietet „Notiz zeigen“ (kein Dauerknopf mehr)"
+        fu_za(p, z0, "notiz"); assert z0.locator(".fu-nw").is_visible() and fu_zmenu(p, z0)["notiz"].startswith("Notiz ausblenden") and "Brunnen am Wegrand" in z0.locator(".fu-nw").inner_text() and "Notiz aus deiner Tour: Alpha gelaufen" in z0.locator(".fu-nw").inner_text()
         assert z0.locator(".fu-nw a").get_attribute("href") == "#/tour/" + tid
-        z1 = zeile(A, "t1"); assert z1.locator(".fu-ms").count() == 0 and z1.locator("[data-a=notiz]").count() == 0 and z1.locator("[data-a=meine]").inner_text().strip() == "Bewertung und Notiz bearbeiten …" and zeile(A, "t2").locator("[data-a=meine]").count() == 1
+        z1 = zeile(A, "t1"); m1 = fu_zmenu(p, z1); assert z1.locator(".fu-ms").count() == 0 and "notiz" not in m1 and m1["meine"].startswith("Bewertung und Notiz bearbeiten …") and "meine" in fu_zmenu(p, zeile(A, "t2"))
         shot("zeile"); bad += layout("Zeile mit Sternen und Notiz"); bad += dunkel("Zeile mit Sternen und Notiz")
-        z0.locator("[data-a=notiz]").click(); assert z0.locator(".fu-nw").is_hidden()
+        fu_za(p, z0, "notiz"); assert z0.locator(".fu-nw").is_hidden()
         # 3. Eigene Felder ohne Verknüpfung (Alpha 02): Abbrechen speichert nichts; Sterne, Notiz, Zähler, Grenze
         meine_oeffnen(A, "t1"); assert p.get_attribute(".sheet", "aria-label") == "Bewertung und Notiz" and "Deine eigene Bewertung und Notiz zu dieser Buchtour. Sie stehen nicht im Buch." in p.inner_text("#fu-mn-lead") and p.inner_text("#fu-mn-tour").strip() == "Alpha 02"
         assert p.get_attribute("#fu-mn-text", "maxlength") == "1000" and "0 von 1.000 Zeichen" in p.inner_text("#fu-mn-zahl") and p.locator("#fu-mn-rate .star").count() == 5 and p.is_hidden("#fu-mn-clr")
@@ -8504,9 +8553,9 @@ def fuehrer_meine_2490(pg):
         assert "höchstens 1.000 Zeichen" in p.inner_text("#fu-mn-err") and eigen(A, "t1") == (None, None), "zu lang: Fehler am Feld, nichts gespeichert"
         p.fill("#fu-mn-text", "Parkplatz  früh voll\r\n\r\n\r\nBus 7 fährt"); meine_speichern()
         assert eigen(A, "t1") == (4, "Parkplatz  früh voll\n\nBus 7 fährt"), eigen(A, "t1")
-        z1 = zeile(A, "t1"); assert z1.locator(".fu-ms svg").count() == 4 and z1.locator("[data-a=notiz]").count() == 1; z1.locator("[data-a=notiz]").click()
+        z1 = zeile(A, "t1"); assert z1.locator(".fu-ms svg").count() == 4 and "notiz" in fu_zmenu(p, z1); fu_za(p, z1, "notiz")
         assert "Deine Notiz zu dieser Buchtour. Sie steht nicht im Buch." in z1.locator(".fu-nw").inner_text() and "Bus 7 fährt" in z1.locator(".fu-nw").inner_text(); assert p.evaluate("id => DB.get('tours', id).then(t => [t.stars, t.note])", tid) == [3, "Brunnen am Wegrand"], "die Tour bleibt unberührt"
-        z1.locator("[data-a=notiz]").click()
+        fu_za(p, z1, "notiz")
         # derselbe Stern noch einmal und „Bewertung entfernen“ nehmen die Bewertung zurück; Notiz löschen entfernt das Feld
         meine_oeffnen(A, "t1"); assert p.locator("#fu-mn-rate .star.on").count() == 4 and p.is_visible("#fu-mn-clr") and p.input_value("#fu-mn-text") == "Parkplatz  früh voll\n\nBus 7 fährt"
         p.click("#fu-mn-rate .star[data-n='4']"); assert p.locator("#fu-mn-rate .star.on").count() == 0; p.click("#fu-mn-rate .star[data-n='2']"); p.click("#fu-mn-clr"); assert p.locator("#fu-mn-rate .star.on").count() == 0 and p.is_hidden("#fu-mn-clr")
@@ -8520,24 +8569,24 @@ def fuehrer_meine_2490(pg):
         p.click("#fu-mn-rate .star[data-n='5']"); p.fill("#fu-mn-text", "Brunnen am Wegrand\nund eine Bank"); meine_speichern()
         t = tour_wert(tid); assert t["stars"] == 5 and t["starsMan"] == 1 and t["note"] == "Brunnen am Wegrand\nund eine Bank", t
         assert eigen(A, "t0") == (2, "eigene Notiz der Buchtour"), "eigene Felder der Buchtour unverändert gespeichert"
-        z0 = zeile(A, "t0"); assert z0.locator(".fu-ms svg").count() == 5 and z0.locator("[data-a=notiz]").count() == 1
+        z0 = zeile(A, "t0"); assert z0.locator(".fu-ms svg").count() == 5 and "notiz" in fu_zmenu(p, z0)
         geh("#/tour/" + tid, "#rate"); assert p.locator("#rate .star.on").count() == 5 and "und eine Bank" in p.input_value("#tnote"), "die Tourseite zeigt dieselbe Bewertung und Notiz"
         geh("#/fuehrer", ".fu-book"); oeffne(A); meine_oeffnen(A, "t0"); p.click("#fu-mn-clr"); p.fill("#fu-mn-text", ""); meine_speichern()
         t = tour_wert(tid); assert not t.get("stars") and t["starsMan"] == 1 and not (t.get("note") or "").strip(), t
-        z0 = zeile(A, "t0"); assert z0.locator(".fu-ms").count() == 0 and z0.locator("[data-a=notiz]").count() == 0, "Tour ohne Bewertung und Notiz: die Zeile zeigt nichts (nicht die versteckten eigenen Felder)"
+        z0 = zeile(A, "t0"); assert z0.locator(".fu-ms").count() == 0 and "notiz" not in fu_zmenu(p, z0), "Tour ohne Bewertung und Notiz: die Zeile zeigt nichts (nicht die versteckten eigenen Felder)"
         assert eigen(A, "t0") == (2, "eigene Notiz der Buchtour")
         p.evaluate("async id => { const t = await DB.get('tours', id); t.stars = 3; t.starsMan = 1; t.note = 'Brunnen am Wegrand'; await DB.put('tours', t); Tours.invalidate(); }", tid)
         # 5. Suche findet die Notiz (eigene der Buchtour und die der Tour); die Beschreibung bleibt „Treffer“ am Beschreibungsknopf
-        geh("#/fuehrer", "#fu-q"); p.fill("#fu-q", "parkplatz"); p.wait_for_function("A => document.querySelectorAll(`.fu-book[data-id='${A}'] .fu-trow`).length === 1", arg=A)
-        zs = zeile(A, "t1"); assert zs.locator("[data-a=notiz]").inner_text().strip() == "Notiz · Treffer" and zs.locator("[data-a=notiz]").evaluate("e => e.classList.contains('treffer')") and zs.locator("[data-a=beschr]").evaluate("e => !e.classList.contains('treffer')")
-        p.fill("#fu-q", "brunnen"); p.wait_for_function("A => document.querySelectorAll(`.fu-book[data-id='${A}'] .fu-trow`).length === 1 && !!document.querySelector(`.fu-book[data-id='${A}'] .fu-trow[data-b='t0']`)", arg=A)
-        assert zeile(A, "t0").locator("[data-a=notiz]").inner_text().strip() == "Notiz · Treffer", "Notiz der Tour wird gefunden"
-        p.fill("#fu-q", "versteckt"); p.wait_for_selector("#fu-leer"); p.fill("#fu-q", "eigene notiz"); p.wait_for_selector("#fu-leer")      # die verdeckten eigenen Felder der Buchtour zählen nicht, solange die Tour gilt
-        p.fill("#fu-q", "waldwirt"); p.wait_for_function("A => !!document.querySelector(`.fu-book[data-id='${A}'] .fu-trow[data-b='t0']`)", arg=A); assert zeile(A, "t0").locator("[data-a=beschr]").evaluate("e => e.classList.contains('treffer')"), "Treffer in der Beschreibung bleibt"
-        p.fill("#fu-q", ""); p.wait_for_function("A => document.querySelectorAll(`.fu-book[data-id='${A}'] .fu-trow`).length === 3", arg=A)
+        geh("#/fuehrer", "#fu-suche"); fu_suche(p, "parkplatz"); p.wait_for_function("A => document.querySelectorAll(`.fu-book[data-id='${A}'] .fu-trow`).length === 1", arg=A)
+        zs = zeile(A, "t1"); mz = fu_zmenu(p, zs); assert "Treffer in der Notiz" in zs.locator(".fu-tr").inner_text() and "Treffer" in mz["notiz"] and "Treffer" not in mz["beschr"]
+        fu_suche(p, "brunnen"); p.wait_for_function("A => document.querySelectorAll(`.fu-book[data-id='${A}'] .fu-trow`).length === 1 && !!document.querySelector(`.fu-book[data-id='${A}'] .fu-trow[data-b='t0']`)", arg=A)
+        assert "Treffer in der Notiz" in zeile(A, "t0").locator(".fu-tr").inner_text(), "Notiz der Tour wird gefunden"
+        fu_suche(p, "versteckt"); p.wait_for_selector("#fu-leer"); fu_suche(p, "eigene notiz"); p.wait_for_selector("#fu-leer")      # die verdeckten eigenen Felder der Buchtour zählen nicht, solange die Tour gilt
+        fu_suche(p, "waldwirt"); p.wait_for_function("A => !!document.querySelector(`.fu-book[data-id='${A}'] .fu-trow[data-b='t0']`)", arg=A); assert "Treffer in der Beschreibung" in zeile(A, "t0").locator(".fu-tr").inner_text(), "Treffer in der Beschreibung bleibt"
+        fu_suche(p, ""); p.wait_for_function("A => document.querySelectorAll(`.fu-book[data-id='${A}'] .fu-trow`).length === 3", arg=A)
         # 6. Buch und deine Tour im Vergleich: nur bei gelaufener Buchtour und sicheren Werten (Alpha 01); Alpha 02 ist nicht gelaufen
         t = tour_wert(tid); km, up, dur = t["dist"] / 1000, t["up"], t["dur"]
-        zeile(A, "t0").locator("[data-a=beschr]").click(); p.wait_for_selector("#fu-si")
+        fu_za(p, zeile(A, "t0"), "beschr"); p.wait_for_selector("#fu-si")
         zl = {r.get_attribute("data-k"): [x.strip() for x in r.locator("th, td").all_inner_texts()] for r in p.locator("#fu-si tbody tr").all()}
         assert list(zl) == ["km", "up", "dauer"], zl
         assert [x.strip() for x in p.locator("#fu-si thead th").all_inner_texts()][1:] == ["Laut Buch", "Deine Tour", "Abweichung"] and p.inner_text("#fu-si h4").strip() == "Buch und deine Tour im Vergleich"
@@ -8550,17 +8599,17 @@ def fuehrer_meine_2490(pg):
         assert p.evaluate("id => DB.get('tours', id).then(t => [t.dist, t.up, t.dur])", tid) == [t["dist"], t["up"], t["dur"]], "nur Anzeige: die Tour ist unverändert"
         shot("vergleich"); bad += layout("Beschreibung mit Vergleich"); bad += dunkel("Beschreibung mit Vergleich")
         zu(p)
-        zeile(A, "t1").locator("[data-a=beschr]").click(); p.wait_for_selector("#fu-bt-text"); assert p.locator("#fu-si").count() == 0, "nicht gelaufen und „k. A.“: kein Vergleich"; zu(p)
+        fu_za(p, zeile(A, "t1"), "beschr"); p.wait_for_selector("#fu-bt-text"); assert p.locator("#fu-si").count() == 0, "nicht gelaufen und „k. A.“: kein Vergleich"; zu(p)
         # gelaufen, aber der Text nennt nichts Eindeutiges oder widerspricht sich: nichts zeigen; Text bearbeiten rechnet neu
         p.evaluate("async () => { await Buecher.setzeText('gm000001', 't0', 'Länge: 8 km\\nSpäter: Länge: 15 km\\nGehzeit: 3.30 Std.'); }")
-        zeile(A, "t0").locator("[data-a=beschr]").click(); p.wait_for_selector("#fu-bt-text"); assert p.locator("#fu-si").count() == 0, "widersprüchlich oder mehrdeutig: nichts"
+        fu_za(p, zeile(A, "t0"), "beschr"); p.wait_for_selector("#fu-bt-text"); assert p.locator("#fu-si").count() == 0, "widersprüchlich oder mehrdeutig: nichts"
         p.click("#fu-bs-edit"); p.fill("#fu-bs-text", TXT_A1); p.click("#fu-bs-save"); p.wait_for_selector("#fu-si"); assert p.locator("#fu-si tbody tr").count() == 3, "nach dem Speichern wieder gerechnet"; zu(p)
         # eigener Wanderführer: der Text nennt die eigenen Werte, kein Buchwert
         p.evaluate("async () => { await Buecher.aendere(l => { l[0].auswahl = { region: '', regionName: '', sports: [], min: 4, ts: 1, gesehen: [] }; return l; }); }")
-        geh("#/fuehrer", ".fu-book"); oeffne(A); zeile(A, "t0").locator("[data-a=beschr]").click(); p.wait_for_selector("#fu-bt-text"); assert p.locator("#fu-si").count() == 0, "Buch mit Auswahl: kein Vergleich"; zu(p)
+        geh("#/fuehrer", ".fu-book"); oeffne(A); fu_za(p, zeile(A, "t0"), "beschr"); p.wait_for_selector("#fu-bt-text"); assert p.locator("#fu-si").count() == 0, "Buch mit Auswahl: kein Vergleich"; zu(p)
         p.evaluate("async () => { await Buecher.aendere(l => { delete l[0].auswahl; return l; }); }")
         # 7. Einkehr-Liste: beide Bücher, Platzhalter und „Quellen“ zählen nicht, Suche, Filter Buch/Ordner, Link zur Buchtour
-        geh("#/fuehrer", "#fu-einkehr"); p.click("#fu-einkehr"); p.wait_for_selector("#fu-ek .fu-ei")
+        geh("#/fuehrer", "#fu-tabs"); fu_ent(p, "einkehr"); p.wait_for_selector("#fu-ek .fu-ei")
         e = p.eval_on_selector_all("#fu-el .fu-ei", "l => l.map(x => [x.querySelector('.fu-et').textContent, x.querySelector('.fu-eh small').textContent, [...x.querySelectorAll('.fu-es b')].map(b => b.textContent)])")
         assert e == [["Rhein 01", "Rhein Buch · Wanderwege", ["Einkehr und Rast"]], ["Alpha 01", "Testbuch Alpha", ["Einkehr und Rast"]], ["Alpha 02", "Testbuch Alpha", ["Einkehr / Gastgeber am Weg (laut Broschüre)"]]], e      # Ordner zuerst, wie auf der Seite
         assert "3 Buchtouren" in p.inner_text("#fu-ecnt") and "Waldwirt, Dorfplatz 1" in p.inner_text("#fu-el") and "Rastplätze" not in p.inner_text("#fu-el") and "egal" not in p.inner_text("#fu-el"), "nur Einkehr-Abschnitte, nicht Tipps oder Quellen"
@@ -8581,12 +8630,12 @@ def fuehrer_meine_2490(pg):
         p.evaluate("""async lin => { const L = eval(lin), z = L(8), ts = []; for (let k = 0; k < 45; k++) ts.push({ id: 't' + k, ord: k, title: 'Masse ' + String(k).padStart(2, '0'), km: 5, up: 100, la: z[0].lat, lo: z[0].lon, bb: Fuehrer.umrandung(z), n: z.length, f: '' });
           await DB.kvSet('guidepts:gm000003', Object.fromEntries(ts.map(t => [t.id, Fuehrer.packe(z)]))); await Buecher.aendere(l => { l.push({ id: 'gm000003', name: 'Massenbuch', created: 9, next: 50, cover: 0, touren: ts }); return l; });
           await DB.kvSet('guidetext:gm000003', { t: Object.fromEntries(ts.map(t => [t.id, { t: 'EINKEHR\\n- Wirtshaus ' + t.title, e: 0 }])) }); }""", FZ_LIN)
-        geh("#/fuehrer", "#fu-einkehr"); p.click("#fu-einkehr"); p.wait_for_selector("#fu-emore"); assert p.locator("#fu-el .fu-ei").count() == 40 and "48 Buchtouren" in p.inner_text("#fu-ecnt") and "40 von 48" in p.inner_text(".fu-emore"), p.inner_text("#fu-ecnt")
+        geh("#/fuehrer", "#fu-tabs"); fu_ent(p, "einkehr"); p.wait_for_selector("#fu-emore"); assert p.locator("#fu-el .fu-ei").count() == 40 and "48 Buchtouren" in p.inner_text("#fu-ecnt") and "40 von 48" in p.inner_text(".fu-emore"), p.inner_text("#fu-ecnt")
         p.click("#fu-emore"); p.wait_for_function("() => document.querySelectorAll('#fu-el .fu-ei').length === 48"); assert p.locator("#fu-emore").count() == 0
         p.fill("#fu-eq", "Masse 07"); p.wait_for_function("() => document.querySelectorAll('#fu-el .fu-ei').length === 1"); zu(p)
         p.evaluate("async () => { await Buecher.entferne('gm000003'); }")
         # 8. Export: die EIGENEN Felder der Buchtour (auch bei gelaufener Tour), nie die der Tour; Version bleibt 1
-        geh("#/fuehrer", "#fu-export"); p.click("#fu-export"); p.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
+        geh("#/fuehrer", "#fu-menu"); fu_menu(p, "export"); p.wait_for_selector(".sheet[aria-label='Wanderführer exportieren']"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
         ex = _json.loads(p.evaluate("window.__saved.text")); eb = {b["id"]: {t["title"]: t for t in b["touren"]} for b in ex["buecher"]}
         assert ex["version"] == 1 and ex["format"] == "tourentagebuch-wanderfuehrer", "Version 1"
         a1, a2, a3 = eb[A]["Alpha 01"], eb[A]["Alpha 02"], eb[A]["Alpha 03"]
@@ -8595,7 +8644,7 @@ def fuehrer_meine_2490(pg):
         assert "Brunnen" not in p.evaluate("window.__saved.text"), "die Notiz der Tour steht nicht in der Datei"
         zu(p) if p.locator(".sheet").count() else None
         # 9. Import der ECHTEN Datei aus Meine Touren 3.103.0 (ins Gerät mit anderen Büchern): Felder kommen mit; Vorschau nennt sie
-        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(mt))
+        geh("#/fuehrer", "#fu-menu"); importiere(_json.dumps(mt))
         sm = p.inner_text("#fu-im-sum"); assert "2 neue Bücher" in sm and "3 eigene Bewertungen oder Notizen" not in sm and "4 eigene Bewertungen oder Notizen" in sm, sm      # Hirzenach (Sterne+Notiz), Saarschleife (Sterne), Widerspruch (Notiz), Gelaufen (Sterne+Notiz) = 4 Buchtouren
         assert "füllen nur Leeres" in p.inner_text("#fu-im-meine"); bad += layout("Import mit eigenen Bewertungen", widths=((360, 100), (390, 100), (360, 130)))
         leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert: .*4 eigene Bewertungen oder Notizen", 60000); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 4")
@@ -8604,17 +8653,17 @@ def fuehrer_meine_2490(pg):
         rb = mt_buch("Rother Testgebirge"); assert titel_wert(rb) == {"Hirzenach": (4, "Parkplatz früh voll\n\nBus 7 fährt"), "Saarschleife": (5, None), "Widerspruch": (None, "Nur eine Notiz mit Umlauten: Gänsemarsch, Öl, ß")}, titel_wert(rb)
         gb = mt_buch("Beste Wandern – Rhein"); assert titel_wert(gb) == {"Gelaufen": (2, "Eigene Notiz der Buchtour")}, titel_wert(gb)
         # 10. Rundlauf Meine Touren → Tagebuch → Datei: dieselben Felder je Buchtour wie in der Datei aus Meine Touren
-        geh("#/fuehrer", "#fu-export"); p.click("#fu-export"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
+        geh("#/fuehrer", "#fu-menu"); fu_menu(p, "export"); p.evaluate("window.__saved = null"); leise(); p.click("#fu-ex-go"); toast_text(p, "Wanderführer exportiert", 60000)
         ex2 = _json.loads(p.evaluate("window.__saved.text")); ts2 = {(b["name"], t["title"]): (t.get("meineSterne"), t.get("meineNotiz")) for b in ex2["buecher"] for t in b["touren"]}
         for b in mt["buecher"]:
             for t in b["touren"]:
                 assert ts2[(b["name"], t["title"])] == (t.get("meineSterne"), t.get("meineNotiz")), ("Rundlauf", b["name"], t["title"], ts2[(b["name"], t["title"])])
         zu(p) if p.locator(".sheet").count() else None
         # zweiter Import derselben Datei: nichts Neues; fehlende Teile werden gefüllt, vorhandene bleiben (auch einzeln)
-        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(mt)); assert "Nichts Neues" in p.inner_text("#fu-im-sum") and p.locator("#fu-im-ok").is_disabled(), p.inner_text("#fu-im-sum"); p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached")
+        geh("#/fuehrer", "#fu-menu"); importiere(_json.dumps(mt)); assert "Nichts Neues" in p.inner_text("#fu-im-sum") and p.locator("#fu-im-ok").is_disabled(), p.inner_text("#fu-im-sum"); p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached")
         rid = rb["id"]; ti = {t["title"]: t["id"] for t in rb["touren"]}
         p.evaluate("async ([bid, h, s, w]) => { await Buecher.aendere(l => { const b = l.find(x => x.id === bid); b.touren.forEach(t => { if (t.id === h) { t.ms = 1; delete t.mn; } if (t.id === s) { delete t.ms; delete t.mn; } if (t.id === w) t.mn = 'meine eigene'; }); return l; }); }", [rid, ti["Hirzenach"], ti["Saarschleife"], ti["Widerspruch"]])
-        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(mt)); sm = p.inner_text("#fu-im-sum"); assert "2 eigene Bewertungen oder Notizen" in sm, sm      # Hirzenach (Notiz fehlt), Saarschleife (beides fehlt); Widerspruch hat die Notiz schon und die Datei keine Sterne
+        geh("#/fuehrer", "#fu-menu"); importiere(_json.dumps(mt)); sm = p.inner_text("#fu-im-sum"); assert "2 eigene Bewertungen oder Notizen" in sm, sm      # Hirzenach (Notiz fehlt), Saarschleife (beides fehlt); Widerspruch hat die Notiz schon und die Datei keine Sterne
         leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert", 60000); p.wait_for_function("([rid, h]) => Buecher.liste().then(l => (l.find(b => b.id === rid).touren.find(t => t.id === h) || {}).mn !== undefined)", arg=[rid, ti["Hirzenach"]])
         rb = [b for b in liste() if b["id"] == rid][0]
         assert titel_wert(rb) == {"Hirzenach": (1, "Parkplatz früh voll\n\nBus 7 fährt"), "Saarschleife": (5, None), "Widerspruch": (None, "meine eigene")}, ("Sterne 1 bleiben, Notiz gefüllt; Sterne gefüllt; vorhandene Notiz bleibt", titel_wert(rb))
@@ -8623,10 +8672,10 @@ def fuehrer_meine_2490(pg):
         vals = [{"meineSterne": 9, "meineNotiz": 5}, {"meineSterne": "4", "meineNotiz": "  \n "}, {"meineSterne": True}, {"meineSterne": 2, "meineNotiz": "x" * 5000}]
         bk["touren"] = [dict({k: x for k, x in bk["touren"][0].items() if not k.startswith("meine")}, title="Bös " + str(i), **v) for i, v in enumerate(vals)]
         for i, t in enumerate(bk["touren"]): t["pts"] = {"la": [t["pts"]["la"][0] + 100000 * (i + 1)] + t["pts"]["la"][1:], "lo": t["pts"]["lo"]}; t.pop("meineSterne", None) if False else None
-        geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(bos)); sm = p.inner_text("#fu-im-sum"); assert "1 eigene Bewertung oder Notiz" in sm, sm
+        geh("#/fuehrer", "#fu-menu"); importiere(_json.dumps(bos)); sm = p.inner_text("#fu-im-sum"); assert "1 eigene Bewertung oder Notiz" in sm, sm
         leise(); p.click("#fu-im-ok"); toast_text(p, "Importiert", 60000); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 5")
         bw = titel_wert(mt_buch("Böses Buch")); assert bw["Bös 0"] == (None, None) and bw["Bös 1"] == (None, None) and bw["Bös 2"] == (None, None) and bw["Bös 3"][0] == 2 and len(bw["Bös 3"][1]) == 1000, "ungültig = leer, Notiz auf 1000 Zeichen gekürzt: " + str(bw)
-        alt = _json.loads(open(os.path.join(datadir, "mt-3.102.0-wanderfuehrer.json"), encoding="utf-8").read()); geh("#/fuehrer", "#fu-import"); importiere(_json.dumps(alt)); sm = p.inner_text("#fu-im-sum")
+        alt = _json.loads(open(os.path.join(datadir, "mt-3.102.0-wanderfuehrer.json"), encoding="utf-8").read()); geh("#/fuehrer", "#fu-menu"); importiere(_json.dumps(alt)); sm = p.inner_text("#fu-im-sum")
         assert "eigene Bewertung" not in sm and "3 neue Bücher" in sm and p.locator("#fu-im-meine").count() == 0, sm; p.click(".sheet .btn:has-text('Abbrechen')"); p.wait_for_selector(".sheet", state="detached")
         # 11. Sicherung: die Felder stehen in der Bücherliste; beim Einspielen füllen sie nur Leeres
         bk = p.evaluate("Backup.collect()"); gl = [k["v"] for k in bk["kv"] if k["k"] == "guides"][0]; assert any(t.get("ms") for b in gl for t in b["touren"]) and any(t.get("mn") for b in gl for t in b["touren"]), "Sicherung enthält Sterne und Notizen"
@@ -8634,9 +8683,9 @@ def fuehrer_meine_2490(pg):
         n = p.evaluate("kv => Backup.restoreKv(kv)", bk["kv"]); assert n >= 1
         rb = [b for b in liste() if b["id"] == rid][0]; assert titel_wert(rb) == {"Hirzenach": (1, "Parkplatz früh voll\n\nBus 7 fährt"), "Saarschleife": (3, None), "Widerspruch": (3, "meine eigene")}, ("leere Felder kommen zurück, vorhandene bleiben", titel_wert(rb))
         # 12. Gestaltung: Seite mit Sternen, aufgeklappter Notiz und Leiste (360–430 px, 130 %, hell und dunkel)
-        p.evaluate("() => { Buecher.ui.offen.clear(); Buecher.ui.suche = ''; Buecher.ui.filter = 'alle'; Buecher.ui.nopen.clear(); }"); geh("#/fuehrer", ".fu-book"); oeffne(A); zeile(A, "t1").locator("[data-a=notiz]").click(); zeile(A, "t0").locator("[data-a=notiz]").click()
+        p.evaluate("() => { Buecher.ui.offen.clear(); Buecher.ui.suche = ''; Buecher.ui.filter = 'alle'; Buecher.ui.nopen.clear(); }"); geh("#/fuehrer", ".fu-book"); oeffne(A); fu_za(p, zeile(A, "t1"), "notiz"); fu_za(p, zeile(A, "t0"), "notiz")
         bad += layout("Wanderführer mit Bewertung und Notiz"); bad += dunkel("Wanderführer mit Bewertung und Notiz")
-        assert p.locator(".fu-bsr .btn").evaluate_all("l => l.every(e => e.getBoundingClientRect().height >= 43.5)"), "Knöpfe mindestens 44 px hoch"
+        assert p.locator(".fu-trow .fu-tm, .fu-trow .fu-pl").evaluate_all("l => l.length > 0 && l.every(e => e.getBoundingClientRect().height >= 43.5 && e.getBoundingClientRect().width >= 43.5)"), "Planen und ⋮ mindestens 44 px"
     except Exception:
         if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])
         raise
@@ -8768,11 +8817,11 @@ def fuehrer_vorschlag_2500(pg):
         if os.environ.get("TD_SHOTS"): ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], n + ".png"))
     def titel(): return p.locator("#fu-vs-list .fu-vi .fu-vt").all_inner_texts()
     def vs_oeffnen():
-        leise(); p.click("#fu-vorschlag"); p.wait_for_selector("#fu-vs .fu-vi, #fu-vs-none"); ruhig()
+        leise(); fu_ent(p, "vorschlag"); p.wait_for_selector("#fu-vs .fu-vi, #fu-vs-none"); ruhig()
     def seeds(n0=100): p.evaluate("n0 => { window.__sc = n0; Buecher.vsNeuerSeed = () => ++window.__sc; }", n0)
     def stand():      # alles, was Vorschläge nie ändern dürfen
         return p.evaluate("""async () => ({ kv: await DB.kvGet('guides', null), tx: await Promise.all((await Buecher.liste()).map(b => DB.kvGet('guidetext:' + b.id, null))), tours: (await DB.all('tours')).map(t => [t.id, t.name, t.stars || 0, t.note || '']),
-            set: [Set_.get('homeName'), Set_.get('homeLat'), Set_.get('homeLon')], ls: Object.keys(localStorage).filter(k => !k.startsWith('fuvs_')).sort() })""")
+            set: [Set_.get('homeName'), Set_.get('homeLat'), Set_.get('homeLon')], ls: Object.keys(localStorage).filter(k => !k.startsWith('fuvs_') && k !== 'fu_tab').sort() })""")
     ort = lambda: p.inner_text("#fu-vs-ort").strip()
     def schliessen(): p.click("#fu-vs-x"); p.wait_for_selector(".sheet", state="detached")
     try:
@@ -8795,10 +8844,13 @@ def fuehrer_vorschlag_2500(pg):
         monat = p.evaluate("new Date().getMonth() + 1")
         geh("#/fuehrer", ".fu-book"); sync_fertig()
         st0 = stand()
-        # 1. Der Knopf steht neben „Einkehr …“ (gleiche Leiste), mit Symbol, Auslassung und aria-haspopup
-        assert p.inner_text("#fu-vorschlag").strip() == "Vorschläge …" and p.get_attribute("#fu-vorschlag", "aria-haspopup") == "dialog" and p.locator("#fu-vorschlag svg").count() == 1
-        assert p.evaluate("document.querySelector('#fu-vorschlag').parentElement === document.querySelector('#fu-einkehr').parentElement") and p.evaluate("document.querySelector('#fu-einkehr').nextElementSibling.id") == "fu-vorschlag"
-        bad += layout("Wanderführer mit Vorschläge-Knopf", widths=((360, 100), (360, 130)))
+        # 1. Die Zeile „Vorschläge“ steht im Reiter Entdecken (gleiche Liste wie „Einkehr und Rast“, davor), mit Symbol und aria-haspopup
+        assert p.locator("#fu-vorschlag").count() == 0, "im Reiter Bücher gibt es keine Vorschläge-Zeile mehr"
+        fu_tab(p, "entdecken"); geh("#/fuehrer", "#fu-vorschlag")
+        assert "Vorschläge" in p.inner_text("#fu-vorschlag") and p.get_attribute("#fu-vorschlag", "aria-haspopup") == "dialog" and p.locator("#fu-vorschlag svg").count() >= 1
+        assert p.evaluate("document.querySelector('#fu-vorschlag').parentElement === document.querySelector('#fu-einkehr').parentElement") and p.evaluate("document.querySelector('#fu-vorschlag').nextElementSibling.id") == "fu-einkehr"
+        bad += layout("Wanderführer, Reiter Entdecken", widths=((360, 100), (360, 130)))
+        fu_tab(p, "buecher"); geh("#/fuehrer", ".fu-book"); sync_fertig()
         # 2. Blatt: Heimatort ist der Ausgangsort; bis zu drei Buchtouren; die gewanderte (Alpha 01) und die mit vorhandener Tour (Rad eins) fehlen; 9 von 11 passen
         seeds(); vs_oeffnen()
         assert p.get_attribute(".sheet", "aria-label") == "Vorschläge" and ort() == "Testort" and "Bis zu drei Buchtouren, die du noch nicht gewandert bist." in p.inner_text("#fu-vs-lead")
@@ -8874,6 +8926,152 @@ def fuehrer_vorschlag_2500(pg):
         p.evaluate("g => DB.kvSet('guides', g)", guides0)
         # 12. Tour-PDF mit Beschreibung
         pdf_2500(p, A, E, tid, geh, sync_fertig, ruhig, shot)
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])
+        raise
+    finally:
+        ctx.close()
+    assert not fehler, "\n".join(fehler)
+    return bad
+
+
+def fuehrer_seite_2520(pg):
+    """2.52.0: Wanderführer-Seite aufgeräumt (eigener Browser-Kontext, eigene Daten, Netz abgefangen, keine festen Wartezeiten).
+    Kopfzeile nur mit Suche und Menü ⋯ (Neuer Ordner, Reihenfolge, Export, Import), drei Reiter Bücher | Entdecken | Ordner (letzter wird gemerkt, auch nach Neuladen), Karte „Als Nächstes“ (bestes offenes Buch-Tour,
+    ein Planen, danach die nächste; ohne Bücher keine Karte), Filter Alle/Offen/Gewandert, Bücher standardmäßig zugeklappt (Name, „x von y“, Prozent), Zeile mit einer Hauptaktion und dem Menü ⋮ mit den übrigen Aktionen,
+    „＋ Buch“ am Ende, Reiter Entdecken mit vier Zeilen, die die richtige Ansicht öffnen, Reiter Ordner (Neuer Ordner). Tippflächen mindestens 44 px, hell und dunkel, 360–430 px, 130 %. Gibt Layoutfehler zurück."""
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    cors = {"access-control-allow-origin": "*"}
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
+    p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json", headers=cors))
+    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel)
+        if h.startswith("#/fuehrer"): sync_fertig()
+    def layout(label, widths=((360, 100), (390, 100), (430, 100), (360, 130))):
+        out = []
+        for w, fs in widths:
+            p.set_viewport_size({"width": w, "height": 800})
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            ruhig()
+            hoehe = p.evaluate("() => (document.querySelector('#view') || document.body).scrollHeight"); schritte = min(10, -(-hoehe // 400))
+            for k in range(max(1, schritte)):
+                p.evaluate("k => { const e = document.querySelector('#view'); if (e) e.scrollTop = k * 400 }", k); ruhig()
+                out += [f"{label} {w} px, {fs} %: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); ruhig()
+        return sorted(set(out))
+    def dunkel(label):
+        p.emulate_media(color_scheme="dark"); ruhig(); r = layout(label + " (dunkel)", widths=((360, 100), (390, 130))); p.emulate_media(color_scheme="light"); ruhig(); return r
+    def shot(n):      # nur zum Ansehen: TD_SHOTS=<Ordner> (hell und dunkel)
+        if os.environ.get("TD_SHOTS"):
+            for sch in ("light", "dark"):
+                p.emulate_media(color_scheme=sch); ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], f"{n}-{'hell' if sch == 'light' else 'dunkel'}.png"))
+            p.emulate_media(color_scheme="light"); ruhig()
+    tab = lambda: p.evaluate("() => localStorage.getItem('fu_tab')")
+    aktiv = lambda: p.evaluate("() => [...document.querySelectorAll('#fu-tabs [role=tab]')].filter(e => e.getAttribute('aria-selected') === 'true').map(e => e.id.replace('fu-tabs-', ''))")
+    def gross(sel, label):      # Tippflächen mindestens 44 px
+        r = p.evaluate("s => [...document.querySelectorAll(s)].filter(e => e.offsetParent).map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; })", sel)
+        assert r and all(w >= 43.5 and h_ >= 43.5 for w, h_ in r), (label, r)
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+        p.evaluate("async () => { try { localStorage.clear(); } catch (e) { /* egal */ } await Set_.set('pdfKarte', false); await Set_.set('homeName', 'Testort'); await Set_.set('homeLat', '28.30000'); await Set_.set('homeLon', '-15.70000'); }")
+        # Daten: Tour „Alpha gelaufen“ folgt Alpha 01; drei Bücher (Alpha mit 5, Rhein in einem Ordner mit 3, ein eigener Wanderführer für Rad mit 3 Buchtouren)
+        tid = p.evaluate("""async lin => { const L = eval(lin), base = Math.floor(Date.now() / 86400000) * 86400000 - 3 * 86400000 + 8 * 3600000;
+            const lauf = async (i, name) => { const q = L(i); return (await Tours.add({ name, sport: 'hike', src: 'file', force: true, pts: q.map((x, k) => ({ lat: x.lat, lon: x.lon, ele: x.ele, t: base + i * 7200000 + k * 300000 })) })).tour.id; };
+            const id = await lauf(0, 'Alpha gelaufen'), id8 = await lauf(8, 'Rad gelaufen'); Tours.invalidate();
+            const m = (i, ti, km, extra) => { const z = L(i); return Object.assign({ id: 't' + i, ord: i, title: ti, km, up: 100 + i * 20, la: z[0].lat, lo: z[0].lon, bb: Fuehrer.umrandung(z), n: z.length, f: '' }, extra || {}); };
+            const defs = [['gm000001', 'Testbuch Alpha', [[0, 'Alpha 01', 4], [1, 'Alpha 02', 6], [2, 'Alpha 03', 9], [3, 'Alpha 04', 12], [4, 'Alpha 05', 18]], {}],
+              ['gm000002', 'Rhein Buch', [[5, 'Rhein 01', 7], [6, 'Rhein 02', 14], [7, 'Rhein 03', null]], { ordner: 'Wanderwege' }],
+              ['gm000003', 'Rad Bestenliste', [[8, 'Rad eins', 30, { tour: id8 }], [9, 'Rad zwei', 25, { tour: 'weg' }], [10, 'Rad drei', 35]], { auswahl: { region: '', regionName: '', sports: ['bike'], min: 4, ts: 1, gesehen: [] } }]];
+            for (const [bid, , ts] of defs) await DB.kvSet('guidepts:' + bid, Object.fromEntries(ts.map(([i]) => ['t' + i, Fuehrer.packe(L(i))])));
+            await Buecher.aendere(l => { defs.forEach(([bid, name, ts, ex], k) => l.push(Object.assign({ id: bid, name, created: k + 1, next: 30, cover: 0, touren: ts.map(([i, ti, km, e2]) => m(i, ti, km, e2)) }, ex))); return l; });
+            await DB.kvSet('guideFolders', ['Wanderwege']); await DB.kvSet('guideFolderZu', []); return id; }""", FZ_LIN)
+        A, R, E = "gm000001", "gm000002", "gm000003"
+        zeile = lambda bid, tid: p.locator(f".fu-book[data-id='{bid}'] .fu-trow[data-b='{tid}']")
+        geh("#/fuehrer", ".fu-book")
+        # 1. Kopfzeile: Titel, rechts nur Suche und Menü ⋯
+        assert p.evaluate("() => document.title") is not None and p.locator("#fu-suche").count() == 1 and p.locator("#fu-menu").count() == 1
+        kopf = p.evaluate("() => { const bar = document.querySelector('#fu-menu').parentElement; const sp = bar.querySelector(':scope > .sp'); const r = []; for (let e = sp && sp.nextElementSibling; e; e = e.nextElementSibling) r.push(e.id); return r }")
+        assert kopf == ["fu-suche", "fu-menu"], ("Kopfzeile rechts nur Suche und Menü", kopf)
+        assert p.evaluate("() => document.querySelector('#fu-menu').parentElement.innerText").split("\n")[0].strip().endswith("Wanderführer") or "Wanderführer" in p.evaluate("() => document.querySelector('#fu-menu').parentElement.innerText"), "Titel Wanderführer"
+        gross("#fu-suche, #fu-menu", "Kopfzeile")
+        # 2. Menü ⋯: Neuer Ordner, Reihenfolge, Export, Import (Aus Meine Touren nur mit Konto)
+        p.click("#fu-menu"); p.wait_for_selector("#fu-mm-ordner")
+        ids = p.evaluate("() => [...document.querySelectorAll('.sheet .list.menu .li')].map(e => e.id)")
+        assert ids[:4] == ["fu-mm-ordner", "fu-mm-sort", "fu-mm-export", "fu-mm-import"], ids
+        tx = p.evaluate("() => [...document.querySelectorAll('.sheet .list.menu .li')].map(e => e.innerText.replace(/\\u00a0/g, ' '))")
+        assert "Neuer Ordner" in tx[0] and "Reihenfolge" in tx[1] and "exportieren" in tx[2] and "importieren" in tx[3], tx
+        gross(".sheet .list.menu .li", "Menü ⋯"); zu(p)
+        p.click("#fu-menu"); p.click("#fu-mm-export"); p.wait_for_selector("#fu-ex"); zu(p)
+        p.click("#fu-menu"); p.click("#fu-mm-sort"); p.wait_for_selector("#fu-sort-laenge"); zu(p)
+        # 3. Reiter: drei, Standard Bücher; Wechsel wird gemerkt, auch nach Neuladen
+        assert p.locator("#fu-tabs [role=tab]").all_inner_texts() == ["Bücher", "Entdecken", "Ordner"] and aktiv() == ["buecher"], p.locator("#fu-tabs [role=tab]").all_inner_texts()
+        gross("#fu-tabs [role=tab]", "Reiter")
+        p.click("#fu-tabs-entdecken"); p.wait_for_selector("#fu-ent"); assert aktiv() == ["entdecken"] and tab() == "entdecken" and p.locator(".fu-book").count() == 0
+        p.reload(); p.wait_for_selector("#fu-tabs"); sync_fertig(); assert aktiv() == ["entdecken"] and p.locator("#fu-ent").count() == 1, "Reiter Entdecken bleibt nach Neuladen"
+        p.click("#fu-tabs-ordner"); p.wait_for_selector("#fu-ordner-neu, .fu-ordner"); assert aktiv() == ["ordner"] and tab() == "ordner"
+        p.reload(); p.wait_for_selector("#fu-tabs"); sync_fertig(); assert aktiv() == ["ordner"], "Reiter Ordner bleibt nach Neuladen"
+        p.click("#fu-tabs-buecher"); p.wait_for_selector(".fu-book"); assert aktiv() == ["buecher"] and tab() == "buecher"
+        p.evaluate("() => localStorage.setItem('fu_tab', 'unsinn')"); p.reload(); p.wait_for_selector("#fu-tabs"); sync_fertig(); assert aktiv() == ["buecher"], "unbekannter Wert fällt auf Bücher zurück"
+        # 4. Bücher zugeklappt: Name, „x von y“, Prozent, Pfeil; Aufklappen zeigt die Zeilen
+        p.wait_for_selector(".fu-book")
+        assert p.locator(".fu-book").count() == 3 and p.locator(".fu-book .fu-body").count() == 0, "alle Bücher zugeklappt"
+        ha = p.locator(f".fu-book[data-id='{A}'] .fu-head")
+        assert "Testbuch Alpha" in ha.inner_text() and "1 von 5" in ha.locator(".fu-sub").inner_text().replace("\u00a0", " ") and ha.locator(".fu-pz").inner_text().replace("\u00a0", " ") == "20 %", ha.inner_text()
+        assert ha.evaluate("e => e.getBoundingClientRect().height") <= 72 and ha.evaluate("e => e.getBoundingClientRect().height") >= 43.5, "schlanke Buchzeile"
+        shot("fuehrer-buecher")
+        ha.click(); p.wait_for_selector(f".fu-book[data-id='{A}'] .fu-body"); assert p.locator(f".fu-book[data-id='{A}'] .fu-trow").count() == 5
+        # 5. Zeile: eine Hauptaktion (Planen) nur bei offenen Touren, Menü ⋮ mit den übrigen Aktionen
+        z0, z1 = zeile(A, "t0"), zeile(A, "t1")
+        assert z0.locator(".fu-pl").count() == 0 and z1.locator(".fu-pl").count() == 1 and z1.locator(".fu-pl").inner_text().strip() == "Planen", "Planen nur bei offenen Touren"
+        assert z1.locator("button.btn, button.ico").count() == 2, "offene Zeile: nur Planen und ⋮ (ohne die Zeile selbst)"
+        m1, m0 = fu_zmenu(p, z1), fu_zmenu(p, z0)
+        for k in ("beschr", "meine", "karte"): assert k in m1 and k in m0, (k, m1, m0)
+        assert "Beschreibung" in m1["beschr"] and "Bewertung" in m1["meine"] and "Karte" in m1["karte"], m1
+        assert "notiz" not in m1, "Notiz-Eintrag nur, wenn es eine Notiz gibt"
+        gross(".fu-trow .fu-tm, .fu-trow .fu-pl", "Zeilen")
+        shot("fuehrer-zeile")
+        # 6. Filter Alle / Offen / Gewandert
+        assert p.locator("#fu-f-alle, #fu-f-offen, #fu-f-gewandert").count() == 3 and p.locator("#fu-f-alle").get_attribute("aria-pressed") in ("true", None)
+        gross("#fu-ctl [id^=fu-f-]", "Filter")
+        # 7. Karte „Als Nächstes“: bestes offenes Buchtour (nie eine gewanderte), Planen, danach die nächste
+        assert p.locator("#fu-next").is_visible() and "Als Nächstes" in p.inner_text("#fu-next")
+        b1, t1 = p.get_attribute("#fu-next", "data-b"), p.get_attribute("#fu-next", "data-bt")
+        assert (b1, t1) not in {(A, "t0"), (E, "t8")}, "keine gewanderte Buchtour"
+        assert "km" in p.inner_text("#fu-next-meta") and p.locator("#fu-next-plan").inner_text().strip() == "Planen"
+        gross("#fu-next-plan, #fu-next-open", "Als Nächstes")
+        shot("fuehrer-naechstes")
+        n0 = p.evaluate("async () => (await Tours.list()).filter(t => t.status === 'planned').length")
+        p.click("#fu-next-plan")
+        p.wait_for_function("async n => (await Tours.list()).filter(t => t.status === 'planned').length === n + 1", arg=n0)
+        p.wait_for_function("() => /#\\/tour\\//.test(location.hash)"); geh("#/fuehrer", ".fu-book")      # Planen öffnet die neue Planung
+        if p.locator("#fu-next").count(): assert (p.get_attribute("#fu-next", "data-b"), p.get_attribute("#fu-next", "data-bt")) != (b1, t1), "danach die nächste Buchtour"
+        # 8. Unten „＋ Buch“
+        assert p.locator("#fu-add").is_visible() and "Buch" in p.inner_text("#fu-add"); gross("#fu-add", "＋ Buch")
+        bad += layout("Wanderführer, Reiter Bücher"); bad += dunkel("Wanderführer, Reiter Bücher")
+        # 9. Reiter Entdecken: vier Zeilen, jede öffnet ihre Ansicht
+        p.click("#fu-tabs-entdecken"); p.wait_for_selector("#fu-ent")
+        assert p.locator("#fu-ent .li").evaluate_all("l => l.map(e => e.id)") == ["fu-vorschlag", "fu-einkehr", "fu-eigen", "fu-allkarte"]
+        tx = p.locator("#fu-ent .li").all_inner_texts(); assert all(t.strip() for t in tx) and "Vorschläge" in tx[0] and "Einkehr und Rast" in tx[1] and "Eigener Wanderführer" in tx[2] and "Alle Buchtouren auf der Karte" in tx[3], tx
+        gross("#fu-ent .li", "Entdecken-Zeilen")
+        shot("fuehrer-entdecken"); bad += layout("Wanderführer, Reiter Entdecken"); bad += dunkel("Wanderführer, Reiter Entdecken")
+        for eid, sel, titel in (("fu-vorschlag", "#fu-vs", "Vorschläge"), ("fu-einkehr", "#fu-ek", "Einkehr und Rast"), ("fu-eigen", ".sheet", "Eigenen Wanderführer anlegen"), ("fu-allkarte", "#fu-akarte", "Alle Buchtouren auf der Karte")):
+            p.click("#" + eid); p.wait_for_selector(sel); p.wait_for_function("document.querySelectorAll('.sheet').length === 1")
+            assert p.get_attribute(".sheet", "aria-label") == titel, (eid, p.get_attribute(".sheet", "aria-label")); leise(); zu(p)
+        # 10. Reiter Ordner: Neuer Ordner aus dem Menü ⋯ und aus dem Reiter selbst
+        p.click("#fu-tabs-ordner"); p.wait_for_selector(".fu-ordner"); assert p.locator(".fu-ordner").count() >= 1 and "Wanderwege" in p.inner_text("#view")
+        shot("fuehrer-ordner"); bad += layout("Wanderführer, Reiter Ordner"); bad += dunkel("Wanderführer, Reiter Ordner")
+        # 11. Ohne Bücher: keine Karte „Als Nächstes“
+        p.evaluate("async () => { await Buecher.aendere(() => []); }"); p.click("#fu-tabs-buecher"); geh("#/fuehrer", "#fu-tabs"); p.wait_for_selector("#fu-leer, #fu-add")
+        assert p.locator("#fu-next").count() == 0 or p.locator("#fu-next").is_hidden(), "ohne Bücher keine Karte"
     except Exception:
         if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])
         raise
@@ -9834,6 +10032,7 @@ def main():
         bad += fuehrer_beschr_2470(pg)      # 2.47.0: Beschreibung und Bilder der Buchtouren, Austausch mit Meine Touren 3.101.0
         bad += fuehrer_eigen_2480(pg)      # 2.48.0: Eigener Wanderführer (Auswahl, Beschreibung aus Eckdaten, Tourfotos, Ziehen, Austausch mit Meine Touren 3.102.0)
         bad += fuehrer_meine_2490(pg)      # 2.49.0: Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr-Liste, Austausch mit Meine Touren 3.103.0
+        bad += fuehrer_seite_2520(pg)      # 2.52.0: Wanderführer-Seite aufgeräumt (Reiter, Als Nächstes, schlanke Bücher, Menü ⋮, Entdecken)
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
         bad += gleitschirm_2510(pg)      # 2.51.0: Flug-Ansicht der Gleitschirmflüge (Karte, Seite, 3D-Flug mit Gelände, Rückfall, Tempo, Pilotensicht, Namen)
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit

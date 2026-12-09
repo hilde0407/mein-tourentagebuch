@@ -134,7 +134,7 @@ def start(pw, port, dark=False, width=390):
     ctx = b.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, locale="de-DE", timezone_id="Europe/Berlin", color_scheme="dark" if dark else "light",
                         permissions=["geolocation"], geolocation={"latitude": 47.5, "longitude": 10.3})
     ctx.add_init_script(TW.MOCK)
-    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.51.1'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
+    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.52.0'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
       const fest = { mediaStatus: { anzahl: 15, bytes: 38 * 1048576, neu: 4, neuBytes: 9 * 1048576, last: Date.now() - 6 * 86400000 }, mediaFolder: { tree: 'x', name: 'Sicherung (SD-Karte)', ok: true } };
       window.MTApp.call = (id, m, a) => { if (m in fest) { setTimeout(() => window.__mtcb(+id, true, JSON.stringify(fest[m])), 5); return; } return c0.call(window.MTApp, id, m, a); }; })();""")
     pg = ctx.new_page()

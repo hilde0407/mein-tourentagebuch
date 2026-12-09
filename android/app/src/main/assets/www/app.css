@@ -578,18 +578,14 @@ button.cd{position:relative;cursor:pointer;font-weight:700}button.cd::after{cont
 .fu .fu-find input{flex:1;min-width:0}
 .fu-sync{display:flex;flex-direction:column;gap:6px;margin:8px 0;font-size:.9rem;font-weight:500;color:var(--muted)}
 .fu-book{margin:12px 0;border:1px solid var(--line);border-radius:var(--r);background:var(--card);overflow:hidden}
-.fu-head{display:grid;grid-template-columns:52px minmax(0,1fr) 60px 12px;gap:10px;align-items:center;width:100%;min-height:92px;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer;color:inherit}
+.fu-head{display:grid;grid-template-columns:40px minmax(0,1fr) auto 12px;gap:10px;align-items:center;width:100%;min-height:68px;padding:8px 12px;background:none;border:0;text-align:left;cursor:pointer;color:inherit}
 .fu-head:active{background:var(--soft)}
-.fu-cov{display:grid;place-items:center;width:52px;height:72px;border-radius:6px;background:var(--soft);color:var(--muted);overflow:hidden}
+.fu-cov{display:grid;place-items:center;width:40px;height:54px;border-radius:6px;background:var(--soft);color:var(--muted);overflow:hidden}
 .fu-cov img{display:block;width:100%;height:100%;object-fit:cover}
 .fu-tx{display:block;min-width:0}
-.fu-name{display:block;font:600 1.08rem/1.22 var(--d);overflow-wrap:anywhere}
-.fu-sub{display:block;margin-top:3px;color:var(--muted);font-size:.9rem;font-weight:500}
-.fu-r{display:block;width:60px;height:60px}
-.fu-ring{display:block}
-.fu-track{stroke:var(--soft)}
-.fu-arc{stroke:var(--acc)}
-.fu-pct{font:700 15px var(--d);fill:var(--ink)}
+.fu-name{display:block;font:600 1rem/1.22 var(--d);overflow-wrap:anywhere}
+.fu-sub{display:block;margin-top:2px;color:var(--muted);font-size:.88rem;font-weight:500}
+.fu-pz{display:block;font:700 .94rem var(--d);color:var(--ink);white-space:nowrap}
 .fu-chev{display:block;width:9px;height:9px;border-right:2px solid var(--edge);border-bottom:2px solid var(--edge);transform:rotate(45deg);margin-top:-4px}
 .fu-book.open .fu-chev{transform:rotate(-135deg);margin-top:4px}
 .fu-body{padding:0 12px 10px;border-top:1px solid var(--line)}
@@ -781,13 +777,10 @@ body:has(.sheet-back.on) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 
 
 /* 2.27.0: Tournamen an den Wanderführer angleichen */
 #fu-namen .banner p{margin:0}
-.fu-trow{border-bottom:1px solid var(--line)}.fu-trow .li{border-bottom:0}.fu-trow .fu-nm{margin:0;width:auto}
+.fu-trow{border-bottom:1px solid var(--line)}.fu-trow .li{border-bottom:0}
 /* 2.47.0: Beschreibung und Bilder der Buchtouren */
-.fu-bsr{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 10px 0}.fu-bsr .btn{flex:0 1 auto;max-width:100%;text-align:left}.fu-bsr .btn[data-has='1']{border-color:var(--acc);color:var(--acc)}.fu-bsr .btn.treffer{background:var(--accbg)}
 /* 2.49.0: eigene Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr */
 .fu-ms{display:flex;gap:1px;margin-top:2px;color:var(--ink)}.fu-ms .ic{flex:none}
-.fu-bsr .btn.fu-nk,.fu-bsr .btn.fu-mb{display:inline-flex;align-items:center;gap:6px}
-.fu-bsr .btn.fu-nk.treffer{background:var(--accbg)}
 .fu-nw{margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--edge);background:var(--soft);border-radius:0 var(--r-s) var(--r-s) 0;min-width:0;overflow-wrap:anywhere}
 .fu-nw[hidden]{display:none}.fu-nw .fu-nt{margin:0}.fu-nw .fu-nq{margin:6px 0 0}.fu-nw .fu-nq a{color:var(--acc);text-decoration:underline;display:inline-flex;align-items:center;min-height:48px;min-width:48px}
 #fu-mn{min-width:0}#fu-mn .fu-mt{margin:0 0 6px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}#fu-mn .fu-ml{margin:0 0 8px}
@@ -815,7 +808,6 @@ body:has(.sheet-back.on) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 
 .fu-bt{margin:8px 0}.fu-btt{white-space:pre-line;overflow-wrap:anywhere;line-height:1.5}.fu-bte{margin:0 0 6px}
 .fu-bts{border-top:1px solid var(--line)}.fu-bts>summary{padding:0}.fu-bts>.fu-btt{padding:0 0 12px}
 .fu-btq{border-top:1px solid var(--line);padding:8px 0}.fu-btq h4{margin:0 0 4px;font-size:1rem}.fu-btq a,.fu-btt a{color:var(--acc);text-decoration:underline;overflow-wrap:anywhere}.fu-btt a,.fu-btq a{display:inline-block;min-height:48px;padding:13px 0;box-sizing:border-box;line-height:1.35;vertical-align:top}
-.fu-bk svg{flex:none}
 .fu-gross{min-width:0}.fu-gbox{display:grid;place-items:center;background:var(--soft);border-radius:var(--r-s);overflow:hidden}.fu-gimg{display:block;max-width:100%;max-height:60vh;object-fit:contain}
 #fu-bs textarea{min-height:14rem;max-height:50vh}#fu-bs-zahl{display:block;margin:2px 0 8px}
 .fu-nall{margin:8px 0 0;gap:8px}.fu-nall .btn{flex:1 1 0}
@@ -1016,3 +1008,25 @@ html.gsfs,html.gsfs body{overflow:hidden}
 .gswind{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin-top:12px}.gswl{color:var(--muted);font-size:.84rem}.gswind small{flex:1 1 100%;color:var(--muted);font-size:.84rem}
 .gskeine{margin-top:6px}
 @media (max-width:480px){.gsego{width:100%}.gstime{min-width:76px}}
+
+/* ---------- 2.52.0: Wanderführer – drei Reiter, Karte „Als Nächstes“, schmale Buchzeilen, Menü je Zeile, Entdecken ---------- */
+.tabbar.drei{margin:8px 0 6px;padding:3px;gap:2px;background:var(--soft);border-radius:999px;box-shadow:none;overflow:visible;-webkit-mask-image:none;mask-image:none}
+.tabbar.drei .tabbtn{flex:1 1 0;padding:0 6px;border:0;border-radius:999px;text-align:center}
+.tabbar.drei .tabbtn.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(12,37,38,.22)}
+#fu-panel{min-width:0}
+#fu-next-box{margin:10px 0 4px}#fu-next-box[hidden]{display:none}
+.fu-next{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:var(--r);background:var(--card)}
+.fu-nx-k{font-size:.88rem;font-weight:700;color:var(--muted)}
+.fu-nx-t{display:flex;flex-direction:column;gap:2px;min-height:var(--tipp);padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;justify-content:center}
+.fu-nx-t b{font:600 1.1rem/1.25 var(--d);overflow-wrap:anywhere}.fu-nx-t small{overflow-wrap:anywhere}
+.fu-nx-f{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.fu-nx-z{flex:1 1 9rem;min-width:0;font-weight:600}
+.fu-nx-go{flex:none;min-width:7rem}
+.fu-tr1{display:flex;align-items:center;gap:4px}.fu-tr1>.li{flex:1 1 auto;min-width:0;width:auto}
+.fu-pl{flex:none;margin:0}.fu-tm{flex:none}
+.fu-tr{display:block;margin-top:2px;color:var(--acc);font-weight:600}
+.fu-addrow{display:flex;justify-content:center;margin:16px 0 8px}.fu-addrow .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:60%;min-height:var(--tipp)}
+#fu-ent .fu-ent-t{margin:8px 0}
+.list.fu-ent .li{min-height:84px;margin:0 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+.list.fu-ent .li-t small{white-space:normal}
+#fu-akarte .fu-map{height:340px}

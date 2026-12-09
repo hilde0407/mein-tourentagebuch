@@ -156,6 +156,18 @@
       sportarten: Object.keys(k.sportarten).sort().map(a => ({ k: a, n: k.sportarten[a] })) };
   }
 
+  /** 2.52.0: „Als Nächstes“ (Wanderführer, Reiter Bücher): die EINE beste offene Buchtour – dieselben Kandidaten (nicht gewandert, Sportart/Strecke wie bei `kandidaten`) und dasselbe Gewicht wie die
+      Vorschläge (Entfernung, eigene Sterne, Jahreszeit-Hinweis), nur ohne Ziehung: das höchste Gewicht gewinnt, bei Gleichstand die frühere Stelle in den Büchern. o wie bei `kandidaten`, dazu
+      o.ausser: Kennungen „Buch|Buchtour“, die nicht vorkommen sollen (die Seite lässt schon geplante Buchtouren aus). Gibt { tour (Kandidat wie in `vorschlaege`, dazu `gewicht`), passend } oder null zurück. Ändert nie Daten. */
+  function naechste(o) {
+    const k = kandidaten(o), aus = new Set(o.ausser || []);
+    let best = null, bg = -1;
+    for (const c of k.cands) { if (aus.has(c.id)) continue; const g = gewicht(c); if (!best || g > bg + 1e-12) { best = c; bg = g; } }
+    if (!best) return null;
+    const t = Object.assign({}, best); delete t.ort; t.gewicht = bg;
+    return { tour: t, passend: k.cands.filter(c => !aus.has(c.id)).length };
+  }
+
   /** Eingaben prüfen: Zahl im Bereich oder null (leer). Wirft bei Ungültigem. */
   function zahl(v, lo, hi, name) {
     if (v == null || v === '') return null;
@@ -166,6 +178,6 @@
   /** Ausgangsort gültig? */
   const ortOk = ort => !!ort && isFinite(ort.la) && isFinite(ort.lo) && Math.abs(ort.la) <= 90 && Math.abs(ort.lo) <= 180 && !!(ort.la || ort.lo);
 
-  const api = { MAX_ANZAHL, ENTFERNUNG_HALB, OHNE_START, STERNE_GEWICHT, SAISON_ABWERTUNG, KM_MAX, STRECKEN, jahreszeit, saisonHinweis, hav, gewicht, Zufall, waehle, kandidaten, vorschlaege, zahl, ortOk };
+  const api = { MAX_ANZAHL, ENTFERNUNG_HALB, OHNE_START, STERNE_GEWICHT, SAISON_ABWERTUNG, KM_MAX, STRECKEN, jahreszeit, saisonHinweis, hav, gewicht, Zufall, waehle, kandidaten, vorschlaege, naechste, zahl, ortOk };
   if (node) module.exports = api; else root.FuehrerVorschlag = api;
 })(typeof window !== 'undefined' ? window : globalThis);

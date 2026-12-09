@@ -40,13 +40,19 @@ Object.assign(Buecher, {
     const st = await Buecher.stand(buecher), tm = {}; for (const t of await Tours.list()) tm[t.id] = t;
     return { buecher, texte, bilder, stand: st, tm };
   },
+  /** 2.52.0: Ausgangsort wie im Blatt „Vorschläge“ (auch für „Als Nächstes“): { heim: Heimatort oder null, ort: zuletzt gewählter Ort dieses Geräts, sonst der Heimatort, sonst null }. */
+  vsStart() {
+    const FV = FuehrerVorschlag;
+    const heim = FV.ortOk({ la: parseFloat(Set_.get('homeLat')), lo: parseFloat(Set_.get('homeLon')) }) ? { n: Set_.get('homeName') || 'Heimatort', la: parseFloat(Set_.get('homeLat')), lo: parseFloat(Set_.get('homeLon')) } : null;
+    let merk = null; try { merk = JSON.parse(Buecher.vsMerk('ort') || 'null'); } catch (e) { merk = null; }
+    return { heim, ort: merk && FV.ortOk(merk) ? merk : heim };
+  },
   /** Blatt „Vorschläge“. o: { zeige(buchId, buchtourId) } zeigt eine Buchtour auf der Seite (öffnet ihre Beschreibung). */
   async vorschlagBlatt(o) {
     const FV = FuehrerVorschlag, D = await Buecher.vsDaten(), monat = new Date().getMonth() + 1;
-    const heim = FV.ortOk({ la: parseFloat(Set_.get('homeLat')), lo: parseFloat(Set_.get('homeLon')) }) ? { n: Set_.get('homeName') || 'Heimatort', la: parseFloat(Set_.get('homeLat')), lo: parseFloat(Set_.get('homeLon')) } : null;
-    let merk = null; try { merk = JSON.parse(Buecher.vsMerk('ort') || 'null'); } catch (e) { merk = null; }
+    const { heim, ort } = Buecher.vsStart();
     const km0 = +Buecher.vsMerk('km') || 0;
-    const S = { ort: merk && FV.ortOk(merk) ? merk : heim, km: FV.STRECKEN.includes(km0) ? km0 : 0, sp: '', seed: Buecher.vsNeuerSeed(), ausser: [], sportarten: [], offen: false };
+    const S = { ort, km: FV.STRECKEN.includes(km0) ? km0 : 0, sp: '', seed: Buecher.vsNeuerSeed(), ausser: [], sportarten: [], offen: false };
     const ortName = h('b', { id: 'fu-vs-ort', translate: 'no' }), aendern = h('button', { type: 'button', class: 'btn sm', id: 'fu-vs-aendern', 'aria-expanded': 'false', 'aria-controls': 'fu-vs-ed', onclick: () => { S.offen = !S.offen; zeigeEd(); if (S.offen) q.focus(); } }, 'Ändern …');
     const q = h('input', { type: 'search', id: 'fu-vs-q', placeholder: 'Ort oder Adresse suchen', 'aria-label': 'Ort oder Adresse suchen', autocomplete: 'off', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); suche(); } } });
     const res = h('div', { id: 'fu-vs-res', role: 'status', 'aria-live': 'polite' });

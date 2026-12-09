@@ -15,7 +15,13 @@
 const Buecher = {
   KEY: 'guides', COVER_PX: 400, DATEI_MAX: 120 * 1024 * 1024,
   _q: Promise.resolve(), _run: null, _neu: false, _hoerer: new Set(), coverMem: {},
-  ui: { filter: 'alle', suche: '', sort: 'buch', offen: new Set(), karte: new Set(), ordnerZu: new Set() },      // Zustand der Seite (nur im Speicher)
+  ui: { filter: 'alle', suche: '', suchOffen: false, tab: 'buecher', sort: 'buch', offen: new Set(), karte: new Set(), ordnerZu: new Set() },      // Zustand der Seite (nur im Speicher)
+
+  /* ---------- 2.52.0: Reiter der Seite ---------- */
+  TABS: ['buecher', 'entdecken', 'ordner'],
+  /** Zuletzt gewählter Reiter (Bücher · Entdecken · Ordner); nur auf diesem Gerät gemerkt (localStorage „fu_tab“), nicht in der Sicherung. */
+  tabLies() { let t = null; try { t = localStorage.getItem('fu_tab'); } catch (e) { /* ohne Speicher */ } return Buecher.TABS.includes(t) ? t : 'buecher'; },
+  tabMerk(t) { try { localStorage.setItem('fu_tab', t); } catch (e) { /* ohne Speicher */ } },
 
   /* ---------- Speicher ---------- */
   async liste() {
@@ -276,14 +282,6 @@ const Buecher = {
   },
 
   /* ---------- Bausteine ---------- */
-  /** Ringdiagramm: gewandert gegen offen, Prozent in der Mitte; lesbar auch ohne Farbe (Text im aria-label). */
-  ring(fertig, gesamt) {
-    const r = 23, c = 2 * Math.PI * r, p = gesamt > 0 ? Math.min(1, fertig / gesamt) : 0, pr = Fuehrer.prozent(fertig, gesamt);
-    return `<svg class="fu-ring" viewBox="0 0 60 60" width="60" height="60" role="img" aria-label="${esc(fertig + ' von ' + gesamt + ' gewandert, ' + pr + ' Prozent')}">` +
-      `<circle class="fu-track" cx="30" cy="30" r="${r}" fill="none" stroke-width="7"/>` +
-      (p > 0 ? `<circle class="fu-arc" cx="30" cy="30" r="${r}" fill="none" stroke-width="7" stroke-dasharray="${(p * c).toFixed(2)} ${(c + 1).toFixed(2)}" transform="rotate(-90 30 30)"/>` : '') +
-      `<text class="fu-pct" x="30" y="30" text-anchor="middle" dominant-baseline="central">${pr} %</text></svg>`;
-  },
   datum: ms => F.dshort(ms),
   zahlen: bt => [F.km(bt.km * 1000), bt.up != null ? '↑ ' + F.m(bt.up) : null].filter(Boolean).map(x => x.replace(/ /g, '\u00a0')).join(' · '),      // Zahl und Einheit bleiben zusammen
 
@@ -642,6 +640,19 @@ const Buecher = {
     return UI.menu('Mit anderem Buch zusammenführen', andere.map(x => ['book', x.name, () => Buecher.zusammenBlatt([{ ids: [b.id, x.id], ziel: x.id, vorgewaehlt: true }], { nachher }), FuehrerDatei.buchtourenText(x.touren.length) + ' · „' + b.name + '“ geht darin auf', 'fu-zw-' + x.id]));
   },
 
+  /** 2.52.0: Buchtour als geplante Tour übernehmen („Planen“ in der Zeile und auf der Karte „Als Nächstes“, „Als Planung übernehmen“ im Fenster der Buchtour). pts: Punkte der Buchtour (sonst aus dem Speicher);
+      schliesse: schließt vorher ein offenes Fenster. Gibt true zurück, wenn eine Planung angelegt wurde oder schon da war (dann ist die Seite gewechselt). */
+  async planen(b, bt, pts, schliesse) {
+    pts = pts || (await Buecher.punkte(b.id))[bt.id] || [];
+    if (pts.length < 2) { toast('Die Strecke dieser Buchtour ist nicht gespeichert.'); return false; }
+    try {
+      // 2.24.1: eine Buchtour wird nur einmal zur Planung (Kennung „fuehrer:<Buch>:<Tour>“); wer sie gelöscht hat und erneut übernimmt, will sie (geloeschtOk)
+      const r = await Tours.add({ name: bt.title, sport: 'hike', pts: pts.map(p => ({ lat: p.lat, lon: p.lon, ele: p.ele, t: null })), status: 'planned', src: 'plan', srcId: 'fuehrer:' + b.id + ':' + bt.id, geloeschtOk: true, stumm: true });
+      if (r.dup) { if (schliesse) schliesse(); toast('Diese Buchtour ist schon eine geplante Tour'); Nav.go('/tour/' + r.tour.id); return true; }
+      await PlanMeta.patch(r.tour.id, { quelle: { art: 'fuehrer', text: (b.name + ' – ' + bt.title).slice(0, Planhilfe.MAX_QTEXT) } });
+      if (schliesse) schliesse(); toast('Als Planung übernommen'); Nav.go('/tour/' + r.tour.id); return true;
+    } catch (e) { toastFehler('Als Planung übernehmen', e, 5000); return false; }
+  },
   /** Karte einer Buchtour (Blatt) mit „Als Planung übernehmen“. */
   async karte(b, bt) {
     const pts = (await Buecher.punkte(b.id))[bt.id] || [];
@@ -649,14 +660,8 @@ const Buecher = {
     const mapEl = h('div', { class: 'map fu-map', id: 'fu-map' });
     let map = null;
     const plan = h('button', { class: 'btn pri', id: 'fu-plan', onclick: async () => {
-      try {
-        plan.disabled = true;
-        // 2.24.1: eine Buchtour wird nur einmal zur Planung (Kennung „fuehrer:<Buch>:<Tour>“); wer sie gelöscht hat und erneut übernimmt, will sie (geloeschtOk)
-        const r = await Tours.add({ name: bt.title, sport: 'hike', pts: pts.map(p => ({ lat: p.lat, lon: p.lon, ele: p.ele, t: null })), status: 'planned', src: 'plan', srcId: 'fuehrer:' + b.id + ':' + bt.id, geloeschtOk: true, stumm: true });
-        if (r.dup) { s.close(); toast('Diese Buchtour ist schon eine geplante Tour'); Nav.go('/tour/' + r.tour.id); return; }
-        await PlanMeta.patch(r.tour.id, { quelle: { art: 'fuehrer', text: (b.name + ' – ' + bt.title).slice(0, Planhilfe.MAX_QTEXT) } });
-        s.close(); toast('Als Planung übernommen'); Nav.go('/tour/' + r.tour.id);
-      } catch (e) { plan.disabled = false; toastFehler('Als Planung übernehmen', e, 5000); }
+      plan.disabled = true;
+      if (!await Buecher.planen(b, bt, pts, () => s.close())) plan.disabled = false;
     } }, 'Als Planung übernehmen');
     let beschr = null;      // 2.47.0: gibt es Beschreibung oder Bilder, ein stiller Knopf neben „Als Planung übernehmen“
     try { const rec = (await Buecher.texte(b.id)).t[bt.id], n = ((await Buecher.bilderStand([b])).buecher[b.id] || { t: {} }).t[bt.id] || 0; if (!FuehrerText.leer(rec) || n) beschr = h('button', { class: 'btn', id: 'fu-kb-beschr', 'data-a': 'beschr', onclick: () => Buecher.blatt(b, bt) }, 'Beschreibung'); } catch (e) { /* ohne den Knopf */ }
@@ -669,6 +674,44 @@ const Buecher = {
       map.fitBounds(layer.getBounds(), { padding: [24, 24] });
       setTimeout(() => { try { if (map && map.getContainer().isConnected) { map.invalidateSize(); map.fitBounds(layer.getBounds(), { padding: [24, 24] }); } } catch (e) { /* Blatt schon zu */ } }, 300);
     } catch (e) { mapEl.append(h('p', { class: 'muted' }, 'Die Karte lässt sich nicht zeigen.')); }
+  },
+
+  /** 2.52.0: Punkt einer Buchtour auf einer Übersichtskarte: gewandert gefüllt grün, offen grauer Umriss (gleich bei „Buchtouren auf der Karte“ eines Buchs und „Alle Buchtouren auf der Karte“). */
+  kartenMarker(m, p) {
+    return L.circleMarker([p.la, p.lo], p.gewandert ? { radius: 10, weight: 3, color: '#fff', fillColor: '#2e7d32', fillOpacity: 1 } : { radius: 10, weight: 3, color: '#616161', fillColor: '#fff', fillOpacity: 0.9 }).addTo(m);
+  },
+  kartenLegende() { return h('ul', { class: 'fu-leg', 'aria-label': 'Legende' }, h('li', null, h('span', { class: 'fu-ld on', 'aria-hidden': 'true' }), 'gewandert'), h('li', null, h('span', { class: 'fu-ld off', 'aria-hidden': 'true' }), 'offen')); },
+  /** 2.52.0: Fenster „Alle Buchtouren auf der Karte“ (Reiter Entdecken): die Startpunkte der Buchtouren ALLER Bücher wie „Buchtouren auf der Karte“ eines Buchs; ein Tipp auf einen gewanderten Punkt öffnet deine Tour,
+      auf einen offenen die Buchtour (mit „Als Planung übernehmen“). st: Stand (Buecher.stand). Gibt das Blatt zurück (null ohne Buchtouren). */
+  alleKarte(buecher, st) {
+    const punkte = []; let fertig = 0, gesamt = 0, ohne = 0;
+    for (const b of buecher || []) { const k = Fuehrer.buchKarte(b, st); fertig += k.fertig; gesamt += k.gesamt; ohne += k.ohne; k.punkte.forEach(p => punkte.push({ b, p })); }
+    if (!gesamt) { toast('Noch keine Buchtour. Lege zuerst ein Buch an.'); return null; }
+    const mapEl = h('div', { class: 'map fu-map fu-bmap', id: 'fu-amap', role: 'img', 'aria-label': 'Karte aller Buchtouren' });
+    let map = null;
+    const s = sheet('Alle Buchtouren auf der Karte', h('div', { class: 'fu-kmap', id: 'fu-akarte' },
+      h('p', { class: 'fu-kz', id: 'fu-akz' }, fertig + ' von ' + gesamt + ' gewandert · ' + (buecher.length === 1 ? '1 Buch' : buecher.length + ' Bücher')), Buecher.kartenLegende(),
+      punkte.length ? mapEl : h('p', { class: 'muted small fu-kleer' }, 'Keine Buchtour mit Position.'),
+      ohne ? h('p', { class: 'muted small fu-kohne' }, ohne + ' ohne Position') : null,
+      h('div', { class: 'row end' }, h('button', { class: 'btn pri', id: 'fu-akarte-x', onclick: () => s.close() }, 'Schließen'))), { onclose: () => { MapKit.abbauen(map); } });
+    if (punkte.length) requestAnimationFrame(() => {
+      if (!mapEl.isConnected) return;
+      try {
+        map = MapKit.create(mapEl);
+        const tm = Object.fromEntries((Tours.cache || []).map(t => [t.id, t])), ll = [], mks = []; mapEl._karte = { map, marker: mks };      // für Tests (Punkte liegen auf Canvas)
+        punkte.forEach(({ b, p }) => {
+          const mk = Buecher.kartenMarker(map, p);
+          mk.on('click', () => {
+            const t = p.gewandert ? p.tour.map(id => tm[id]).filter(Boolean).sort((x, y) => (y.start || 0) - (x.start || 0))[0] : null;
+            if (t) { s.close(); Nav.go('/tour/' + t.id); } else { const bt = b.touren.find(x => x.id === p.id); if (bt) { s.close(); Buecher.karte(b, bt); } }
+          });
+          mks.push({ id: p.id, buch: b.id, gewandert: p.gewandert, mk }); ll.push([p.la, p.lo]);
+        });
+        const fit = () => { if (MapKit.lebt(map)) { map.invalidateSize(); ll.length === 1 ? map.setView(ll[0], 13) : map.fitBounds(ll, { padding: [24, 24] }); } };
+        fit(); setTimeout(fit, 300);
+      } catch (e) { mapEl.append(h('p', { class: 'muted' }, 'Die Karte lässt sich nicht zeigen.')); }
+    });
+    return s;
   },
 
   /* ---------- 2.27.0: Tournamen an den Wanderführer angleichen (Rechnung in js/calc-namen.js) ----------
@@ -761,10 +804,16 @@ Views['/fuehrer'] = async root => {
   const U = Buecher.ui, body = h('div', { class: 'pad fu', id: 'fuehrer' });
   let gone = false, buecher = await Buecher.liste(), st = await Buecher.stand(buecher), prog = null, tmap = {}, tmSrc = null;
   let olist = await Buecher.ordnerListe(), zuSet = new Set(await Buecher.ordnerZuListe());      // 2.46.0: Ordnerliste (auch leere Ordner) und eingeklappte Ordner
-  let bs = await Buecher.beschrStand(buecher);      // 2.47.0: Beschreibungen (Texte) und Zähler der Bilder, für den Knopf „Beschreibung“, die Suche und die Zeile zur Sicherung
-  root.append(topbar('Wanderführer', { back: true, actions: h('button', { class: 'btn sm hbtn', id: 'fu-add', html: Ico.svg('plus') + '<span>Buch</span>', onclick: () => Buecher.anlegen(null, reload) }) }), body);
+  let bs = await Buecher.beschrStand(buecher);      // 2.47.0: Beschreibungen (Texte) und Zähler der Bilder, für die Zeile „Beschreibung“, die Suche und die Zeile zur Sicherung
+  const mtKonto = await MT.konto();      // 2.15.0: „Aus Meine Touren holen“ nur bei „Mit Meine Touren zusammenarbeiten“ und bestehender Verbindung
+  U.tab = Buecher.tabLies();      // 2.52.0: der zuletzt gewählte Reiter (Bücher · Entdecken · Ordner), nur auf diesem Gerät gemerkt
+  /* 2.52.0: Kopfzeile = Titel, Suche und Menü (⋯); darunter drei Reiter. Die Seite hat einen Hauptknopf „＋ Buch“ (unten im Reiter Bücher). */
+  const suchBtn = h('button', { class: 'ico', id: 'fu-suche', 'aria-label': 'Suchen', 'aria-expanded': 'false', title: 'Suchen', html: Ico.svg('search'), onclick: () => toggleSuche() });
+  const menuBtn = h('button', { class: 'ico', id: 'fu-menu', 'aria-label': 'Menü', 'aria-haspopup': 'dialog', title: 'Menü', html: Ico.svg('dots'), onclick: () => kopfMenue() });
+  let reiter = null; const panel = h('div', { id: 'fu-panel', role: 'tabpanel' });
+  root.append(topbar('Wanderführer', { back: true, actions: [suchBtn, menuBtn] }), body);
   const sum = h('p', { class: 'muted', id: 'fu-sum' }), sync = h('div', { class: 'fu-sync', id: 'fu-sync', role: 'status', 'aria-live': 'polite', hidden: true }), list = h('div', { id: 'fu-list' });
-  const ctl = h('div', { id: 'fu-ctl' }), nm = h('div', { id: 'fu-namen' }), dp = h('div', { id: 'fu-doppelt' });
+  const ctl = h('div', { id: 'fu-ctl' }), nm = h('div', { id: 'fu-namen' }), dp = h('div', { id: 'fu-doppelt' }), nextBox = h('div', { id: 'fu-next-box' }), ordKopf = h('div', { id: 'fu-ordkopf' });
   let dpTok = 0;
   let np = new Map();      // 2.27.0: Vorschlag „Name angleichen“ je Tour (nur eindeutige Zuordnungen)
 
@@ -777,19 +826,40 @@ Views['/fuehrer'] = async root => {
   async function ordnerNeu() { buecher = await Buecher.liste(); olist = await Buecher.ordnerListe(); zuSet = new Set(await Buecher.ordnerZuListe()); if (gone) return; drawAll(); }
   const tourMap = () => { if (Tours.cache && tmSrc !== Tours.cache) { tmSrc = Tours.cache; tmap = Object.fromEntries(tmSrc.map(t => [t.id, t])); } return tmap; };      // folgt dem Tourenspeicher (der sich bei Änderungen erneuert)
 
+  /** 2.52.0: Suchzeile (nur nach Tipp auf das Suche-Symbol oder mit Suchtext) und die Filterzeile Alle · Offen · Gewandert; gilt für die Reiter Bücher und Ordner. */
+  const suchOffen = () => U.suchOffen || U.suche !== '';
   function drawCtl() {
-    ctl.innerHTML = '';
+    ctl.innerHTML = ''; suchBtn.setAttribute('aria-expanded', String(suchOffen() && !!buecher.length));
+    suchBtn.hidden = !buecher.length;
     if (!buecher.length) return;
     const q = h('input', { type: 'search', id: 'fu-q', placeholder: 'Tour oder Buch suchen', 'aria-label': 'Buchtouren suchen', value: U.suche, oninput: e => { U.suche = e.target.value; U.ordnerZu = new Set(); drawList(); } });      // 2.46.0: neue Suche – ein vorübergehend zugeklappter Ordner mit Treffern geht wieder auf
-    ctl.append(h('div', { class: 'row fu-find' }, q),
-      UI.chips([['alle', 'Alle'], ['offen', 'Offen'], ['gewandert', 'Gewandert']].map(([k, tx]) => UI.chip(tx, U.filter === k, () => { U.filter = k; U.ordnerZu = new Set(); drawCtl(); drawList(); }, { id: 'fu-f-' + k }))),
-      UI.seg([['buch', 'Buchreihenfolge'], ['laenge', 'Nach Strecke']], U.sort, k => { U.sort = k; drawCtl(); drawList(); }, { label: 'Reihenfolge der Touren im Buch' }),
-      h('div', { class: 'row wrap fu-obar' }, h('button', { class: 'btn sm', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', html: Ico.svg('plus', 16) + '<span>Neuer Ordner …</span>', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } }),
-        h('button', { class: 'btn sm', id: 'fu-einkehr', 'aria-haspopup': 'dialog', html: Ico.svg('einkehr', 16) + '<span>Einkehr …</span>', onclick: () => Buecher.einkehrBlatt({ zeige: zeigeBuchtour }) }),      // 2.49.0: Einkehr-Liste aller Bücher
-        h('button', { class: 'btn sm', id: 'fu-vorschlag', 'aria-haspopup': 'dialog', html: Ico.svg('wuerfel', 16) + '<span>Vorschläge …</span>', onclick: () => Buecher.vorschlagBlatt({ zeige: zeigeBuchtour }) })));      // 2.50.0: drei Buchtouren zum Wandern
+    ctl.append(suchOffen() ? h('div', { class: 'row fu-find' }, q) : null,
+      UI.chips([['alle', 'Alle'], ['offen', 'Offen'], ['gewandert', 'Gewandert']].map(([k, tx]) => UI.chip(tx, U.filter === k, () => { U.filter = k; U.ordnerZu = new Set(); drawCtl(); drawList(); }, { id: 'fu-f-' + k }))));
+  }
+  /** 2.52.0: Suche öffnen/schließen (Schließen löscht den Suchtext). Aus „Entdecken“ führt sie zu „Bücher“. */
+  function toggleSuche() {
+    if (!buecher.length) return;
+    if (suchOffen() && U.tab !== 'entdecken') { U.suchOffen = false; U.suche = ''; U.ordnerZu = new Set(); drawCtl(); drawList(); return; }
+    U.suchOffen = true; if (U.tab === 'entdecken') setzeTab('buecher'); else drawCtl();
+    const q = document.getElementById('fu-q'); if (q) q.focus();
+  }
+  /** 2.52.0: Reiter wählen (und merken). */
+  function setzeTab(t) {
+    U.tab = t; Buecher.tabMerk(t); drawTabs(); zeigeTab();
+  }
+  function drawTabs() {
+    const neu = UI.reiter([['buecher', 'Bücher'], ['entdecken', 'Entdecken'], ['ordner', 'Ordner']], U.tab, k => { if (k === U.tab) return; setzeTab(k); const b = document.getElementById('fu-tabs-' + k); if (b) b.focus(); }, { id: 'fu-tabs', label: 'Wanderführer', cls: 'drei' });
+    if (reiter && reiter.isConnected) reiter.replaceWith(neu); reiter = neu;
+  }
+  /** 2.52.0: Inhalt des gewählten Reiters aufbauen. */
+  function zeigeTab() {
+    const t = U.tab; kartenAb();
+    panel.setAttribute('aria-labelledby', 'fu-tabs-' + t); panel.dataset.tab = t;
+    panel.replaceChildren(...(t === 'entdecken' ? [entdecken()] : t === 'ordner' ? [ordKopf, ctl, list] : [nextBox, nm, dp, sum, ctl, list, addRow, bsz]));
+    drawAll(); if (t === 'buecher') drawBsz();
   }
   function drawSum() {
-    drawNamen();
+    drawNamen(); drawNext();
     const tot = buecher.length;
     sum.textContent = tot ? tot + (tot === 1 ? ' Buch' : ' Bücher') + ' · ' + st.fertig + ' von ' + st.gesamt + ' Buchtouren gewandert' : '';
     sum.hidden = !tot;
@@ -827,7 +897,8 @@ Views['/fuehrer'] = async root => {
     dp.append(UI.banner([h('p', { id: 'fu-dp-text' }, r.anzahl + '\u00a0' + (r.anzahl === 1 ? 'Buch scheint' : 'Bücher scheinen') + ' doppelt vorhanden.')],
       [h('button', { class: 'btn pri sm', id: 'fu-dp-open', onclick: () => Buecher.zusammenBlatt(r.gruppen, { nachher: reload }) }, 'Bücher zusammenführen …')], { id: 'fu-dp-banner' }));
   }
-  /** 2.47.0: Zeile der Buchtour mit dem Knopf „Beschreibung“ darunter (und, wo es passt, „Name aus Wanderführer übernehmen“). */
+  /** 2.52.0: Zeile einer Buchtour: Status-Symbol, Name, Zahlen (und eigene Sterne) – rechts bei einer offenen Buchtour EINE Hauptaktion „Planen“, bei jeder das Menü ⋮ mit allen weiteren Aktionen
+      (Beschreibung und Bilder, Bewertung und Notiz, Notiz zeigen, Strecke auf der Karte, Name aus Wanderführer übernehmen). Die Notiz selbst steht, wenn geöffnet, unter der Zeile. */
   function row(b, bt) {
     const z = zeile(b, bt), tx = (bs.texte[b.id] || { t: {} }).t[bt.id], n = (bs.bilder[b.id] || {})[bt.id] || 0, q = U.suche.trim(), FT = FuehrerText;
     const trifft = q.length >= 2 && !FT.leer(tx) && FT.treffer(tx.t, q) && !Fuehrer.klein(bt.title).includes(Fuehrer.klein(q));
@@ -835,16 +906,25 @@ Views['/fuehrer'] = async root => {
     const tour = Buecher.tourFuer(b, bt, st, tourMap()), g = FuehrerMeine.gilt(bt, tour), kopf = z.el.querySelector('.li-t'), ms = Buecher.meineSterne(g.sterne);
     if (kopf && ms) kopf.append(ms);
     const hatNotiz = !!g.notiz.trim(), nw = hatNotiz ? Buecher.meineNotizBox(b, bt, g, 'fu-nw-' + b.id + '-' + bt.id) : null;
-    const nk = hatNotiz ? Buecher.meineNotizKnopf(b, bt, nw, q.length >= 2 && FuehrerMeine.notizTrifft(bt, tour, q) && !Fuehrer.klein(bt.title).includes(Fuehrer.klein(q))) : null;
-    const eb = h('button', { class: 'btn sm fu-mb', 'data-a': 'meine', 'aria-haspopup': 'dialog', onclick: () => Buecher.meineBlatt(b, bt, tour, meineNeu) }, h('span', { 'aria-hidden': 'true', html: Ico.svg('pencil', 16) }), h('span', null, 'Bewertung und Notiz bearbeiten …'));
-    eb.setAttribute('aria-label', 'Bewertung und Notiz bearbeiten für „' + bt.title + '“');
-    return h('div', { class: 'fu-trow', 'data-b': bt.id }, z.el, h('div', { class: 'fu-bsr' }, Buecher.beschrKnopf(b, bt, { text: !FT.leer(tx), bilder: n }, bsNeu, trifft), nk, eb, z.name), nw);
+    const nTrifft = hatNotiz && q.length >= 2 && FuehrerMeine.notizTrifft(bt, tour, q) && !Fuehrer.klein(bt.title).includes(Fuehrer.klein(q));
+    if (kopf && (trifft || nTrifft)) kopf.append(h('small', { class: 'fu-tr' }, trifft ? 'Treffer in der Beschreibung' : 'Treffer in der Notiz'));
+    const notizKey = b.id + '\u0001' + bt.id, stand = { text: !FT.leer(tx), bilder: n };
+    const menue = () => UI.menu(bt.title, [
+      ['book', 'Beschreibung' + (stand.text || stand.bilder ? '' : ' hinzufügen'), () => Buecher.blatt(b, bt, bsNeu), [stand.bilder ? stand.bilder + (stand.bilder === 1 ? ' Bild' : ' Bilder') : null, trifft ? 'Treffer' : null].filter(Boolean).join(' · ') || 'Text und Bilder aus dem Buch oder von dir', 'fu-ta-beschr'],
+      ['star', 'Bewertung und Notiz bearbeiten …', () => Buecher.meineBlatt(b, bt, tour, meineNeu), g.sterne ? g.sterne + ' von 5 Sternen' : null, 'fu-ta-meine'],
+      hatNotiz ? ['note', nw.hidden ? 'Notiz zeigen' : 'Notiz ausblenden', () => { const auf = nw.hidden; nw.hidden = !auf; if (auf) U.nopen.add(notizKey); else U.nopen.delete(notizKey); }, nTrifft ? 'Treffer' : null, 'fu-ta-notiz'] : null,
+      ['map', 'Strecke auf der Karte', () => Buecher.karte(b, bt), 'Mit „Als Planung übernehmen“', 'fu-ta-karte'],
+      z.e ? ['pencil', 'Name aus Wanderführer übernehmen', () => Buecher.namenBlatt([z.e], { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: !z.e.teil, nachher: reload, hinweis: 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' }), 'Die Tour bekommt den Namen der Buchtour', 'fu-ta-name'] : null]);
+    const mb = h('button', { class: 'ico fu-tm', 'data-a': 'tmenu', 'aria-haspopup': 'dialog', 'aria-label': 'Aktionen für „' + bt.title + '“', title: 'Aktionen', html: Ico.svg('dots'), onclick: menue });
+    const pl = z.offen ? h('button', { class: 'btn sm fu-pl', 'data-a': 'planen', 'aria-label': 'Planen: „' + bt.title + '“ als Planung übernehmen', onclick: async () => { pl.disabled = true; if (!await Buecher.planen(b, bt)) pl.disabled = false; } }, 'Planen') : null;
+    return h('div', { class: 'fu-trow', 'data-b': bt.id }, h('div', { class: 'fu-tr1' }, z.el, pl, mb), nw);
   }
   /** 2.49.0: nach einer Änderung an Bewertung oder Notiz (auch der Tour) Bücher, Stand und Tourenspeicher neu lesen und die Liste neu zeichnen. */
   async function meineNeu() { buecher = await Buecher.liste(); await Tours.list(); st = await Buecher.stand(buecher); if (gone) return; drawSum(); drawList(); }
   /** 2.49.0: Link in der Einkehr-Liste: Suche und Filter zurücksetzen, Buch (und seinen Ordner) aufklappen, die Buchtour zeigen und ihre Beschreibung öffnen. */
   async function zeigeBuchtour(bid, tid) {
     const b = buecher.find(x => x.id === bid), bt = b && b.touren.find(x => x.id === tid); if (!bt) return;
+    if (U.tab !== 'buecher') setzeTab('buecher');      // 2.52.0: aus Vorschläge/Einkehr (Reiter Entdecken) zeigt die Seite die Buchtour im Reiter Bücher
     U.suche = ''; U.filter = 'alle'; U.ordnerZu = new Set(); U.offen.add(bid); zuSet.delete(FuehrerOrdner.zuSchluessel(b.ordner || null));      // der Ordner geht nur in dieser Ansicht auf (gespeichert wird nichts)
     drawCtl(); drawList();
     const el = list.querySelector('.fu-book[data-id="' + bid + '"] .fu-trow[data-b="' + tid + '"]'); if (el) { try { el.scrollIntoView({ block: 'center' }); } catch (e) { /* egal */ } }
@@ -857,10 +937,10 @@ Views['/fuehrer'] = async root => {
       const a = h('a', { class: 'li fu-t done', href: '#/tour/' + t.id, 'data-bt': bt.id },
         h('span', { class: 'li-i fu-ok', html: Ico.svg('check', 22) }),
         h('span', { class: 'li-t' }, h('b', null, bt.title), h('small', null, 'gewandert am ' + Buecher.datum(t.start) + ' · ' + Buecher.zahlen(bt) + (hit.length > 1 ? ' · +' + (hit.length - 1) + ' weitere' : ''))));
-      if (!e || e.btId !== bt.id || e.buchId !== b.id) return { el: a };      // 2.27.0: heißt die Tour anders (und folgt nur dieser Buchtour), steht darunter „Name aus Wanderführer übernehmen“
-      return { el: a, name: h('button', { class: 'btn sm fu-nm', 'data-a': 'name', onclick: () => Buecher.namenBlatt([e], { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: !e.teil, nachher: reload, hinweis: 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' }) }, 'Name aus Wanderführer übernehmen') };
+      if (!e || e.btId !== bt.id || e.buchId !== b.id) return { el: a };      // 2.27.0: heißt die Tour anders (und folgt nur dieser Buchtour), steht im Menü der Zeile „Name aus Wanderführer übernehmen“
+      return { el: a, e };
     }
-    return { el: h('button', { class: 'li fu-t open', 'data-bt': bt.id, onclick: () => Buecher.karte(b, bt) },
+    return { offen: true, el: h('button', { class: 'li fu-t open', 'data-bt': bt.id, onclick: () => Buecher.karte(b, bt) },
       h('span', { class: 'li-i' }, h('span', { class: 'fu-circ', 'aria-hidden': 'true' })),
       h('span', { class: 'li-t' }, h('b', null, bt.title), h('small', null, 'offen · ' + Buecher.zahlen(bt)))) };
   }
@@ -871,7 +951,7 @@ Views['/fuehrer'] = async root => {
     const k = Fuehrer.buchKarte(b, st), mapEl = h('div', { class: 'map fu-map fu-bmap', 'data-b': b.id, role: 'img', 'aria-label': 'Karte der Buchtouren von „' + b.name + '“' });
     const box = h('div', { class: 'fu-kmap', 'data-b': b.id },
       h('p', { class: 'fu-kz' }, k.fertig + ' von ' + k.gesamt + ' gewandert'),
-      h('ul', { class: 'fu-leg', 'aria-label': 'Legende' }, h('li', null, h('span', { class: 'fu-ld on', 'aria-hidden': 'true' }), 'gewandert'), h('li', null, h('span', { class: 'fu-ld off', 'aria-hidden': 'true' }), 'offen')),
+      Buecher.kartenLegende(),
       k.punkte.length ? mapEl : h('p', { class: 'muted small fu-kleer' }, 'Keine Buchtour mit Position.'),
       k.ohne ? h('p', { class: 'muted small fu-kohne' }, k.ohne + ' ohne Position') : null);
     if (k.punkte.length) requestAnimationFrame(() => {
@@ -880,7 +960,7 @@ Views['/fuehrer'] = async root => {
         const m = MapKit.create(mapEl); karten.set(b.id, m);
         const tm = tourMap(), ll = [], mks = []; mapEl._karte = { map: m, marker: mks };      // mapEl._karte: für Tests (Punkte liegen auf Canvas)
         k.punkte.forEach(p => {
-          const mk = L.circleMarker([p.la, p.lo], p.gewandert ? { radius: 10, weight: 3, color: '#fff', fillColor: '#2e7d32', fillOpacity: 1 } : { radius: 10, weight: 3, color: '#616161', fillColor: '#fff', fillOpacity: 0.9 }).addTo(m);
+          const mk = Buecher.kartenMarker(m, p);
           mk.on('click', () => {
             const t = p.gewandert ? p.tour.map(id => tm[id]).filter(Boolean).sort((x, y) => (y.start || 0) - (x.start || 0))[0] : null;
             if (t) Nav.go('/tour/' + t.id); else { const bt = b.touren.find(x => x.id === p.id); if (bt) Buecher.karte(b, bt); }
@@ -895,34 +975,36 @@ Views['/fuehrer'] = async root => {
   }
   function drawList() {
     kartenAb(); list.innerHTML = '';
-    if (!buecher.length) { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
+    if (U.tab === 'entdecken') return;
+    if (!buecher.length && U.tab !== 'ordner') { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
       actions: [h('button', { class: 'btn pri', id: 'fu-add2', onclick: () => Buecher.anlegen(null, reload) }, 'Buch anlegen'), h('button', { class: 'btn', id: 'fu-eigen2', 'aria-haspopup': 'dialog', onclick: () => Buecher.eigenAnlegen(reload) }, 'Eigenen Wanderführer anlegen …')] })); return; }
     const sq = U.suche.trim(), FT = FuehrerText, bmap = new Map(buecher.map(b => [b.id, b])), tm = tourMap();      // 2.47.0: die Suche findet auch Beschreibungstexte (Buchtouren und Bücher)
     const v = Fuehrer.ansicht(buecher, st, { filter: U.filter, suche: U.suche, sort: U.sort,
       textTrifft: (bid, tid) => { const r = bs.texte[bid] && bs.texte[bid].t[tid]; if (r && FT.treffer(r.t, sq)) return true; if (sq.length < 2) return false; const b = bmap.get(bid), bt = b && b.touren.find(x => x.id === tid); return !!bt && FuehrerMeine.notizTrifft(bt, Buecher.tourFuer(b, bt, st, tm), sq); },      // 2.49.0: auch die Notiz
       buchTrifft: bid => { const r = bs.texte[bid] && bs.texte[bid].b; return !!r && FT.treffer(r.t, sq); } }), suche = U.suche.trim() !== '', ordnerAlle = FuehrerOrdner.alle(olist, buecher);
-    if (!v.length) list.append(h('p', { class: 'muted', id: 'fu-leer' }, suche ? 'Nichts gefunden.' : U.filter === 'offen' ? 'Alles gewandert: Es ist keine Buchtour mehr offen.' : 'Noch keine Buchtour gewandert.'));
-    const buchSektion = ({ buch: b, touren, gesamt, fertig }) => {
-      const open = suche || U.offen.has(b.id), cov = h('span', { class: 'fu-cov', html: Ico.svg('book', 28), 'aria-hidden': 'true' });
+    if (!v.length && buecher.length) list.append(h('p', { class: 'muted', id: 'fu-leer' }, suche ? 'Nichts gefunden.' : U.filter === 'offen' ? 'Alles gewandert: Es ist keine Buchtour mehr offen.' : 'Noch keine Buchtour gewandert.'));
+    const buchSektion = ({ buch: b, touren, gesamt, fertig }, mitOrdner) => {
+      const open = suche || U.offen.has(b.id), cov = h('span', { class: 'fu-cov', html: Ico.svg('book', 22), 'aria-hidden': 'true' });
       if (b.cover) Buecher.cover(b.id).then(d => { if (d && cov.isConnected) { cov.innerHTML = ''; cov.append(h('img', { src: d, alt: '' })); } }).catch(() => {});
+      /* 2.52.0: schmale Zeile (eingeklappt, wenn nichts anderes gewählt ist): kleines Titelbild, Name, „x von y“, Prozent, Pfeil */
       const head = h('button', { class: 'fu-head', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': 'fu-b-' + b.id, 'data-book': b.id, onclick: () => { if (U.offen.has(b.id)) U.offen.delete(b.id); else U.offen.add(b.id); drawList(); } },
-        cov, h('span', { class: 'fu-tx' }, h('span', { class: 'fu-name' }, b.name), h('span', { class: 'fu-sub' }, fertig + ' von ' + gesamt + ' gewandert' + (!ordnerAlle.length && b.ordner ? ' · Ordner „' + b.ordner + '“' : ''))),
-        h('span', { class: 'fu-r', html: Buecher.ring(fertig, gesamt) }), h('span', { class: 'fu-chev', 'aria-hidden': 'true' }));
+        cov, h('span', { class: 'fu-tx' }, h('span', { class: 'fu-name' }, b.name), h('span', { class: 'fu-sub' }, fertig + ' von ' + gesamt + ' gewandert' + (mitOrdner && b.ordner ? ' · Ordner „' + b.ordner + '“' : ''))),
+        h('span', { class: 'fu-r fu-pz' }, Fuehrer.prozent(fertig, gesamt) + '\u00a0%'), h('span', { class: 'fu-chev', 'aria-hidden': 'true' }));
       const sec = h('section', { class: 'fu-book' + (open ? ' open' : ''), 'data-id': b.id }, head);
       if (open) {
         sec.append(h('div', { class: 'fu-body', id: 'fu-b-' + b.id },
           h('div', { class: 'fu-acts' },
-            h('button', { class: 'btn sm', 'data-a': 'cover', onclick: () => Buecher.waehleCover(b, reload) }, b.cover ? 'Titelbild ändern' : 'Titelbild wählen'),
-            h('button', { class: 'btn sm', 'data-a': 'manage', onclick: () => verwalten(b) }, 'Aktionen …'),
-            h('button', { class: 'btn sm', 'data-a': 'map', 'aria-expanded': U.karte.has(b.id) ? 'true' : 'false', onclick: () => { if (U.karte.has(b.id)) U.karte.delete(b.id); else U.karte.add(b.id); drawList(); } }, 'Buchtouren auf der Karte'),
-            b.auswahl ? h('button', { class: 'btn sm', 'data-a': 'neu', 'aria-haspopup': 'dialog', onclick: () => Buecher.eigenNeuBlatt(b, reload) }, 'Neue Touren hinzufügen …') : null),      // 2.48.0: nur Bücher mit Auswahl (Eigener Wanderführer)
+            h('button', { class: 'btn sm', 'data-a': 'manage', 'aria-haspopup': 'dialog', onclick: () => verwalten(b) }, 'Aktionen …'),
+            h('button', { class: 'btn sm', 'data-a': 'map', 'aria-expanded': U.karte.has(b.id) ? 'true' : 'false', onclick: () => { if (U.karte.has(b.id)) U.karte.delete(b.id); else U.karte.add(b.id); drawList(); } }, 'Buchtouren auf der Karte')),
           b.auswahl ? h('p', { class: 'muted small fu-auswahl', 'data-b': b.id }, Buecher.eigenAuswahlText(b)) : null,
           U.karte.has(b.id) ? buchKarte(b) : null,
           UI.list(touren.map(bt => row(b, bt)))));
       }
       return sec;
     };
-    if (!ordnerAlle.length) { v.forEach(e => list.append(buchSektion(e))); return; }      // ohne Ordner: wie bisher eine flache Liste
+    if (U.tab !== 'ordner') { v.forEach(e => list.append(buchSektion(e, true))); return; }      // 2.52.0: Reiter Bücher = eine flache Liste aller Bücher (Ordner stehen im Reiter Ordner)
+    if (!ordnerAlle.length) { list.append(UI.empty({ icon: 'folder', title: 'Noch keine Ordner', text: 'Wie in Meine Touren kannst du Bücher in Ordnern sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig.',
+      actions: [h('button', { class: 'btn pri', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } }, 'Neuer Ordner …')] })); return; }
     /* 2.46.0: Ordner wie in Meine Touren – Ordner alphabetisch (auch leere), danach „Ohne Ordner“. Bei Suche oder Filter nur Ordner mit Treffern, und die bleiben offen (nichts Gefundenes steckt in einem zugeklappten Ordner);
        ein Zuklappen dort gilt nur, solange Suche und Filter gleich bleiben, und wird nicht gemerkt. */
     const gefiltert = suche || U.filter !== 'alle', alleGr = FuehrerOrdner.gruppen(ordnerAlle, buecher.map(b => ({ buch: b })));
@@ -945,7 +1027,7 @@ Views['/fuehrer'] = async root => {
         g.name ? h('button', { class: 'ico', 'data-a': 'ren-ordner', 'aria-label': 'Ordner „' + g.name + '“ umbenennen', title: 'Umbenennen', html: Ico.svg('pencil'), onclick: async () => { if (await Buecher.ordnerUmbenennen(g.name)) ordnerNeu(); } }) : null,
         g.name ? h('button', { class: 'ico', 'data-a': 'del-ordner', 'aria-label': 'Ordner „' + g.name + '“ löschen', title: 'Löschen', html: Ico.svg('trash'), onclick: async () => { if (await Buecher.ordnerLoeschen(g.name)) ordnerNeu(); } }) : null), inhalt);
       if (!n) inhalt.append(h('p', { class: 'muted small fu-oleer' }, 'Leer. Lege Bücher hierher mit „Aktionen … → In Ordner verschieben …“.'));
-      g.eintraege.forEach(e => inhalt.append(buchSektion(e)));
+      g.eintraege.forEach(e => inhalt.append(buchSektion(e, false)));
       zeige(); list.append(sec);
     });
   }
@@ -958,12 +1040,61 @@ Views['/fuehrer'] = async root => {
       ['photo', b.cover ? 'Titelbild ändern …' : 'Titelbild wählen …', () => Buecher.waehleCover(b, reload), 'Du wählst das Bild selbst aus deiner Galerie oder aus einer Datei.', 'fu-m-cov'],
       b.cover ? ['trash', 'Titelbild entfernen', async () => { await Buecher.setzeCover(b.id, null); await reload(); }, null, 'fu-m-covdel'] : null,
       ['plus', 'GPX-Dateien hinzufügen …', () => Buecher.anlegen(b.id, reload), null, 'fu-m-add'],
+      b.auswahl ? ['spark', 'Neue Touren hinzufügen …', () => Buecher.eigenNeuBlatt(b, reload), 'Touren, die seit dem Anlegen zur Auswahl passen', 'fu-m-neu'] : null,      // 2.48.0: nur Bücher mit Auswahl (Eigener Wanderführer); bis 2.51 ein Knopf im Buch
       buecher.length > 1 ? ['swap', 'Mit anderem Buch zusammenführen …', () => Buecher.zusammenWahl(b, reload), 'Das Buch geht in einem anderen auf; doppelte Buchtouren fallen weg.', 'fu-m-merge'] : null,
       ['trash', 'Buch löschen …', async () => {      // 2.20.0: ehrlich „löschen“ – das Buch ist danach weg (bis 2.19 „Buch entfernen“)
         if (await confirmBox('Buch „' + b.name + '“ löschen?', 'Das Buch mit ' + b.touren.length + (b.touren.length === 1 ? ' Buchtour' : ' Buchtouren') + ' wird von diesem Handy gelöscht. Deine Touren bleiben unverändert. Zurückholen lässt es sich aus einer Sicherung oder einer exportierten Wanderführer-Datei.', 'Löschen')) { await Buecher.entferne(b.id); toast('Buch gelöscht'); await reload(); }
       }, null, 'fu-m-del']]);
   }
-  function drawAll() { drawCtl(); drawSum(); drawList(); }
+  function drawAll() { drawCtl(); drawOrdKopf(); drawSum(); drawList(); }
+  /** 2.52.0: Reiter Ordner: der Knopf „Neuer Ordner …“ steht über der Liste, sobald es einen Ordner gibt (ohne Ordner steht er im Leerzustand). */
+  function drawOrdKopf() {
+    ordKopf.innerHTML = ''; if (!FuehrerOrdner.alle(olist, buecher).length) return;
+    ordKopf.append(h('div', { class: 'row wrap fu-obar' }, h('button', { class: 'btn sm', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', html: Ico.svg('plus', 16) + '<span>Neuer Ordner …</span>', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } })));
+  }
+  /** 2.52.0: Karte „Als Nächstes“ (Reiter Bücher, ganz oben): die beste offene Buchtour nach der Rechnung der Vorschläge (Entfernung vom Ausgangsort, eigene Sterne, Jahreszeit; ohne Ziehung), ohne schon geplante.
+      Zeigt Name, Buch, Strecke, Aufstieg und – mit Ausgangsort – die Entfernung; Hauptaktion „Planen“. Nur Berechnung und Anzeige. */
+  function drawNext() {
+    nextBox.innerHTML = ''; nextBox.hidden = true;
+    if (!buecher.length) return;
+    const tm = tourMap(), plan = new Set(Object.values(tm).filter(t => t.status === 'planned' && /^fuehrer:/.test(t.srcId || '')).map(t => t.srcId)), ausser = [];
+    for (const b of buecher) for (const bt of b.touren) if (plan.has('fuehrer:' + b.id + ':' + bt.id)) ausser.push(b.id + '|' + bt.id);
+    let r = null; try { r = FuehrerVorschlag.naechste({ buecher, texte: bs.texte, bilder: bs.bilder, stand: st, tm, ort: Buecher.vsStart().ort, km: 0, sport: '', monat: new Date().getMonth() + 1, ausser }); } catch (e) { console.error('Als Nächstes', e); }
+    if (!r) return;
+    const t = r.tour, b = buecher.find(x => x.id === t.buchId), bt = b && b.touren.find(x => x.id === t.tid); if (!bt) return;
+    const meta = [t.km != null ? F.km(t.km * 1000) : null, t.up != null ? '↑ ' + F.m(t.up) : null, t.d != null ? F.km(t.d * 1000) + ' entfernt' : null].filter(Boolean).map(x => x.replace(/ /g, '\u00a0')).join(' · ');
+    const pl = h('button', { class: 'btn pri fu-nx-go', id: 'fu-next-plan', 'data-a': 'planen', 'aria-label': 'Planen: „' + t.title + '“ als Planung übernehmen', onclick: async () => { pl.disabled = true; if (!await Buecher.planen(b, bt)) pl.disabled = false; } }, 'Planen');
+    nextBox.append(h('section', { class: 'fu-next', id: 'fu-next', 'aria-labelledby': 'fu-next-k', 'data-b': t.buchId, 'data-bt': t.tid },
+      h('span', { class: 'fu-nx-k', id: 'fu-next-k' }, 'Als Nächstes'),
+      h('button', { class: 'fu-nx-t', id: 'fu-next-open', 'aria-haspopup': 'dialog', onclick: () => Buecher.karte(b, bt) }, h('b', { translate: 'no' }, t.title), h('small', { class: 'muted', translate: 'no' }, t.book || '(ohne Buch)')),
+      h('div', { class: 'fu-nx-f' }, h('span', { class: 'fu-nx-z', id: 'fu-next-meta' }, meta), pl)));
+    nextBox.hidden = false;
+  }
+  const addRow = h('div', { class: 'fu-addrow' }, h('button', { class: 'btn pri', id: 'fu-add', 'aria-haspopup': 'dialog', html: Ico.svg('plus') + '<span>Buch</span>', onclick: () => Buecher.anlegen(null, reload) }));
+  /** 2.52.0: Reiter Entdecken: vier große Zeilen – Vorschläge, Einkehr und Rast, Eigener Wanderführer, Alle Buchtouren auf der Karte; jede öffnet die bisherige Ansicht. */
+  function entdecken() {
+    const z = (icon, title, sub, id, fn, dialog) => { const r = UI.row({ icon, title, sub, id, onclick: fn, trail: h('span', { 'aria-hidden': 'true', html: Ico.svg('next', 20) }) }); if (dialog) r.setAttribute('aria-haspopup', 'dialog'); return r; };
+    return h('div', { id: 'fu-ent' }, h('p', { class: 'muted small fu-ent-t' }, 'Ideen und Übersichten aus deinen Büchern und Touren.'),
+      UI.list([
+        z('wuerfel', 'Vorschläge', 'Drei Buchtouren, die du noch nicht gewandert bist', 'fu-vorschlag', () => Buecher.vorschlagBlatt({ zeige: zeigeBuchtour }), true),      // 2.50.0
+        z('einkehr', 'Einkehr und Rast', 'Alle Einkehr-Hinweise aus deinen Büchern', 'fu-einkehr', () => Buecher.einkehrBlatt({ zeige: zeigeBuchtour }), true),      // 2.49.0
+        z('book', 'Eigener Wanderführer', 'Ein Buch aus deinen am besten bewerteten Touren', 'fu-eigen', () => Buecher.eigenAnlegen(async () => { await reload(); setzeTab('buecher'); }), true),      // 2.48.0
+        z('map', 'Alle Buchtouren auf der Karte', 'Gewanderte und offene Buchtouren aller Bücher', 'fu-allkarte', () => Buecher.alleKarte(buecher, st), true)], { cls: 'fu-ent' }));
+  }
+  /** 2.52.0: Menü ⋯ in der Kopfzeile: alles, was nicht die tägliche Hauptaktion ist – Ordner, Reihenfolge, Übertragen als Datei. */
+  function kopfMenue() {
+    UI.menu('Wanderführer', [
+      ['folder', 'Neuer Ordner …', async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); }, 'Ordner sammeln Bücher (Reiter Ordner)', 'fu-mm-ordner'],
+      ['list', 'Reihenfolge …', () => sortMenue(), U.sort === 'laenge' ? 'Jetzt: Nach Strecke' : 'Jetzt: Buchreihenfolge', 'fu-mm-sort'],
+      ['download', 'Wanderführer exportieren …', () => Buecher.exportBlatt(), 'Bücher als Datei sichern oder übertragen', 'fu-mm-export'],
+      ['file', 'Wanderführer importieren …', () => Buecher.importieren(reload), 'Vorhandenes bleibt unverändert', 'fu-mm-import'],
+      mtKonto ? ['cloud', 'Aus Meine Touren holen …', () => Buecher.ausMt(reload), null, 'fu-mm-mt'] : null]);
+  }
+  /** 2.52.0: Reihenfolge der Buchtouren im Buch (bis 2.51 ein Umschalter unter der Suche). */
+  function sortMenue() {
+    UI.menu('Reihenfolge der Buchtouren', [['check', 'Buchreihenfolge', () => { U.sort = 'buch'; drawList(); }, U.sort === 'buch' ? 'Gewählt' : 'Wie im Buch', 'fu-sort-buch'],
+      ['check', 'Nach Strecke', () => { U.sort = 'laenge'; drawList(); }, U.sort === 'laenge' ? 'Gewählt' : 'Kürzeste zuerst', 'fu-sort-laenge']]);
+  }
   let letzte = 0;
   const hoerer = {
     fortschritt: a => { if (gone) return; prog = a; drawSync(); },
@@ -975,17 +1106,8 @@ Views['/fuehrer'] = async root => {
     if (st.fehlendePaare) { prog = 0; drawSync(); } else prog = null;
     Buecher.sync(hoerer).catch(e => { console.error('Wanderführer-Abgleich', e); if (!gone) { prog = null; drawSync(); toastFehler('Vergleich mit deinen Touren', e, 5000); } });
   }
-  // 2.13.0: Übertragen als Datei (zwischen Geräten). 2.15.0: „Aus Meine Touren holen“ nur bei „Mit Meine Touren zusammenarbeiten“ und bestehender Verbindung
-  const mtKonto = await MT.konto();
-  const xfer = UI.section('Übertragen', [h('p', { class: 'muted small' }, 'Bücher als Datei sichern oder auf ein anderes Gerät holen' + (mtKonto ? ', oder aus Meine Touren holen' : '') + '. Beim Importieren bleibt Vorhandenes unverändert.'),
-    h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'fu-export', onclick: () => Buecher.exportBlatt() }, 'Wanderführer exportieren'),
-      h('button', { class: 'btn', id: 'fu-import', onclick: () => Buecher.importieren(reload) }, 'Wanderführer importieren'),
-      mtKonto ? h('button', { class: 'btn', id: 'fu-mt', onclick: () => Buecher.ausMt(reload) }, 'Aus Meine Touren holen') : null), bsz], { id: 'fu-xfer' });
-  // 2.48.0: Eigener Wanderführer – aus den am besten bewerteten Touren einer Region und Sportart (kein zweiter Hauptknopf: der Knopf „Buch“ oben bleibt die eine Hauptaktion der Seite)
-  const eigen = UI.section('Eigener Wanderführer', [h('p', { class: 'muted small' }, 'Stelle aus deinen am besten bewerteten Touren einer Region und Sportart ein eigenes Buch zusammen, mit Beschreibung und Bildern aus deinen Fotos.'),
-    h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'fu-eigen', 'aria-haspopup': 'dialog', onclick: () => Buecher.eigenAnlegen(reload) }, 'Eigenen Wanderführer anlegen …'))], { id: 'fu-eigensec' });
-  body.append(sum, sync, nm, dp, ctl, list, eigen, xfer);
-  drawAll(); start(); drawDoppelt(); drawBsz();
+  drawTabs(); body.append(reiter, sync, panel);
+  zeigeTab(); start(); drawDoppelt(); drawBsz();
   return () => { gone = true; kartenAb(); Buecher._hoerer.delete(hoerer); };
 };
 

@@ -232,16 +232,6 @@ Object.assign(Buecher, {
       box.addEventListener('pointermove', bewegt); box.addEventListener('pointerup', hoch); box.addEventListener('pointercancel', abbr); box.addEventListener('lostpointercapture', abbr);
     });
   },
-  /** Knopf „Beschreibung“ an einer Buchtour. stand: { text: bool, bilder: Zahl }; treffer: die Suche fand den Text. */
-  beschrKnopf(b, bt, stand, nachher, treffer) {
-    stand = stand || {}; const teile = [];
-    if (stand.bilder) teile.push(stand.bilder + (stand.bilder === 1 ? ' Bild' : ' Bilder'));
-    const k = h('button', { class: 'btn sm fu-bk' + (treffer ? ' treffer' : ''), 'data-a': 'beschr', 'data-has': stand.text || stand.bilder ? '1' : '0', 'aria-haspopup': 'dialog', onclick: () => Buecher.blatt(b, bt, nachher) },
-      h('span', { 'aria-hidden': 'true', html: Ico.svg('book', 18) }), h('span', null, 'Beschreibung' + (treffer ? ' · Treffer' : (stand.text || stand.bilder ? '' : ' hinzufügen')) + (teile.length && !treffer ? ' · ' + teile.join(' · ') : '')));
-    k.setAttribute('aria-label', 'Beschreibung von „' + bt.title + '“' + (stand.text ? ', vorhanden' : ', noch keine') + (stand.bilder ? ', ' + stand.bilder + (stand.bilder === 1 ? ' Bild' : ' Bilder') : ''));
-    return k;
-  },
-
   /** Blatt „Beschreibung“ einer Buchtour (bt) bzw. des Buchs (bt = null): ansehen, bearbeiten (Text mit „Speichern“, Bilder sofort), „Aus Import wiederherstellen …“. nachher: nach dem Schließen, wenn sich etwas geändert hat. */
   async blatt(b, bt, nachher) {
     const id = b.id, tid = bt ? bt.id : null, FT = FuehrerText, titel = bt ? bt.title : b.name;

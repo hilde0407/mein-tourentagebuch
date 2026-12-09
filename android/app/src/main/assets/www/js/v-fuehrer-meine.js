@@ -19,14 +19,6 @@ Object.assign(Buecher, {
       h('p', { class: 'muted small fu-nq' }, g.tour ? ['Notiz aus deiner Tour: ', h('a', { href: '#/tour/' + g.tour.id }, g.tour.name || 'Tour')] : 'Deine Notiz zu dieser Buchtour. Sie steht nicht im Buch.'));
     return w;
   },
-  /** Knopf „Notiz“ (nur mit Notiz): klappt die Notiz unter der Zeile auf und zu. */
-  meineNotizKnopf(b, bt, w, treffer) {
-    const k = h('button', { class: 'btn sm fu-nk' + (treffer ? ' treffer' : ''), 'data-a': 'notiz', 'aria-expanded': w.hidden ? 'false' : 'true', 'aria-controls': w.id,
-      onclick: () => { const auf = w.hidden; w.hidden = !auf; k.setAttribute('aria-expanded', String(auf)); const key = b.id + '\u0001' + bt.id; if (auf) Buecher.ui.nopen.add(key); else Buecher.ui.nopen.delete(key); } },
-      h('span', { 'aria-hidden': 'true', html: Ico.svg('note', 18) }), h('span', null, 'Notiz' + (treffer ? ' · Treffer' : '')));
-    k.setAttribute('aria-label', 'Notiz zu „' + bt.title + '“ ' + (w.hidden ? 'zeigen' : 'ausblenden'));
-    return k;
-  },
   /** Speichern: mit verknüpfter Tour ändert es die Tour (stars, note), sonst die eigenen Felder der Buchtour. Wirft mit verständlichem Grund. */
   async meineSpeichere(b, bt, tour, sterne, notiz) {
     if (tour) {

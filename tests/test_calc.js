@@ -3267,6 +3267,28 @@ global.__st = (async () => {
     A.strictEqual(V.zahl('', 0, 10, 'x'), null); A.strictEqual(V.zahl(null, 0, 10, 'x'), null); A.strictEqual(V.zahl('5', 0, 10, 'x'), 5); for (const v of ['abc', '11', '-1', 'NaN', 'Infinity']) A.throws(() => V.zahl(v, 0, 10, 'Strecke'), /Strecke: ungültiger Wert/);
     ok(V.ortOk({ la: 47, lo: 11 }) && !V.ortOk({ la: 0, lo: 0 }) && !V.ortOk({ la: 91, lo: 0 }) && !V.ortOk({ la: 1, lo: 181 }) && !V.ortOk(null) && !V.ortOk({ la: NaN, lo: 1 }) && V.ortOk({ la: 0, lo: 5 }));
     A.deepStrictEqual(V.STRECKEN, [0, 10, 15, 20]);
+    // 2.52.0: „Als Nächstes“ = die beste offene Buchtour nach dem Gewicht der Vorschläge (keine Ziehung); ändert nie etwas
+    {
+      const N = x => V.naechste(eing(x));
+      let r = N();      // Ausgangsort 47,5 / 11,0: Alpha (Entfernung 0, 5 Sterne) gewinnt vor allen
+      A.strictEqual(r.tour.tid, 'a1', 'Alpha: am nächsten und 5 Sterne'); A.strictEqual(r.passend, 7, 'alle offenen Buchtouren standen zur Wahl'); ok(!('ort' in r.tour) && r.tour.gewicht > 0);
+      A.deepStrictEqual([r.tour.buchId, r.tour.title, r.tour.km, r.tour.up, r.tour.d], ['A', 'Alpha', 8, 250, 0], 'Name, Länge, Aufstieg, Entfernung');
+      // dieselbe Rangfolge wie die Gewichte der Kandidaten
+      { const k = V.kandidaten(eing()).cands, best = k.reduce((a, c) => (V.gewicht(c) > V.gewicht(a) + 1e-12 ? c : a)); A.strictEqual(best.tid, r.tour.tid, 'gleiches Gewicht wie bei den Vorschlägen'); }
+      A.deepStrictEqual(N(), r, 'deterministisch (kein Seed)');
+      A.strictEqual(N({ ausser: ['A|a1'] }).tour.tid, 'e2', 'ohne die ausgenommene Buchtour: die nächste (Rad zwei: Entfernung 0, Gewicht 1,0 vor Beta mit 0,84)');
+      ok(N({ ausser: ['A|a1'] }).passend === 6, 'ausgenommene zählen nicht mit');
+      A.strictEqual(N({ monat: 1 }).tour.tid, 'e2', 'Hinweis „nur im Sommer“ wertet ab (2,4 × 0,3 = 0,72 < 1,0): im Januar gewinnt Rad zwei; im Sommer Alpha'); A.strictEqual(N({ monat: 7 }).tour.tid, 'a1');
+      A.strictEqual(N({ km: 10 }).tour.tid, 'a1'); A.strictEqual(N({ km: 10, ausser: ['A|a1'] }).tour.tid, 'a5', 'Strecke wie bei den Vorschlägen');
+      A.strictEqual(N({ sport: 'bike' }).tour.sport, 'bike', 'Sportart wie bei den Vorschlägen');
+      // ohne Ausgangsort zählen Sterne (und die Jahreszeit); bei Gleichstand die frühere Stelle im Buch
+      A.strictEqual(N({ ort: null }).tour.tid, 'a1', 'ohne Ort: 5 Sterne vorn'); A.strictEqual(N({ ort: null }).tour.d, null);
+      { const b2 = [{ id: 'X', name: 'Buch X', touren: [{ id: 'x1', title: 'Eins' }, { id: 'x2', title: 'Zwei' }] }]; A.strictEqual(V.naechste({ buecher: b2, stand: { buecher: {} }, tm: {}, ort: null, monat: 7 }).tour.tid, 'x1', 'Gleichstand: erste im Buch'); }
+      // Alles gewandert / alles ausgenommen / leer: null
+      A.strictEqual(V.naechste({ buecher: [{ id: 'X', name: 'X', touren: [{ id: 'x1', title: 'Eins' }] }], stand: { buecher: { X: { touren: { x1: ['T1'] } } } }, tm: { T1: { id: 'T1' } }, monat: 7 }), null, 'alles gewandert');
+      A.strictEqual(N({ ausser: V.kandidaten(eing()).cands.map(c => c.id) }), null, 'alles ausgenommen'); A.strictEqual(V.naechste({ buecher: [], monat: 7 }), null); A.strictEqual(V.naechste({ monat: 7 }), null);
+      A.strictEqual(JSON.stringify([buecher, texte, starts, stand]), snap, 'ändert die Eingaben nicht');
+    }
   }
   /* ---------- 2.50.0: Tour-PDF mit der Beschreibung der Buchtour (Wahl der Buchtour, Seitenumbruch) ---------- */
   {
