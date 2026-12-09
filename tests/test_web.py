@@ -8972,6 +8972,7 @@ def fuehrer_seite_2520(pg):
         p.emulate_media(color_scheme="dark"); ruhig(); r = layout(label + " (dunkel)", widths=((360, 100), (390, 130))); p.emulate_media(color_scheme="light"); ruhig(); return r
     def shot(n):      # nur zum Ansehen: TD_SHOTS=<Ordner> (hell und dunkel)
         if os.environ.get("TD_SHOTS"):
+            p.evaluate("() => { const t = document.getElementById('toast'); if (t) t.classList.remove('on', 'mit'); }")
             for sch in ("light", "dark"):
                 p.emulate_media(color_scheme=sch); ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], f"{n}-{'hell' if sch == 'light' else 'dunkel'}.png"))
             p.emulate_media(color_scheme="light"); ruhig()
