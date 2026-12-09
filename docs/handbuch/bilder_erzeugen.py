@@ -33,6 +33,37 @@ def kachel(z, x, y):
         d.line([a, b], fill=(250, 246, 232), width=2)
     buf = io.BytesIO(); im.filter(ImageFilter.GaussianBlur(0.6)).save(buf, "PNG"); return buf.getvalue()
 
+def _hoehe(z, x, y, n_px=256):
+    """Künstliche Höhen (m) einer Kachel: sanfte Berge, stetig über Kachelgrenzen, weil nach Länge und Breite gerechnet."""
+    import numpy as np
+    n = 2.0 ** z
+    gx = (x + (np.arange(n_px) + 0.5) / n_px) / n; gy = (y + (np.arange(n_px) + 0.5) / n_px) / n
+    lon = gx * 360 - 180; lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * gy))))
+    LON, LAT = np.meshgrid(lon, lat)
+    return (1250 + 200 * np.sin(LON * 85) * np.cos(LAT * 110) + 110 * np.sin(LON * 200 + LAT * 160) + 35 * np.sin(LON * 520 - LAT * 410)
+            + 600 * np.exp(-((LON - 11.05) ** 2 + (LAT - 47.012) ** 2) / 0.0006) + 450 * np.exp(-((LON - 10.985) ** 2 + (LAT - 46.99) ** 2) / 0.0004)), LON, LAT
+
+def dem_kachel(z, x, y):
+    """Höhenkachel in der Terrarium-Kodierung (R * 256 + G + B / 256 - 32768)."""
+    import numpy as np
+    h, _, _ = _hoehe(z, x, y); v = h + 32768
+    arr = np.stack([np.floor(v / 256), np.floor(v) % 256, np.floor((v - np.floor(v)) * 256)], axis=-1).astype("uint8")
+    buf = io.BytesIO(); Image.fromarray(arr, "RGB").save(buf, "PNG"); return buf.getvalue()
+
+def sat_kachel(z, x, y):
+    """Künstliches „Satellitenbild“: Wiese, Wald, Fels und Schnee nach der Höhe, mit Schattierung (nur für die 3D-Ansichten)."""
+    import numpy as np
+    h, LON, LAT = _hoehe(z, x, y)
+    gy, gx = np.gradient(h); licht = np.clip(0.5 + (gx - gy) * (0.00025 * 2 ** (z - 12)), 0.25, 1.0)[..., None]
+    wald = (np.sin(LON * 900 + LAT * 700) * np.cos(LON * 650 - LAT * 800)) > 0.1
+    rnd = np.random.RandomState(z * 31 + x * 7 + y)
+    farbe = np.zeros(h.shape + (3,))
+    for lo, hi, c in ((-1e9, 1250, (104, 138, 74)), (1250, 1500, (76, 112, 62)), (1500, 1750, (136, 126, 106)), (1750, 1e9, (232, 234, 238))):
+        m = (h >= lo) & (h < hi); farbe[m] = c
+    m = (h < 1500) & wald; farbe[m] = (44, 78, 48)
+    farbe = farbe * licht * (0.94 + 0.12 * rnd.rand(*h.shape))[..., None]
+    buf = io.BytesIO(); Image.fromarray(np.clip(farbe, 0, 255).astype("uint8"), "RGB").save(buf, "PNG"); return buf.getvalue()
+
 def foto_cover(c0, c1, c2, c3, titel, w=300, h=430):
     im = Image.new("RGB", (w, h)); d = ImageDraw.Draw(im)
     for y in range(h):
@@ -103,7 +134,7 @@ def start(pw, port, dark=False, width=390):
     ctx = b.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, locale="de-DE", timezone_id="Europe/Berlin", color_scheme="dark" if dark else "light",
                         permissions=["geolocation"], geolocation={"latitude": 47.5, "longitude": 10.3})
     ctx.add_init_script(TW.MOCK)
-    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.32.0'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
+    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.51.1'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
       const fest = { mediaStatus: { anzahl: 15, bytes: 38 * 1048576, neu: 4, neuBytes: 9 * 1048576, last: Date.now() - 6 * 86400000 }, mediaFolder: { tree: 'x', name: 'Sicherung (SD-Karte)', ok: true } };
       window.MTApp.call = (id, m, a) => { if (m in fest) { setTimeout(() => window.__mtcb(+id, true, JSON.stringify(fest[m])), 5); return; } return c0.call(window.MTApp, id, m, a); }; })();""")
     pg = ctx.new_page()
@@ -119,6 +150,16 @@ def start(pw, port, dark=False, width=390):
         co = [[lo0 + (lo1 - lo0) * u + 0.0012 * math.sin(u * 11 + k), la0 + (la1 - la0) * u + 0.0009 * math.cos(u * 9 + k), 850 + 120 * math.sin(u * 3 + k) + 140 * u] for u in [i / 40 for i in range(41)]]
         r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"features": [{"geometry": {"coordinates": co}}]}))
     pg.route("**/brouter.de/**", brouter)
+    def dem(r):
+        m = re.search(r"/(\d+)/(\d+)/(\d+)\.png", r.request.url); z, x, y = (int(g) for g in m.groups()) if m else (0, 0, 0)
+        r.fulfill(status=200, body=dem_kachel(z, x, y), content_type="image/png", headers={"access-control-allow-origin": "*"})
+    pg.route("**/elevation-tiles-prod/**", dem)
+    def sat(r):
+        m = re.search(r"/(\d+)/(\d+)/(\d+)", r.request.url.split("?")[0].replace("/tile/", "/")); z, y, x = (int(g) for g in m.groups()) if m else (0, 0, 0)      # Esri: …/tile/{z}/{y}/{x}
+        r.fulfill(status=200, body=sat_kachel(z, x, y), content_type="image/png", headers={"access-control-allow-origin": "*"})
+    pg.route("**/server.arcgisonline.com/**", sat)
+    pg.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"},
+             body=json.dumps({"address": {"state": "Bayern", "country": "Deutschland", "country_code": "de"}} if "/reverse" in r.request.url else [])))
     def bild(r):
         pid = re.search(r"/(?:photo|thumb)/([^/.?]+)", r.request.url).group(1)
         k = sum(map(ord, pid))
@@ -151,6 +192,10 @@ def leise(pg): pg.wait_for_function(LEISE, timeout=30000)
 def sheet_zu(pg): pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_timeout(300)
 def tour_id(pg, anfang): return pg.evaluate("n => DB.all('tours').then(a => a.find(t => t.name.startsWith(n)).id)", anfang)
 def rollen(pg, y): pg.evaluate("y => { document.querySelector('#view').scrollTop = y }", y); pg.wait_for_timeout(350)
+def oeffne_buch(pg, bid):
+    """Buch aufklappen, falls es zu ist (der Zustand bleibt je Gerät gemerkt)."""
+    if pg.locator(f".fu-book[data-id='{bid}'] .fu-body").count() == 0: pg.click(f".fu-book[data-id='{bid}'] .fu-head")
+    pg.wait_for_selector(f".fu-book[data-id='{bid}'] .fu-body"); pg.wait_for_timeout(500)
 def zeige(pg, sel, block="start"):
     pg.evaluate("([s, b]) => document.querySelector(s).scrollIntoView({ block: b })", [sel, block]); pg.wait_for_timeout(350)
 
@@ -190,7 +235,10 @@ def szenen(pg, nur):
     pg.click("#tw-ansehen"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); S("tour-ansehen"); sheet_zu(pg)
     pg.click("#tw-bearbeiten"); pg.click("#tw-hoehe"); pg.wait_for_selector("#ele-dem"); pg.wait_for_timeout(500); S("tour-hoehe"); sheet_zu(pg)
 
+    SZ = set(os.environ.get("TD_SZENEN", "").split(",")) - {""}      # nur zum Entwickeln: TD_SZENEN=fuehrer,flug …
+
     def szene(f):
+        if SZ and f.__name__ not in SZ: return
         try: f()
         except Exception as e: print("FEHLER in", f.__name__, "->", str(e)[:300])
 
@@ -307,6 +355,60 @@ def szenen(pg, nur):
         pg.evaluate("id => Buecher.entferne(id)", nid)
     szene(fuehrer_doppelt)
 
+
+    # ---- 6b. Wanderführer ab 2.47.0: Beschreibung, Bewertung, Einkehr, Vorschläge, Eigener Wanderführer ----
+    def fuehrer_neu():
+        info = pg.evaluate("""async () => { const b = (await Buecher.liste()).find(x => x.name === 'Wanderführer Beispielland'); return { id: b.id, t: b.touren.map(t => ({ id: t.id, title: t.title })) }; }""")
+        bid = info["id"]; T = {t["title"][:6]: t["id"] for t in info["t"]}
+        texte = {
+            "Tour 1": "Tour 1 · Rund um den Beispielsee\nEine ruhige Runde um den See, fast ohne Steigung und auch mit Kindern gut zu gehen.\n\nWEGVERLAUF\nVom Parkplatz am Nordufer folgst du dem Uferweg gegen den Uhrzeigersinn. Am Ostufer führt ein kurzer Steg über das Moor.\n\nDaten\nLänge: 9,0 km\nAufstieg: 150 m\nGehzeit: 2 Std. 45 Min.\n\nEINKEHR\n- Gasthof Seeblick (erfunden), Ruhetag Montag\n\nQUELLEN\n- Beispielbuch, Tour 1 (erfundene Angabe)",
+            "Tour 2": "Tour 2 · Zur Probealm\nAufstieg durch den Wald zur bewirtschafteten Alm, oben weite Sicht auf die Beispielberge.\n\nDaten\nLänge: 17,0 km\nAufstieg: 800 m\nGehzeit: 5 Std.\n\nRAST UND EINKEHR\n- Probealm (erfunden), nur im Sommer geöffnet\n\nQUELLEN\n- Beispielbuch, Tour 2 (erfundene Angabe)",
+            "Tour 5": "Tour 5 · Zum Aussichtsturm\nKurze Tour mit Aussichtsturm am Ende. Im Winter kann der Weg gesperrt sein.\n\nDaten\nLänge: 5,5 km\nAufstieg: 210 m\n\nEINKEHR\n- Turmstüberl (erfunden)\n\nQUELLEN\n- Beispielbuch, Tour 5 (erfundene Angabe)",
+            "Tour 6": "Tour 6 · Bergsee-Runde\nEine Runde zum Bergsee, nur im Sommer sinnvoll.\n\nDaten\nLänge: 8,0 km\nAufstieg: 420 m\n\nQUELLEN\n- Beispielbuch, Tour 6 (erfundene Angabe)",
+        }
+        pg.evaluate("([b, o]) => DB.kvSet('guidetext:' + b, { t: o })", [bid, {T[k]: {"t": tx, "o": tx, "e": 0} for k, tx in texte.items()}])
+        farben = [(90, 140, 190), (200, 140, 90), (110, 170, 120), (150, 130, 190)]
+        for k, anz in (("Tour 1", 3), ("Tour 2", 2)):
+            for i in range(anz):
+                uri = "data:image/jpeg;base64," + base64.b64encode(foto(farben[(i + (1 if k == "Tour 2" else 0)) % 4], 7 + i, 600, 400)).decode()
+                pg.evaluate("([b, t, u]) => Buecher.bildPlus(b, t, u)", [bid, T[k], uri])
+        go(pg, "#/fuehrer", ".fu-book", 800); pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+        oeffne_buch(pg, bid)
+        zeige(pg, f".fu-book[data-id='{bid}']"); S("fuehrer-beschr-liste")
+        btn = lambda k: pg.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{T[k]}']) [data-a=beschr]")
+        btn("Tour 1").click(); pg.wait_for_selector("#fu-bs"); pg.wait_for_timeout(900); S("fuehrer-beschr")
+        pg.evaluate("document.querySelector('.sheet-b').scrollTop = 420"); pg.wait_for_timeout(400); S("fuehrer-beschr2")
+        pg.evaluate("document.querySelector('.sheet-b').scrollTop = 0"); pg.wait_for_timeout(300)
+        pg.click("#fu-bs-edit"); pg.wait_for_selector("#fu-bs-text"); pg.evaluate("document.querySelector('.sheet-b').scrollTop = 0"); pg.wait_for_timeout(500); S("fuehrer-beschr-bearbeiten"); sheet_zu(pg)
+        # Bewertung und Notiz
+        pg.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{T['Tour 5']}']) [data-a=meine]").click(); pg.wait_for_selector("#fu-mn"); pg.wait_for_timeout(400)
+        pg.click("#fu-mn-rate .star[data-n='4']"); pg.fill("#fu-mn-text", "Parkplatz früh voll, am besten vor neun Uhr kommen."); pg.wait_for_timeout(400); S("fuehrer-bewertung")
+        pg.click("#fu-mn-save"); pg.wait_for_selector("#fu-mn", state="detached"); pg.wait_for_timeout(600)
+        pg.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{T['Tour 6']}']) [data-a=meine]").click(); pg.wait_for_selector("#fu-mn"); pg.click("#fu-mn-rate .star[data-n='2']"); pg.click("#fu-mn-save"); pg.wait_for_selector("#fu-mn", state="detached")
+        # Einkehr
+        pg.click("#fu-einkehr"); pg.wait_for_selector("#fu-ek-hinweis"); pg.wait_for_timeout(600); S("fuehrer-einkehr"); sheet_zu(pg)
+        # Vorschläge (Ausgangsort: erfundener Heimatort)
+        pg.evaluate("""async () => { await Set_.set('homeName', 'Beispielstadt'); await Set_.set('homeLat', '47.50000'); await Set_.set('homeLon', '10.30000'); }""")
+        pg.click("#fu-vorschlag"); pg.wait_for_selector("#fu-vs-list .fu-vt, #fu-vs-none", timeout=20000); pg.wait_for_timeout(900); S("fuehrer-vorschlaege"); sheet_zu(pg)
+    szene(fuehrer_neu)
+
+    def fuehrer_eigen():
+        go(pg, "#/fuehrer", "#fu-eigen", 800); pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+        zeige(pg, "#fu-eigensec"); S("fuehrer-eigen")
+        pg.click("#fu-eigen"); pg.wait_for_selector("#fue-rg"); pg.wait_for_function("() => document.querySelectorAll('#fue-list label').length > 0 || document.querySelector('#fue-none')", timeout=30000)
+        pg.select_option("#fue-rg", "Bayern"); pg.click("#fue-sp [data-sport=hike]"); pg.wait_for_function("() => document.querySelectorAll('#fue-list label').length > 0", timeout=20000); pg.wait_for_timeout(600)
+        S("fuehrer-eigen-anlegen")
+        pg.evaluate("document.querySelector('#fue-list').scrollIntoView({ block: 'start' })"); pg.wait_for_timeout(400); S("fuehrer-eigen-anlegen2")
+        pg.click("#fue-go"); pg.wait_for_selector("#fue-rg", state="detached", timeout=60000); pg.wait_for_timeout(1500)
+        b = pg.evaluate("Buecher.liste().then(l => l.filter(x => x.auswahl).map(x => x.id + '|' + x.name))"); print("Eigenes Buch:", b)
+        if b:
+            bid = b[0].split("|")[0]
+            go(pg, "#/fuehrer", ".fu-book", 800); pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+            oeffne_buch(pg, bid); zeige(pg, f".fu-book[data-id='{bid}']"); S("fuehrer-eigen-buch")
+            pg.locator(f".fu-book[data-id='{bid}'] [data-a=beschr]").first.click(); pg.wait_for_selector("#fu-bs"); pg.wait_for_timeout(900); S("fuehrer-eigen-beschr"); sheet_zu(pg)
+            pg.evaluate("id => Buecher.entferne(id)", bid)
+    szene(fuehrer_eigen)
+
     # ---- 7. Karte und Offline-Karten ----
     def karte():
         go(pg, "#/map", ".leaflet-container", 2500); S("karte")
@@ -320,6 +422,7 @@ def szenen(pg, nur):
         pg.click("#off-art button:has-text('Um eine Tour')"); pg.wait_for_selector("#off-tourbox:not([hidden])")
         pg.select_option("#off-tour", tour_id(pg, "Hüttenrunde")); pg.wait_for_timeout(2500); S("offline-tour")
     szene(karte)
+
 
     # ---- 8. Fotos ----
     def fotos():
@@ -411,7 +514,9 @@ def szenen(pg, nur):
           const id = 'dupkomoot0001'; const c = Object.assign({}, t, { id, name: 'Gipfelrunde Musterkopf (Komoot)', src: 'komoot', srcId: 'komoot:123456', created: Date.now(), start: t.start + 90000, abdruck: [], stars: 0 });
           delete c.stars; await DB.put('tours', c); await DB.put('tracks', Object.assign({}, trk, { id })); Tours.invalidate(); }""")
         pg.evaluate("DB.kvSet('backupSnooze', Date.now() + 7 * 86400000)")      # 2.43.0: nur ein Hinweis gleichzeitig – die Sicherung steht im Rang davor
-        go(pg, "#/start", "#hero", 1500); zeige(pg, "#dupnote", "center"); S("start-doppelt")
+        go(pg, "#/start", "#hero", 1500)
+        print("Hinweise auf der Startseite:", pg.evaluate("[...document.querySelectorAll('#hero ~ * .banner, .banner')].map(b => b.id)"))
+        pg.wait_for_selector("#dupnote", timeout=15000); zeige(pg, "#dupnote", "center"); S("start-doppelt")
         go(pg, "#/aufraeumen", "#au-liste", 1200); zeige(pg, "#au-dup", "center"); S("import-aufraeumen")      # 2.44.0: eigene Seite Mehr → Aufräumen
         go(pg, "#/doppelt", ".dup", 1500); S("doppelt")
         pg.evaluate("async () => { await Tours.remove('dupkomoot0001', { stein: false }); Tours.invalidate(); }")
@@ -463,6 +568,40 @@ def szenen(pg, nur):
         go(pg, "#/mehr", "#m-settings", 800); S("mehr-mt")
         pg.evaluate("""async () => { Set_.v.mtAktiv = false; await Set_.set('mtWahl', 'nein'); await DB.del('kv', 'mt'); }""")
     szene(mt)
+
+    # ---- 7b. Gleitschirm: Karte „Flug“ auf der Tourseite und die Seite Flug (ab 2.51.0), 3D-Strecke (Name seit 2.51.0) ----
+    def flug():
+        tid = pg.evaluate("""async () => {
+          const START = Date.UTC(2026, 6, 4, 9, 0, 0), r = Math.PI / 180;
+          let lat = 47.0, lon = 11.0, alt = 1800, hdg = 90, t = 0; const out = [];
+          const stand = k => { for (let i = 0; i < k; i++) { t++; out.push({ lat, lon, ele: alt, t: START + t * 1000 }); } };
+          const schritt = (v, sink, turn) => { hdg = (hdg + turn + 360) % 360; lat += v * Math.cos(hdg * r) / 111320; lon += (v * Math.sin(hdg * r) + 3) / (111320 * Math.cos(lat * r)); alt += sink; t++; out.push({ lat, lon, ele: alt, t: START + t * 1000 }); };
+          stand(30); for (let i = 0; i < 60; i++) schritt(10, -1, 0); for (let i = 0; i < 120; i++) schritt(9, 2, 9); for (let i = 0; i < 90; i++) schritt(10, -1, 0);
+          for (let i = 0; i < 100; i++) schritt(9, 1.5, 9); for (let i = 0; i < 80; i++) schritt(10, -1.1, 0); stand(40);
+          const a = await Tours.add({ name: 'Gleitschirmflug am Mittag · 04.07.2026', sport: 'paraglide', pts: out, src: 'file', force: true }); Tours.invalidate(); return a.tour.id; }""")
+        pg.evaluate("async () => { await Set_.set('tileMerken', true); await Set_.set('gsTempo', 60); await Set_.set('gsKamera', 'orbit'); await Set_.set('gsStil', 'sat'); }")
+        go(pg, "#/tour/" + tid, "#gsein", 1500); pg.evaluate("() => { const v = document.querySelector('#view'); v.scrollTop += document.querySelector('#gsein').getBoundingClientRect().top - 330; }"); pg.wait_for_timeout(400); S("tour-flug")
+        pg.click("#gsego"); pg.wait_for_selector("#gsstage"); pg.wait_for_function("() => !Nav._busy", timeout=30000)
+        pg.wait_for_function("() => ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=180000)
+        print("Flug-Ansicht:", pg.get_attribute("#gsstage", "data-ansicht"))
+        pg.wait_for_timeout(3500); pg.evaluate("document.querySelector('#view').scrollTop = 0"); pg.wait_for_timeout(800); S("flug")
+        pg.evaluate("(() => { const s = document.querySelector('#gsseek'); s.value = Math.round(+s.max * 0.5); s.dispatchEvent(new Event('input', { bubbles: true })); })()"); pg.wait_for_timeout(2500)
+        zeige(pg, "#gssec-3d"); rollen(pg, pg.evaluate("document.querySelector('#view').scrollTop") - 70); pg.wait_for_timeout(1500); S("flug-3d")
+        zeige(pg, "#gssec-prof"); pg.wait_for_timeout(400); S("flug-profil")
+        zeige(pg, "#gssec-daten"); S("flug-daten")
+        zeige(pg, "#gssec-therm"); S("flug-thermik")
+        if pg.get_attribute("#gsstage", "data-ansicht") == "gelaende":
+            zeige(pg, "#gssec-3d"); rollen(pg, pg.evaluate("document.querySelector('#view').scrollTop") - 70)
+            pg.select_option("#gscam", "pilot"); pg.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'pilot'", timeout=10000); pg.wait_for_timeout(3500); S("flug-pilot")
+            pg.select_option("#gscam", "orbit")
+        pg.click("#gswert summary"); zeige(pg, "#gswert"); pg.wait_for_timeout(400); S("flug-wertung")
+        # 3D-Strecke (allgemeine Ansicht) einer gewöhnlichen Tour
+        t2 = tour_id(pg, "Hüttenrunde")
+        go(pg, "#/tour/" + t2, ".tourp .kpis.big", 1500)
+        pg.click("#tw-ansehen"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); S("tour-ansehen"); sheet_zu(pg)
+        go(pg, "#/", "a.tour", 800)
+    szene(flug)
+
 def ueberblick():
     """Titelbild des Handbuchs: vier fertige Aufnahmen nebeneinander."""
     from PIL import Image

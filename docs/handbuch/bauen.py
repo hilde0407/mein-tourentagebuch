@@ -66,7 +66,7 @@ def seiten_html(md_text, seitenzahlen=None):
             return m.group(0).replace("</li>", f'<span class="pg">{seitenzahlen.get(m.group(1), "")}</span></li>')
         body = re.sub(r'<li><a href="#([\w]+)">[^<]*</a></li>', pg, body)
     body = re.sub(r'<p><a id="(\w+)"></a></p>\s*<(h[23])>', r'<\2 id="\1">', body)       # Anker auf die Überschrift legen
-    body = body.replace("<h2>Inhaltsverzeichnis</h2>\n<ol>", '<h2>Inhaltsverzeichnis</h2>\n<ol class="toc">')
+    body = re.sub(r"(<h2[^>]*>Inhaltsverzeichnis</h2>\s*)<ol>", r'\1<ol class="toc">', body)
     titel = html.escape("Mein Tourentagebuch – Handbuch")
     return (f'<!doctype html><html lang="de"><head><meta charset="utf-8"><title>{titel}</title>'
             f'<base href="file://{DOCS}/"><style>{CSS}</style></head><body>{body}</body></html>')
