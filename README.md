@@ -117,7 +117,7 @@ Fünf Reiter: **Start** (letzte Tour, Aufzeichnen · Planen · Importieren, das 
   `check_meine_touren.py` (nicht in der CI) startet einen echten „Meine Touren“-Server aus dem Nachbarordner mit Testdaten und prüft den Abgleich dagegen; mit `--fixtures` schreibt es die bereinigten Antworten nach `tests/data/meine-touren-beispiel.json`, die `test_web.py` abspielt.
 
 ## Bauen
-Per GitHub Actions (`.github/workflows/android.yml`) oder lokal mit Android SDK: `gradle -p android assembleDebug`.
+Per GitHub Actions (`.github/workflows/android.yml`) oder lokal mit Android SDK: `gradle -p android assembleRelease` (APK unter `android/app/build/outputs/apk/release/`).
 Tests: `node tests/test_parse.js`, `node tests/test_calc.js`, `node tests/test_begriffe.js`, `python3 tests/test_web.py`, `python3 tests/test_cast_2360.py`, `python3 tests/audit_kontrast.py --fail`; die reinen Java-Regeln des Streamens: `javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/CastRegelnCheck.java && java -cp /tmp/jc de.tourentagebuch.app.CastRegelnCheck`.
 
 ## Verkauf

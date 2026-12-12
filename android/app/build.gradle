@@ -18,6 +18,7 @@ android {
         debug {
             // Veröffentlichungen werden mit einem geheimen Schlüssel signiert, den der Bau über Umgebungsvariablen
             // bekommt (GitHub-Secrets, siehe docs/signieren.md). Ohne diese Variablen gilt der normale Android-Testschlüssel.
+            // Seit 2.52.1 nutzt auch der Build-Typ „release“ (nicht debuggbar, assembleRelease) diese Konfiguration: dieselbe Signatur wie zuvor.
             if (System.getenv('MT_KEYSTORE')) {
                 storeFile file(System.getenv('MT_KEYSTORE'))
                 storePassword System.getenv('MT_STORE_PASS')
@@ -47,6 +48,7 @@ android {
 
     lint {
         abortOnError false
+        checkReleaseBuilds false      // 2.52.1: wie bisher beim Debug-Bau keine Lint-Prüfung im Bau (Lint-Vital liefe sonst bei assembleRelease mit)
     }
 }
 

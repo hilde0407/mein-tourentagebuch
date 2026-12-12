@@ -100,10 +100,28 @@ jobs:
           echo "$KS" | base64 -d > "$RUNNER_TEMP/mt.jks"
           echo "::add-mask::$SP"; echo "::add-mask::$KP"
           { echo "MT_KEYSTORE=$RUNNER_TEMP/mt.jks"; echo "MT_STORE_PASS=$SP"; echo "MT_KEY_PASS=$KP"; echo "MT_KEY_ALIAS=$KA"; } >> "$GITHUB_ENV"
+      # 2.52.1: Release-Variante (nicht debuggbar). Die Signierung bleibt dieselbe: build.gradle gibt dem Build-Typ „release“ dieselbe signingConfig wie bisher
+      # dem Build-Typ „debug“ (Schlüssel aus MT_KEYSTORE/MT_STORE_PASS/MT_KEY_PASS/MT_KEY_ALIAS, sonst der Android-Testschlüssel).
       - name: APK bauen
         run: |
-          gradle -p android assembleDebug
-          cp android/app/build/outputs/apk/debug/*.apk Tourentagebuch.apk
+          gradle -p android assembleRelease
+          ls android/app/build/outputs/apk/release/*.apk
+          cp android/app/build/outputs/apk/release/*.apk Tourentagebuch.apk
+      # Prüft die gebaute APK: nicht debuggbar, und bei Veröffentlichungen dasselbe Zertifikat wie der Signierschlüssel (sonst ließe sich die App nicht als Update installieren).
+      - name: APK prüfen (nicht debuggbar, Signatur)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          if "$BT/aapt2" dump badging Tourentagebuch.apk | grep -q "application-debuggable"; then
+            echo "::error::Die APK ist debuggbar (android:debuggable=true)."; exit 1
+          fi
+          "$BT/apksigner" verify --verbose --print-certs Tourentagebuch.apk | tee "$RUNNER_TEMP/certs.txt"
+          if [ -n "${MT_KEYSTORE:-}" ]; then
+            SOLL=$(keytool -list -v -keystore "$MT_KEYSTORE" -storepass "$MT_STORE_PASS" -alias "$MT_KEY_ALIAS" | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | tr -d ':' | tr 'A-F' 'a-f' | head -1)
+            IST=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | head -1)
+            echo "Zertifikat Schlüssel: $SOLL"; echo "Zertifikat APK:       $IST"
+            [ -n "$SOLL" ] && [ "$SOLL" = "$IST" ] || { echo "::error::Das Zertifikat der APK passt nicht zum Signierschlüssel."; exit 1; }
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Tourentagebuch-apk
