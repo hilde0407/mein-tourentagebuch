@@ -38,6 +38,10 @@ public final class UploadServer {
     private static Context ctx;
     private static final List<JSONObject> done = Collections.synchronizedList(new ArrayList<JSONObject>());
     private static volatile int failed = 0;
+    private static volatile UploadRoute.Sperre sperre = new UploadRoute.Sperre();
+    /** 2.52.1: Kopfzeilen (Anfragezeile + Header) müssen innerhalb dieser Zeit komplett da sein (Slowloris), Hochladen darf insgesamt so lange dauern. */
+    private static final long KOPF_MS = 10_000L, HOCHLADEN_MS = 15 * 60_000L;
+    private static final int MAX_HEADER = 64;
 
     private UploadServer() { }
 
@@ -46,11 +50,8 @@ public final class UploadServer {
         // sonst wird eine gerade angezeigte Adresse ungültig, wenn der Dialog aus Versehen zweimal geöffnet wird.
         if (server != null && !server.isClosed()) return info();
         ctx = c.getApplicationContext();
-        byte[] r = new byte[5];
-        new SecureRandom().nextBytes(r);
-        StringBuilder sb = new StringBuilder();
-        for (byte b : r) sb.append("abcdefghjkmnpqrstuvwxyz23456789".charAt((b & 0xff) % 31));
-        token = sb.toString();
+        token = UploadRoute.neuesKennwort(new SecureRandom());      // 2.52.1: 10 statt 5 Zeichen
+        sperre = new UploadRoute.Sperre();
         try { server = new ServerSocket(8765); } catch (IOException e) { server = new ServerSocket(0); }
         pool = Executors.newFixedThreadPool(3);
         done.clear();
@@ -61,6 +62,9 @@ public final class UploadServer {
                 while (!s.isClosed()) {
                     try {
                         final Socket k = s.accept();
+                        // 2.52.1: nur Geräte im Heimnetz und nicht gesperrte Adressen – sonst wird ohne Antwort geschlossen
+                        String ip = k.getInetAddress() == null ? "" : k.getInetAddress().getHostAddress();
+                        if (!UploadRoute.istPrivat(ip) || sperre.gesperrt(ip, System.currentTimeMillis())) { try { k.close(); } catch (Exception e) { /* egal */ } continue; }
                         pool.execute(new Runnable() { @Override public void run() { handle(k); } });
                     } catch (Exception e) { if (!s.isClosed()) AppLog.log("Empfang: " + e); }
                 }
@@ -116,10 +120,11 @@ public final class UploadServer {
         } catch (Exception e) { return null; }
     }
 
-    private static String readLine(InputStream in) throws IOException {
+    private static String readLine(InputStream in, long frist) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         int c;
         while ((c = in.read()) >= 0) {
+            if (System.currentTimeMillis() > frist) throw new IOException("Kopfzeilen zu langsam");
             if (c == '\n') break;
             if (c != '\r') b.write(c);
             if (b.size() > 8192) throw new IOException("Zeile zu lang");
@@ -149,10 +154,13 @@ public final class UploadServer {
     private static final class Limited extends InputStream {
         private final InputStream in;
         private long left;
-        Limited(InputStream in, long n) { this.in = in; this.left = n; }
-        @Override public int read() throws IOException { if (left <= 0) return -1; int c = in.read(); if (c >= 0) left--; return c; }
+        private final long frist;
+        Limited(InputStream in, long n, long frist) { this.in = in; this.left = n; this.frist = frist; }
+        private void pruefe() throws IOException { if (System.currentTimeMillis() > frist) throw new IOException("Hochladen zu langsam"); }
+        @Override public int read() throws IOException { if (left <= 0) return -1; pruefe(); int c = in.read(); if (c >= 0) left--; return c; }
         @Override public int read(byte[] b, int off, int len) throws IOException {
             if (left <= 0) return -1;
+            pruefe();
             int n = in.read(b, off, (int) Math.min(len, left));
             if (n > 0) left -= n;
             return n;
@@ -161,17 +169,23 @@ public final class UploadServer {
     }
 
     private static void handle(Socket k) {
+        final UploadRoute.Sperre sp = sperre;
+        final String ip = k.getInetAddress() == null ? "" : k.getInetAddress().getHostAddress();
         try {
-            k.setSoTimeout(60000);
+            // 2.52.1: kurzer Lese-Timeout und feste Gesamtfrist für die Kopfzeilen – wer nur tröpfelt, belegt keinen der drei Arbeiter dauerhaft
+            k.setSoTimeout((int) KOPF_MS);
+            final long frist = System.currentTimeMillis() + KOPF_MS;
             InputStream in = new BufferedInputStream(k.getInputStream());
             OutputStream out = k.getOutputStream();
-            String line = readLine(in);
+            String line = readLine(in, frist);
             if (line == null) return;
             String[] rq = line.split(" ");
-            if (rq.length < 2) return;
+            if (rq.length < 2) { sp.fehler(ip, System.currentTimeMillis()); return; }
             long len = 0;
             String h;
-            while ((h = readLine(in)) != null && h.length() > 0) {
+            int nh = 0;
+            while ((h = readLine(in, frist)) != null && h.length() > 0) {
+                if (++nh > MAX_HEADER) throw new IOException("zu viele Kopfzeilen");
                 int i = h.indexOf(':');
                 if (i > 0 && h.substring(0, i).trim().equalsIgnoreCase("content-length")) { try { len = Long.parseLong(h.substring(i + 1).trim()); } catch (Exception e) { len = 0; } }
             }
@@ -179,6 +193,9 @@ public final class UploadServer {
             int qi = path.indexOf('?');
             if (qi >= 0) { q = path.substring(qi + 1); path = path.substring(0, qi); }
             int d = UploadRoute.decide(rq[0], path, token);
+            if (d == UploadRoute.NOT_FOUND && !path.startsWith("/" + token + "/")) sp.fehler(ip, System.currentTimeMillis());      // falscher Pfad / falsches Kennwort
+            else if (d != UploadRoute.NOT_FOUND) sp.ok(ip);
+            k.setSoTimeout(60000);
             if (d == UploadRoute.REDIRECT) {
                 byte[] body = "Weitergeleitet".getBytes(StandardCharsets.UTF_8);
                 String head = "HTTP/1.1 301 Moved Permanently\r\nLocation: /" + token + "/\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + body.length
@@ -190,7 +207,7 @@ public final class UploadServer {
             if (d == UploadRoute.PAGE) { reply(out, 200, "text/html; charset=utf-8", PAGE.getBytes(StandardCharsets.UTF_8)); return; }
             if (d == UploadRoute.UPLOAD) {
                 if (len <= 0 || len > MAX_BYTES) { reply(out, 413, "application/json", "{\"ok\":false,\"error\":\"Datei zu gro\\u00df oder leer\"}".getBytes(StandardCharsets.UTF_8)); return; }
-                Limited body = new Limited(in, len);
+                Limited body = new Limited(in, len, System.currentTimeMillis() + HOCHLADEN_MS);
                 String name = param(q, "n");
                 long mtime = 0;
                 try { mtime = Long.parseLong(param(q, "m")); } catch (Exception e) { mtime = 0; }

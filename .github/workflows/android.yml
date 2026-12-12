@@ -43,7 +43,7 @@ jobs:
           java -cp /tmp/jc RecoveryPlanCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/Guide.java tests/android/GuideCheck.java
           java -cp /tmp/jc GuideCheck
-          javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/UploadRoute.java tests/android/UploadServerCheck.java
+          javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/UploadRoute.java android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/UploadServerCheck.java
           java -cp /tmp/jc UploadServerCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/VideoPlan.java tests/android/VideoPlanCheck.java
           java -cp /tmp/jc VideoPlanCheck
