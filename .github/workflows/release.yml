@@ -27,7 +27,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
         run: |
-          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V ist bereits veröffentlicht"; exit 1; fi
+          if gh release view "v$V" >/dev/null 2>&1; then
+            # Ein früherer Lauf hat die Veröffentlichung angelegt, aber der Bau ist danach gescheitert (keine APK dran): weiterverwenden, nicht abbrechen.
+            if [ "$(gh release view "v$V" --json assets --jq '.assets | length')" = "0" ]; then echo "v$V existiert ohne APK (früherer Lauf abgebrochen): wird weiterverwendet"; exit 0; fi
+            echo "v$V ist bereits veröffentlicht"; exit 1
+          fi
           N="docs/versionen/$V.md"
           [ -f "$N" ] || { mkdir -p docs/versionen; echo "Siehe die Änderungen in diesem Stand." > "$N"; }
           gh release create "v$V" --target "$GITHUB_SHA" --title "Mein Tourentagebuch $V" --notes-file "$N"
