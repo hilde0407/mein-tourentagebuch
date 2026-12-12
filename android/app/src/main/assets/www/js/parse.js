@@ -199,9 +199,9 @@ const Parse = {
       /<(?:trkpt|rtept)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:trkpt|rtept)>)/g, aber in linearer Zeit (kein Schlussetikett mehr ab einem Anfang → es gibt keines mehr für spätere). */
   gpxPunkte(sg) {
     const out = [], open = /<(?:trkpt|rtept)\b/g, close = /<\/(?:trkpt|rtept)>/g;
-    let m, kein = false, keinGt = false;
+    let m, kein = false, keinGt = false, gt = -1;
     while (!keinGt && (m = open.exec(sg))) {
-      const gt = sg.indexOf('>', open.lastIndex);
+      if (gt < open.lastIndex) gt = sg.indexOf('>', open.lastIndex);      // erstes „>“ ab hier; bleibt für spätere Anfänge davor gültig (sonst quadratisch)
       if (gt < 0) { keinGt = true; break; }
       if (sg[gt - 1] === '/') {      // „/>“ gleich vor dem ersten „>“ (auch „<trkpt/>“)
         out.push([sg.slice(m.index, gt + 1), sg.slice(open.lastIndex, gt - 1), undefined]); open.lastIndex = gt + 1; continue;
