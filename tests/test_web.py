@@ -9303,6 +9303,31 @@ def gleitschirm_2510(pg):
     return bad
 
 
+def xss_2521(pg):
+    """2.52.1: Tourname mit HTML (`<img src=x onerror=window.__xss=1>`) per GPX-Import: Reiseflug über mehrere Touren zeigt den Namen in der Kopfzeile nur als Text,
+    es entsteht kein Element und kein Skript läuft. Auch Kartenpopup/-marker (Sammelliste, Tour-Popup) maskieren den Namen."""
+    boes = "<img src=x onerror=window.__xss=1>"
+    t1 = 1760000000000
+    ids = pg.evaluate("""async ([a, b]) => { const enc = s => new TextEncoder().encode(s); window.__xss = undefined;
+      const r1 = await Import.fromData('x1.gpx', enc(a), 'file'), r2 = await Import.fromData('x2.gpx', enc(b), 'file');
+      const l = await Tours.list(); return l.filter(t => t.name.includes('onerror')).map(t => t.id); }""",
+        [gpx(t1, lat=46.1, name="&lt;img src=x onerror=window.__xss=1&gt;"), gpx(t1 + 86400000 * 3, lat=46.2, name="&lt;img src=x onerror=window.__xss=1&gt;")])
+    assert len(ids) == 2, ids
+    assert pg.evaluate("async id => (await Tours.list()).find(t => t.id === id).name", ids[0]) == boes
+    pg.evaluate("Flug.title = 'XSS'; location.hash = '#/flug/set:' + %s" % json.dumps(",".join(ids)))
+    pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=60000)
+    pg.wait_for_timeout(600)
+    assert boes in pg.inner_text(".fhud"), pg.inner_text(".fhud")
+    assert pg.locator(".fhud img").count() == 0 and pg.evaluate("window.__xss") is None, "Name wurde als HTML ausgeführt"
+    pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight')")
+    # Karte: Popup der Tour und Marker
+    pg.evaluate("location.hash = '#/map'"); pg.wait_for_function("document.querySelector('.map') && document.querySelector('.map').__karte", timeout=8000); pg.wait_for_timeout(500)
+    pg.evaluate("Nav.render()"); pg.wait_for_timeout(500)
+    assert pg.evaluate("window.__xss") is None and pg.locator(".leaflet-container img[src='x']").count() == 0
+    pg.evaluate("location.hash = '#/'")
+    pg.evaluate("async ids => { for (const id of ids) await Tours.remove(id, { stein: false }); Tours.invalidate(); window.__xss = undefined; }", ids)
+
+
 def main():
     srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -9939,6 +9964,7 @@ def main():
         flug_2160(pg)
         flugvideo_2170(pg)
         notizhoehe_2160(pg)
+        xss_2521(pg)
 
         # Zeitzonentolerante Fotozuordnung: tzOff > 0 heißt, die Kamerazeit geht der echten (GPS-)Zeit um tzOff vor (Prüfzeit = ts − tzOff)
         tz = pg.evaluate("""async (t0) => {

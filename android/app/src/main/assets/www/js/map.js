@@ -128,7 +128,7 @@ const MapKit = {
     return g;
   },
   dot(lat, lon, color, label) {
-    return L.marker([lat, lon], { icon: L.divIcon({ className: 'mk', html: `<span style="background:${color}">${label || ''}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
+    return L.marker([lat, lon], { icon: L.divIcon({ className: 'mk', html: `<span style="background:${esc(color)}">${esc(label || '')}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
   },
   /** Pin mit Kommentar. */
   pin(p) {

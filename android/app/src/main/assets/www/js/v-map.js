@@ -38,7 +38,7 @@ Views['/map'] = async root => {
   }
   const sichtbar = () => KP.jahrFilter(all, year).filter(t => start[t.id] && StatGruppen.passt(sport, t.sport, grS));
   const color = t => MapKit.routeColor(t.sport, '#2e7d32');
-  const popupHtml = t => `<b>${esc(t.name)}</b><br>${F.dshort(t.start)} · ${F.km(t.dist)}<br><a href="#/tour/${t.id}">Öffnen</a>`;
+  const popupHtml = t => `<b>${esc(t.name)}</b><br>${F.dshort(t.start)} · ${F.km(t.dist)}<br><a href="#/tour/${esc(t.id)}">Öffnen</a>`;
   const popup = t => L.popup().setLatLng([start[t.id].lat, start[t.id].lon]).setContent(popupHtml(t)).openOn(map);
   const allBounds = ts => L.latLngBounds(ts.map(t => [start[t.id].lat, start[t.id].lon]));
 
@@ -95,7 +95,7 @@ Views['/map'] = async root => {
           // Weiter hineinzoomen geht nicht (alle am selben Ort oder höchste Stufe): Liste der Touren statt Zoom
           if (map.getBoundsZoom(b, false, L.point(60, 60)) <= z || z >= map.getMaxZoom() || KP.gruppieren(gr.punkte, map.getMaxZoom(), KP.ZELLE).length === 1) {
             const list = gr.punkte.map(p => p.t).sort((a, b2) => b2.start - a.start);
-            L.popup({ maxHeight: 260 }).setLatLng([gr.lat, gr.lon]).setContent(`<b>${KP.anzahlText(gr.n)}</b>` + list.map(t => `<br><a href="#/tour/${t.id}">${esc(t.name)}</a> · ${F.dshort(t.start)} · ${F.km(t.dist)}`).join('')).openOn(map);
+            L.popup({ maxHeight: 260 }).setLatLng([gr.lat, gr.lon]).setContent(`<b>${KP.anzahlText(gr.n)}</b>` + list.map(t => `<br><a href="#/tour/${esc(t.id)}">${esc(t.name)}</a> · ${F.dshort(t.start)} · ${F.km(t.dist)}`).join('')).openOn(map);
           } else map.fitBounds(b, { padding: [60, 60] });
         });
         m.addTo(punkte);

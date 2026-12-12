@@ -235,7 +235,7 @@ Views['/flug'] = async (root, [id]) => {
   const showPh = p => { ph.style.top = (hud.offsetTop + hud.offsetHeight + 8) + 'px'; phi.src = Photos.thumb(p.id); phc.textContent = F.time(p.ts) + ' Uhr'; ph.classList.add('on'); phUntil = performance.now() + 4500; };
   const hrZ = typeof MapKit.hrMax === 'function' ? MapKit.hrMax() : 190;
   const hudText = p => {
-    const sg = segs[p.seg] || segs[0], nm = SET ? (p.trans ? 'Weiterflug …' : sg.t.name) + ' · ' : '';
+    const sg = segs[p.seg] || segs[0], nm = SET ? (p.trans ? 'Weiterflug …' : esc(sg.t.name)) + ' · ' : '';
     return `${nm}<b>${F.km(p.d)}</b> / ${F.km(total)} · <b>${Math.round(p.alt)} m</b> · ↑ ${Math.round(p.up)} m` + (p.hr ? ` · <span style="color:${MapKit.hrColor[Tours.hrZone(p.hr, hrZ)]}">♥ ${p.hr}</span>` : '');
   };
   // Video-Aufnahme: Karte + Kopfzeile + Fotos auf eine Zeichenfläche, per MediaRecorder; gespeichert wird in Stücken über die App
