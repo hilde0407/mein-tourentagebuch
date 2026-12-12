@@ -15,6 +15,17 @@ for _c in (_Page, _Loc):
     for _m in [m for m in ("inner_text", "text_content", "all_inner_texts", "all_text_contents", "get_attribute", "input_value") if hasattr(_c, m)]:
         setattr(_c, _m, _nb(getattr(_c, _m)))
 
+# 2.52.1: Unter der Content-Security-Policy der App (ohne 'unsafe-eval') kann Playwright eine als Ausdruck übergebene Bedingung beim wiederholten Prüfen nicht im Seitenkontext auswerten
+# (eval ist blockiert; die erste Prüfung läuft über das Protokoll, die folgenden nicht). Ausdrücke werden darum als Pfeilfunktion übergeben – gleiche Bedeutung, kein eval nötig.
+from playwright.sync_api import Frame as _Frame
+_FUNKTION = re.compile(r"^\s*((async\s+)?(\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>|(async\s+)?function\b)")
+def _wf(f):
+    def w(self, expression, *a, **k):
+        if isinstance(expression, str) and not _FUNKTION.match(expression): expression = "() => (" + expression + "\n)"
+        return f(self, expression, *a, **k)
+    return w
+for _c in (_Page, _Frame): _c.wait_for_function = _wf(_c.wait_for_function)
+
 WWW = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main", "assets", "www")
 
 def csp_aus_serve():
