@@ -174,6 +174,8 @@ public class MainActivity extends Activity {
         } else if (Intent.ACTION_VIEW.equals(act) && in.getData() != null) {
             uris.add(in.getData());
         }
+        // 2.52.1: nur content:-Adressen annehmen – nie file: (damit lässt sich keine Datei aus dem eigenen Datenordner „teilen“ und importieren)
+        for (java.util.Iterator<Uri> ui = uris.iterator(); ui.hasNext(); ) { Uri x = ui.next(); if (!uriErlaubt(x)) { AppLog.log("Teilen: Adresse abgelehnt (" + (x == null ? "null" : x.getScheme()) + ")"); ui.remove(); } }
         if (uris.isEmpty()) return;
         in.setAction(null);
         pool.execute(() -> {
@@ -208,11 +210,19 @@ public class MainActivity extends Activity {
         return name.replaceAll("[^A-Za-z0-9._ -]", "_");
     }
 
+    /** 2.52.1: erlaubt sind nur content:-Adressen; file: (und damit jeder Pfad im eigenen Datenordner) und alles Übrige wird abgelehnt. */
+    static boolean uriErlaubt(Uri u) {
+        if (u == null) return false;
+        String s = u.getScheme();
+        return s != null && s.toLowerCase(java.util.Locale.ROOT).equals("content");
+    }
+
     private JSONArray copyToCache(ArrayList<Uri> uris) throws Exception {
         File dir = new File(getCacheDir(), "imp");
         dir.mkdirs();
         JSONArray out = new JSONArray();
         for (Uri u : uris) {
+            if (!uriErlaubt(u)) { AppLog.log("Kopieren: Adresse abgelehnt"); continue; }
             String name = nameOf(u);
             File f = new File(dir, System.nanoTime() + "_" + name.replace(' ', '_'));
             try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(f)) {
@@ -341,6 +351,7 @@ public class MainActivity extends Activity {
         JSONArray out = new JSONArray();
         boolean orig = checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED;
         for (Uri u0 : uris) {
+            if (!uriErlaubt(u0)) { AppLog.log("Import: Adresse abgelehnt"); continue; }      // 2.52.1
             try {
                 Uri u = u0;
                 if (orig && "media".equals(u0.getAuthority())) {
@@ -513,8 +524,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openUrl(String u) {
+            // 2.52.1: nur http(s) – nie file:, content:, intent:, javascript: oder andere Schemata aus der Seite heraus öffnen
+            final Uri ziel = Uri.parse(u == null ? "" : u.trim());
+            final String sch = ziel.getScheme() == null ? "" : ziel.getScheme().toLowerCase(java.util.Locale.ROOT);
+            if (!(sch.equals("http") || sch.equals("https")) || ziel.getHost() == null || ziel.getHost().isEmpty()) {
+                AppLog.log("openUrl abgelehnt (Schema): " + sch);
+                return;
+            }
             runOnUiThread(() -> {
-                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                try { startActivity(new Intent(Intent.ACTION_VIEW, ziel).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
                 catch (Exception e) { Toast.makeText(MainActivity.this, "Keine App dafür gefunden", Toast.LENGTH_LONG).show(); }
             });
         }
@@ -1051,17 +1069,35 @@ public class MainActivity extends Activity {
     private String photoFaces(String id) { return FaceScan.count(this, id); }
 
     private String httpCall(JSONObject a) throws Exception {
-        Request.Builder rb = new Request.Builder().url(a.getString("url"));
+        String url = a.getString("url");
+        java.util.LinkedHashMap<String, String> hdr = new java.util.LinkedHashMap<>();
         JSONObject h = a.optJSONObject("headers");
-        if (h != null) { java.util.Iterator<String> it = h.keys(); while (it.hasNext()) { String k = it.next(); rb.header(k, h.getString(k)); } }
+        if (h != null) { java.util.Iterator<String> it = h.keys(); while (it.hasNext()) { String k = it.next(); hdr.put(k, h.getString(k)); } }
         String method = a.optString("method", "GET").toUpperCase();
         RequestBody body = null;
         if (a.has("bodyB64")) body = RequestBody.create(android.util.Base64.decode(a.getString("bodyB64"), android.util.Base64.DEFAULT), MediaType.parse(a.optString("contentType", "application/octet-stream")));
         else if (a.has("body")) body = RequestBody.create(a.getString("body").getBytes("UTF-8"), MediaType.parse(a.optString("contentType", "text/plain; charset=utf-8")));
         else if (!method.equals("GET") && !method.equals("HEAD")) body = RequestBody.create(new byte[0], null);
-        rb.method(method, body);
-        OkHttpClient cl = a.optBoolean("noRedirect") ? http.newBuilder().followRedirects(false).followSslRedirects(false).build() : http;
-        try (Response r = cl.newCall(rb.build()).execute()) {
+        // 2.52.1: Anfragen mit Zugangsdaten im Kopf (Cookie, apptoken, Authorization) folgen Weiterleitungen selbst: bei Wechsel des Ursprungs (Schema/Host/Port)
+        // werden diese Kopfzeilen verworfen, sonst bekäme ein fremder Server das Token (OkHttp entfernt von selbst nur „Authorization“).
+        final boolean noRedirect = a.optBoolean("noRedirect"), manuell = !noRedirect && HttpRegeln.hatGeheimes(hdr.keySet());
+        OkHttpClient cl = (noRedirect || manuell) ? http.newBuilder().followRedirects(false).followSslRedirects(false).build() : http;
+        int hops = 0;
+        while (true) {
+          Request.Builder rb = new Request.Builder().url(url);
+          for (java.util.Map.Entry<String, String> e : hdr.entrySet()) rb.header(e.getKey(), e.getValue());
+          rb.method(method, body);
+          try (Response r = cl.newCall(rb.build()).execute()) {
+            String ort = r.header("Location");
+            if (manuell && HttpRegeln.istUmleitung(r.code()) && ort != null && hops < 10) {
+                String next = HttpRegeln.aufloesen(url, ort);
+                if (next != null) {
+                    if (!HttpRegeln.gleicherUrsprung(url, next)) { java.util.Iterator<String> ki = hdr.keySet().iterator(); while (ki.hasNext()) if (HttpRegeln.geheim(ki.next())) ki.remove(); }
+                    if (HttpRegeln.wirdGet(r.code()) && !method.equals("HEAD")) { method = "GET"; body = null; }
+                    url = next; hops++;
+                    continue;
+                }
+            }
             JSONObject o = new JSONObject().put("status", r.code());
             JSONObject hh = new JSONObject();
             for (String n : r.headers().names()) hh.put(n.toLowerCase(), r.header(n));
@@ -1070,6 +1106,7 @@ public class MainActivity extends Activity {
             if (a.optBoolean("bin")) o.put("b64", android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP));
             else o.put("body", new String(data, "UTF-8"));
             return o.toString();
+          }
         }
     }
 

@@ -15,12 +15,15 @@ on:
         type: string
         required: true
 
+# 2.52.1: Standard nur lesen. Schreibrecht (Anhänge an die Veröffentlichung) hat allein der Job „anhaengen“ unten.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -67,6 +70,8 @@ jobs:
           java -cp /tmp/jc MtAuftragCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/CastRegelnCheck.java
           java -cp /tmp/jc de.tourentagebuch.app.CastRegelnCheck
+          javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/HttpRegeln.java tests/android/HttpRegelnCheck.java
+          java -cp /tmp/jc de.tourentagebuch.app.HttpRegelnCheck
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -126,16 +131,28 @@ jobs:
         with:
           name: Tourentagebuch-apk
           path: Tourentagebuch.apk
+  # Nur bei Veröffentlichungen: die gebaute APK an den Release hängen. Eigener Job, damit nur er Schreibrecht hat (Bau und Tests laufen mit „contents: read“).
+  anhaengen:
+    needs: apk
+    if: inputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Tourentagebuch-apk
       - name: APK an die Veröffentlichung anhängen
-        if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.tag }}" Tourentagebuch.apk --clobber
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" Tourentagebuch.apk --clobber
       # Prüfsumme der tatsächlich angehängten APK (heruntergeladen, nicht die lokale Kopie).
       # Ein Fehler hier lässt den Schritt rot erscheinen, hält den Lauf aber nicht an; die APK ist dann schon angehängt.
       # Mehrfaches Ausführen (z. B. nachträgliches Anhängen per Hand) ersetzt Datei und Abschnitt, es entsteht nichts doppelt.
       - name: Prüfsumme (SHA-256) anhängen und in die Beschreibung schreiben
-        if: inputs.tag != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
