@@ -127,7 +127,7 @@ const Reisen = {
     for (const c of cl.slice().sort((a, b) => b.n - a.n).slice(0, 4).sort((a, b) => cl.indexOf(a) - cl.indexOf(b))) {
       let n = Reisen.island(c.lat, c.lon);
       if (!n) {
-        const x = await Native.http({ url: `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=8&addressdetails=1&accept-language=de&lat=${c.lat}&lon=${c.lon}`, headers: { 'User-Agent': 'MeinTourentagebuch/1.0' } });
+        const x = await Native.http({ url: `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=8&addressdetails=1&accept-language=de&lat=${(+c.lat).toFixed(3)}&lon=${(+c.lon).toFixed(3)}`, headers: { 'User-Agent': 'MeinTourentagebuch/1.0' } });
         if (x.status !== 200) throw new Error('HTTP ' + x.status);
         const a = (JSON.parse(x.body).address) || {};
         n = a.island || (['de', 'at', 'ch', 'it'].includes(a.country_code) && a.state) || a.country || a.state || '';
@@ -150,7 +150,7 @@ const Reisen = {
       all.forEach(t => { if (t.lat != null && !Reisen.island(t.lat, t.lon) && !(Reisen.cell(t) in cells) && !todo.has(Reisen.cell(t))) todo.set(Reisen.cell(t), t); });
       for (const [k, t] of todo) {
         if (stop()) break;
-        const x = await Native.http({ url: `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=8&addressdetails=1&accept-language=de&lat=${t.lat}&lon=${t.lon}`, headers: { 'User-Agent': 'MeinTourentagebuch/1.0' } });
+        const x = await Native.http({ url: `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=8&addressdetails=1&accept-language=de&lat=${(+t.lat).toFixed(3)}&lon=${(+t.lon).toFixed(3)}`, headers: { 'User-Agent': 'MeinTourentagebuch/1.0' } });
         if (x.status !== 200) break;
         const a = (JSON.parse(x.body).address) || {};
         cells[k] = a.island || (['de', 'at', 'ch', 'it'].includes(a.country_code) && a.state) || a.country || a.state || '';

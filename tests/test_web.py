@@ -9839,13 +9839,18 @@ def main():
         assert rs["n"] == 30 and rs["skip"] == 0, rs
 
         # Urlaub mit Strandtagen (Pausen bis 4 Tage) bleibt eine Reise und heißt nach dem Ort
-        pg.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"address": {"country": "La Réunion", "country_code": "re"}})))
+        nom_urls = []      # 2.52.1: Datenschutz – Nominatim bekommt Koordinaten höchstens auf 3 Nachkommastellen (≈ 100 m)
+        def nom_reise(r):
+            nom_urls.append(r.request.url)
+            r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"address": {"country": "La Réunion", "country_code": "re"}}))
+        pg.route("**/nominatim.openstreetmap.org/**", nom_reise)
         pg.evaluate("""async () => {
           const base = Date.UTC(2026, 5, 3, 8);
           for (const d of [0, 1, 5, 6, 10]) await Tours.add({ name: d < 2 ? 'Réunion Tag ' + (d + 1) : 'Réunion ' + d, sport: 'hike', pts: Array.from({ length: 12 }, (_, k) => ({ lat: -21.1 + d * 0.01 + k * 0.0006, lon: 55.5 + k * 0.0005, ele: 900 + k * 6, t: base + d * 86400000 + k * 60000 })), src: 'file' });
         }""")
         pg.evaluate("location.hash='#/reisen'"); pg.wait_for_selector("text=La Réunion Frühjahr 2026", timeout=15000)
         assert "5 Touren an 5 Tagen" in pg.inner_text("#view"), pg.inner_text("#view")
+        assert nom_urls and all(re.fullmatch(r"-?\d+\.\d{1,3}", m) for u in nom_urls for m in re.findall(r"[?&](?:lat|lon)=([^&]*)", u)), nom_urls      # 2.52.1
         pg.wait_for_selector("text=Mehrtagestouren"); assert "2 Etappen" in pg.inner_text("#view"), pg.inner_text("#view")
         pg.locator("a.li", has_text="2 Etappen").first.click(); pg.wait_for_selector("text=Tag 1 · Etappe 1/2"); assert "Tag 2 · Etappe 2/2" in pg.inner_text("#view"), pg.inner_text("#view")
         pg.locator("a.li", has_text="Etappe 2/2").first.click(); pg.wait_for_selector("#stage"); assert "Tag 2 · Etappe 2/2" in pg.inner_text("#stage"), pg.inner_text("#stage")
@@ -9891,6 +9896,9 @@ def main():
           return Suggest.names(r.tour, await Tours.points(r.tour.id));
         }""")
         assert any(x.startswith("Wanderung von Ort-") for x in nm) and any("Hoher Test" in x for x in nm), nm
+        pn = pg.evaluate("""async () => { window.__nomu = []; const o = Native.http; Native.http = async a => { if (/nominatim/.test(a.url)) window.__nomu.push(a.url); return o(a); };
+          try { Places.last = 0; await Places.name(47.123456, 11.987654); } finally { Native.http = o; } return window.__nomu; }""")
+        assert pn and all(re.fullmatch(r"-?\d+\.\d{1,3}", m) for u in pn for m in re.findall(r"[?&](?:lat|lon)=([^&]*)", u)) and "lat=47.123&lon=11.988" in pn[0], pn      # 2.52.1
 
         # Untere Leiste: fünf Reiter, „Aufnehmen“ in der Mitte und hervorgehoben, alle gut tippbar
         pg.evaluate("location.hash = '#/'"); pg.wait_for_selector("#tabs a[data-p='/mehr']")

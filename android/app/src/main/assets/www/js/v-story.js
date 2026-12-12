@@ -7,7 +7,7 @@ const Places = {
     if (key in cache) return cache[key] || null;
     const wait = 1100 - (Date.now() - Places.last); if (wait > 0) await new Promise(r => setTimeout(r, wait));
     Places.last = Date.now();
-    const r = await Native.http({ url: `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&addressdetails=1&accept-language=de&lat=${lat}&lon=${lon}`, headers: { 'User-Agent': 'MeinTourentagebuch/1.0' } });
+    const r = await Native.http({ url: `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&addressdetails=1&accept-language=de&lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`, headers: { 'User-Agent': 'MeinTourentagebuch/1.0' } });
     if (r.status !== 200) throw new Error('Ortssuche: HTTP ' + r.status);
     const a = (JSON.parse(r.body).address) || {};
     const n = ['hamlet', 'village', 'suburb', 'town', 'city_district', 'city', 'municipality', 'county'].map(k => a[k]).find(Boolean) || '';
