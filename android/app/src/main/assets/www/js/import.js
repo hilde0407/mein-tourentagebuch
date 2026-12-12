@@ -3,8 +3,9 @@
 const Import = {
   /** Gemeinsamer Abschluss: parst Daten und speichert alle Sportarten. */
   async fromData(name, data, src, extra) {
-    const acts = await Parse.any(name, data);
     const res = { added: 0, dup: 0, fail: 0, geloescht: [], dupPlan: [], schon: [] };
+    let acts;
+    try { acts = await Parse.any(name, data); } catch (e) { if (e && e.grenze) { res.fail = 1; res.grund = e.message; return res; } throw e; }      // 2.52.1: zu große/entpackt zu große Datei → verständliche Meldung
     if (!acts.length) { res.fail = 1; return res; }
     for (const a of acts) {
       try {
@@ -21,7 +22,7 @@ const Import = {
     }
     return res;
   },
-  sum(a, b) { return { added: a.added + b.added, dup: a.dup + b.dup, fail: a.fail + b.fail, geloescht: (a.geloescht || []).concat(b.geloescht || []), dupPlan: (a.dupPlan || []).concat(b.dupPlan || []), schon: (a.schon || []).concat(b.schon || []) }; },
+  sum(a, b) { return { added: a.added + b.added, dup: a.dup + b.dup, fail: a.fail + b.fail, geloescht: (a.geloescht || []).concat(b.geloescht || []), dupPlan: (a.dupPlan || []).concat(b.dupPlan || []), schon: (a.schon || []).concat(b.schon || []), grund: a.grund || b.grund }; },
   describe(r) {
     const p = [];
     if (r.added) p.push(r.added + (r.added === 1 ? ' Tour importiert' : ' Touren importiert'));
@@ -35,7 +36,7 @@ const Import = {
     if (r.eleUhr) p.push('Höhen bei ' + r.eleUhr + (r.eleUhr === 1 ? ' Tour' : ' Touren') + ' von der Uhr übernommen');
     if (r.ohne) p.push(r.ohne + ' ohne Strecke auf dem Server');
     if (r.nurApp) p.push(r.nurApp + (r.nurApp === 1 ? ' Tour' : ' Touren') + ' nur in der App');
-    if (r.fail) p.push(r.fail + ' nicht lesbar');
+    if (r.fail) p.push(r.fail + ' nicht lesbar' + (r.grund ? ' (' + r.grund + ')' : ''));
     if (r.stopped) p.push('abgebrochen – der Rest kommt beim nächsten Mal');
     return p.join(' · ') || 'Nichts gefunden';
   },

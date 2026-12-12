@@ -137,14 +137,15 @@ const Buecher = {
     });
   },
   /** Dateien lesen: GPX direkt, ZIP-Dateien werden ausgepackt (alle .gpx darin). → [{name, text}], die nicht lesbaren Namen und ein Bild fürs Titelbild (aus einer ZIP oder als einzelne Bilddatei), sonst null. */
-  async lese(files, fort) {
+  async lese(files, fort, entpackt) {
     const ok = [], bad = []; let bild = null, buchtext = null;
+    const bud = { left: entpackt || Parse.LIMIT.entpackt, max: entpackt || Parse.LIMIT.entpackt };      // 2.52.1: entpackt insgesamt begrenzt (Zip-Bombe); zu groß → der ganze Import bricht mit verständlicher Meldung ab
     for (let i = 0; i < files.length; i++) {
       const f = files[i]; if (fort) fort(i + 1, files.length, f.name);
       try {
         const buf = await Import.fetchBuf(f.url), isZip = /\.zip$/i.test(f.name) || (buf[0] === 0x50 && buf[1] === 0x4b);
         if (isZip) {
-          const z = fflate.unzipSync(buf); let n = 0;
+          const z = Parse.unzip(buf, bud); let n = 0;
           const mat = Buecher.zipMaterial(z);      // 2.47.0: Ordner je Buchtour mit Beschreibung.txt, GPX-Datei und Bildern; 00-Übersicht.txt = Buchtext
           const bn = bild ? null : Fuehrer.bildWahl(Object.keys(z).filter(k => !mat.imTourordner.has(k))); if (bn && z[bn].length <= Fuehrer.BILD_MAX) bild = { name: bn, bytes: z[bn] };      // Bilder in Tourordnern gehören der Buchtour, nicht dem Buch
           if (!buchtext && mat.buchtext) buchtext = mat.buchtext;
@@ -152,7 +153,7 @@ const Buecher = {
           if (!n) bad.push(f.name);
         } else if (Fuehrer.istBild(f.name)) { if (!bild && buf.length <= Fuehrer.BILD_MAX) bild = { name: f.name, bytes: buf }; }
         else ok.push({ name: f.name, text: new TextDecoder('utf-8').decode(buf) });
-      } catch (e) { bad.push(f.name); }
+      } catch (e) { if (e && e.grenze) throw e; bad.push(f.name); }
       if (i % 5 === 4) await sleep(0);
     }
     return { ok, bad, bild, buchtext };

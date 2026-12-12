@@ -138,6 +138,50 @@ const Sports = {
 };
 
 const Parse = {
+  /* 2.52.1 Importgrenzen: Text (GPX/TCX/KML) über 50 MB wird nicht geparst; entpackt (ZIP/GZ, auch verschachtelt) höchstens 200 MB insgesamt.
+     Per Parameter überschreibbar (Tests): Parse.any(name, data, { text, entpackt }) bzw. Parse.LIMIT. */
+  LIMIT: { text: 50 * 1024 * 1024, entpackt: 200 * 1024 * 1024 },
+  mb: n => n >= 1048576 ? Math.round(n / 1048576) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' Byte',
+  grenze(msg) { const e = new Error(msg); e.grenze = true; return e; },
+  pruefeText(text, max) {
+    const m = max == null ? Parse.LIMIT.text : max;
+    if (text.length > m) throw Parse.grenze('Die Datei ist größer als ' + Parse.mb(m) + ' und wird nicht gelesen. Eine Tourendatei ist normalerweise viel kleiner.');
+  },
+  /** Entpackt GZ in Stücken und bricht ab, sobald mehr als `bud.left` Byte herauskommen (Schutz vor Zip-Bomben); `bud` = gemeinsames Restguthaben { left, max }. */
+  gunzip(u8, bud) {
+    bud = bud || { left: Parse.LIMIT.entpackt, max: Parse.LIMIT.entpackt };
+    const teile = []; let n = 0;
+    const g = new fflate.Gunzip(c => { n += c.length; bud.left -= c.length; if (bud.left < 0) throw Parse.entpacktZuGross(bud); teile.push(c); });
+    const SL = 16384;      // kleine Eingabestücke: deflate dehnt höchstens ~1000:1 auf, der Speicher bleibt also nahe an der Grenze
+    if (!u8.length) g.push(u8, true);
+    for (let i = 0; i < u8.length; i += SL) g.push(u8.subarray(i, Math.min(u8.length, i + SL)), i + SL >= u8.length);
+    if (teile.length === 1) return teile[0];
+    const out = new Uint8Array(n); let o = 0; for (const t of teile) { out.set(t, o); o += t.length; }
+    return out;
+  },
+  /** Entpackt ZIP; die in der Zentralverzeichnis-Angabe genannten Größen zählen gegen das Guthaben (fflate schneidet bei falschen, zu kleinen Angaben ab). */
+  unzip(u8, bud) {
+    bud = bud || { left: Parse.LIMIT.entpackt, max: Parse.LIMIT.entpackt };
+    const files = fflate.unzipSync(u8, { filter: f => { bud.left -= (f.originalSize || 0); if (bud.left < 0) throw Parse.entpacktZuGross(bud); return true; } });
+    return files;
+  },
+  entpacktZuGross: bud => Parse.grenze('Die Datei ist entpackt größer als ' + Parse.mb(bud.max) + ' und wird aus Sicherheitsgründen nicht geöffnet.'),
+  /** Blöcke von `open` (globale RegExp) bis zum ersten `close` (Text): wie text.match(/open[\s\S]*?close/g), aber in linearer Zeit – gibt es ab einem Anfang kein Ende mehr, dann auch für alle späteren nicht. [{ s: Anfang, e: Ende }] */
+  blocks(text, open, close, skip) {
+    const out = []; open.lastIndex = 0; let m;
+    while ((m = open.exec(text))) {
+      const c = text.indexOf(close, m.index + (skip == null ? m[0].length : skip));
+      if (c < 0) break;
+      out.push({ s: m.index, e: c + close.length }); open.lastIndex = c + close.length;
+    }
+    return out;
+  },
+  /** Inhalt des ersten <tag>…</tag> (ohne Attribute) oder undefined – wie (xml.match(/<tag>([\s\S]*?)<\/tag>/) || [])[1], aber linear. */
+  tag(xml, tag) {
+    const a = xml.indexOf('<' + tag + '>'); if (a < 0) return undefined;
+    const b = xml.indexOf('</' + tag + '>', a + tag.length + 2); if (b < 0) return undefined;
+    return xml.slice(a + tag.length + 2, b);
+  },
   decodeXml: s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&'),
   num: s => { const v = parseFloat(s); return isNaN(v) ? null : v; },
   /** Pulswert übernehmen, aber nur wenn er plausibel ist (Fühler liefern sonst 0 oder 255). */
@@ -151,20 +195,43 @@ const Parse = {
   },
   hr: v => { const n = parseInt(v, 10); return isFinite(n) && n >= 30 && n <= 240 ? n : null; },
 
-  gpx(text) {
+  /** Punkte <trkpt …>…</trkpt> bzw. <rtept …/> eines Abschnitts als [ganzer Treffer, Attribute, Inhalt]: wie die frühere RegExp
+      /<(?:trkpt|rtept)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:trkpt|rtept)>)/g, aber in linearer Zeit (kein Schlussetikett mehr ab einem Anfang → es gibt keines mehr für spätere). */
+  gpxPunkte(sg) {
+    const out = [], open = /<(?:trkpt|rtept)\b/g, close = /<\/(?:trkpt|rtept)>/g;
+    let m, kein = false, keinGt = false;
+    while (!keinGt && (m = open.exec(sg))) {
+      const gt = sg.indexOf('>', open.lastIndex);
+      if (gt < 0) { keinGt = true; break; }
+      if (sg[gt - 1] === '/') {      // „/>“ gleich vor dem ersten „>“ (auch „<trkpt/>“)
+        out.push([sg.slice(m.index, gt + 1), sg.slice(open.lastIndex, gt - 1), undefined]); open.lastIndex = gt + 1; continue;
+      }
+      if (kein) continue;
+      close.lastIndex = gt + 1;
+      const c = close.exec(sg);
+      if (!c) { kein = true; continue; }
+      out.push([sg.slice(m.index, c.index + c[0].length), sg.slice(open.lastIndex, gt), sg.slice(gt + 1, c.index)]);
+      open.lastIndex = c.index + c[0].length;
+    }
+    return out;
+  },
+
+  gpx(text, maxText) {
+    Parse.pruefeText(text, maxText);
     const out = [];
-    const trks = text.match(/<trk[\s>][\s\S]*?<\/trk>/g) || [];
+    const bl = (t, re, close) => Parse.blocks(t, re, close).map(b => t.slice(b.s, b.e));
+    const trks = bl(text, /<trk[\s>]/g, '</trk>');
     let list = trks.map(t => ({ xml: t, kind: 'trk' }));
-    if (!list.length) (text.match(/<rte[\s>][\s\S]*?<\/rte>/g) || []).forEach(r => list.push({ xml: r, kind: 'rte' }));
+    if (!list.length) bl(text, /<rte[\s>]/g, '</rte>').forEach(r => list.push({ xml: r, kind: 'rte' }));
     for (const it of list) {
-      const nm = (it.xml.match(/<name>([\s\S]*?)<\/name>/) || [])[1];
-      const ty = (it.xml.match(/<type>([\s\S]*?)<\/type>/) || [])[1];
+      const nm = Parse.tag(it.xml, 'name');
+      const ty = Parse.tag(it.xml, 'type');
       const pts = [];
-      const segs = it.kind === 'trk' ? (it.xml.match(/<trkseg[\s>][\s\S]*?<\/trkseg>/g) || [it.xml]) : [it.xml];
+      const sgs = it.kind === 'trk' ? bl(it.xml, /<trkseg[\s>]/g, '</trkseg>') : [];
+      const segs = it.kind === 'trk' ? (sgs.length ? sgs : [it.xml]) : [it.xml];
       segs.forEach((sg, si) => {
-        const re = /<(?:trkpt|rtept)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:trkpt|rtept)>)/g;
-        let m, first = true;
-        while ((m = re.exec(sg))) {
+        let first = true;
+        for (const m of Parse.gpxPunkte(sg)) {
           const la = Parse.num((m[1].match(/lat="([^"]+)"/) || [])[1]), lo = Parse.num((m[1].match(/lon="([^"]+)"/) || [])[1]);
           if (la == null || lo == null) continue;
           const body = m[2] || '';
@@ -180,14 +247,14 @@ const Parse = {
     return out;
   },
 
-  tcx(text) {
+  tcx(text, maxText) {
+    Parse.pruefeText(text, maxText);
     const out = [];
-    (text.match(/<Activity\b[\s\S]*?<\/Activity>/g) || []).forEach(a => {
+    Parse.blocks(text, /<Activity\b/g, '</Activity>').map(b => text.slice(b.s, b.e)).forEach(a => {
       const sp = (a.match(/<Activity[^>]*Sport="([^"]*)"/) || [])[1];
       const pts = [];
-      const re = /<Trackpoint>([\s\S]*?)<\/Trackpoint>/g; let m;
-      while ((m = re.exec(a))) {
-        const b = m[1];
+      for (const tb of Parse.blocks(a, /<Trackpoint>/g, '</Trackpoint>')) {
+        const b = a.slice(tb.s + 12, tb.e - 13);
         const la = Parse.num((b.match(/<LatitudeDegrees>([^<]*)</) || [])[1]), lo = Parse.num((b.match(/<LongitudeDegrees>([^<]*)</) || [])[1]);
         if (la == null || lo == null) continue;
         const t = Date.parse((b.match(/<Time>([^<]*)</) || [])[1]);
@@ -267,30 +334,34 @@ const Parse = {
   },
 
   /** Beliebige Datei (ArrayBuffer/Uint8Array) – erkennt Format am Inhalt, entpackt ZIP/GZ. */
-  async any(name, data) {
+  async any(name, data, lim, bud) {
+    // 2.52.1: lim = { text, entpackt } überschreibt die Grenzen (Tests); bud = gemeinsames Restguthaben fürs Entpacken (ZIP in ZIP, GZ in ZIP …)
+    lim = Object.assign({}, Parse.LIMIT, lim || {}); bud = bud || { left: lim.entpackt, max: lim.entpackt };
     const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
     const l = (name || '').toLowerCase();
-    if (u8.length > 3 && u8[0] === 0x1f && u8[1] === 0x8b) return Parse.any(l.replace(/\.gz$/, ''), fflate.gunzipSync(u8));
+    if (u8.length > 3 && u8[0] === 0x1f && u8[1] === 0x8b) return Parse.any(l.replace(/\.gz$/, ''), Parse.gunzip(u8, bud), lim, bud);
     if (u8.length > 3 && u8[0] === 0x50 && u8[1] === 0x4b) {          // ZIP
-      const files = fflate.unzipSync(u8);
+      const files = Parse.unzip(u8, bud);
       let all = [];
       for (const fn of Object.keys(files)) {
         if (!/\.(gpx|tcx|fit)(\.gz)?$/i.test(fn)) continue;
-        try { const r = await Parse.any(fn, files[fn]); r.forEach(x => { x.file = fn; }); all = all.concat(r); } catch (e) { /* nächste Datei */ }
+        try { const r = await Parse.any(fn, files[fn], lim, bud); r.forEach(x => { x.file = fn; }); all = all.concat(r); } catch (e) { if (e && e.grenze) throw e; /* nächste Datei */ }
       }
       return all;
     }
     if (u8.length > 12 && String.fromCharCode(u8[8], u8[9], u8[10], u8[11]) === '.FIT') return Parse.fit(u8);
+    Parse.pruefeText(u8, lim.text);      // vor dem Dekodieren und vor jedem Regex: Text über der Grenze wird abgelehnt
     const text = new TextDecoder('utf-8').decode(u8);
-    if (/<gpx[\s>]/i.test(text)) return Parse.gpx(text);
-    if (/<TrainingCenterDatabase/i.test(text)) return Parse.tcx(text);
-    if (/<kml[\s>]/i.test(text)) return Parse.kml(text);
+    if (/<gpx[\s>]/i.test(text)) return Parse.gpx(text, lim.text);
+    if (/<TrainingCenterDatabase/i.test(text)) return Parse.tcx(text, lim.text);
+    if (/<kml[\s>]/i.test(text)) return Parse.kml(text, lim.text);
     return [];
   },
 
-  kml(text) {
+  kml(text, maxText) {
+    Parse.pruefeText(text, maxText);
     const out = [];
-    (text.match(/<coordinates>[\s\S]*?<\/coordinates>/g) || []).forEach(c => {
+    Parse.blocks(text, /<coordinates>/g, '</coordinates>').map(b => text.slice(b.s, b.e)).forEach(c => {
       const pts = c.replace(/<\/?coordinates>/g, '').trim().split(/\s+/).map(s => s.split(',').map(Number)).filter(a => a.length >= 2 && !isNaN(a[0]))
         .map(a => ({ lat: a[1], lon: a[0], ele: a[2] || null, t: null }));
       if (pts.length > 1) out.push({ name: '', sport: 'other', pts });

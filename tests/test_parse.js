@@ -109,5 +109,49 @@ const gpx=Geo.gpx('Test','hike',[{lat:47,lon:11,ele:500,t:1e12},{lat:47.001,lon:
  A.strictEqual(Geo.alignAlt(tp,zs(k=>k<5?500+k:-20000)),null);                // weniger als 6 gültige Werte
  A.strictEqual(Geo.alignAlt(tp,zl.filter(p=>p.t<T0+10*60000)),null);          // Abdeckung unter 80 %
  A.strictEqual(Geo.alignAlt(tp.map(p=>({t:p.t,ele:null})),zl)[0],480);        // ohne Originalhöhen: Zepp unverändert
+ // 2.52.1: Importgrenzen und lineare Laufzeit
+ {const enc=x=>new TextEncoder().encode(x), zeit=async f=>{const t0=Date.now();let r,err=null;try{r=await f();}catch(e){err=e;}return {ms:Date.now()-t0,r,err};};
+  // normale GPX: gleiche Ergebnisse (Punkte, Namen, Segmente, Selbstschluss-Punkte, Routenpunkte, CDATA)
+  const g1='<gpx><trk><name><![CDATA[A &amp; B]]></name><type>hiking</type><trkseg><trkpt lat="47.1" lon="11.2"><ele>500</ele><time>2020-01-01T10:00:00Z</time><extensions><gpxtpx:hr>120</gpxtpx:hr></extensions></trkpt><trkpt lat="47.2" lon="11.3"/><trkpt lat="47.3" lon="11.4"></trkpt></trkseg><trkseg><trkpt lat="1" lon="2"/></trkseg></trk><trk><name>B</name><trkseg><trkpt lat="5" lon="6"/></trkseg></trk></gpx>';
+  const p1=Parse.gpx(g1);A.strictEqual(p1.length,2);A.strictEqual(p1[0].name,'A & B');A.strictEqual(p1[0].pts.length,4);A.strictEqual(p1[0].pts[0].hr,120);A.strictEqual(p1[0].pts[0].ele,500);A.strictEqual(p1[0].pts[3].newSeg,true);A.strictEqual(p1[1].name,'B');
+  const p2=Parse.gpx('<gpx><rte><name>R</name><rtept lat="1" lon="2"/><rtept lat="3" lon="4"><ele>7</ele></rtept></rte></gpx>');A.strictEqual(p2[0].pts.length,2);A.strictEqual(p2[0].pts[1].ele,7);
+  // präparierte Dateien (≈ 2,3 MB, früher 20–40 s): unzählige nicht geschlossene Anfänge
+  const bom={trkpt:'<gpx><trk><trkseg>'+'<trkpt lat="1" lon="2">'.repeat(100000)+'</trkseg></trk></gpx>', rtept:'<gpx><rte>'+'<rtept lat="1" lon="2">'.repeat(100000)+'</rte></gpx>',
+    name:'<gpx><trk>'+'<name>'.repeat(300000)+'</trk></gpx>', type:'<gpx><trk>'+'<type>'.repeat(300000)+'</trk></gpx>', trkseg:'<gpx><trk>'+'<trkseg>'.repeat(250000)+'</trk></gpx>',
+    trk:'<gpx>'+'<trk>'.repeat(400000)+'</gpx>', rte:'<gpx>'+'<rte>'.repeat(400000)+'</gpx>', lt:'<gpx><trk><trkseg>'+'<trkpt '.repeat(300000)+'</trkseg></trk></gpx>'};
+  for(const [k,t] of Object.entries(bom)){const z=await zeit(()=>Parse.any('x.gpx',enc(t)));A.ok(!z.err&&z.ms<3000,'GPX '+k+' unzählig nicht geschlossen: '+z.ms+' ms '+(z.err&&z.err.message));}
+  const tcx='<TrainingCenterDatabase>'+'<Activity Sport="Running">'.repeat(100000)+'<Activity Sport="Running"><Trackpoint>'.repeat(100000)+'</TrainingCenterDatabase>';
+  {const z=await zeit(()=>Parse.any('x.tcx',enc(tcx)));A.ok(!z.err&&z.ms<3000,'TCX '+z.ms);}
+  {const z=await zeit(()=>Parse.any('x.kml',enc('<kml>'+'<coordinates>'.repeat(200000)+'</kml>')));A.ok(!z.err&&z.ms<3000,'KML '+z.ms);}
+  // TCX/KML normal
+  A.strictEqual(Parse.tcx('<TrainingCenterDatabase><Activities><Activity Sport="Biking"><Lap><Track><Trackpoint><Time>2020-01-01T10:00:00Z</Time><Position><LatitudeDegrees>47</LatitudeDegrees><LongitudeDegrees>11</LongitudeDegrees></Position><AltitudeMeters>500</AltitudeMeters></Trackpoint><Trackpoint><Position><LatitudeDegrees>47.1</LatitudeDegrees><LongitudeDegrees>11.1</LongitudeDegrees></Position></Trackpoint></Track></Lap></Activity></Activities></TrainingCenterDatabase>')[0].pts.length,2);
+  A.strictEqual(Parse.kml('<kml><coordinates>11,47,500 12,48,600</coordinates></kml>')[0].pts.length,2);
+  // Text über der Grenze wird vor dem Regex abgelehnt (Standard 50 MB; Grenze per Parameter)
+  A.strictEqual(Parse.LIMIT.text,50*1024*1024);A.strictEqual(Parse.LIMIT.entpackt,200*1024*1024);
+  {const gross=new Uint8Array(50*1024*1024+1).fill(32);const z=await zeit(()=>Parse.any('gross.gpx',gross));A.ok(z.err&&z.err.grenze&&/größer als 50 MB/.test(z.err.message)&&z.ms<2000,'Text > 50 MB: '+(z.err&&z.err.message)+' '+z.ms);}
+  {const z=await zeit(()=>Parse.any('x.gpx',enc(g1),{text:100}));A.ok(z.err&&z.err.grenze&&/größer als 100 Byte/.test(z.err.message),'kleine Grenze '+(z.err&&z.err.message));}
+  {const z=await zeit(()=>Parse.any('x.gpx',enc(g1),{text:100000}));A.ok(!z.err&&z.r.length===2);}
+  A.throws(()=>Parse.gpx(g1,100),e=>e.grenze===true);A.throws(()=>Parse.tcx(tcx,100),e=>e.grenze===true);A.throws(()=>Parse.kml('<kml>'+'x'.repeat(200)+'</kml>',100),e=>e.grenze===true);
+  // entpackt: GZ – normale Datei unverändert, Bombe (kleine Grenze und echte 210 MB bei Standardgrenze) mit deutscher Meldung abgelehnt
+  const gz=fflate.gzipSync(enc(g1));A.deepStrictEqual(Array.from(Parse.gunzip(gz)),Array.from(fflate.gunzipSync(gz)));A.strictEqual((await Parse.any('a.gpx.gz',gz)).length,2);
+  A.deepStrictEqual(Array.from(Parse.gunzip(fflate.gzipSync(new Uint8Array(100000).map((_,i)=>(i*7919)%251)))),Array.from(new Uint8Array(100000).map((_,i)=>(i*7919)%251)));
+  {const z=await zeit(()=>Parse.any('a.gpx.gz',fflate.gzipSync(new Uint8Array(3000000)),{entpackt:1048576}));A.ok(z.err&&z.err.grenze&&/entpackt größer als 1 MB/.test(z.err.message),'GZ-Bombe klein: '+(z.err&&z.err.message));}
+  {const bombe=fflate.gzipSync(new Uint8Array(210*1024*1024));const z=await zeit(()=>Parse.any('b.gpx.gz',bombe));A.ok(z.err&&z.err.grenze&&/entpackt größer als 200 MB/.test(z.err.message),'GZ-Bombe 210 MB: '+(z.err&&z.err.message));console.log('GZ-Bombe 210 MB abgelehnt nach',z.ms,'ms, gz',bombe.length,'Byte');}
+  // entpackt: ZIP – Summe aller Dateien zählt, auch verschachtelt; falsche (zu kleine) Größenangabe in der Datei umgeht die Grenze nicht
+  const gz60=fflate.gzipSync(enc(g1+' '.repeat(60000)));
+  {const zip=fflate.zipSync({'a.gpx':enc(g1+' '.repeat(60000)),'b.gpx':enc(g1+' '.repeat(60000)),'c.gpx':enc(g1+' '.repeat(60000))});
+   const ok=await Parse.any('x.zip',zip,{entpackt:300000});A.strictEqual(ok.length,6);
+   const z=await zeit(()=>Parse.any('x.zip',zip,{entpackt:100000}));A.ok(z.err&&z.err.grenze&&/entpackt größer als 98 KB/.test(z.err.message),'ZIP-Summe: '+(z.err&&z.err.message));}
+  {const zip=fflate.zipSync({'a.gpx.gz':gz60,'b.gpx.gz':gz60,'c.gpx.gz':gz60});A.strictEqual((await Parse.any('x.zip',zip,{entpackt:300000})).length,6);
+   const z=await zeit(()=>Parse.any('x.zip',zip,{entpackt:100000}));A.ok(z.err&&z.err.grenze,'GZ in ZIP: Summe zählt');}
+  {const inner=fflate.zipSync({'i.gpx':enc(g1+' '.repeat(60000))}),zip=fflate.zipSync({'1.zip':inner});   // ZIP in ZIP wird nicht ausgepackt (nur .gpx/.tcx/.fit), also harmlos
+   A.strictEqual((await Parse.any('x.zip',zip,{entpackt:100000})).length,0);}
+  {const zip=fflate.zipSync({'a.gpx':new Uint8Array(5000000)}),v=new DataView(zip.buffer,zip.byteOffset,zip.byteLength);let i=zip.length-22;while(v.getUint32(i,true)!==0x06054b50)i--;
+   v.setUint32(v.getUint32(i+16,true)+24,10,true);   // Zentralverzeichnis behauptet 10 Byte
+   const r=fflate.unzipSync(zip);A.ok(r['a.gpx'].length<=10,'fflate schneidet bei zu kleiner Angabe ab ('+r['a.gpx'].length+')');}
+  {const bombe=fflate.zipSync({'b.gpx':new Uint8Array(210*1024*1024)});const z=await zeit(()=>Parse.any('b.zip',bombe));A.ok(z.err&&z.err.grenze&&/entpackt größer als 200 MB/.test(z.err.message),'ZIP-Bombe 210 MB: '+(z.err&&z.err.message));console.log('ZIP-Bombe 210 MB abgelehnt nach',z.ms,'ms, zip',bombe.length,'Byte');}
+  // normale ZIP unverändert (wie oben, nur mit .tcx und Unterordner)
+  A.strictEqual((await Parse.any('x.zip',fflate.zipSync({'o/a.gpx':enc(g1),'o/b.txt':enc('x')}))).length,2);
+ }
  console.log('OK');
 })();
