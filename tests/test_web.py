@@ -17,11 +17,25 @@ for _c in (_Page, _Loc):
 
 WWW = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main", "assets", "www")
 
+def csp_aus_serve():
+    """2.52.1: die Content-Security-Policy steht in Serve.java (Konstante CSP); der Test-Server setzt dieselbe Zeile wie die App, damit alle Ansichten unter der echten Richtlinie laufen."""
+    t = open(os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main", "java", "de", "tourentagebuch", "app", "Serve.java"), encoding="utf-8").read()
+    m = re.search(r'static final String CSP = "([^"]+)";', t)
+    assert m, "Serve.CSP nicht gefunden"
+    return m.group(1)
+
+CSP = csp_aus_serve()
+
 class Q(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=WWW, **k)
     def log_message(self, *a): pass
+    def end_headers(self):
+        p = self.path.split("?")[0]
+        if p.endswith((".html", ".js")) or p.endswith("/"): self.send_header("Content-Security-Policy", CSP)      # wie Serve.resp: Seiten und Skripte (auch Worker)
+        super().end_headers()
 
 MOCK = """
+window.__csp=[]; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' | ' + e.blockedURI + ' | ' + (e.sourceFile||'') + ':' + (e.lineNumber||'') + ' | ' + (e.sample||'')), true);
 window.__calls=[];
 window.__rec={state:'idle',sport:'hike',name:'',count:0,dist_m:0,up_m:0,active_s:0,gps:true};
 window.MTApp={
@@ -9294,6 +9308,7 @@ def gleitschirm_2510(pg):
         geh("#/tour/" + ids["flug"] + "/flug", "#gskeine"); assert "Keine Flugdaten" in p.inner_text("#gskeine h2") or "keinen Flug" in p.inner_text("#gskeine"), p.inner_text("#gskeine")
         # nichts bleibt hängen: kein Seitenfehler, Vollbild-Merker leer
         assert p.evaluate("window.__gsVoll || null") is None
+        assert p.evaluate("window.__csp") == [], "CSP-Verstöße im Gleitschirm-Flug (3D, Blob-Worker): %s" % p.evaluate("window.__csp")      # 2.52.1
     except Exception:
         if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])
         raise
@@ -9326,6 +9341,52 @@ def xss_2521(pg):
     assert pg.evaluate("window.__xss") is None and pg.locator(".leaflet-container img[src='x']").count() == 0
     pg.evaluate("location.hash = '#/'")
     pg.evaluate("async ids => { for (const id of ids) await Tours.remove(id, { stein: false }); Tours.invalidate(); window.__xss = undefined; }", ids)
+
+
+def csp_2521(pg):
+    """2.52.1: Content-Security-Policy (Serve.CSP, im Test-Server und als <meta> in index.html gesetzt): in allen Hauptansichten – Start, Touren, Karte (Leaflet), Tourseite, Diashow, Reiseflug
+    (MapLibre mit Blob-Worker), Statistik, Jahr, Reisen, Fotos, Wanderführer, Import, Planen, Aufzeichnen, Einstellungen – kein einziger Verstoß (securitypolicyviolation) und keine Konsolenfehler.
+    Außerdem: die Richtlinie in der Seite stimmt mit Serve.java überein, Inline-Skripte und Inline-Ereignisse werden tatsächlich blockiert, Blob-Skripte nicht."""
+    assert pg.evaluate("document.querySelector('meta[http-equiv=Content-Security-Policy]').content") == CSP, "index.html und Serve.CSP weichen ab"
+    for muss in ("default-src 'self'", "script-src 'self' 'wasm-unsafe-eval' blob:", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'"): assert muss in CSP, muss
+    assert "unsafe-eval" not in CSP.replace("wasm-unsafe-eval", "") and "script-src 'self' 'unsafe-inline'" not in CSP
+    # die Richtlinie greift (eigener Browser-Kontext, damit die absichtlichen Verstöße nicht in den Konsolenfehlern der Hauptseite landen): Inline-Skript und Inline-Ereignis laufen nicht, ein Skript aus Blob schon
+    ctx2 = pg.context.browser.new_context(viewport={"width": 390, "height": 800}); ctx2.add_init_script(MOCK); q = ctx2.new_page()
+    try:
+        q.goto(pg.url.split("#")[0]); q.wait_for_selector("#tabs a")
+        r = q.evaluate("""async () => { window.__inl = 0; const s = document.createElement('script'); s.textContent = 'window.__inl = 1'; document.head.append(s); s.remove();
+          const d = document.createElement('div'); d.innerHTML = '<img src=x onerror="window.__inl = 2">'; document.body.append(d); await new Promise(r => setTimeout(r, 300)); d.remove();
+          let ev = ''; try { ev = String(eval('1+1')); } catch (e) { ev = 'blockiert'; }
+          const b = URL.createObjectURL(new Blob(['window.__blob = 1'], { type: 'text/javascript' })); const t = document.createElement('script'); t.src = b; await new Promise(ok => { t.onload = ok; t.onerror = ok; document.head.append(t); }); t.remove();
+          return { inl: window.__inl, blob: window.__blob || 0, ev }; }""")
+        assert r == {"inl": 0, "blob": 1, "ev": "blockiert"}, r
+        verst = q.evaluate("window.__csp.map(x => x.split(' | ')[0])")
+        assert any(v.startswith("script-src") for v in verst) and len(verst) >= 3, verst
+    finally:
+        ctx2.close()
+    pg.evaluate("window.__csp.length = 0")
+    tid = pg.evaluate("""async () => { const base = Date.UTC(2026, 6, 8, 7), pts = [];
+      for (let k = 0; k < 200; k++) pts.push({ lat: 47.30 + k * 0.0004, lon: 11.30 + 0.002 * Math.sin(k / 15), ele: 900 + k * 3, t: base + k * 20000 });
+      const r = await Tours.add({ name: 'CSP-Tour 2521', sport: 'hike', pts, src: 'file', force: true });
+      for (let i = 0; i < 3; i++) await DB.put('photos', { id: 'csp2521' + String(i).padStart(4, '0'), name: 'f.jpg', ts: base + (i * 40 + 5) * 20000, tour: r.tour.id, w: 10, h: 10, src: 'galerie' });
+      return r.tour.id; }""")
+    def zeige(h, sel, warte=600):
+        pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h)
+        pg.wait_for_function("() => !Nav._busy"); pg.wait_for_selector(sel, timeout=30000); pg.wait_for_timeout(warte)
+    for h, sel in [("#/start", "#tabs a"), ("#/", "#tabs a"), ("#/map", ".map"), ("#/tour/" + tid, ".tmap"), ("#/story/" + tid, "#view"), ("#/stats", "#view"), ("#/stats/rekorde", "#view"), ("#/stats/kalender", "#view"),
+                   ("#/jahr", "#view"), ("#/reisen", "#view"), ("#/photos", "#view"), ("#/fuehrer", "#view"), ("#/import", "#view"), ("#/plan", ".map"), ("#/geplant", "#view"), ("#/rec", "#view"),
+                   ("#/settings", "#set-uebersicht"), ("#/settings/karte", "#view"), ("#/mehr", "#m-settings"), ("#/offline", "#view"), ("#/aufraeumen", "#view"), ("#/sources", "#view")]:
+        zeige(h, sel)
+        assert pg.evaluate("window.__csp") == [], f"CSP-Verstoß in {h}: {pg.evaluate('window.__csp')}"
+    # Diashow
+    zeige("#/tour/" + tid, "#tshow"); pg.click("#tshow"); pg.wait_for_selector(".sh .sh-cap"); pg.wait_for_timeout(500); pg.keyboard.press("Escape"); pg.wait_for_selector(".sh", state="detached")
+    # Reiseflug (MapLibre, Blob-Worker, WebGL)
+    pg.evaluate("id => { location.hash = '#/flug/' + id }", tid)
+    pg.wait_for_selector(".flight .fm canvas", timeout=30000); pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=60000); pg.wait_for_timeout(800)
+    assert pg.evaluate("window.__csp") == [], f"CSP-Verstoß im Flug: {pg.evaluate('window.__csp')}"
+    pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight')")
+    pg.evaluate("async id => { await Tours.remove(id, { stein: false }); await DB.del('photos', 'csp25210000'); await DB.del('photos', 'csp25210001'); await DB.del('photos', 'csp25210002'); Tours.invalidate(); }", tid)
+    assert pg.evaluate("window.__csp") == []
 
 
 def main():
@@ -9973,6 +10034,7 @@ def main():
         flugvideo_2170(pg)
         notizhoehe_2160(pg)
         xss_2521(pg)
+        csp_2521(pg)
 
         # Zeitzonentolerante Fotozuordnung: tzOff > 0 heißt, die Kamerazeit geht der echten (GPS-)Zeit um tzOff vor (Prüfzeit = ts − tzOff)
         tz = pg.evaluate("""async (t0) => {
@@ -10115,6 +10177,7 @@ def main():
         assert pg.evaluate("document.querySelectorAll('.leaflet-container').length") == 0, "übrig gebliebene Karte nach dem Seitenwechsel"
         assert len(errs) == n_err, "Seitenfehler beim Wegnavigieren von der Karte:\n" + "\n".join(errs[n_err:])
         assert not bad, "\n".join(sorted(set(bad)))
+        assert pg.evaluate("window.__csp") == [], "CSP-Verstöße über den ganzen Lauf der Hauptseite: %s" % pg.evaluate("window.__csp")      # 2.52.1
         b.close()
     assert not errs, "\n".join(errs)
     print("OK")

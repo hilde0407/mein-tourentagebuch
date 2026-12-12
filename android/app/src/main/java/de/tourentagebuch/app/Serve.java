@@ -17,6 +17,13 @@ import java.util.Map;
 final class Serve {
     private Serve() { }
 
+    /**
+     * 2.52.1 Content-Security-Policy der Oberfläche (gleich in index.html als <meta>; tests/test_web.py liest diese Zeile und setzt sie im Test-Server ebenfalls).
+     * Keine Inline-Skripte und kein eval; Skripte nur aus der App selbst und aus Blob-Adressen (MapLibre-Worker), WebAssembly erlaubt; Stile inline erlaubt (die Oberfläche setzt style-Attribute);
+     * Bilder, Medien und Netzverbindungen beliebig (Kartenserver, Fotos, Offline-Kacheln, Meine Touren im Heimnetz); keine Plugins, kein <base>.
+     */
+    static final String CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src * blob: data:; font-src 'self' data:; connect-src * data: blob:; object-src 'none'; base-uri 'none'";
+
     static WebResourceResponse handle(Context c, String path, String range) {
         try {
             InputStream in;
@@ -91,6 +98,7 @@ final class Serve {
         Map<String, String> h = new HashMap<>();
         h.put("Cache-Control", "no-cache");
         h.put("Access-Control-Allow-Origin", "*");
+        if (mime.startsWith("text/html") || mime.contains("javascript")) h.put("Content-Security-Policy", CSP);      // 2.52.1: Seiten und Skripte (auch Worker) tragen die Richtlinie
         WebResourceResponse r = new WebResourceResponse(mime, mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json") || mime.contains("xml") ? "UTF-8" : null, in);
         r.setStatusCodeAndReasonPhrase(code, code == 200 ? "OK" : "Not Found");
         r.setResponseHeaders(h);
