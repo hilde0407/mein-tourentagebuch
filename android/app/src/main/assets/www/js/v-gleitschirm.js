@@ -32,6 +32,32 @@ const FlugAnsicht = {
       h('a', { class: 'btn', id: 'gsego', href: '#/tour/' + encodeURIComponent(String(t.id)) + '/flug' }, 'Flug ansehen ›'));
   },
 
+  /** Bedienleiste der 3D-Ansicht (Wiedergabe, Zeitregler, Tempo, Kamera, Karte). Wörter über o, damit andere Sportarten (js/v-ski.js) dieselbe Ansicht mit eigenen Beschriftungen bauen:
+      o.pilot = Beschriftung der Kamera „pilot“ (Vorgabe „Pilotensicht“), o.opt = weitere Auswahlfelder neben „Kamera“ und „Karte“ (HTML). */
+  bar3dHtml(dauerS, o) {
+    o = o || {};
+    const Z = FlugAnsicht;
+    return `<div class="gsctl" id="gsctl"><div class="gsbar" id="gsbar"><button type="button" class="ico gsk gsplay" id="gsplay" aria-label="Abspielen" title="Abspielen">${Ico.svg('play', 24)}</button>
+      <input type="range" class="gsseek" id="gsseek" min="0" max="1000" value="0" step="1" aria-label="Zeitregler"><span class="gstime" id="gstime" aria-hidden="true">0:00 / ${Z.ms(dauerS)}</span></div>
+      <div class="gstempo" id="gstempo"><div class="gstk"><label for="gsspd">Tempo</label><output class="gsspdv" id="gsspdv" for="gsspd">60×</output></div>
+      <input type="range" class="gsseek gsspd" id="gsspd" min="0" max="${GsRechnung.TEMPO.schritte}" step="1" value="66">
+      <div class="gsstufen" id="gsstufen" role="group" aria-label="Schnellwahl">${GsRechnung.TEMPO.stufen.map(f => `<button type="button" class="chip gstb" id="gsspd-${f}" data-f="${f}" aria-pressed="false">${f}×</button>`).join('')}</div></div>
+      <div class="gsopt">
+      <label class="gsol" id="gscamw" hidden><span>Kamera</span><select id="gscam"><option value="orbit">Umkreisen</option><option value="chase">Verfolger</option><option value="pilot">${o.pilot || 'Pilotensicht'}</option><option value="cine">Kino</option></select></label>
+      <label class="gsol" id="gsstylew" hidden><span>Karte</span><select id="gsstyle"><option value="map">Karte</option><option value="sat">Satellit</option></select></label>${o.opt || ''}</div></div>`;
+  },
+  /** Bühne der 3D-Ansicht mit Bedienleiste (bar). o.label = Name der Bühne (Vorgabe „3D-Flug“), o.hud = Lesefeld im Bild (HTML), o.hint = Hinweis unter dem Bild (HTML). */
+  stageHtml(bar, o) {
+    o = o || {};
+    const Z = FlugAnsicht, knopf = (id, label, sym) => `<button type="button" class="ico gsk" id="${id}" aria-label="${label}" title="${label}">${Ico.svg(sym, 24)}</button>`;
+    return `<div class="gs3d" id="gs3d"><div class="gsstage" id="gsstage" tabindex="0" role="group" aria-label="${o.label || '3D-Flug'}" data-ansicht="laedt">
+      <canvas class="gsgl" id="gsgl" hidden></canvas><canvas class="gsov" id="gsov"></canvas>
+      <div class="gshud" id="gshud">${o.hud || '<span><i>Zeit</i> <b id="gshz">0:00</b></span><span><i>Höhe</i> <b id="gsha">–</b></span><span><i>Steigen</i> <b id="gshv">–</b></span><span id="gshgw" hidden><i>über Grund</i> <b id="gshg">–</b></span>'}</div>
+      <div class="gstools" id="gstools">${knopf('gszoomin', 'Vergrößern', 'plus')}${knopf('gszoomout', 'Verkleinern', 'minus')}${knopf('gshoch', 'Höher: Gelände stärker überhöhen', 'hoeher')}${knopf('gsflach', 'Flach: Gelände weniger überhöhen', 'flacher')}${knopf('gsreset', 'Ansicht zurücksetzen', 'refresh')}${knopf('gsfs', 'Vollbild', 'expand')}</div>
+      <div class="gsmsg" id="gsmsg" role="status" hidden></div><div class="gsattr" id="gsattr"></div></div>${bar}</div>
+      <p class="muted small gshint" id="gshint">${o.hint || `<span>${Z.HINT}</span> <span>${Z.HINT_HOEHE}</span>`}</p>`;
+  },
+
   zahl: (v, d) => (+v).toLocaleString('de-DE', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }),
   vor: (v, d) => (v >= 0 ? '+' : '−') + FlugAnsicht.zahl(Math.abs(v), d == null ? 1 : d),
   ms: s => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.round(Math.max(0, s)) % 60).padStart(2, '0'),
@@ -92,21 +118,7 @@ const FlugAnsicht = {
       UI.figs([[F.km(s.trackLengthM), 'Strecke'], [Z.vor(s.maxClimb) + ' m/s', 'Max. Steigen'], [String(s.thermalCount), 'Thermiken']], { id: 'gsfigs2', cls: 'gsfigs' }));
 
     /* --- 3D-Flug --- */
-    const knopf = (id, label, sym) => `<button type="button" class="ico gsk" id="${id}" aria-label="${label}" title="${label}">${Ico.svg(sym, 24)}</button>`;
-    const bar = `<div class="gsctl" id="gsctl"><div class="gsbar" id="gsbar"><button type="button" class="ico gsk gsplay" id="gsplay" aria-label="Abspielen" title="Abspielen">${Ico.svg('play', 24)}</button>
-      <input type="range" class="gsseek" id="gsseek" min="0" max="1000" value="0" step="1" aria-label="Zeitregler"><span class="gstime" id="gstime" aria-hidden="true">0:00 / ${Z.ms((t1 - t0) / 1000)}</span></div>
-      <div class="gstempo" id="gstempo"><div class="gstk"><label for="gsspd">Tempo</label><output class="gsspdv" id="gsspdv" for="gsspd">60×</output></div>
-      <input type="range" class="gsseek gsspd" id="gsspd" min="0" max="${GsRechnung.TEMPO.schritte}" step="1" value="66">
-      <div class="gsstufen" id="gsstufen" role="group" aria-label="Schnellwahl">${GsRechnung.TEMPO.stufen.map(f => `<button type="button" class="chip gstb" id="gsspd-${f}" data-f="${f}" aria-pressed="false">${f}×</button>`).join('')}</div></div>
-      <div class="gsopt">
-      <label class="gsol" id="gscamw" hidden><span>Kamera</span><select id="gscam"><option value="orbit">Umkreisen</option><option value="chase">Verfolger</option><option value="pilot">Pilotensicht</option><option value="cine">Kino</option></select></label>
-      <label class="gsol" id="gsstylew" hidden><span>Karte</span><select id="gsstyle"><option value="map">Karte</option><option value="sat">Satellit</option></select></label></div></div>`;
-    const stage = `<div class="gs3d" id="gs3d"><div class="gsstage" id="gsstage" tabindex="0" role="group" aria-label="3D-Flug" data-ansicht="laedt">
-      <canvas class="gsgl" id="gsgl" hidden></canvas><canvas class="gsov" id="gsov"></canvas>
-      <div class="gshud" id="gshud"><span><i>Zeit</i> <b id="gshz">0:00</b></span><span><i>Höhe</i> <b id="gsha">–</b></span><span><i>Steigen</i> <b id="gshv">–</b></span><span id="gshgw" hidden><i>über Grund</i> <b id="gshg">–</b></span></div>
-      <div class="gstools" id="gstools">${knopf('gszoomin', 'Vergrößern', 'plus')}${knopf('gszoomout', 'Verkleinern', 'minus')}${knopf('gshoch', 'Höher: Gelände stärker überhöhen', 'hoeher')}${knopf('gsflach', 'Flach: Gelände weniger überhöhen', 'flacher')}${knopf('gsreset', 'Ansicht zurücksetzen', 'refresh')}${knopf('gsfs', 'Vollbild', 'expand')}</div>
-      <div class="gsmsg" id="gsmsg" role="status" hidden></div><div class="gsattr" id="gsattr"></div></div>${bar}</div>
-      <p class="muted small gshint" id="gshint"><span>${Z.HINT}</span> <span>${Z.HINT_HOEHE}</span></p>`;
+    const stage = Z.stageHtml(Z.bar3dHtml((t1 - t0) / 1000));
     body.append(UI.section('3D-Flug', h('div', { html: stage }), { id: 'gssec-3d' }));
 
     /* --- Höhenprofil --- */
@@ -191,8 +203,11 @@ const FlugAnsicht = {
     $('#gsaxhi').textContent = F.m(mx); $('#gsaxlo').textContent = F.m(mn); $('#gsaxt0').textContent = F.time(t0); $('#gsaxt1').textContent = F.time(fixes[i1].t);
   },
 
-  /** 3D-Ansicht und Bedienung. Gibt die Aufräumfunktion zurück. */
-  stage(t, fixes, a, s) {
+  /** 3D-Ansicht und Bedienung. Gibt die Aufräumfunktion zurück.
+      opt (nur andere Sportarten, js/v-ski.js; ohne opt gilt alles wie beim Gleitschirm): opt.hooks = zusätzliche Hooks der 3D-Ansicht (Figur, Spur, Kamera, aufGelaende), opt.hud(z, set) = Lesefeld im Bild,
+      opt.hinweise = {pilot, kino} Hinweistexte, opt.scrollen = false: ein Sprung in einer Liste scrollt nicht zur Bühne, opt.fehler = {gross, offline} Texte der einfachen Ansicht. */
+  stage(t, fixes, a, s, body, opt) {
+    opt = opt || {};
     const Z = FlugAnsicht, box = $('#gs3d'), st = $('#gsstage'), ov = $('#gsov'), msg = $('#gsmsg'), t0 = fixes[s.takeoffIdx].t, t1 = fixes[s.landingIdx].t;
     const set = (id, v) => { const e = document.getElementById(id); if (e && e.textContent !== v) e.textContent = v; };
     let inst = null, haltT = t0, gl = $('#gsgl'), glBenutzt = false, tot = false;
@@ -214,7 +229,8 @@ const FlugAnsicht = {
     const hinweis = () => {      // Hinweis unter der Ansicht: je nach Kamera und Ansicht
       const terrain = !!inst && inst.kind === 'terrain', kam = $('#gscam').value;
       st.dataset.kamera = terrain ? kam : '';
-      const teile = [terrain && kam === 'pilot' ? Z.HINT_PILOT : terrain && kam === 'cine' ? Z.HINT_KINO : Z.HINT, Z.HINT_HOEHE];
+      const hw = opt.hinweise || {}, teile = [terrain && kam === 'pilot' ? hw.pilot || Z.HINT_PILOT : terrain && kam === 'cine' ? hw.kino || Z.HINT_KINO : Z.HINT, Z.HINT_HOEHE];
+      if (opt.hinweisPlus) teile.push(opt.hinweisPlus);
       const orb = terrain && kam === 'orbit';
       for (const id of ['gshoch', 'gsflach']) { const b = document.getElementById(id); if (b) { b.disabled = !orb; b.hidden = !terrain; } }
       if (inst && !terrain) teile.push(Z.HINT_EINFACH);
@@ -222,9 +238,13 @@ const FlugAnsicht = {
     };
     const frame = z => {      // Anzeige bei jedem Bild: Lesefeld, Regler, Zeit, Zeiger im Profil
       haltT = z.t;
-      set('gshz', Z.ms((z.t - t0) / 1000)); set('gsha', Z.hm(z.alt)); set('gshv', Z.vor(z.vario) + ' m/s');
-      $('#gshgw').hidden = z.agl == null;
-      if (z.agl != null) set('gshg', Z.hm(Math.max(0, z.agl)));
+      set('gshz', Z.ms((z.t - t0) / 1000));
+      if (opt.hud) opt.hud(z, set);
+      else {
+        set('gsha', Z.hm(z.alt)); set('gshv', Z.vor(z.vario) + ' m/s');
+        $('#gshgw').hidden = z.agl == null;
+        if (z.agl != null) set('gshg', Z.hm(Math.max(0, z.agl)));
+      }
       const f = (z.t - t0) / Math.max(1, t1 - t0);
       $('#gsseek').value = String(Math.round(f * 1000));
       set('gstime', `${Z.ms((z.t - t0) / 1000)} / ${Z.ms((t1 - t0) / 1000)}`);
@@ -236,7 +256,7 @@ const FlugAnsicht = {
       const l = on ? 'Pause' : 'Abspielen'; b.setAttribute('aria-label', l); b.title = l; b.setAttribute('aria-pressed', String(on));
     };
     playIcon(false);
-    const hooks = { onFrame: frame, onStop: () => playIcon(false), style: $('#gsstyle').value };
+    const hooks = Object.assign({}, opt.hooks || {}, { onFrame: frame, onStop: () => playIcon(false), style: $('#gsstyle').value });
     const melde = (text, retry) => {
       msg.hidden = !text;
       msg.innerHTML = text ? `<span>${text}</span>${retry ? '<button type="button" class="btn sm" id="gsretry">Noch einmal versuchen</button>' : ''}` : '';
@@ -268,7 +288,7 @@ const FlugAnsicht = {
       let fertig = false;
       const g = new GsTerrain3D(gl, ov, fixes, a.vario, s, Object.assign({}, hooks, {
         onReady: texOk => { if (tot) return; fertig = true; uebernehmen(g); melde(texOk ? '' : 'Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false); g.setMode($('#gscam').value); g.now(); },
-        onFail: e => { if (fertig || tot) return; console.warn('Gelände:', e && e.message); g.destroy(); if (e && e.gross) einfach('Der Flug ist für das 3D-Gelände zu weit (mehr als 25 Höhenkacheln). Es gilt die einfache Ansicht ohne Gelände.', false); else einfach('Die Höhendaten sind nicht erreichbar (Internet nötig, wenn das Gelände noch nicht gemerkt ist). Es gilt die einfache Ansicht ohne Gelände.', true); },
+        onFail: e => { if (fertig || tot) return; console.warn('Gelände:', e && e.message); g.destroy(); if (e && e.gross) einfach(opt.gross || 'Der Flug ist für das 3D-Gelände zu weit (mehr als 25 Höhenkacheln). Es gilt die einfache Ansicht ohne Gelände.', false); else einfach('Die Höhendaten sind nicht erreichbar (Internet nötig, wenn das Gelände noch nicht gemerkt ist). Es gilt die einfache Ansicht ohne Gelände.', true); },
         onStyleFail: () => { if (tot) return; melde('Das Satellitenbild ist nicht erreichbar.', false); const e = document.getElementById('gsstyle'); if (e) e.value = g.getStyle(); },
       }));
       GS_STAGE = g;
@@ -328,7 +348,7 @@ const FlugAnsicht = {
       const b = e.target.closest('.gsth'); if (!b) return;
       seek(+b.dataset.t || t0);
       const r = st.getBoundingClientRect();
-      if (r.top < 0 || r.bottom > innerHeight) st.scrollIntoView({ block: 'nearest' });
+      if (opt.scrollen !== false && (r.top < 0 || r.bottom > innerHeight)) st.scrollIntoView({ block: 'nearest' });
     });
     /* Aufräumen beim Verlassen der Seite: Ansicht beenden, Vollbild und Wiedergabe lösen */
     return () => {

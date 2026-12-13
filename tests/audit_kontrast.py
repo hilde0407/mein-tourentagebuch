@@ -67,6 +67,23 @@ def main():
             for r in routes:
                 pg.evaluate(f"location.hash='{r}'"); ruhe(pg); pg.wait_for_function("() => document.querySelector('#view') && document.querySelector('#view').children.length > 0")
                 for item in pg.evaluate(JS): bad.setdefault((r, item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+            # 2.54.0: Ski-Ansicht (Einstiegskarte auf der Tourseite, Seite mit Karte, Liste, Bilanz, 3D-Bühne und Stoppseite); Strecke des künstlichen Skitags wie in test_web.ski_2540
+            import subprocess
+            muster = json.loads(subprocess.run(["node", "-e", "const F=require('./tests/ski_fixture.js');console.log(JSON.stringify(F.musterTag({start:Date.UTC(2026,0,17,9)}).punkte()))"], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), capture_output=True, text=True, check=True).stdout)
+            ski = pg.evaluate("async pts => (await Tours.add({ name: 'Skitag Testberg', sport: 'skialpin', pts, src: 'file', force: true })).tour.id", muster)
+            kurz = pg.evaluate("async pts => (await Tours.add({ name: 'Ski ohne Zeit', sport: 'skialpin', pts: pts.map(q => Object.assign({}, q, { t: null })), src: 'file', force: true })).tour.id", muster)
+            pg.evaluate("() => Tours.invalidate()")
+            for r, sel in ((f"#/tour/{ski}", "#skiein"), (f"#/tour/{ski}/ski", "#skifigs"), (f"#/tour/{kurz}/ski", "#gskeine")):
+                pg.evaluate("h => { location.hash = h }", r); pg.wait_for_selector(sel); ruhe(pg)
+                if sel == "#skifigs": pg.wait_for_function("() => document.querySelector('#gsstage') && ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=120000); pg.evaluate("() => { const d = document.querySelector('#skili'); if (d) d.open = true; }"); ruhe(pg)
+                for item in pg.evaluate(JS): bad.setdefault((r.split("/")[-1] if r.endswith("/ski") else "tour-ski", item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+                if sel == "#skifigs":      # auch mit gewählter Abfahrt und in den beiden anderen Farbmodi
+                    pg.click("#skiab-2"); pg.select_option("#skimod", "tempo"); ruhe(pg)
+                    for item in pg.evaluate(JS): bad.setdefault(("ski-gewaehlt-tempo", item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+                    pg.select_option("#skimod", "abfahrt"); ruhe(pg)
+                    for item in pg.evaluate(JS): bad.setdefault(("ski-abfahrt", item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+                    pg.select_option("#skimod", "gefaelle")
+            pg.evaluate("location.hash='#/'"); ruhe(pg)
             # Blätter (Sheets) der Importseite
             pg.evaluate("location.hash='#/import'"); pg.wait_for_selector(".list")
             for name in ("Meine Touren", "Komoot", "Strava", "Zepp / Amazfit", "Bosch eBike Flow", "Garmin, Suunto", "Link auf eine GPX-Datei"):

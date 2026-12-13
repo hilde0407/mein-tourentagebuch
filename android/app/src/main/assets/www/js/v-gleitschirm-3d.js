@@ -11,6 +11,10 @@
    Nichts wird vorgeladen: es werden nur die Kacheln geholt, die die Ansicht gerade zeigt (innen höchstens 25 Höhen- und 144 Kartenkacheln, außen höchstens 16 und 64, scharfe Bodenbilder je 16; höchstens 4 gleichzeitig;
    im Arbeitsspeicher höchstens 160 Kacheln, GsKacheln.kachel). Planung: GsRechnung.demPlan / aussenPlan / texPlan / detPlan.
    hooks: onReady(texOk), onFail(error) → die Seite zeigt dann die einfache Ansicht, onStyleFail(stil), onFrame(zustand) bei jedem Bild, onStop() am Ende der Wiedergabe, figur, look.
+   2.54.0 Parametrisierung für andere Sportarten (Ski Alpin, js/v-ski.js); ohne diese Hooks verhält sich alles wie bisher (Gleitschirm):
+     hooks.spur = {cls (Klasse je Punkt, Uint8Array), farben, strich (gestrichelt je Klasse), breite (je Klasse), halo (Farbe des Rands, Vorgabe dunkel)} statt der Variofarben; Wechsel mit setSpur(spur). An jeder Klassengrenze liegt ein Spurpunkt.
+     hooks.figur.groesse (Größe der Figur in m, Vorgabe 11), .ziel (Bildpunkte, Vorgabe 46), .kmin (kleinster Maßstab, Vorgabe 1,5) und .kmax (größter Maßstab, Vorgabe 12); hooks.aufGelaende = true: die Spur wird um die mittlere
+     Abweichung zum Geländemodell verschoben (nur die Darstellung, die Zahlen bleiben); hooks.kamera = {skala (Abstände von Verfolger und Kino, Vorgabe 1), auge (Augenhöhe der Pilotensicht in m, Vorgabe 2)}.
    Methoden: setT(ms) / getT(), play(an), speed (Flugsekunden je Sekunde), isPlaying(), zoomBy(f), turn(dyaw, dpitch), resetView(), exaggerate(f) („Höher“/„Flach“, nur Umkreisen),
    setMode("orbit"|"chase"|"pilot"|"cine") (nur Gelände; „pilot“ = Pilotensicht: Kamera am Gleitschirm, Blick in Flugrichtung, Kurs/Nick/Rollen aus GsRechnung.pilotKamera, Ziehen schaut sich um;
    „cine“ = Kino, Tipp aufs Bild wechselt die Einstellung), setStyle("map"|"sat"), resize(), destroy(), state() → {t, idx, alt, vario, agl}.
@@ -19,6 +23,28 @@
   "use strict";
   const KLASSE = ["#ffffff", "#3ddc84", "#ff5a5f"], // Variofarben: normal / steigt / sinkt stark (wie im Höhenprofil)
     varioCls = v => (v >= 0.5 ? 1 : v <= -2 ? 2 : 0);
+  /* Spur-Darstellung: Vorgabe sind die Variofarben (Klasse aus dem Steigen); hooks.spur ersetzt sie (Klasse je Punkt, Farben, Strich, Breite) */
+  function spurHelfer(hooks, vario) {
+    const H = {
+      sp: hooks.spur || null,
+      cls(i) {
+        return H.sp ? H.sp.cls[i] : varioCls(vario[i]);
+      },
+      farbe(c) {
+        return H.sp ? H.sp.farben[c] || "#ffffff" : KLASSE[c];
+      },
+      strich(c) {
+        return H.sp ? (H.sp.strich && H.sp.strich[c] ? [7, 6] : []) : [];
+      },
+      halo() {
+        return (H.sp && H.sp.halo) || "rgba(0,0,0,.65)";
+      },
+      breite(c, d) {
+        return H.sp && H.sp.breite && H.sp.breite[c] ? H.sp.breite[c] * (d / 3.5) : d;
+      },
+    };
+    return H;
+  }
   const G = () => root.GsRechnung;
   const TEX = {
     map: {url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, attr: "© OpenStreetMap-Mitwirkende", art: "osm"},
@@ -330,7 +356,8 @@
   /* =======================  Einfache Ansicht (Canvas 2D)  ======================= */
   function GsView3D(canvas, fixes, vario, sum, hooks) {
     hooks = hooks || {};
-    const self = this,
+    const SPH = spurHelfer(hooks, vario),
+      self = this,
       ctx = canvas.getContext("2d"),
       n = fixes.length,
       lat0 = fixes[0].lat,
@@ -452,10 +479,12 @@
       for (let i = takeoff + stp; i <= end + stp - 1; i += stp) {
         const k = Math.min(i, end),
           p = proj(pts[k][0], pts[k][1], pts[k][2]),
-          c = varioCls(vario[k]);
+          c = SPH.cls(k);
         if (c !== run || !pen) {
           if (pen) ctx.stroke();
-          ctx.strokeStyle = KLASSE[c];
+          ctx.strokeStyle = SPH.farbe(c);
+          ctx.setLineDash(SPH.strich(c));
+          ctx.lineWidth = SPH.breite(c, 3);
           ctx.beginPath();
           ctx.moveTo(prev[0], prev[1]);
           run = c;
@@ -470,6 +499,7 @@
         ctx.lineTo(cp[0], cp[1]);
         ctx.stroke();
       }
+      ctx.setLineDash([]);
       // Start und aktuelle Position
       const s0 = proj(pts[takeoff][0], pts[takeoff][1], pts[takeoff][2]);
       ctx.fillStyle = "#9fb";
@@ -507,6 +537,10 @@
       },
     });
     self.kind = "simple";
+    self.setSpur = sp => {
+      SPH.sp = sp || null;
+      self.redraw();
+    };
     self.exaggeration = zex;
     self.setMode = () => {};
     self.setStyle = () => {};
@@ -541,9 +575,11 @@
       lon0 = fixes[0].lon,
       ky = 111320,
       kx = 111320 * Math.cos((lat0 * Math.PI) / 180),
-      pts = fixes.map(f => [(f.lon - lon0) * kx, (f.lat - lat0) * ky, f.alt]);
-    // ---- Flugspur ausdünnen (Douglas-Peucker in 3D, Meter), höchstens ~1400 Punkte; je Abschnitt Farbklasse nach mittlerem Steigen ----
-    const trk = (() => {
+      pts = fixes.map(f => [(f.lon - lon0) * kx, (f.lat - lat0) * ky, f.alt]),
+      SPH = spurHelfer(hooks, vario),
+      KAM = Object.assign({skala: 1, auge: 2}, hooks.kamera || {});
+    // ---- Flugspur ausdünnen (Douglas-Peucker in 3D, Meter), höchstens ~1400 Punkte; je Abschnitt Farbklasse nach mittlerem Steigen (mit hooks.spur: Klasse der Punkte, an jeder Klassengrenze ein Spurpunkt) ----
+    const trkBauen = () => {
       const i0 = sum.takeoffIdx,
         i1 = Math.min(sum.landingIdx, n - 1),
         keep = new Uint8Array(n);
@@ -577,6 +613,7 @@
             st.push([i, mi], [mi, j]);
           }
         }
+        if (SPH.sp) for (let k = i0 + 1; k <= i1; k++) if (SPH.cls(k) !== SPH.cls(k - 1)) keep[k - 1] = keep[k] = 1; // Klassengrenzen (Gefälle, Lift …) bleiben scharf
         let c = 0;
         for (let k = i0; k <= i1; k++) c += keep[k];
         return c;
@@ -586,10 +623,14 @@
       const idx = [];
       for (let k = i0; k <= i1; k++) if (keep[k]) idx.push(k);
       return idx;
-    })();
-    const trkCls = (() => {
+    };
+    const trkKlassen = trk => {
       const o = new Uint8Array(Math.max(0, trk.length - 1));
       for (let k = 0; k < o.length; k++) {
+        if (SPH.sp) {
+          o[k] = SPH.cls(trk[k]);
+          continue;
+        }
         let s2 = 0,
           c = 0;
         for (let i = trk[k]; i <= trk[k + 1]; i++) {
@@ -599,7 +640,9 @@
         o[k] = varioCls(s2 / c);
       }
       return o;
-    })();
+    };
+    let trk = trkBauen(),
+      trkCls = trkKlassen(trk);
     let ready = false,
       W = 0,
       H = 0,
@@ -983,6 +1026,14 @@
       M.texOk = upload(M.tex, t0.tc, t0.texOk);
       self.texOk = M.texOk;
       inner = M;
+      if (hooks.aufGelaende) {
+        // Darstellung: die Spur um die mittlere Abweichung (Median) zum Geländemodell verschieben, damit der Läufer auf dem Boden steht; die Messwerte bleiben unverändert
+        const dz = [];
+        for (let i = sum.takeoffIdx; i <= sum.landingIdx; i += Math.max(1, Math.round((sum.landingIdx - sum.takeoffIdx) / 400))) dz.push(groundAt(pts[i][0], pts[i][1]) - pts[i][2]);
+        dz.sort((x, y) => x - y);
+        self.hoehenVersatz = dz.length ? dz[dz.length >> 1] : 0;
+        for (const p of pts) p[2] += self.hoehenVersatz;
+      }
       gl.uniform1f(U.zf0, minZ);
       gl.uniform1f(U.zf1, maxZ + 1);
       gl.enable(gl.DEPTH_TEST);
@@ -1090,10 +1141,10 @@
       heading,
       spur: () => trk.map(k => pts[k]),
       mitte: () => ({cx, cy, midZ, minZ, span}),
+      skala: KAM.skala,
     });
     // Figur im Kino-Bild: Vorgabe der Gleitschirm aus js/glider.js; andere Sportarten übergeben hooks.figur = {draw(ctx, proj, look, bank, k)} (Rückgabe true, wenn gezeichnet)
     const figur = hooks.figur !== undefined ? hooks.figur : root.FBGlider || null;
-    const col = v => KLASSE[varioCls(v)];
 
     function paint() {
       if (!ready || base.isDead()) return;
@@ -1132,7 +1183,7 @@
         if (!playing && Math.max(Math.abs(G2.bogenDiff(pil.kurs, ziel.kurs)), Math.abs(pil.nick - ziel.nick), Math.abs(pil.rollen - ziel.rollen)) > 0.002) pilNach = true;
         const h = pil.kurs + lookYaw,
           pn = Math.max(-1.3, Math.min(1.3, pil.nick + lookPitch)),
-          ea = Math.max(cur[2] + 2, gCur + 2.5),
+          ea = Math.max(cur[2] + KAM.auge, gCur + KAM.auge + 0.5),
           eye = [cur[0], cur[1], ea - minZ],
           dir = [Math.sin(h) * Math.cos(pn), Math.cos(h) * Math.cos(pn), Math.sin(pn)],
           sr = Math.sin(pil.rollen),
@@ -1201,19 +1252,20 @@
           tp2 = [];
         for (let tt = Math.max(fixes[sum.takeoffIdx].t, tn - 100000); tt < tn; tt += sec) {
           const q = atT(tt);
-          q.push(vario[base.idxOf(tt)]);
+          q.push(SPH.cls(base.idxOf(tt)));
           tp2.push(q);
         }
         const qn = cur.slice();
-        qn.push(vario[Math.min(pos, n - 1)]);
+        qn.push(SPH.cls(Math.min(pos, n - 1)));
         tp2.push(qn);
         for (const pass of [0, 1]) {
           let prev = null;
           for (let i = 0; i < tp2.length; i++) {
             const p = toScreen(tp2[i][0], tp2[i][1], tz(tp2[i][2]));
             if (prev && p) {
-              o.strokeStyle = pass ? col(tp2[i][3]) : "rgba(0,0,0,.65)";
-              o.lineWidth = pass ? 3 : 5.5;
+              o.strokeStyle = pass ? SPH.farbe(tp2[i][3]) : SPH.halo();
+              o.setLineDash(pass ? SPH.strich(tp2[i][3]) : []);
+              o.lineWidth = pass ? SPH.breite(tp2[i][3], 3) : 5.5;
               o.beginPath();
               o.moveTo(prev[0], prev[1]);
               o.lineTo(p[0], p[1]);
@@ -1222,6 +1274,7 @@
             prev = p;
           }
         }
+        o.setLineDash([]);
         const hx = Math.cos(hdg2()),
           hy = -Math.sin(hdg2()), // quer zur Flugrichtung (rechts)
           pc = toScreen(cur[0], cur[1], tz(cur[2])),
@@ -1250,11 +1303,12 @@
           bankS += (bank - bankS) * (dtf ? 1 - Math.exp(-dtf / 400) : 1);
           const fwx = Math.sin(hdg2()),
             fwy = Math.cos(hdg2()),
-            a1 = toScreen(cur[0] - hx * 5.5, cur[1] - hy * 5.5, tz(cur[2] + 4)),
-            a2 = toScreen(cur[0] + hx * 5.5, cur[1] + hy * 5.5, tz(cur[2] + 4)),
-            a3 = toScreen(cur[0], cur[1], tz(cur[2] + 11)),
-            px = a1 && a2 && a3 ? Math.max(Math.hypot(a1[0] - a2[0], a1[1] - a2[1]), Math.hypot(a3[0] - pc[0], a3[1] - pc[1])) : 0, // sichtbare Größe von 11 m
-            k = px > 0 ? Math.max(1.5, Math.min(12, 46 / px)) : 1.5;
+            fg = figur.groesse || 11, // Größe der Figur in Metern (Gleitschirm 11 m)
+            a1 = toScreen(cur[0] - hx * fg * 0.5, cur[1] - hy * fg * 0.5, tz(cur[2] + fg * 0.36)),
+            a2 = toScreen(cur[0] + hx * fg * 0.5, cur[1] + hy * fg * 0.5, tz(cur[2] + fg * 0.36)),
+            a3 = toScreen(cur[0], cur[1], tz(cur[2] + fg)),
+            px = a1 && a2 && a3 ? Math.max(Math.hypot(a1[0] - a2[0], a1[1] - a2[1]), Math.hypot(a3[0] - pc[0], a3[1] - pc[1])) : 0, // sichtbare Größe von fg Metern
+            k = px > 0 ? Math.max(figur.kmin || 1.5, Math.min(figur.kmax || 12, (figur.ziel || 46) / px)) : figur.kmin || 1.5;
           gezeichnet = !!figur.draw(o, p => toScreen(cur[0] + hx * p[0] + fwx * p[1], cur[1] + hy * p[0] + fwy * p[1], tz(cur[2] + p[2])), hooks.look || null, bankS, k);
           if (gezeichnet) figurN++;
         }
@@ -1293,8 +1347,8 @@
           C2.push(C2.length ? C2[C2.length - 1] : 0);
           P2.push(cs);
         } else P2.push(cs);
-        // Schatten: ein Linienzug
-        o.strokeStyle = "rgba(0,0,0,.65)";
+        // Schatten (mit hooks.spur.halo ein heller Rand): ein Linienzug
+        o.strokeStyle = SPH.halo();
         o.lineWidth = 6;
         o.beginPath();
         let pen = false;
@@ -1327,7 +1381,9 @@
           }
           if (c0 !== runC || !pen) {
             if (pen) o.stroke();
-            o.strokeStyle = KLASSE[c0];
+            o.strokeStyle = SPH.farbe(c0);
+            o.setLineDash(SPH.strich(c0));
+            o.lineWidth = SPH.breite(c0, 3.5);
             o.beginPath();
             o.moveTo(a0[0], a0[1]);
             runC = c0;
@@ -1336,6 +1392,7 @@
           o.lineTo(b0[0], b0[1]);
         }
         if (pen) o.stroke();
+        o.setLineDash([]);
         // Fußpunkt-Linien zum Gelände, etwa 40 über die Spur verteilt
         const stp = Math.max(1, Math.round(trk.length / 40));
         o.strokeStyle = "rgba(255,255,255,.3)";
@@ -1421,6 +1478,14 @@
     });
     self.kind = "terrain";
     self.trackPoints = trk.length; // (Test) Zahl der gezeichneten Spurpunkte
+    self.hoehenVersatz = 0; // (Test) Verschiebung der Spur zum Gelände (nur mit hooks.aufGelaende)
+    self.setSpur = sp => {
+      SPH.sp = sp || null;
+      trk = trkBauen();
+      trkCls = trkKlassen(trk);
+      self.trackPoints = trk.length;
+      self.redraw();
+    };
     self.setMode = m => {
       mode = m === "chase" || m === "cine" || m === "pilot" ? m : "orbit";
       kam.setMode(mode === "pilot" ? "orbit" : mode);

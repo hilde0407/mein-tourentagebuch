@@ -947,6 +947,8 @@ button.li.auf::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 2p
 .gsbody{padding-bottom:40px}
 .gssub{display:flex;flex-direction:column;gap:0;margin:0 0 4px}.gssub b{font-size:1.2rem;line-height:1.3;overflow-wrap:anywhere}
 .gsfigs{margin:10px 0}
+.kpis.skifigs{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px}
+.skifigs .kpi small{overflow-wrap:anywhere}
 .gs3d{display:flex;flex-direction:column;gap:0}
 .gsstage{position:relative;aspect-ratio:3/4;max-height:72vh;width:100%;background:#0e2230;border-radius:var(--r);overflow:hidden;touch-action:none;color:#fff;user-select:none;-webkit-user-select:none}
 @media (min-width:700px){.gsstage{aspect-ratio:16/10}}
@@ -998,6 +1000,37 @@ button.li.auf::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 2p
 .gs3d.gsfull.gsoff .gsctl,.gs3d.gsfull.gsoff .gstools{opacity:0;pointer-events:none}
 @media (max-height:500px) and (orientation:landscape){.gs3d.gsfull .gsctl{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;padding-top:18px}.gs3d.gsfull .gsctl .gsbar{flex:1 1 280px;margin-top:0}.gs3d.gsfull .gsctl .gstempo{flex:1 1 280px}.gs3d.gsfull .gsctl .gsopt{flex:1 1 100%}.gs3d.gsfull .gstools{max-height:calc(100% - 130px)}}
 html.gsfs,html.gsfs body{overflow:hidden}
+
+/* ---------- 2.54.0 Ski Alpin: Einstiegskarte und Ski-Ansicht (#/tour/<id>/ski; js/v-ski.js); Bühne, Bedienung und Listen sind die der Flug-Seite (gs…) ---------- */
+:root{--skiblk:#111111}
+@media (prefers-color-scheme:dark){:root{--skiblk:#aab3c2}}
+.skiein .gseic{color:var(--ink)}
+.skiktl{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px}
+.skiktl .btn{min-height:48px}
+.skifarbe{flex:1 1 140px;max-width:220px}
+.skileg{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;padding:0;list-style:none;font-size:.84rem}
+.skileg li{display:inline-flex;align-items:center;gap:6px;min-height:24px}
+.skilt{font-size:.84rem;color:var(--ink)}.skilt small{font-size:.84rem;color:var(--muted)}
+.skisym{display:inline-block;flex:none;width:14px;height:14px;border:1.5px solid var(--ink);vertical-align:middle;box-sizing:border-box}
+.skisym.sk0{border-radius:50%}
+.skisym.sk1{border-radius:2px}
+.skisym.sk2{clip-path:polygon(50% 0,100% 100%,0 100%);border:0;width:16px;height:15px}
+.skisym.sk3{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);border:0;width:17px;height:17px;background:var(--skiblk)!important}
+.skisw{display:inline-block;flex:none;width:26px;height:4px;border-radius:2px}
+.skiswl{height:0;border-top:3px dashed #8a8f98;border-radius:0;width:26px}
+.skipal{display:inline-flex;flex:none;gap:2px}.skipal i{display:inline-block;width:12px;height:12px;border-radius:2px}
+.skimap{height:340px;margin-top:10px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--soft)}
+.skinr{background:none;border:0}
+.skinr span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--yellow);color:var(--yellow-ink);border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.55);font:700 .84rem var(--d)}
+.skistufe{display:inline-flex;align-items:center;gap:5px;font-size:.84rem;color:var(--ink)}
+.skiab[aria-pressed=true]{background:color-mix(in srgb,var(--yellow) 22%,transparent)}
+.skiluecke{color:var(--muted)}
+.gsthn.skin2{background:var(--soft);color:var(--ink)}
+.skil{fill:none;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.skil2{opacity:.9}
+.gsprof path.skil[stroke="#111111"]{stroke:var(--skiblk)}
+.skilift .gsth{padding-left:4px}
+@media (max-width:480px){.skifarbe{max-width:none}.skiein .btn{flex:1 1 auto}}
 .gsprof{position:relative;height:176px;padding-bottom:22px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .gsprof svg{position:absolute;left:0;top:0;width:100%;height:calc(100% - 22px);display:block}
 .gsfl{fill:color-mix(in srgb,var(--acc) 18%,transparent);stroke:none}

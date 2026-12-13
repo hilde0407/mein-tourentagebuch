@@ -8,6 +8,7 @@
      heading(ms, w)   Flugrichtung (Bogenmaß, 0 = Norden) aus dem Weg ± w Millisekunden oder null
      spur()           ausgedünnte Spurpunkte [[x, y, z], …] (für den Radius der Außenansicht)
      mitte()          {cx, cy, midZ, minZ, span}: Mitte des Flugs, mittlere Höhe (echte Meter), tiefster Punkt des Geländes, Ausdehnung in Metern
+     skala            (optional, 2.54.0) Maßstab der Abstände von Verfolger und Kino, Vorgabe 1 (Gleitschirm); Ski Alpin nimmt 0,35, weil der Läufer am Boden steht und nicht in der Luft hängt
    frame() liefert {eye, target, up, fov, near, far, sky, fog, needDet, zv, ...} in Szenenkoordinaten (z = (Höhe − minZ) · zv); zv ist die Überhöhung (Umkreisen: zex, sonst 1).
    Kino: alle 9 s wechselt die Einstellung (Verfolger, Vorbeiflug, Umkreisen, Gegenblick, Überblick); Tipp (tap) springt zur nächsten; die Sichtprüfung hebt die Kamera, bis kein Gelände dazwischen liegt. */
 (function (root) {
@@ -19,7 +20,8 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function Kamera3D(env) {
-    const self = this;
+    const self = this,
+      sk = env.skala || 1;
     let mode = "orbit",
       yaw = 0.6,
       pitch = 0.55,
@@ -140,17 +142,17 @@
           camK = k;
           const A = env.atT(tn + (7000 * Math.min(sp, 30)) / 10 + 3000),
             sd = k % 2 ? 1 : -1;
-          camAnchor = kind === "side" ? [A[0] + rx * 150 * D * sd, A[1] + ry * 150 * D * sd, A[2] + 12 * D] : [A[0], A[1], A[2] + 25 * D];
+          camAnchor = kind === "side" ? [A[0] + rx * 150 * sk * D * sd, A[1] + ry * 150 * sk * D * sd, A[2] + 12 * sk * D] : [A[0], A[1], A[2] + 25 * sk * D];
         }
         let e;
-        if (kind === "chase") e = [P[0] - fx * 110 * D, P[1] - fy * 110 * D, P[2] + 35 * D];
+        if (kind === "chase") e = [P[0] - fx * 110 * sk * D, P[1] - fy * 110 * sk * D, P[2] + 35 * sk * D];
         else if (kind === "orbit") {
           const ang = camClock * 0.00032 + k;
-          e = [P[0] + Math.sin(ang) * 170 * D, P[1] + Math.cos(ang) * 170 * D, P[2] + 55 * D];
-        } else if (kind === "high") e = [P[0] - fx * 200 * D, P[1] - fy * 200 * D, P[2] + 260 * D];
+          e = [P[0] + Math.sin(ang) * 170 * sk * D, P[1] + Math.cos(ang) * 170 * sk * D, P[2] + 55 * sk * D];
+        } else if (kind === "high") e = [P[0] - fx * 200 * sk * D, P[1] - fy * 200 * sk * D, P[2] + 260 * sk * D];
         else e = camAnchor.slice();
-        const tg = [P[0] + fx * 15, P[1] + fy * 15, P[2]];
-        e[2] = Math.max(e[2], env.groundAt(e[0], e[1]) + 12);
+        const tg = [P[0] + fx * 15 * sk, P[1] + fy * 15 * sk, P[2]];
+        e[2] = Math.max(e[2], env.groundAt(e[0], e[1]) + Math.max(4, 12 * sk));
         if (!camE) {
           camE = e.slice();
           camT = tg.slice();
@@ -164,12 +166,12 @@
           }
         }
         // Freie Sicht auf den Piloten: Kamera so weit anheben, bis kein Gelände dazwischen liegt
-        const ez0 = Math.max(camE[2], env.groundAt(camE[0], camE[1]) + 8);
+        const ez0 = Math.max(camE[2], env.groundAt(camE[0], camE[1]) + Math.max(3, 8 * sk));
         let lift = 0;
-        while (lift < 500 * D && !los(camE[0], camE[1], ez0 + lift, camT[0], camT[1], Math.max(camT[2], gCur + 3), 6)) lift += 12 * D;
+        while (lift < 500 * sk * D && !los(camE[0], camE[1], ez0 + lift, camT[0], camT[1], Math.max(camT[2], gCur + Math.max(1.5, 3 * sk)), Math.max(2, 6 * sk))) lift += Math.max(2, 12 * sk) * D;
         camLift += (lift - camLift) * (dtc ? 1 - Math.exp(-dtc / 350) : 1);
         const ez = ez0 + camLift;
-        return {eye: [camE[0], camE[1], ez - minZ], target: [camT[0], camT[1], camT[2] - minZ], up: [0, 0, 1], fov: 0.95, near: 5, far: 120000, sky: HIMMEL, fog: 0.00003, needDet: true, zv: 1, lift: camLift, shot: kind, k};
+        return {eye: [camE[0], camE[1], ez - minZ], target: [camT[0], camT[1], camT[2] - minZ], up: [0, 0, 1], fov: 0.95, near: Math.max(0.5, 5 * sk), far: 120000, sky: HIMMEL, fog: 0.00003, needDet: true, zv: 1, lift: camLift, shot: kind, k};
       }
       if (mode === "chase") {
         // Verfolger: hinter und über dem Piloten, weich nachgeführt (die Flugrichtung kommt aus dem Verlauf der Spur)
@@ -180,9 +182,9 @@
         const fx = Math.sin(hdg),
           fy = Math.cos(hdg),
           D = 1 / zoom,
-          e = [cur[0] - fx * 110 * D, cur[1] - fy * 110 * D, cur[2] + 35 * D],
-          tg = [cur[0] + fx * 15, cur[1] + fy * 15, cur[2]];
-        e[2] = Math.max(e[2], env.groundAt(e[0], e[1]) + 12);
+          e = [cur[0] - fx * 110 * sk * D, cur[1] - fy * 110 * sk * D, cur[2] + 35 * sk * D],
+          tg = [cur[0] + fx * 15 * sk, cur[1] + fy * 15 * sk, cur[2]];
+        e[2] = Math.max(e[2], env.groundAt(e[0], e[1]) + Math.max(4, 12 * sk));
         if (!camE) {
           camE = e.slice();
           camT = tg.slice();
@@ -194,7 +196,7 @@
             camT[i] += (tg[i] - camT[i]) * a2;
           }
         }
-        return {eye: [camE[0], camE[1], Math.max(camE[2], env.groundAt(camE[0], camE[1]) + 8) - minZ], target: [camT[0], camT[1], camT[2] - minZ], up: [0, 0, 1], fov: 0.95, near: 5, far: 120000, sky: HIMMEL, fog: 0.00003, needDet: true, zv: 1};
+        return {eye: [camE[0], camE[1], Math.max(camE[2], env.groundAt(camE[0], camE[1]) + Math.max(3, 8 * sk)) - minZ], target: [camT[0], camT[1], camT[2] - minZ], up: [0, 0, 1], fov: 0.95, near: Math.max(0.5, 5 * sk), far: 120000, sky: HIMMEL, fog: 0.00003, needDet: true, zv: 1};
       }
       // Umkreisen (Außenansicht): bei Zoom 1 passt der ganze Flug ins Bild; je weiter herangezoomt, desto mehr folgt die Kamera dem Piloten
       const zex = c.zex,

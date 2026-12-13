@@ -9493,6 +9493,219 @@ def gleitschirm_2510(pg):
     return bad
 
 
+def ski_2540(pg):
+    """2.54.0: Ski-Ansicht der Skitage (Sportart Ski alpin; eigener Browser-Kontext, Kacheln nachgestellt, kein echtes Netz, keine festen Wartezeiten). Dieselben künstlichen Tage wie Meine Touren 3.108.0 (tests/ski_fixture.js).
+    (a) Einstiegskarte „Ski“ mit „Abfahrten ansehen ›“ nur bei Ski alpin (auch in einer Sportartenliste), nicht bei anderen Sportarten; (b) Stoppseiten „Kein Skitag“ / „Keine Skidaten“ mit Grund;
+    (c) Kennzahlen, Liste der Abfahrten, Tagesbilanz, Lifte; (d) Karte mit farbigen Abfahrten, Farbmodi mit Legende (Form und Linienbreite), Wahl wird gemerkt; (e) Antippen einer Abfahrt (Karte, 3D, Liste);
+    (f) 3D-Abfahrten: vier Kameras, Skifahrer im Kino, Tempo, Vollbild; (g) 390 px hell und dunkel ohne Überlauf, Tippflächen 44 px. Gibt Layoutfehler zurück."""
+    import io as _io, json as _json, math as _math, subprocess as _sp, re as _re
+    from PIL import Image as _Im
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    def tag(name, **kw):
+        js = "const F=require('./tests/ski_fixture.js');const d=%s;console.log(JSON.stringify(d.punkte()))" % ("F.musterTag({start:Date.UTC(2026,0,17,9)})" if name == "muster" else "F.tage()[%s]" % _json.dumps(name))
+        return _json.loads(_sp.run(["node", "-e", js], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), capture_output=True, text=True, check=True).stdout)
+    muster = tag("muster"); nurlift = tag("nur-lift"); flach = tag("zu-kurz")
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    cors = {"access-control-allow-origin": "*"}
+    zahl = {"dem": 0, "osm": 0, "sat": 0}; kacheln = {}
+    def kachel(art, z, x, y):
+        k = (art, z, x, y)
+        if k in kacheln: return kacheln[k]
+        im = _Im.new("RGB", (256, 256)); px = im.load(); nn = 2.0 ** z * 256
+        for yy in range(0, 256):
+            Y = y * 256 + yy; v = Y / nn
+            for xx in range(256):
+                X = x * 256 + xx; u = X / nn
+                if art == "dem":
+                    h = 1500 + 90 * _math.sin(u * 6.2832 / 9.5e-5 + 0.7) * _math.cos(v * 6.2832 / 1.3e-4) + 40 * _math.sin((u * 1.7 + v) * 6.2832 / 4.2e-5) + 0.3e6 * (u - 0.5306)
+                    q = h + 32768; px[xx, yy] = (int(q // 256), int(q) % 256, int((q - int(q)) * 256))
+                elif art == "osm":
+                    px[xx, yy] = (150, 120, 90) if (X + Y) % 97 < 3 else ((120, 140, 190) if X % 64 < 2 or Y % 64 < 2 else (226 - (X // 32 + Y // 32) % 3 * 6, 232, 220))
+                else:
+                    nz = (X * 7919 + Y * 104729 + (X * Y) % 31) % 40
+                    px[xx, yy] = (225 + nz // 4, 230 + nz // 4, 240)      # verschneit
+        b = _io.BytesIO(); im.save(b, "PNG"); kacheln[k] = b.getvalue(); return kacheln[k]
+    def kachel_antwort(art):
+        def f(r):
+            m = _re.search(r"/(\d+)/(\d+)/(\d+)(?:\.png)?(?:\?|$)", r.request.url) if art != "sat" else _re.search(r"/tile/(\d+)/(\d+)/(\d+)", r.request.url)
+            z, a1, a2 = (int(m.group(1)), int(m.group(2)), int(m.group(3))); x, y = (a1, a2) if art != "sat" else (a2, a1)
+            zahl[art] += 1; r.fulfill(status=200, body=kachel(art, z, x, y), content_type="image/png", headers=cors)
+        return f
+    p.route("**/s3.amazonaws.com/elevation-tiles-prod/**", kachel_antwort("dem"))
+    p.route("**/tile.openstreetmap.org/**", kachel_antwort("osm"))
+    p.route("**/server.arcgisonline.com/**", kachel_antwort("sat"))
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
+    p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json", headers=cors))
+    ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(sel)
+    def layout(label, widths=((360, 100), (390, 100), (430, 100), (360, 130))):
+        out = []
+        for w, fs in widths:
+            p.set_viewport_size({"width": w, "height": 800})
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            ruhig(); hoehe = p.evaluate("() => document.querySelector('#view').scrollHeight")
+            for k in range(max(1, min(24, -(-hoehe // 400)))):
+                p.evaluate("k => { document.querySelector('#view').scrollTop = k * 400 }", k); ruhig()
+                out += [f"{label} {w} px, {fs} %: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); ruhig()
+        return sorted(set(out))
+    def dunkel(label):
+        p.emulate_media(color_scheme="dark"); ruhig(); r = layout(label + " (dunkel)", widths=((360, 100), (390, 130))); p.emulate_media(color_scheme="light"); ruhig(); return r
+    def shot(n, sel=None):      # nur zum Ansehen: TD_SHOTS=<Ordner>; hell und dunkel
+        if os.environ.get("TD_SHOTS"):
+            if sel and not p.evaluate("document.documentElement.classList.contains('gsfs')"): p.evaluate("s => { const e = document.querySelector(s); if (e) e.scrollIntoView({ block: 'start' }); }", sel)
+            for sch in ("light", "dark"):
+                p.emulate_media(color_scheme=sch); ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], f"{n}-{'hell' if sch == 'light' else 'dunkel'}.png"))
+            p.emulate_media(color_scheme="light"); ruhig()
+    def texte(sel): return [x.strip().replace("\n", " | ") for x in p.locator(sel).all_inner_texts()]
+    try:
+        if os.environ.get("TD_SHOTS"): os.makedirs(os.environ["TD_SHOTS"], exist_ok=True)
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+        p.evaluate("async () => { try { localStorage.clear(); } catch (e) { /* egal */ } await Set_.set('tileMerken', true); await Set_.set('gsTempo', 60); await Set_.set('gsKamera', 'orbit'); await Set_.set('gsStil', 'map'); await Set_.set('skiFarbe', 'gefaelle'); await MapKit.clearCache(); }")
+        ids = p.evaluate("""async ([muster, nurlift, flach]) => {
+          const SH = 400 * 86400000, lauf = () => Array.from({ length: 200 }, (_, k) => ({ lat: 47.3 + k * 0.0004, lon: 11.3 + 0.002 * Math.sin(k / 9), ele: 900 + k * 2, t: Date.UTC(2026, 0, 20) + k * 20000 }));
+          const sch = (pts, d) => pts.map(q => Object.assign({}, q, { t: q.t == null ? null : q.t + (d || 0) - (muster === pts ? 0 : SH) }));
+          const add = async (name, sport, pts, extra) => (await Tours.add(Object.assign({ name, sport, pts, src: 'file', force: true }, extra || {}))).tour.id;
+          const o = {};
+          o.ski = await add('Skitag Testberg', 'skialpin', sch(muster));
+          o.liste = await add('Wintertag mit Liste', 'hike,skialpin', sch(muster, 86400000));
+          o.wandern = await add('Gipfelrunde', 'hike', lauf());
+          o.ohneZeit = await add('Ski ohne Zeit', 'skialpin', sch(muster, 2 * 86400000).map(q => Object.assign(q, { t: null })));
+          o.ohneHoehe = await add('Ski ohne Höhe', 'skialpin', sch(muster, 3 * 86400000).map(q => Object.assign(q, { ele: null })));
+          o.zuWenig = await add('Ski zu kurz', 'skialpin', sch(muster, 4 * 86400000).slice(0, 12));
+          o.flach = await add('Ski flach', 'skialpin', sch(flach, 5 * 86400000));
+          o.nurLift = await add('Nur Lift', 'skialpin', sch(nurlift, 6 * 86400000));
+          Tours.invalidate(); return o; }""", [muster, nurlift, flach])
+        # (a) Einstiegskarte nur bei Ski alpin
+        geh("#/tour/" + ids["ski"], "#skiein")
+        assert p.inner_text("#skieh").strip() == "Ski" and p.inner_text("#skigo").strip() == "Abfahrten ansehen ›" and p.get_attribute("#skigo", "href") == "#/tour/" + ids["ski"] + "/ski", p.inner_text("#skiein")
+        assert p.locator("#skiein").count() == 1 and p.locator("#gsein").count() == 0 and p.locator(".tourp #twege .tweg").all_inner_texts() == ["Ansehen", "Bearbeiten", "Teilen & Export"], "Tourseite sonst unverändert"
+        geh("#/tour/" + ids["liste"], "#skiein"); assert p.locator("#skigo").count() == 1, "Sportartenliste mit Ski alpin"
+        geh("#/tour/" + ids["wandern"], ".tourp .kpis.big"); assert p.locator("#skiein").count() == 0, "keine Karte bei Wandern"
+        geh("#/tour/" + ids["ski"], "#skiein"); shot("ski-einstieg"); bad += layout("Tourseite mit Karte Ski", widths=((360, 100), (390, 100), (430, 100), (360, 130)))
+        # (b) Stoppseiten: Titel und Grund, Weg zurück
+        for k, titel, text in (("wandern", "Kein Skitag", "Sportart Ski alpin"), ("ohneZeit", "Keine Skidaten", "keine Zeitangaben"), ("ohneHoehe", "Keine Skidaten", "keine Höhenangaben"), ("zuWenig", "Keine Skidaten", "zu wenige Punkte"),
+                               ("flach", "Keine Skidaten", "keinen Skitag"), ("nurLift", "Keine Skidaten", "keine Abfahrt erkannt")):
+            geh("#/tour/" + ids[k] + "/ski", "#gskeine"); assert p.inner_text("#gskeine h2").strip() == titel and text in p.inner_text("#gskeine"), (k, p.inner_text("#gskeine"))
+            assert p.locator("#skimap").count() == 0 and p.locator("#gskeine a.btn").count() == 1 and p.get_attribute("#gskeine", "role") == "status"
+        shot("ski-keine-daten"); bad += layout("Ski-Seite ohne Daten", widths=((360, 100), (360, 130))); bad += dunkel("Ski-Seite ohne Daten")
+        geh("#/tour/gibtsnicht/ski", ".empty"); assert "nicht mehr" in p.inner_text("#view")
+        # (c) Seite: Kennzahlen, Liste, Bilanz, Lifte
+        geh("#/tour/" + ids["ski"] + "/ski", "#skifigs"); p.wait_for_selector("#skimap.leaflet-container")
+        assert p.get_attribute("header.top h1", "data-x") is None and p.inner_text("header.top h1").strip() == "Ski"
+        figs = texte("#skifigs .kpi, #skifigs2 .kpi")
+        assert len(figs) == 6, figs
+        assert [x.strip() for x in p.locator("#skifigs .kpi small, #skifigs2 .kpi small").all_inner_texts()] == ["Abfahrten", "Abstieg", "Strecke Abfahrten", "Höchste Geschwindigkeit", "Steilstes Gefälle", "Lifte"], figs
+        assert figs[0].startswith("3 |") and figs[5].startswith("3 |") and figs[1].startswith("1.1") and figs[1].endswith("m | Abstieg") and figs[3].startswith("40 | km/h") and figs[4].startswith("45 | %"), figs
+        assert [x.strip() for x in p.locator(".skibody .sec-h h3").all_inner_texts()] == ["Karte", "Abfahrten", "3D-Abfahrten", "Höhenprofil", "Tagesbilanz"], p.locator(".skibody .sec-h h3").all_inner_texts()
+        assert p.locator("#skiabl .skiab").count() == 3 and p.locator("#skiabl .gsbest").count() == 3, "Liste mit drei Abfahrten und den Auszeichnungen"
+        li = texte("#skiabl .skiab")
+        assert all("Geschwindigkeit Ø" in x and "Gefälle Ø" in x and "Abstieg" in x for x in li) and [x.split(" | ")[3] for x in li] == ["blau", "rot", "schwarz"], li
+        bil = {k.strip(): v.strip().replace(" ", " ") for k, v in zip(p.locator("#skidaten dt").all_inner_texts(), p.locator("#skidaten dd").all_inner_texts())}
+        assert list(bil)[:3] == ["Dauer", "Aktive Zeit", "Auf der Piste"] and "Abstieg" in bil and "Aufstieg in Liften" in bil and "Längste Abfahrt" in bil and "Schnellste Abfahrt" in bil and "Steilste Abfahrt" in bil and "Größter Abstieg" in bil, bil
+        assert "Höhenmeter" not in p.inner_text("#view") and "Distanz" not in p.inner_text("#view"), "Begriffe wie in Meine Touren"
+        assert p.evaluate("document.querySelector('#skili').open") is False and "Lifte · 3 Lifte" in p.inner_text("#skili summary"); p.click("#skili summary")
+        assert p.locator("#skilifte .skili").count() == 3 and "Seilbahn" in p.inner_text("#skilifte") and "Aufstieg" in p.inner_text("#skilifte")
+        assert p.locator("#gsps path.skil").count() >= 3 and p.locator("#gsaxhi").inner_text().strip().endswith("m"), "Höhenprofil"
+        p.locator("#skili .skili").nth(1).click()      # Sprung zum Lift (Zeit)
+        # (d) Karte: farbige Abfahrten, Legende (Form, Breite), Farbmodi, gemerkt
+        p.wait_for_function("() => SkiAnsicht.S && SkiAnsicht.S.layer.getLayers().length >= 12", timeout=60000)
+        def farben(): return p.evaluate("() => [...new Set(SkiAnsicht.S.layer.getLayers().map(l => l.options && l.options.color).filter(c => c && c !== '#ffffff'))].sort()")      # Karte zeichnet auf Canvas: die Linien über die Ebenen prüfen
+        f1 = farben(); assert len(f1) >= 4 and p.locator("#skimap .skinr").count() == 3, f1
+        assert p.locator("#skileg li").count() == 5 and p.locator("#skileg .skisym").count() == 4 and p.locator("#skileg3 li").count() == 5 and p.locator("#skileg2 li").count() == 5
+        assert ["sk0", "sk1", "sk2", "sk3"] == [x.split()[-1] for x in p.eval_on_selector_all("#skileg .skisym", "es => es.map(e => e.className)")], "vier Formen"
+        shot("ski-karte-gefaelle", "#skisec-map")
+        p.select_option("#skimod", "tempo"); p.wait_for_function("() => document.querySelectorAll('#skileg .skisw').length === 5 && document.querySelector('#skimod3').value === 'tempo'", timeout=60000)
+        assert "unter 20 km/h" in p.inner_text("#skileg") and farben() != f1 and p.locator("#skileg3 li").count() == 5
+        bh = p.eval_on_selector_all("#skileg .skisw:not(.skiswl)", "es => es.map(e => parseFloat(e.style.height))"); assert bh == sorted(bh) and len(set(bh)) == 4, ("Linienbreite wächst mit der Geschwindigkeit", bh)
+        shot("ski-karte-tempo", "#skisec-map")
+        p.select_option("#skimod3", "abfahrt"); p.wait_for_function("() => document.querySelector('#skimod').value === 'abfahrt' && document.querySelectorAll('#skileg .skipal i').length === 8", timeout=60000)
+        assert "Nummer" in p.inner_text("#skileg"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).skiFarbe === 'abfahrt'", timeout=60000); shot("ski-karte-abfahrt", "#skisec-map")
+        geh("#/tour/" + ids["ski"] + "/ski", "#skifigs"); assert p.eval_on_selector("#skimod", "e => e.value") == "abfahrt", "Farbwahl gemerkt"
+        p.select_option("#skimod", "gefaelle")
+        # (e) Antippen einer Abfahrt
+        p.wait_for_function("() => document.querySelector('#gsstage') && ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=180000)
+        webgl = p.evaluate("FlugAnsicht.webgl()"); t2 = int(p.get_attribute("#skiab-2", "data-t"))
+        p.locator("#skiab-2").scroll_into_view_if_needed(); p.click("#skiab-2")
+        assert p.get_attribute("#skiab-2", "aria-pressed") == "true" and p.get_attribute("#skiab-1", "aria-pressed") == "false" and p.is_visible("#skiall")
+        p.wait_for_function("t => Math.abs(+document.querySelector('#gsstage').dataset.t - t) <= 1500", arg=t2, timeout=60000)
+        assert p.evaluate("SkiAnsicht.S.selLayer.getLayers().filter(l => l.options.color === '#ffd400').length") == 1, "gelbe Hervorhebung auf der Karte"
+        shot("ski-abfahrt-gewaehlt", "#skisec-ab")
+        p.click("#skiab-2"); assert p.get_attribute("#skiab-2", "aria-pressed") == "false" and p.is_hidden("#skiall"), "nochmal antippen hebt die Wahl auf"
+        p.click("#skiab-3"); assert p.get_attribute("#skiab-3", "aria-pressed") == "true"; p.click("#skiall"); assert p.get_attribute("#skiab-3", "aria-pressed") == "false" and p.is_hidden("#skiall")
+        p.evaluate("() => new Promise(r => { SkiAnsicht.S.map.once('moveend', r); setTimeout(r, 1500); })"); p.evaluate("() => document.querySelector('#skimap .skinr').click()")
+        p.wait_for_function("() => document.querySelector('#skiab-1').getAttribute('aria-pressed') === 'true'", timeout=60000); p.click("#skiall")      # Marke auf der Karte wählt die Abfahrt
+        # (f) 3D-Abfahrten: Gelände (WebGL), vier Kameras, Skifahrer im Kino, Tempo, Vollbild
+        def warte_bild(): p.evaluate("() => new Promise(r => { GS_STAGE.now(); requestAnimationFrame(() => requestAnimationFrame(r)); })")
+        def kam(m):
+            p.select_option("#gscam", m); p.wait_for_function("m => GS_STAGE.getMode() === m && document.querySelector('#gsstage').dataset.kamera === m", arg=m, timeout=60000)
+        if webgl:
+            assert p.get_attribute("#gsstage", "data-ansicht") == "gelaende", p.inner_text("#gsmsg")
+            try: p.wait_for_function("() => GS_STAGE.hasSurround === true || GS_STAGE.surroundError", timeout=120000)
+            except Exception: raise AssertionError("Umgebung lädt nicht: " + str(zahl))
+            assert p.evaluate("GS_STAGE.hasSurround") is True and p.evaluate("GS_STAGE.kind") == "terrain"
+            assert p.evaluate("typeof GS_STAGE.hoehenVersatz") == "number" and p.evaluate("GS_STAGE.trackPoints") > 20, "Spur wird ans Gelände angepasst"
+            assert 1 <= zahl["dem"] <= 25 + 16, zahl
+            assert [x.strip() for x in p.locator("#gscam option").all_inner_texts()] == ["Umkreisen", "Verfolger", "Skifahrer-Sicht", "Kino"], p.locator("#gscam option").all_inner_texts()
+            assert [x.strip() for x in p.locator("#gsstufen .gstb").all_inner_texts()] == ["15×", "60×", "240×"] and p.inner_text("#gsspdv").strip() == "60×" and p.get_attribute("#gsspd-60", "aria-pressed") == "true", "Tempo-Regler (Wiedergabe)"
+            assert p.locator("#skisec-3d #skileg3 li").count() == 5 and "Gefälle" in p.inner_text("#skisec-3d")
+            # Sprung auf Abfahrt 2: Zeit und Anzeige „Abfahrt 2“
+            p.locator("#skiab-2").scroll_into_view_if_needed(); p.click("#skiab-2"); p.wait_for_function("t => Math.abs(+document.querySelector('#gsstage').dataset.t - t) <= 1500", arg=t2, timeout=60000)
+            p.evaluate("t => GS_STAGE.setT(t + 20000)", t2); warte_bild(); p.wait_for_function("() => document.querySelector('#skihabs').textContent.trim() === 'Abfahrt 2' && !document.querySelector('#gshgw').hidden && /km\\/h/.test(document.querySelector('#gshv').textContent)", timeout=60000)
+            for m in ("orbit", "chase", "pilot", "cine"):
+                kam(m); p.evaluate("t => GS_STAGE.setT(t + 30000)", t2); warte_bild(); p.wait_for_function("async m => (await DB.kvGet('settings', {})).gsKamera === m", arg=m, timeout=60000)
+                assert p.evaluate("GS_STAGE.getMode()") == m
+                shot("ski-3d-" + m, "#gsstage")
+            kam("pilot"); assert "Skifahrer-Sicht" in p.inner_text("#gshint") and "Ansicht zurücksetzen" in p.inner_text("#gshint") and "Pilotensicht" not in p.inner_text("#skisec-3d"), p.inner_text("#gshint")
+            # Kino: der rote Skifahrer wird bei jedem Bild gezeichnet, in den anderen Kameras nicht
+            kam("orbit"); warte_bild(); f_o = p.evaluate("GS_STAGE.figurCount()"); warte_bild(); assert p.evaluate("GS_STAGE.figurCount()") == f_o, "Orbit zeichnet keine Figur"
+            kam("cine"); p.evaluate("t => GS_STAGE.setT(t + 60000)", t2); warte_bild(); fz0 = p.evaluate("GS_STAGE.figurCount()"); assert fz0 >= 1, "Kino zeichnet den Skifahrer"
+            warte_bild(); warte_bild(); assert p.evaluate("GS_STAGE.figurCount()") > fz0, "die Figur wird bei jedem Bild gezeichnet"
+            shot("ski-3d-kino-figur", "#gsstage")
+            k0 = p.evaluate("GS_STAGE.camera.shotCount()"); p.evaluate("GS_STAGE.kinoVor(9100)"); warte_bild(); p.wait_for_function("k => GS_STAGE.camera.shotCount() >= k + 1", arg=k0, timeout=60000)      # Kino-Uhr per Test-Haken vorgestellt
+            # Figur und Farbe: die Farbwahl wirkt auch auf die 3D-Spur (Klassen der Spur), die Figur bleibt
+            p.select_option("#skimod3", "tempo"); p.wait_for_function("() => document.querySelector('#skimod').value === 'tempo'", timeout=60000); warte_bild()
+            assert p.evaluate("GS_STAGE.figurCount()") > fz0; p.select_option("#skimod3", "gefaelle")
+            # Tempo: Schnellwahl und Wiedergabe
+            p.click("#gsspd-240"); assert p.evaluate("GS_STAGE.speed") == 240 and p.inner_text("#gsspdv").strip() == "240×"; p.click("#gsspd-60")
+            t_a = int(p.get_attribute("#gsstage", "data-t")); p.click("#gsplay"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t + 2000", arg=t_a, timeout=60000); p.click("#gsplay")
+            # Vollbild (Brücke der Hülle nachgestellt), Bedienung über dem Bild, Skifahrer im Kino, Zurück-Taste zuerst
+            p.evaluate("""() => { window.__fsCalls = []; const c0 = window.MTApp.call.bind(window.MTApp); window.MTApp.call = (id, m, a) => { if (m === 'fullscreen') { window.__fsCalls.push(JSON.parse(a).on); return setTimeout(() => window.__mtcb(id, true, 'true'), 0); } return c0(id, m, a); }; }""")
+            p.locator("#gs3d").scroll_into_view_if_needed(); p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 1", timeout=60000); assert p.evaluate("window.__fsCalls") == [True]
+            assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull') && document.documentElement.classList.contains('gsfs')") and p.get_attribute("#gsfs", "aria-label") == "Vollbild beenden"
+            p.evaluate("window.GS_AUSBLEND_MS = 600000; GS_VOLL.poke()")      # Test-Haken: die Bedienung bleibt stehen
+            p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return Math.abs(w.width - b.width) <= 1 && Math.abs(w.height - b.height) <= 1 && b.width >= innerWidth - 1; }", timeout=60000)
+            f_v = p.evaluate("GS_STAGE.figurCount()"); warte_bild(); warte_bild(); assert p.evaluate("GS_STAGE.figurCount()") > f_v and p.evaluate("GS_STAGE.getMode()") == "cine", "Skifahrer im Vollbild"
+            kleine = p.evaluate("""() => [...document.querySelectorAll('#gsctl button, #gsctl select, #gsctl input')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || (e.tagName === 'BUTTON' && r.width < 43.5)); }).map(e => e.id + ' ' + Math.round(e.getBoundingClientRect().height))""")
+            assert not kleine, ("Tippflächen im Vollbild unter 44 px", kleine)
+            shot("ski-3d-vollbild")
+            p.evaluate("window.GS_AUSBLEND_MS = 1500; GS_VOLL.poke()"); p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=60000); p.evaluate("window.GS_AUSBLEND_MS = 600000")
+            assert p.evaluate("window.mtBack()") is True; p.wait_for_function("() => window.__fsCalls.length === 2", timeout=60000)
+            assert p.evaluate("window.__fsCalls") == [True, False] and not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull') || document.documentElement.classList.contains('gsfs')") and p.evaluate("location.hash").endswith("/ski")
+            kam("orbit")
+        else:
+            assert p.get_attribute("#gsstage", "data-ansicht") == "einfach" and "WebGL" in p.inner_text("#gsmsg")
+        p.evaluate("document.querySelector('#view').scrollTop = 0"); shot("ski-seite-oben"); shot("ski-bilanz", "#skisec-bilanz")
+        bad += layout("Ski-Seite"); bad += dunkel("Ski-Seite")
+        # Tippflächen mindestens 44 px
+        kleine = p.evaluate("""() => [...document.querySelectorAll('.skibody button:not([hidden]), .skibody select, .skibody summary, .skibody .gsth')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height < 43.5; }).map(e => (e.id || e.className) + ' ' + Math.round(e.getBoundingClientRect().height))""")
+        assert not kleine, ("Tippflächen unter 44 px", kleine)
+        # nichts bleibt hängen: kein Seitenfehler, CSP
+        assert p.evaluate("window.__csp") == [], "CSP-Verstöße in der Ski-Ansicht: %s" % p.evaluate("window.__csp")
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500], fehler, p.evaluate("async () => { try { const d = document.createElement('div'); await SkiAnsicht.seite(d, location.hash.split('/')[2]); return d.innerText; } catch (e) { return 'ERR ' + e.stack; } }"))
+        raise
+    finally:
+        ctx.close()
+    assert not fehler, "\n".join(fehler)
+    return bad
+
+
 def xss_2521(pg):
     """2.52.1: Tourname mit HTML (`<img src=x onerror=window.__xss=1>`) per GPX-Import: Reiseflug über mehrere Touren zeigt den Namen in der Kopfzeile nur als Text,
     es entsteht kein Element und kein Skript läuft. Auch Kartenpopup/-marker (Sammelliste, Tour-Popup) maskieren den Namen."""
@@ -9583,6 +9796,8 @@ def main():
         pg.goto(f"http://127.0.0.1:{port}/index.html"); pg.wait_for_selector("#tabs a")
         assert "Willkommen" in pg.inner_text("#view"), "Leerzustand fehlt"
         erststart_2150(pg)      # 2.15.0: Frage beim Erststart; danach „Mit Meine Touren zusammenarbeiten“ an (Testhelfer MT_AN)
+        if os.environ.get("TD_NUR"):      # nur zum Entwickeln: einen einzelnen Block allein laufen lassen (TD_NUR=ski_2540)
+            bad = globals()[os.environ["TD_NUR"]](pg); b.close(); assert not errs, "\n".join(errs); assert not bad, "\n".join(sorted(set(bad))); print("OK (nur " + os.environ["TD_NUR"] + ")"); return
         # Touren einlesen (wie beim Datei-Import)
         t0 = 1700000000000
         res = pg.evaluate("""async ([a,b,dup]) => { const enc=s=>new TextEncoder().encode(s); const r1=await Import.fromData('a.gpx',enc(a),'file'); const r2=await Import.fromData('b.gpx',enc(b),'file'); const r3=await Import.fromData('a2.gpx',enc(dup),'file'); return [r1,r2,r3]; }""",
@@ -10307,6 +10522,7 @@ def main():
         bad += fuehrer_seite_2520(pg)      # 2.52.0: Wanderführer-Seite aufgeräumt (Reiter, Als Nächstes, schlanke Bücher, Menü ⋮, Entdecken)
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
         bad += gleitschirm_2510(pg)      # 2.51.0: Flug-Ansicht der Gleitschirmflüge (Karte, Seite, 3D-Flug mit Gelände, Rückfall, Tempo, Pilotensicht, Namen)
+        bad += ski_2540(pg)      # 2.54.0: Ski-Ansicht der Skitage (Einstiegskarte, Stoppseiten, Kennzahlen, Karte mit Farbmodi, Abfahrten antippen, 3D mit Skifahrer, Vollbild, 390 px hell/dunkel)
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)
         bad += oberflaeche_2430(pg)      # 2.43.0: Oberfläche Paket 1 (ein Hinweis, Jahreszahlen einmal, drei Wege der Tour, Sterne und Notiz kompakt, Aufzeichnen vor dem Start)
