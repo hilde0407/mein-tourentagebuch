@@ -20,6 +20,8 @@ const ICONS = {
   shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',      // 2.51.0
+  hoeher: '<path d="M3 19l6.5-10 4 6 2.5-3.5L21 19z"/><path d="M18 3v5M15.5 5.5L18 3l2.5 2.5"/>',      // 2.53.0: Gelände höher darstellen
+  flacher: '<path d="M3 19l6.5-10 4 6 2.5-3.5L21 19z"/><path d="M18 8V3M15.5 5.5L18 8l2.5-2.5"/>',      // 2.53.0
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',

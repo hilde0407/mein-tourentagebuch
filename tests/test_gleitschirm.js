@@ -90,14 +90,53 @@ for (const [name, f] of [['glatt', mk(0)], ['rauschen', mk(3)]]) {
   eq(G.TEMPO.stufen, [15, 60, 240]); eq(G.TEMPO.stufen.map(G.tempoStand), [44, 66, 89]); eq(G.TEMPO.stufen.map(f => G.tempoVon(G.tempoStand(f))), [15, 60, 240]);
   eq([G.tempoVon(-5), G.tempoVon(500), G.tempoVon(NaN)], [1, 480, 1]); eq([G.tempoZahl('abc', 60), G.tempoZahl(0.5, 60), G.tempoZahl(1000, 60), G.tempoZahl(37, 60), G.tempoZahl(15, 60)], [60, 60, 60, 37, 15]); }
 
-/* Kachelplanung: höchstens 25 Höhenkacheln und 64 Kartenkacheln, auch bei einem sehr großen Flug und am Rand (180°, Pole) */
+/* Kachelplanung: höchstens 25 Höhenkacheln innen, 144 Kartenkacheln innen, Umgebung höchstens 16 Höhenkacheln und 64 Kartenkacheln, auch bei einem sehr großen Flug und am Rand (180°, Pole) */
 { const f = P.fixes, g = G.gebiet(f, 0, f.length - 1);
   ok(g.a < g.b && g.c < g.d, 'Gebiet'); ok(g.a <= Math.min(...f.map(x => x.lat)) && g.b >= Math.max(...f.map(x => x.lat)) && g.c <= Math.min(...f.map(x => x.lon)) && g.d >= Math.max(...f.map(x => x.lon)), 'Gebiet umschließt den Flug');
-  const d = G.demPlan(g), tex = G.texPlan(d, G.KACHELN.TEX_MAX); ok(d.n >= 1 && d.n <= 25 && d.zd <= 14, 'Höhenkacheln ' + d.n + ' bei Zoom ' + d.zd); ok(tex.n >= 1 && tex.n <= 64 && tex.ttw <= 8 && tex.tth <= 8, 'Kartenkacheln ' + tex.n);
+  const d = G.demPlan(g), tex = G.texPlan(d, 4096); ok(d.n >= 1 && d.n <= 25 && d.zd <= 14, 'Höhenkacheln ' + d.n + ' bei Zoom ' + d.zd); ok(tex.n >= 1 && tex.n <= 144 && tex.ttw <= 16 && tex.tth <= 16, 'Kartenkacheln ' + tex.n);
+  const ag = G.aussenGebiet(g), ap = G.aussenPlan(g, d.zd), at = G.texPlan(ap, 4096, G.AUSSEN_TEX);
+  ok(ag.a < g.a && ag.b > g.b && ag.c < g.c && ag.d > g.d, 'Umgebung größer als das Fluggebiet'); ok((ag.b - ag.a) >= 3 * (g.b - g.a) - 1e-9 || (ag.b - ag.a) >= 0.1, 'Umgebung mindestens dreifach');
+  ok(ap.n >= 1 && ap.n <= 16 && ap.zd <= Math.max(6, d.zd - 1), 'Umgebung: Höhenkacheln ' + ap.n + ' bei Zoom ' + ap.zd); ok(at.n <= 64 && at.ttw <= 8 && at.tth <= 8, 'Umgebung: Kartenkacheln ' + at.n);
   for (const [la0, lo0, la1, lo1] of [[40, 5, 48, 15], [-60, -170, 60, 170], [0, 0, 0.001, 0.001], [84, 0, 85, 1], [-85, 179, -84, 180]]) {
-    const gg = G.gebiet([{ lat: la0, lon: lo0, alt: 0, t: 0 }, { lat: la1, lon: lo1, alt: 0, t: 1000 }], 0, 1), dd = G.demPlan(gg), tt = G.texPlan(dd, 64);
-    ok((dd.n <= 25 ? tt.n <= 64 : dd.zd === 6 && la1 - la0 > 100) && dd.n >= 1 && Number.isFinite(dd.zd), 'Grenzfall ' + [la0, lo0, la1, lo1] + ': ' + dd.n + '/' + tt.n); } }
-eq(G.KACHELN.DEM_MAX, 25); eq(G.KACHELN.TEX_MAX, 64); eq(G.KACHELN.PARALLEL, 4);
+    const gg = G.gebiet([{ lat: la0, lon: lo0, alt: 0, t: 0 }, { lat: la1, lon: lo1, alt: 0, t: 1000 }], 0, 1), dd = G.demPlan(gg), tt = G.texPlan(dd, 4096), oo = G.aussenPlan(gg, dd.zd), ot = G.texPlan(oo, 4096, G.AUSSEN_TEX);
+    ok((dd.n <= 25 ? tt.n <= 144 : dd.zd === 6 && la1 - la0 > 100) && dd.n >= 1 && Number.isFinite(dd.zd), 'Grenzfall ' + [la0, lo0, la1, lo1] + ': ' + dd.n + '/' + tt.n);
+    ok(oo.n >= 1 && Number.isFinite(oo.zd) && oo.zd >= 5 && (dd.n > 25 || oo.zd === 5 || (ot.n <= 64 && oo.n <= 16)), 'Umgebung Grenzfall ' + [la0, lo0, la1, lo1] + ': ' + oo.n + '/' + ot.n); } }
+eq(G.KACHELN.DEM_MAX, 25); eq(G.KACHELN.TEX_MAX, 144); eq(G.KACHELN.TEX_SEITE, 16); eq(G.KACHELN.AUSSEN_DEM_MAX, 16); eq(G.KACHELN.AUSSEN_TEX_MAX, 64); eq(G.KACHELN.AUSSEN_TEX_SEITE, 8); eq(G.KACHELN.DET_Z, [17, 18]); eq(G.KACHELN.SPEICHER, 160); eq(G.KACHELN.PARALLEL, 4);
+/* kleine Texturgrenze der Grafikeinheit: höchstens maxTex / 256 Kacheln je Seite */
+{ const t2 = G.texPlan({ tw: 3, th: 3, zd: 14 }, 2048); ok(t2.ttw <= 8 && t2.tth <= 8, 'bei 2048 höchstens 8 Kacheln je Seite: ' + t2.ttw); const t4 = G.texPlan({ tw: 2, th: 2, zd: 14 }, 4096); eq([t4.zt, t4.ttw, t4.tth], [16, 8, 8]); }
+/* Scharfes Bodenbild (4 × 4 Kacheln um den Piloten): nachgeladen, wenn er das mittlere Feld verlässt */
+{ const d0 = G.detPlan(11.0, 47.0, 17, null); ok(!d0.bleibt, 'ohne Bild wird geladen'); eq([d0.X, d0.Y], [Math.round(d0.fx) - 2, Math.round(d0.fy) - 2]);
+  ok(G.detPlan(11.0, 47.0, 17, { X: d0.X, Y: d0.Y }).bleibt, 'in der Mitte bleibt das Bild'); const grad = 360 / 2 ** 17;
+  ok(!G.detPlan(11.0 + 1.6 * grad, 47.0, 17, { X: d0.X, Y: d0.Y }).bleibt, 'am Rand wird nachgeladen'); ok(!G.detPlan(11.0, 47.0 - 2.5 * grad / 1.46, 17, { X: d0.X, Y: d0.Y }).bleibt, 'nach Süden wird nachgeladen'); }
+/* „Keine Bilddaten“: einfarbige Kachel ist leer, ein echtes Bild nicht */
+ok(G.bildLeer(new Array(256).fill(120)) && G.bildLeer(new Array(256).fill(0).map((v, i) => 120 + (i % 2))) === true && !G.bildLeer(new Array(256).fill(0).map((v, i) => (i * 7) % 90)), 'Bildprüfung');
+/* ---------- Kamera-Baustein (2.53.0, js/v-kamera3d.js): Umkreisen, Verfolger, Kino wie in Flugbuch, ohne WebGL ---------- */
+{ const K = require(W + 'v-kamera3d.js');
+  const mk = (wand) => new K({ groundAt: (x, y) => 1000 + (wand && x > 700 && x < 900 ? 900 : 0) + 50 * Math.sin(y / 200), atT: t => [t / 100, 0, 1500], heading: () => Math.PI / 2, spur: () => [[0, 0, 1500], [3000, 0, 1500], [1500, 400, 1700]], mitte: () => ({ cx: 1500, cy: 0, midZ: 1300, minZ: 900, span: 3000 }) });
+  const fr = (k, o) => k.frame(Object.assign({ tn: 70000, cur: [700, 0, 1500], now: 1000, playing: false, speed: 60, W: 390, H: 520, zex: 1.5 }, o || {}));
+  eq(K.MODI, ['orbit', 'chase', 'cine']); eq(K.SHOTS, ['chase', 'side', 'orbit', 'front', 'high']); eq(K.SHOT, 9000);
+  { const k = mk(false), f = fr(k); eq([f.fov, f.zv, f.up, f.needDet, f.sky], [0.8, 1.5, [0, 0, 1], false, [0.1, 0.2, 0.33]]); ok(f.far > f.near * 100 && f.fog > 0, 'Umkreisen: Nebel nach Entfernung');
+    k.zoomBy(3); ok(fr(k).needDet === true, 'ab Zoom 2,5 scharfes Bodenbild'); ok(k.getZoom() <= 12, 'Zoom begrenzt'); for (let i = 0; i < 9; i++) k.zoomBy(3); nahe(k.getZoom(), 12, 1e-9, 'Zoom höchstens 12'); for (let i = 0; i < 20; i++) k.zoomBy(0.1); nahe(k.getZoom(), 0.3, 1e-9, 'Zoom mindestens 0,3');
+    k.reset(); const y0 = k.getView().yaw; ok(k.drag(100, 50) && k.getView().yaw < y0, 'Ziehen dreht (Umkreisen)'); ok(k.getView().pitch > 0.55 && k.getView().pitch <= 1.45, 'Ziehen neigt');
+    for (let i = 0; i < 50; i++) k.drag(0, 500); nahe(k.getView().pitch, 1.45, 1e-9, 'Nick höchstens 1,45'); ok(k.turn(0.1, -0.1) === true && k.tap() === false, 'Umkreisen: Tipp tut nichts'); }
+  { const k = mk(false); k.setMode('chase'); const f = fr(k); eq([f.fov, f.zv, f.far, f.fog, f.needDet], [0.95, 1, 120000, 0.00003, true]); ok(k.drag(5, 5) === false && k.turn(1, 1) === false, 'Verfolger: Ziehen ohne Wirkung'); ok(f.eye[0] < 700 && f.eye[2] > 1500 - 900, 'Auge hinter dem Piloten'); }
+  { const k = mk(false); k.setMode('cine'); let t = 1000, f = fr(k, { now: t }); const seq = [f.shot]; for (let i = 0; i < 600; i++) { t += 100; f = fr(k, { now: t }); if (seq[seq.length - 1] !== f.shot) seq.push(f.shot); }
+    eq(seq.slice(0, 5), ['chase', 'side', 'orbit', 'front', 'high']); ok(seq.length >= 5 && seq[5] === 'chase', 'Einstellungen wiederholen sich: ' + seq);
+    ok(f.zv === 1 && f.fov === 0.95 && f.sky[2] === 0.93 && f.needDet === true, 'Kino: Himmel, Nebel, Bodenbild');
+    const n0 = k.shotCount(); ok(k.tap() === true, 'Tipp wechselt'); f = fr(k, { now: t + 100 }); eq(k.shotCount(), n0 + 1);
+    // 9 s Takt: nach 8,9 s noch dieselbe, nach 9,1 s die nächste Einstellung (die Uhr läuft nur mit gezeichneten Bildern, je Bild höchstens 120 ms)
+    const k2 = mk(false); k2.setMode('cine'); let t2 = 0, c = 0; while (t2 < 8900) { t2 += 100; fr(k2, { now: t2 }); } eq(k2.shotCount(), 0); while (t2 < 9100) { t2 += 100; fr(k2, { now: t2 }); } eq(k2.shotCount(), 1); }
+  { // Sichtprüfung: eine Wand zwischen Kamera und Pilot hebt die Kamera
+    const k = mk(true); k.setMode('cine'); let f; for (let i = 0; i < 60; i++) f = fr(k, { now: 1000 + i * 100, cur: [1000, 0, 1500], tn: 100000 });
+    const kf = mk(false); kf.setMode('cine'); let g; for (let i = 0; i < 60; i++) g = fr(kf, { now: 1000 + i * 100, cur: [1000, 0, 1500], tn: 100000 });
+    ok(f.lift >= g.lift && f.eye[2] >= g.eye[2] - 1e-9, 'Sichtprüfung hebt die Kamera (nie tiefer)'); ok(k.los(0, 0, 6000, 1000, 0, 1500, 6) === true && k.los(0, 0, 1200, 1500, 0, 1100, 6) === false, 'los: frei hoch oben, Wand im Weg'); }
+  { // Zeitsprung: die Kamera springt zum neuen Ort (kein langes Gleiten über die Strecke)
+    const k = mk(false); k.setMode('cine'); for (let i = 0; i < 20; i++) fr(k, { now: 1000 + i * 100, tn: 70000, cur: [700, 0, 1500] });
+    const f = fr(k, { now: 3100, tn: 400000, cur: [4000, 0, 1500] }); ok(Math.abs(f.eye[0] - 4000) < 500, 'nach dem Zeitsprung sofort am neuen Ort: ' + f.eye[0]);
+    const k2 = mk(false); k2.setMode('cine'); for (let i = 0; i < 20; i++) fr(k2, { now: 1000 + i * 100, tn: 70000, cur: [700, 0, 1500] });
+    const g = fr(k2, { now: 3100, tn: 71000, cur: [710, 0, 1500] }); ok(Math.abs(g.eye[0] - 700) < 500, 'kleine Schritte gleiten weiter'); }
+  { const k = mk(false); k.setMode('quatsch'); eq(k.getMode(), 'orbit'); k.setMode('cine'); k.setMode('orbit'); eq([k.getZoom(), k.getView().mode], [1, 'orbit']); }
+}
 nahe(G.kachelX(11, 10), (11 + 180) / 360 * 1024, 1e-9, 'Kachel-X'); ok(G.kachelY(47, 10) > 0 && G.kachelY(47, 10) < 1024, 'Kachel-Y'); nahe(G.kachelLon(G.kachelX(11, 10), 10), 11, 360 / 1024, 'Rückrechnung Länge');
 
 /* Standardname folgt der Sportart (Meine Touren 3.105.4): nur Standardnamen, nie eigene Namen, nie Komoot */

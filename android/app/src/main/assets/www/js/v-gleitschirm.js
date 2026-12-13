@@ -4,14 +4,15 @@
    (FlugAnsicht.eintrag, aufgerufen in js/v-tours.js, Knopf „Flug ansehen ›“); Bearbeiten, Fotos, Notiz, Bewertung und Teilen bleiben dort unverändert. Die Unterseite liest die Strecke in
    voller Auflösung aus den Aufzeichnungsdaten (Tours.points, nicht die gekürzte Anzeige-Strecke) und rechnet auf dem Gerät (js/calc-gleitschirm.js):
    Kennzahlen · 3D-Flug (js/v-gleitschirm-3d.js: Gelände mit Rückfall auf die einfache Ansicht) · Höhenprofil in Variofarben mit Zeitzeiger · Flugdaten · Thermiken mit Sprung zum Zeitpunkt ·
-   Streckenwertung und Wind (Schätzung). Kamera Umkreisen, Verfolger, Pilotensicht (nur Gelände); Tempo als stufenloser Regler (Echtzeit bis 480×) mit Schnellwahl 15× / 60× / 240×.
+   Streckenwertung und Wind (Schätzung). Kamera Umkreisen, Verfolger, Pilotensicht, Kino (nur Gelände; 2.53.0: Kameras js/v-kamera3d.js, Vollbild js/v-vollbild.js, Höher/Flach); Tempo als stufenloser Regler (Echtzeit bis 480×) mit Schnellwahl 15× / 60× / 240×.
    Der allgemeine „3D-Flug“ der Tour heißt seit 2.51.0 „3D-Strecke“ (js/v-flug.js); „3D-Flug“ gehört nur noch zu dieser Seite. */
 const FlugAnsicht = {
-  KAMERAS: ['orbit', 'chase', 'pilot'],
+  KAMERAS: ['orbit', 'chase', 'pilot', 'cine'],
   HINT: 'Ziehen dreht und neigt, zwei Finger zoomen.',
   HINT_PILOT: 'Pilotensicht: Der Blick geht in Flugrichtung. Ziehen schaut sich um, zwei Finger zoomen, „Ansicht zurücksetzen“ richtet den Blick wieder nach vorn.',
+  HINT_KINO: 'Kino: Die Kamera wechselt alle paar Sekunden die Einstellung. Ein Tipp aufs Bild springt zur nächsten.',
   HINT_HOEHE: 'Die Höhe ist überhöht dargestellt.',
-  HINT_EINFACH: 'In der einfachen Ansicht gibt es nur diese Kamera: Umkreisen, Verfolger und Pilotensicht brauchen das Gelände.',
+  HINT_EINFACH: 'In der einfachen Ansicht gibt es nur diese Kamera: Umkreisen, Verfolger, Pilotensicht und Kino brauchen das Gelände.',
   KEINE: {
     'keine-zeit': 'Die Strecke dieser Tour hat keine Zeitangaben. Ohne Zeit lässt sich der Flug nicht auswerten.',
     'keine-hoehe': 'Die Strecke dieser Tour hat keine Höhenangaben. Ohne Höhe lässt sich der Flug nicht auswerten.',
@@ -92,18 +93,18 @@ const FlugAnsicht = {
 
     /* --- 3D-Flug --- */
     const knopf = (id, label, sym) => `<button type="button" class="ico gsk" id="${id}" aria-label="${label}" title="${label}">${Ico.svg(sym, 24)}</button>`;
-    const bar = `<div class="gsbar" id="gsbar"><button type="button" class="ico gsk gsplay" id="gsplay" aria-label="Abspielen" title="Abspielen">${Ico.svg('play', 24)}</button>
+    const bar = `<div class="gsctl" id="gsctl"><div class="gsbar" id="gsbar"><button type="button" class="ico gsk gsplay" id="gsplay" aria-label="Abspielen" title="Abspielen">${Ico.svg('play', 24)}</button>
       <input type="range" class="gsseek" id="gsseek" min="0" max="1000" value="0" step="1" aria-label="Zeitregler"><span class="gstime" id="gstime" aria-hidden="true">0:00 / ${Z.ms((t1 - t0) / 1000)}</span></div>
       <div class="gstempo" id="gstempo"><div class="gstk"><label for="gsspd">Tempo</label><output class="gsspdv" id="gsspdv" for="gsspd">60×</output></div>
       <input type="range" class="gsseek gsspd" id="gsspd" min="0" max="${GsRechnung.TEMPO.schritte}" step="1" value="66">
       <div class="gsstufen" id="gsstufen" role="group" aria-label="Schnellwahl">${GsRechnung.TEMPO.stufen.map(f => `<button type="button" class="chip gstb" id="gsspd-${f}" data-f="${f}" aria-pressed="false">${f}×</button>`).join('')}</div></div>
       <div class="gsopt">
-      <label class="gsol" id="gscamw" hidden><span>Kamera</span><select id="gscam"><option value="orbit">Umkreisen</option><option value="chase">Verfolger</option><option value="pilot">Pilotensicht</option></select></label>
-      <label class="gsol" id="gsstylew" hidden><span>Karte</span><select id="gsstyle"><option value="map">Karte</option><option value="sat">Satellit</option></select></label></div>`;
+      <label class="gsol" id="gscamw" hidden><span>Kamera</span><select id="gscam"><option value="orbit">Umkreisen</option><option value="chase">Verfolger</option><option value="pilot">Pilotensicht</option><option value="cine">Kino</option></select></label>
+      <label class="gsol" id="gsstylew" hidden><span>Karte</span><select id="gsstyle"><option value="map">Karte</option><option value="sat">Satellit</option></select></label></div></div>`;
     const stage = `<div class="gs3d" id="gs3d"><div class="gsstage" id="gsstage" tabindex="0" role="group" aria-label="3D-Flug" data-ansicht="laedt">
       <canvas class="gsgl" id="gsgl" hidden></canvas><canvas class="gsov" id="gsov"></canvas>
       <div class="gshud" id="gshud"><span><i>Zeit</i> <b id="gshz">0:00</b></span><span><i>Höhe</i> <b id="gsha">–</b></span><span><i>Steigen</i> <b id="gshv">–</b></span><span id="gshgw" hidden><i>über Grund</i> <b id="gshg">–</b></span></div>
-      <div class="gstools" id="gstools">${knopf('gszoomin', 'Vergrößern', 'plus')}${knopf('gszoomout', 'Verkleinern', 'minus')}${knopf('gsreset', 'Ansicht zurücksetzen', 'refresh')}${knopf('gsfs', 'Vollbild', 'expand')}</div>
+      <div class="gstools" id="gstools">${knopf('gszoomin', 'Vergrößern', 'plus')}${knopf('gszoomout', 'Verkleinern', 'minus')}${knopf('gshoch', 'Höher: Gelände stärker überhöhen', 'hoeher')}${knopf('gsflach', 'Flach: Gelände weniger überhöhen', 'flacher')}${knopf('gsreset', 'Ansicht zurücksetzen', 'refresh')}${knopf('gsfs', 'Vollbild', 'expand')}</div>
       <div class="gsmsg" id="gsmsg" role="status" hidden></div><div class="gsattr" id="gsattr"></div></div>${bar}</div>
       <p class="muted small gshint" id="gshint"><span>${Z.HINT}</span> <span>${Z.HINT_HOEHE}</span></p>`;
     body.append(UI.section('3D-Flug', h('div', { html: stage }), { id: 'gssec-3d' }));
@@ -213,7 +214,9 @@ const FlugAnsicht = {
     const hinweis = () => {      // Hinweis unter der Ansicht: je nach Kamera und Ansicht
       const terrain = !!inst && inst.kind === 'terrain', kam = $('#gscam').value;
       st.dataset.kamera = terrain ? kam : '';
-      const teile = [terrain && kam === 'pilot' ? Z.HINT_PILOT : Z.HINT, Z.HINT_HOEHE];
+      const teile = [terrain && kam === 'pilot' ? Z.HINT_PILOT : terrain && kam === 'cine' ? Z.HINT_KINO : Z.HINT, Z.HINT_HOEHE];
+      const orb = terrain && kam === 'orbit';
+      for (const id of ['gshoch', 'gsflach']) { const b = document.getElementById(id); if (b) { b.disabled = !orb; b.hidden = !terrain; } }
       if (inst && !terrain) teile.push(Z.HINT_EINFACH);
       $('#gshint').innerHTML = teile.map(x => `<span>${x}</span>`).join(' ');
     };
@@ -284,19 +287,22 @@ const FlugAnsicht = {
     $('#gszoomin').onclick = () => inst && inst.zoomBy(1.3);
     $('#gszoomout').onclick = () => inst && inst.zoomBy(1 / 1.3);
     $('#gsreset').onclick = () => inst && inst.resetView();
-    const voll = on => {
-      box.classList.toggle('gsfull', on); document.documentElement.classList.toggle('gsfs', on);
-      const b = $('#gsfs'); b.innerHTML = Ico.svg(on ? 'shrink' : 'expand', 24);
-      const l = on ? 'Vollbild beenden' : 'Vollbild'; b.setAttribute('aria-label', l); b.title = l; b.setAttribute('aria-pressed', String(on));
-      window.__gsVoll = on ? voll : null;      // die Zurück-Taste der App beendet zuerst das Vollbild (mtBack in js/app.js)
-      if (on) st.focus({ preventScroll: true });
-      if (inst) requestAnimationFrame(() => inst.resize());
-    };
-    $('#gsfs').onclick = () => voll(!box.classList.contains('gsfull'));
+    /* Vollbild (2.53.0, Baustein js/v-vollbild.js): die ganze Seite als fixierte Ebene, in der App ohne Systemleisten (Native „fullscreen“), die Bedienung liegt über dem Bild und blendet sich aus */
+    const vb = new Vollbild3D({
+      box, bild: st, knopf: $('#gsfs'), bedienung: [$('#gsctl'), $('#gstools')], zurueck: '__gsVoll',
+      onGroesse: () => { if (inst && !inst.isDead()) inst.resize(); },
+      onAender: on => { st.dataset.vollbild = String(on); if (on) st.focus({ preventScroll: true }); },
+      tippEigen: () => !!inst && inst.kind === 'terrain' && inst.getMode() === 'cine',
+      doppel: () => { if (inst && inst.kind === 'terrain' && inst.getMode() === 'orbit') inst.resetView(); },
+    });
+    st.dataset.vollbild = 'false';
+    window.GS_VOLL = vb;
+    $('#gshoch').onclick = () => inst && inst.exaggerate && inst.exaggerate(1.3);
+    $('#gsflach').onclick = () => inst && inst.exaggerate && inst.exaggerate(1 / 1.3);
     st.addEventListener('keydown', e => {
       if (!inst) return;
       const k = e.key;
-      if (k === 'Escape' && box.classList.contains('gsfull')) return (e.preventDefault(), voll(false));
+      if (k === 'Escape' && vb.istAn()) return (e.preventDefault(), vb.beenden());
       const m = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, -0.06], ArrowDown: [0, 0.06] }[k];
       if (m) return (e.preventDefault(), inst.turn(m[0], m[1]));
       if (k === '+' || k === '=') return (e.preventDefault(), inst.zoomBy(1.2));
@@ -329,8 +335,8 @@ const FlugAnsicht = {
       tot = true;
       if (ro) ro.disconnect();
       if (inst) { try { inst.destroy(); } catch (e) { /* egal */ } }
-      inst = null; GS_STAGE = null; window.GS_STAGE = null; window.__gsVoll = null;
-      document.documentElement.classList.remove('gsfs');
+      inst = null; GS_STAGE = null; window.GS_STAGE = null;
+      vb.destroy(); window.GS_VOLL = null; window.__gsVoll = null;
     };
   },
 };

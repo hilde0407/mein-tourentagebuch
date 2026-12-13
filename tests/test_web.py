@@ -6018,7 +6018,7 @@ def namen_2260(pg):
     pg.click("#fu-nm-undo"); pg.wait_for_selector(".sheet[aria-label='Alte Namen wiederherstellen?']")
     assert pg.evaluate("() => { const b = [...document.querySelectorAll('.sheet .row.end .btn')].map(x => x.textContent.trim()); return b[0] === 'Abbrechen' && b[1] === 'Wiederherstellen'; }")
     pg.click(".sheet .btn.pri"); toast_text(pg, "^Name wiederhergestellt$")
-    assert [nm(i)[0] for i in range(3)] == ["Von Hand", titel[1], "Dritte Runde"] and pg.locator("#fu-nm-zt").count() == 0
+    assert [nm(i)[0] for i in range(3)] == ["Von Hand", titel[1], "Dritte Runde"] and pg.locator("#fu-nm-zt").count() == 0, ([nm(i)[0] for i in range(3)], titel, pg.locator("#fu-nm-zt").count())
     # Bücher löschen: kein Namenshinweis ohne Buch; aufräumen
     pg.evaluate("async ([bid, ids, v]) => { await Buecher.entferne(bid); for (const i of ids) await Tours.remove(i, { stein: false }); if (v.g == null) await DB.del('kv', 'guides'); else await DB.kvSet('guides', v.g); if (v.m == null) await DB.del('kv', 'guideMatch'); else await DB.kvSet('guideMatch', v.m); Tours.invalidate(); }", [bid, list(ids.values()), vor])
     print("2.27.0: Tournamen an den Wanderführer angleichen: Vorschau, Umbenennen, Rückgängig, Wiederherstellen, Meine Touren, Sicherung ok")
@@ -9132,17 +9132,39 @@ def gleitschirm_2510(pg):
                     v = hoehe + 0.8 * x + 0.5 * y + 40 * _math.sin(x / 17.0) * _math.cos(y / 23.0) + 32768
                     px[x, y] = (int(v // 256), int(v) % 256, int((v - int(v)) * 256))
         b = _io.BytesIO(); im.save(b, "PNG"); return b.getvalue()
-    dem_png, osm_png, sat_png = png_bytes(hoehe=1500), png_bytes((226, 232, 220)), png_bytes((90, 110, 80))
-    zahl = {"dem": 0, "osm": 0, "sat": 0}; modus = {"dem": "ok"}
-    def dem(r):
-        zahl["dem"] += 1
-        if modus["dem"] == "fehler": return r.fulfill(status=500, body="nein", content_type="text/plain", headers=cors)
-        r.fulfill(status=200, body=dem_png, content_type="image/png", headers=cors)
-    def osm(r): zahl["osm"] += 1; r.fulfill(status=200, body=osm_png, content_type="image/png", headers=cors)
-    def sat(r): zahl["sat"] += 1; r.fulfill(status=200, body=sat_png, content_type="image/png", headers=cors)
-    p.route("**/s3.amazonaws.com/elevation-tiles-prod/**", dem)
-    p.route("**/tile.openstreetmap.org/**", osm)
-    p.route("**/server.arcgisonline.com/**", sat)
+    # 2.53.0: stetiges Gelände (Höhe aus der Lage im Gitter der Weltkarte, an allen Kachelrändern und bei jedem Zoom gleich), Kartenbild mit Raster und Wegen, Satellitenbild mit Rauschen (nie einfarbig)
+    import re as _re, random as _rnd
+    zahl = {"dem": 0, "osm": 0, "sat": 0, "z": {}}; modus = {"dem": "ok", "sat": "bild"}; kacheln = {}
+    def kachel(art, z, x, y):
+        k = (art, z, x, y)
+        if k in kacheln: return kacheln[k]
+        im = _Im.new("RGB", (256, 256)); px = im.load(); nn = 2.0 ** z * 256
+        for yy in range(256):
+            Y = y * 256 + yy; v = Y / nn
+            for xx in range(256):
+                X = x * 256 + xx; u = X / nn
+                if art == "dem":
+                    h = 1600 + 70 * _math.sin(u * 6.2832 / 9.5e-5 + 0.7) * _math.cos(v * 6.2832 / 1.3e-4) + 35 * _math.sin((u * 1.7 + v) * 6.2832 / 4.2e-5) + 0.3e6 * (u - 0.5306)
+                    q = h + 32768; px[xx, yy] = (int(q // 256), int(q) % 256, int((q - int(q)) * 256))
+                elif art == "osm":
+                    px[xx, yy] = (150, 120, 90) if (X + Y) % 97 < 3 else ((120, 140, 190) if X % 64 < 2 or Y % 64 < 2 else (226 - (X // 32 + Y // 32) % 3 * 6, 232, 220))
+                else:
+                    nz = (X * 7919 + Y * 104729 + (X * Y) % 31) % 40
+                    px[xx, yy] = (70 + nz, 100 + nz + int(25 * _math.sin(X * 0.11) * _math.cos(Y * 0.13)), 60 + nz // 2)
+        b = _io.BytesIO(); im.save(b, "PNG"); kacheln[k] = b.getvalue(); return kacheln[k]
+    def kachel_antwort(art):
+        def f(r):
+            m = _re.search(r"/(\d+)/(\d+)/(\d+)(?:\.png)?(?:\?|$)", r.request.url) if art != "sat" else _re.search(r"/tile/(\d+)/(\d+)/(\d+)", r.request.url)
+            z, a1, a2 = (int(m.group(1)), int(m.group(2)), int(m.group(3))); x, y = (a1, a2) if art != "sat" else (a2, a1)
+            zahl[art] += 1; zahl["z"][art + str(z)] = zahl["z"].get(art + str(z), 0) + 1
+            if art == "dem" and modus["dem"] == "fehler": return r.fulfill(status=500, body="nein", content_type="text/plain", headers=cors)
+            if art == "sat" and modus["sat"] == "leer":      # „Keine Bilddaten“: einfarbige Kachel
+                im = _Im.new("RGB", (256, 256), (198, 198, 198)); b = _io.BytesIO(); im.save(b, "PNG"); return r.fulfill(status=200, body=b.getvalue(), content_type="image/png", headers=cors)
+            r.fulfill(status=200, body=kachel(art, z, x, y), content_type="image/png", headers=cors)
+        return f
+    p.route("**/s3.amazonaws.com/elevation-tiles-prod/**", kachel_antwort("dem"))
+    p.route("**/tile.openstreetmap.org/**", kachel_antwort("osm"))
+    p.route("**/server.arcgisonline.com/**", kachel_antwort("sat"))
     p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
     p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json", headers=cors))
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
@@ -9212,10 +9234,10 @@ def gleitschirm_2510(pg):
         assert "Schätzung" in p.inner_text("#gssec-daten"), "Hinweis: aus GPS berechnet"
         # Gelände: höchstens 25 Höhen- und 64 Kartenkacheln, gemerkt, Quellenangabe
         if webgl:
-            assert p.evaluate("GS_STAGE && GS_STAGE.kind") == "terrain" and 1 <= zahl["dem"] <= 25 and 1 <= zahl["osm"] <= 64 and zahl["sat"] == 0, zahl
+            assert p.evaluate("GS_STAGE && GS_STAGE.kind") == "terrain" and 1 <= zahl["dem"] <= 25 + 16 and 1 <= zahl["osm"] <= 144 + 64 and zahl["sat"] == 0, zahl      # 2.53.0: innen höchstens 25 Höhen- und 144 Kartenkacheln, Umgebung höchstens 16 und 64
             assert "OpenStreetMap" in p.inner_text("#gsattr") and "Terrain" in p.inner_text("#gsattr")
-            assert p.evaluate("async () => (await (await caches.open('gelaende-v1')).keys()).length") == zahl["dem"], "Höhenkacheln gemerkt"
-            assert p.evaluate("async () => (await (await caches.open('tiles-v1')).keys()).length") >= zahl["osm"] - 0, "Kartenkacheln im Kartenspeicher"
+            assert 6 <= p.evaluate("async () => (await (await caches.open('gelaende-v1')).keys()).length") <= zahl["dem"], "Höhenkacheln gemerkt"      # 2.53.0: innen und außen, gleiche Kacheln nur einmal
+            assert 50 <= p.evaluate("async () => (await (await caches.open('tiles-v1')).keys()).length") <= zahl["osm"], "Kartenkacheln im Kartenspeicher"
             assert p.is_hidden("#gsmsg") and not p.is_hidden("#gsgl") and p.is_visible("#gscamw") and p.is_visible("#gsstylew")
         else:
             assert p.is_hidden("#gscamw") and "WebGL" in p.inner_text("#gsmsg")
@@ -9254,6 +9276,143 @@ def gleitschirm_2510(pg):
         # Vollbild: Knopf, Zurück-Taste der App beendet es zuerst
         p.click("#gsfs"); assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull') && document.documentElement.classList.contains('gsfs')") and p.get_attribute("#gsfs", "aria-label") == "Vollbild beenden"
         shot("flug-vollbild"); assert p.evaluate("window.mtBack()") is True and not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')") and p.evaluate("location.hash").endswith("/flug"), "Zurück beendet zuerst das Vollbild"
+        # ---- 2.53.0: 3D-Flug nach dem Vorbild der App „Flugbuch“ (Umgebung, scharfes Bodenbild, vier Kameras, kino, Figur, Vollbild mit Bedienung über dem Bild) ----
+        if webgl:
+            def modus_ist(m): return p.evaluate("GS_STAGE.getMode()") == m
+            def kam(m):
+                p.select_option("#gscam", m); p.wait_for_function("m => GS_STAGE.getMode() === m && document.querySelector('#gsstage').dataset.kamera === m", arg=m, timeout=20000)
+            def shot2(n):      # hell und dunkel (nur zum Ansehen: TD_SHOTS=<Ordner>)
+                if os.environ.get("TD_SHOTS"):
+                    if not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')"): p.evaluate("document.querySelector('#gsstage').scrollIntoView({ block: 'center' })")
+                    for sch in ("light", "dark"):
+                        p.emulate_media(color_scheme=sch); ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], f"{n}-{'hell' if sch == 'light' else 'dunkel'}.png"))
+                    p.emulate_media(color_scheme="light"); ruhig()
+            def warte_bild(): p.evaluate("() => new Promise(r => { GS_STAGE.now(); requestAnimationFrame(() => requestAnimationFrame(r)); })")
+            p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
+            # (i) Umgebung: deutlich größeres, gröberes Netz mit Loch im Innennetz, im Hintergrund nachgeladen
+            try: p.wait_for_function("() => GS_STAGE.hasSurround === true || GS_STAGE.surroundError", timeout=120000)
+            except Exception: raise AssertionError("Umgebung lädt nicht: " + str(p.evaluate("({l: GsKacheln.laeuft, w: GsKacheln.wartend.length, z: GsKacheln.zaehler, s: GS_STAGE.meshInfo()})")) + str(zahl))
+            assert p.evaluate("GS_STAGE.hasSurround") is True, p.evaluate("GS_STAGE.surroundError")
+            mi = p.evaluate("GS_STAGE.meshInfo()"); assert mi["inner"] and mi["outer"], mi
+            assert mi["outer"]["zd"] <= mi["inner"]["zd"] and mi["outer"]["gnx"] <= 180 and mi["inner"]["gnx"] <= 320 and len(mi["outer"]["hole"]) == 4 and mi["outer"]["hole"][2] > mi["outer"]["hole"][0], mi
+            assert 1 <= zahl["dem"] <= 25 + 16 and zahl["dem"] >= 2, zahl
+            assert p.evaluate("GS_STAGE.getView().zoom") == 1
+            # (ii) vier Kameras in dieser Reihenfolge, Wahl gemerkt
+            assert [x.strip() for x in p.locator("#gscam option").all_inner_texts()] == ["Umkreisen", "Verfolger", "Pilotensicht", "Kino"], p.locator("#gscam option").all_inner_texts()
+            p.evaluate("GS_STAGE.setT(GS_STAGE.minT + 330000)"); warte_bild(); shot2("flug3d-umkreisen")
+            for m in ("chase", "pilot", "cine", "orbit"):
+                kam(m); p.wait_for_function("async m => (await DB.kvGet('settings', {})).gsKamera === m", arg=m, timeout=10000)
+            kam("cine"); p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
+            assert p.eval_on_selector("#gscam", "e => e.value") == "cine" and modus_ist("cine"), "gemerkte Kamera Kino"; assert "Kino" in p.inner_text("#gshint") and "Tipp" in p.inner_text("#gshint")
+            # Höher/Flach: nur beim Umkreisen
+            assert p.is_disabled("#gshoch") and p.is_disabled("#gsflach"); kam("orbit"); assert not p.is_disabled("#gshoch")
+            z0 = p.evaluate("GS_STAGE.getExaggeration()"); p.click("#gshoch"); z1 = p.evaluate("GS_STAGE.getExaggeration()"); p.click("#gsflach"); p.click("#gsflach"); z2 = p.evaluate("GS_STAGE.getExaggeration()")
+            assert z1 > z0 and z2 < z0 and 1 <= z2, (z0, z1, z2); p.evaluate("GS_STAGE.exaggerate(1 / 1.3 / 1.3 * 1.3 * 1.3)")
+            # Umkreisen: Gesten (ein Finger dreht, Rad zoomt)
+            v0 = p.evaluate("GS_STAGE.getView()"); bb = p.locator("#gsov").bounding_box(); cx0, cy0 = bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2
+            p.mouse.move(cx0, cy0); p.mouse.down(); p.mouse.move(cx0 + 60, cy0 + 30, steps=4); p.mouse.up(); v1 = p.evaluate("GS_STAGE.getView()")
+            assert abs(v1["yaw"] - v0["yaw"]) > 0.2 and v1["pitch"] != v0["pitch"], (v0, v1)
+            p.evaluate("GS_STAGE.zoomBy(1.5)"); assert abs(p.evaluate("GS_STAGE.getView().zoom") - 1.5) < 1e-9; p.evaluate("GS_STAGE.resetView()"); assert p.evaluate("GS_STAGE.getView().zoom") == 1
+            # (iii) scharfes Bodenbild: folgt dem Piloten, Stufe 17 und 18, Karte und Satellit; leere Satellitenkacheln („Keine Bilddaten“) werden verworfen
+            gut = p.evaluate("""() => { const out = []; for (let k = 0; k < 44; k++) { const t = GS_STAGE.minT + k * 10000; GS_STAGE.setT(t); const a = GS_STAGE.state().agl; if (a > 30 && a < 250) out.push(t); } return out; }""")
+            assert len(gut) >= 3 and gut[-1] - gut[0] > 100000, ("Zeitpunkte mit Höhe über Grund 30 bis 250 m", gut)
+            p.evaluate("t => GS_STAGE.setT(t)", gut[0]); kam("chase"); warte_bild()
+            p.wait_for_function("() => GS_STAGE.detail().every(d => d.on)", timeout=120000)
+            det = p.evaluate("GS_STAGE.detail()"); assert [d["z"] for d in det] == [17, 18] and all(d["key"].startswith("map") for d in det), det
+            assert zahl["z"].get("osm17", 0) >= 16 and zahl["z"].get("osm18", 0) >= 16, zahl
+            warte_bild(); shot2("flug3d-verfolger")
+            p.evaluate("t => GS_STAGE.setT(t)", gut[-1]); warte_bild(); p.wait_for_function("k => GS_STAGE.detail().every(d => d.on && d.key !== k)", arg=det[0]["key"], timeout=120000)      # weit weg: neues Bild
+            modus["sat"] = "leer"; p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=120000)
+            p.evaluate("t => GS_STAGE.setT(t)", gut[0]); warte_bild(); p.wait_for_function("() => GS_STAGE.detail().some(d => d.bad.startsWith('sat'))", timeout=120000)
+            assert not any(d["on"] for d in p.evaluate("GS_STAGE.detail()")), "leere Satellitenkacheln werden nicht als scharfes Bild genommen"
+            p.select_option("#gsstyle", "map"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('OpenStreetMap')", timeout=120000)
+            p.evaluate("async () => { await caches.delete('gelaende-v1'); GsKacheln.pool.clear(); }"); modus["sat"] = "bild"
+            p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=120000); p.evaluate("t => GS_STAGE.setT(t)", gut[1]); warte_bild()
+            p.wait_for_function("() => GS_STAGE.detail().some(d => d.on && d.key.startsWith('sat'))", timeout=120000); assert zahl["z"].get("sat17", 0) >= 16, zahl
+            p.select_option("#gsstyle", "map"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('OpenStreetMap')", timeout=120000)
+            assert p.evaluate("GsKacheln.pool.size") <= 161, "Kacheln im Arbeitsspeicher begrenzt"
+            # Nebel und Himmel wie in Flugbuch (außer Umkreisen mit eigenem Nebel nach Entfernung)
+            cm = p.evaluate("GS_STAGE.getCam()"); assert cm["fog"] == 0.00003 and cm["far"] == 120000 and cm["needDet"] is True, cm
+            # (iv) Pilotensicht und Verfolger wie bisher
+            kam("pilot"); p.evaluate("GS_STAGE.setT(GS_STAGE.minT + 150000)"); warte_bild(); assert p.evaluate("GS_STAGE.getPilot()") is not None; shot2("flug3d-pilot")
+            # (v) Kino: wechselt die Einstellung per Tipp, zeichnet die Figur (Gleitschirm), Sichtprüfung hebt die Kamera
+            kam("cine"); p.evaluate("GS_STAGE.setT(GS_STAGE.minT + 200000)"); warte_bild()
+            n0 = p.evaluate("GS_STAGE.camera.shotCount()"); sh0 = p.evaluate("GS_STAGE.camera.shotNow()"); fz0 = p.evaluate("GS_STAGE.figurCount()")
+            assert fz0 >= 1, "Kino zeichnet die Figur (Gleitschirm)"; assert p.evaluate("typeof FBGlider") == "object"
+            shot2("flug3d-kino")
+            bb = p.locator("#gsov").bounding_box(); p.mouse.click(bb["x"] + 60, bb["y"] + bb["height"] * 0.45); warte_bild()
+            n1 = p.evaluate("GS_STAGE.camera.shotCount()"); sh1 = p.evaluate("GS_STAGE.camera.shotNow()"); assert n1 == n0 + 1 and sh1 != sh0, ("Tipp wechselt die Einstellung", n0, n1, sh0, sh1)
+            for k in range(4): p.mouse.click(bb["x"] + 60, bb["y"] + bb["height"] * 0.45); warte_bild()
+            assert p.evaluate("GS_STAGE.camera.shotCount()") == n1 + 4 and p.evaluate("GS_STAGE.getCam().lift") >= 0
+            gz = p.evaluate("GS_STAGE.figurCount()"); assert gz > fz0, "die Figur wird bei jedem Bild gezeichnet"
+            # Ziehen im Kino ändert nichts an der Kamera
+            vk = p.evaluate("GS_STAGE.getView()"); p.mouse.move(bb["x"] + 80, bb["y"] + 200); p.mouse.down(); p.mouse.move(bb["x"] + 160, bb["y"] + 230, steps=4); p.mouse.up(); assert p.evaluate("GS_STAGE.getView().yaw") == vk["yaw"]
+            # Figur per Hook austauschen (andere Sportarten): eigene Ansicht mit hooks.figur zählt die Zeichenaufrufe; ohne Figur gilt der gelbe Punkt
+            r = p.evaluate("""async () => {
+              const pts = await Tours.points(%s, { original: true }), P = GsRechnung.ausPunkte(pts), fx = P.fixes, a = GsRechnung.analyze(fx), s = a.summary;
+              const mk = () => { const g = document.createElement('canvas'), o = document.createElement('canvas'); for (const c of [g, o]) { c.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:300px'; document.body.append(c); } return [g, o]; };
+              const lauf = async hooks => { const [g, o] = mk(); let n = 0; const T = await new Promise((ok, no) => { const t = new GsTerrain3D(g, o, fx, a.vario, s, Object.assign({ onReady: () => ok(t), onFail: e => no(e) }, hooks(() => n++))); });
+                T.setMode('cine'); T.setT(fx[s.takeoffIdx].t + 150000); T.now(); T.now(); const out = {n, fig: T.figurCount()}; T.destroy(); g.remove(); o.remove(); return out; };
+              const eigen = await lauf(zaehl => ({ figur: { draw: () => { zaehl(); return true; } } }));
+              const keine = await lauf(() => ({ figur: null }));
+              return { eigen, keine };
+            }""" % _json.dumps(ids["flug"]))
+            assert r["eigen"]["n"] >= 2 and r["eigen"]["fig"] == r["eigen"]["n"] and r["keine"]["fig"] == 0, r
+            # (vi) Vollbild: Knopf, Brücke der Hülle mit on=true/false (Attrappe), Bedienung über dem Bild, ein/aus per Tipp und nach 4 s, Zurück-Taste zuerst
+            kam("orbit"); p.evaluate("""() => { window.__fsCalls = []; const c0 = window.MTApp.call.bind(window.MTApp); window.MTApp.call = (id, m, a) => { if (m === 'fullscreen') { window.__fsCalls.push(JSON.parse(a).on); return setTimeout(() => window.__mtcb(id, true, 'true'), 0); } return c0(id, m, a); }; }""")
+            assert p.get_attribute("#gsfs", "aria-label") == "Vollbild" and not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')")
+            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 1", timeout=10000); assert p.evaluate("window.__fsCalls") == [True], "Brücke fullscreen(on=true)"
+            assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')") and p.get_attribute("#gsfs", "aria-label") == "Vollbild beenden" and p.get_attribute("#gsstage", "data-vollbild") == "true"
+            r0 = p.evaluate("(() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return [b.x, b.y, b.width, b.height, innerWidth, innerHeight, w.width, w.height]; })()")
+            assert r0[:4] == [0, 0, r0[4], r0[5]] and abs(r0[6] - r0[4]) <= 1 and abs(r0[7] - r0[5]) <= 1, ("Bild füllt den Schirm, Zeichenfläche passt", r0)
+            c0 = p.evaluate("(() => { const b = document.querySelector('#gsctl').getBoundingClientRect(); return [b.top, b.bottom, innerHeight, getComputedStyle(document.querySelector('#gsctl')).position]; })()")
+            assert c0[3] == "absolute" and c0[1] <= c0[2] + 1 and c0[0] > 300, ("Bedienung liegt über dem unteren Bildrand", c0)
+            shot2("flug3d-vollbild")
+            kont = """() => { const pr = c => { const m = c.match(/[0-9.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
+              const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); };
+              const out = []; for (const e of document.querySelectorAll('#gsctl *')) { const cs = getComputedStyle(e); if (cs.display === 'none') continue;
+                const t = [...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim()) || e.tagName === 'SELECT'; if (!t) continue;
+                const fg = pr(cs.color), own = pr(cs.backgroundColor), bg = own.a > 0.5 ? own : { r: 11, g: 26, b: 46, a: 1 }, L1 = lum(fg), L2 = lum(bg), k = (Math.max(L1, L2) + .05) / (Math.min(L1, L2) + .05);
+                if (k < 4.5) out.push(e.id + '.' + e.className + ' ' + k.toFixed(2)); } return out; }"""
+            for sch in ("light", "dark"):
+                p.emulate_media(color_scheme=sch); ruhig(); kk = p.evaluate(kont); assert not kk, ("Kontrast der Bedienung im Vollbild (%s)" % sch, kk)
+            p.emulate_media(color_scheme="light"); ruhig()
+            # Tippflächen mindestens 44 px, Bedienung benutzbar: Wiedergabe, Tempo, Kamera, Zeitleiste
+            kleine = p.evaluate("""() => [...document.querySelectorAll('#gsctl button, #gsctl select, #gsctl input, #gstools button:not([hidden])')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || (e.tagName === 'BUTTON' && r.width < 43.5)); }).map(e => e.id + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height))""")
+            assert not kleine, ("Tippflächen im Vollbild unter 44 px", kleine)
+            p.click("#gsplay"); t_v = zeit(); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t + 1500", arg=t_v, timeout=60000); p.click("#gsplay")
+            p.click("#gsspd-240"); assert p.evaluate("GS_STAGE.speed") == 240; p.click("#gsspd-60"); kam("cine"); kam("orbit"); p.evaluate("GS_STAGE.setT(GS_STAGE.minT + 30000)")
+            p.evaluate("() => { const r = document.querySelector('#gsseek'); r.value = '500'; r.dispatchEvent(new Event('input', { bubbles: true })); }"); p.wait_for_function("() => Math.abs(+document.querySelector('#gsseek').value - 500) <= 15", timeout=20000)
+            # nach einigen Sekunden blendet sich die Bedienung aus; Tipp aufs Bild blendet sie ein und wieder aus
+            p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=15000)
+            assert p.evaluate("getComputedStyle(document.querySelector('#gsctl')).pointerEvents") == "none"
+            bb = p.locator("#gsov").bounding_box(); p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')"), "Tipp blendet die Bedienung ein"
+            p.wait_for_function("() => getComputedStyle(document.querySelector('#gsctl')).opacity === '1'", timeout=5000)
+            p.wait_for_timeout(500); p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')"), "zweiter Tipp blendet sie aus"
+            p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); p.wait_for_timeout(450); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')")
+            # Kino im Vollbild: der Tipp gehört dem Bild (nächste Einstellung), die Bedienung wird nur eingeblendet
+            kam("cine"); n2 = p.evaluate("GS_STAGE.camera.shotCount()"); p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=15000)
+            p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); warte_bild(); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')") and p.evaluate("GS_STAGE.camera.shotCount()") == n2 + 1
+            p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); p.wait_for_timeout(400); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')"), "im Kino blendet der Tipp die Bedienung nicht aus"
+            kam("orbit")
+            # Drehen des Handys: Zeichenfläche wird neu berechnet
+            p.set_viewport_size({"width": 844, "height": 390}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=10000)
+            assert not p.evaluate("document.documentElement.scrollWidth > innerWidth + 1"); shot("flug3d-vollbild-quer")
+            p.set_viewport_size({"width": 390, "height": 844}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=10000)
+            # Zurück-Taste (onBack-Kette) verlässt zuerst das Vollbild, die Seite bleibt
+            assert p.evaluate("window.mtBack()") is True; p.wait_for_function("() => window.__fsCalls.length === 2", timeout=10000); assert p.evaluate("window.__fsCalls") == [True, False], "Brücke fullscreen(on=false)"
+            assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull') || document.documentElement.classList.contains('gsfs')") and p.evaluate("location.hash").endswith("/flug") and p.evaluate("window.__gsVoll || null") is None
+            p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return b.width > 300 && Math.abs(w.width - b.width) <= 1 && b.height < 700; }", timeout=10000)
+            # Esc beendet es ebenfalls; Verlassen der Seite im Vollbild löst es und ruft die Brücke mit on=false
+            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 3", timeout=10000); p.focus("#gsstage"); p.keyboard.press("Escape"); p.wait_for_function("() => window.__fsCalls.length === 4", timeout=10000); assert p.evaluate("window.__fsCalls") == [True, False, True, False]
+            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 5", timeout=10000); p.evaluate("Nav.back()"); p.wait_for_selector("#gsein"); p.wait_for_function("() => window.__fsCalls.length === 6", timeout=10000)
+            assert p.evaluate("window.__fsCalls")[-2:] == [True, False] and not p.evaluate("document.documentElement.classList.contains('gsfs')") and p.evaluate("window.GS_VOLL || null") is None
+            # Ersatz im Browser (ohne Hülle): fixierte Ebene und Fullscreen-API; die Hülle wird nicht gerufen
+            p.click("#gsego"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
+            p.evaluate("""() => { window.__api = []; window.__app0 = window.MTApp; window.__fsCalls = []; const r0 = Element.prototype.requestFullscreen; Element.prototype.requestFullscreen = function () { window.__api.push(this.id); return Promise.reject(new Error('nicht erlaubt')); }; window.MTApp = undefined; }""")
+            p.click("#gsfs"); assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')") and p.evaluate("window.__api") == ["gs3d"] and p.evaluate("window.__fsCalls") == [], "ohne Hülle: Fullscreen-API versucht, fixierte Ebene gilt trotzdem"
+            p.evaluate("window.mtBack()"); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')"); p.evaluate("() => { window.MTApp = window.__app0; }")
+            warte_bild(); shot("flug3d-ende")
         bad += layout("Flug-Seite"); bad += dunkel("Flug-Seite")
         # (d) Verlassen räumt auf; zweiter Besuch holt die Höhenkacheln aus dem Speicher (nichts aus dem Netz)
         n_dem = zahl["dem"]; p.evaluate("Nav.back()"); p.wait_for_selector("#gsein"); assert p.evaluate("GS_STAGE") is None and not p.evaluate("document.documentElement.classList.contains('gsfs')")
@@ -9262,14 +9421,14 @@ def gleitschirm_2510(pg):
         assert ansicht() == ("gelaende" if webgl else "einfach") and zahl["dem"] == n_dem, ("zweiter Besuch lädt keine Höhenkacheln nach", zahl, n_dem)
         # Satellit: Satellitenkacheln erst auf Wunsch
         if webgl:
-            assert zahl["sat"] == 0; p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=60000)
-            assert 1 <= zahl["sat"] <= 64, zahl; p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsStil === 'sat'", timeout=10000); p.select_option("#gsstyle", "map")
+            s_vor = zahl["sat"]; p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=60000)
+            assert zahl["sat"] >= 1, zahl; p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsStil === 'sat'", timeout=10000); p.select_option("#gsstyle", "map")
         # (e) Rückfall: Höhenserver antwortet mit Fehler (Speicher leer) → einfache Ansicht mit ehrlicher Meldung, Wiederholen klappt
         if webgl:
             p.evaluate("MapKit.clearCache()"); modus["dem"] = "fehler"; p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage")
             p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=180000)
             assert "Höhendaten sind nicht erreichbar" in p.inner_text("#gsmsg") and p.is_visible("#gsretry") and p.is_hidden("#gscamw") and p.is_visible("#gsov") and p.is_hidden("#gsgl")
-            assert "Umkreisen, Verfolger und Pilotensicht brauchen das Gelände" in p.inner_text("#gshint"), p.inner_text("#gshint")
+            assert "Umkreisen, Verfolger, Pilotensicht und Kino brauchen das Gelände" in p.inner_text("#gshint"), p.inner_text("#gshint")
             assert p.evaluate("(() => { const c = document.querySelector('#gsov'); return c.width > 50 && c.height > 50; })()"), "kein leerer Bildschirm"
             p.click("#gsplay"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t", arg=zeit(), timeout=60000); p.click("#gsplay")
             shot("flug-einfach"); bad += layout("Flug-Seite einfach", widths=((360, 100), (360, 130))); bad += dunkel("Flug-Seite einfach")

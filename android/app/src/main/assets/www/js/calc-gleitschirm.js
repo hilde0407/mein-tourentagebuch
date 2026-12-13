@@ -3,7 +3,7 @@
    das aus der App „Flugbuch“ stammt (core.js: analyze; xc.js: freeDistance, triangle, score, wind). Läuft im Browser (globales `GsRechnung`) und in Node (tests/test_calc.js).
    Ein Fix ist {t (ms, Unix), lat, lon, alt (m)}. Im Tagebuch kommen die Fixes nicht aus einer GPX-Datei, sondern aus den Aufzeichnungsdaten der Tour (ausPunkte, volle Auflösung).
    Wörter wie im Leitfaden (Regel „Flug“): Aufstieg (Summe aller Höhengewinne), Steigen/Sinken (m/s), Thermik, Gleitzahl, Strecke. Alles Ausgewertete ist eine Schätzung aus den GPS-Daten.
-   Dazu: istFlug (gilt die Sonderansicht für diese Tour?), kachelPlan (welche Gelände- und Kartenkacheln braucht das 3D-Gelände – höchstens 25 Höhenkacheln und 64 Kartenkacheln). */
+   Dazu: istFlug (gilt die Sonderansicht für diese Tour?), kachelPlan (welche Gelände- und Kartenkacheln braucht das 3D-Gelände – höchstens 25 Höhenkacheln innen, 144 Kartenkacheln innen, Umgebung und scharfes Bodenbild). */
 (function (root) {
   "use strict";
   const RAD = Math.PI / 180,
@@ -679,10 +679,13 @@
     return {max, n};
   }
 
-  /* ---------- Kachelplan für das 3D-Gelände (2.51.0) ----------
-     Höhenkacheln (Terrarium, 256 × 256) mit dem feinsten Zoom (höchstens 14), bei dem das Gebiet des Flugs (mit Rand) in höchstens 25 Kacheln passt; Karten- bzw. Satellitenbild eine Stufe
-     feiner (bis +4), höchstens 8 × 8 Kacheln und höchstens 64 – schont Handy und Kartenserver. Die Rechnung steht hier, damit sie unter Node prüfbar ist. */
-  const KACHELN = {DEM_MAX: 25, TEX_MAX: 64, TEX_SEITE: 8, MERKEN: 400, PARALLEL: 4};
+  /* ---------- Kachelplan für das 3D-Gelände (2.51.0, erweitert 2.53.0 nach der App „Flugbuch“) ----------
+     Drei Schichten, alle Rechnungen hier, damit sie unter Node prüfbar sind:
+     · innen (Fluggebiet mit Rand): Höhenkacheln (Terrarium, 256 × 256) mit dem feinsten Zoom (höchstens 14), bei dem das Gebiet in höchstens 25 Kacheln passt; Karten-/Satellitenbild bis 4 Stufen feiner,
+       höchstens 16 Kacheln je Seite und 144 insgesamt;
+     · außen (Umgebung, 2.53.0): deutlich größeres Gebiet in gröberer Auflösung (höchstens 16 Höhenkacheln, Gitter höchstens 180 Punkte je Seite, Bild höchstens 8 je Seite und 64 insgesamt);
+     · scharfes Bodenbild (2.53.0): 4 × 4 Kacheln der Stufe 17 und 18 um den Piloten (höchstens 160 Kacheln im Arbeitsspeicher). */
+  const KACHELN = {DEM_MAX: 25, TEX_MAX: 144, TEX_SEITE: 16, AUSSEN_DEM_MAX: 16, AUSSEN_GITTER: 180, AUSSEN_TEX_MAX: 64, AUSSEN_TEX_SEITE: 8, DET_Z: [17, 18], DET_SEITE: 4, SPEICHER: 160, MERKEN: 400, PARALLEL: 4};
   const kx = (lon, z) => ((lon + 180) / 360) * 2 ** z,
     ky = (lat, z) => {
       const s = Math.sin((lat * Math.PI) / 180);
@@ -705,27 +708,61 @@
     /* Kacheln gibt es nur bis ±85,05° Breite und ±180° Länge (Web-Mercator) */
     return {a: Math.max(-85, a - padLat), b: Math.min(85, b + padLat), c: Math.max(-179.999, c - padLon), d: Math.min(179.999, d + padLon)};
   }
-  function demPlan(g) {
-    let zd = 14;
-    while (zd > 6 && (Math.floor(kx(g.d, zd)) - Math.floor(kx(g.c, zd)) + 1) * (Math.floor(ky(g.a, zd)) - Math.floor(ky(g.b, zd)) + 1) > KACHELN.DEM_MAX) zd--;
+  /* Umgebung: das Fluggebiet (mit Rand) auf jeder Seite um seine eigene Ausdehnung erweitert (mindestens 0,05° bzw. 0,075°), wie in Flugbuch */
+  function aussenGebiet(g) {
+    const ph = Math.max(g.b - g.a, 0.05),
+      pw = Math.max(g.d - g.c, 0.075);
+    return {a: Math.max(-85, g.a - ph), b: Math.min(85, g.b + ph), c: Math.max(-179.999, g.c - pw), d: Math.min(179.999, g.d + pw)};
+  }
+  /* Höhenkacheln: feinster Zoom ≤ zTop (Standard 14), bei dem das Gebiet in höchstens max Kacheln passt (nicht unter zMin) */
+  function demPlan(g, max, zTop, zMin) {
+    max = max || KACHELN.DEM_MAX;
+    zMin = zMin || 6;
+    let zd = zTop || 14;
+    while (zd > zMin && (Math.floor(kx(g.d, zd)) - Math.floor(kx(g.c, zd)) + 1) * (Math.floor(ky(g.a, zd)) - Math.floor(ky(g.b, zd)) + 1) > max) zd--;
     const tx0 = Math.floor(kx(g.c, zd)),
       ty0 = Math.floor(ky(g.b, zd)),
       tw = Math.floor(kx(g.d, zd)) - tx0 + 1,
       th = Math.floor(ky(g.a, zd)) - ty0 + 1;
     return {zd, tx0, ty0, tw, th, n: tw * th};
   }
-  /* Karten-/Satellitenkacheln zu einem Höhenraster; maxTex = größte Texturgröße der Grafikeinheit */
-  function texPlan(grid, maxTex) {
+  /* Umgebung: Höhenplan mit höchstens 16 Kacheln, einen Zoom gröber als innen (mindestens 6) */
+  function aussenPlan(g, zdInnen) {
+    return demPlan(aussenGebiet(g), KACHELN.AUSSEN_DEM_MAX, Math.max(6, (zdInnen || 14) - 1), 5);
+  }
+  /* Karten-/Satellitenkacheln zu einem Höhenraster; maxTex = größte Texturgröße der Grafikeinheit; opt {seite, gesamt} (Standard: innen, 16 je Seite und 144 insgesamt) */
+  function texPlan(grid, maxTex, opt) {
     const {tw, th, zd} = grid,
-      side = Math.max(2, Math.min(KACHELN.TEX_SEITE, Math.floor((maxTex || 2048) / 256)));
+      o = opt || {},
+      total = o.gesamt || KACHELN.TEX_MAX,
+      side = Math.max(2, Math.min(o.seite || KACHELN.TEX_SEITE, Math.floor((maxTex >= 256 ? maxTex : 2048) / 256)));
     let zt = Math.min(zd + 4, 18);
-    while (zt > zd && (tw << (zt - zd) > side || th << (zt - zd) > side || (tw << (zt - zd)) * (th << (zt - zd)) > KACHELN.TEX_MAX)) zt--;
+    while (zt > zd && (tw << (zt - zd) > side || th << (zt - zd) > side || (tw << (zt - zd)) * (th << (zt - zd)) > total)) zt--;
     const f = 2 ** (zt - zd);
     return {zt, f, ttw: tw * f, tth: th * f, n: tw * f * th * f};
+  }
+  const AUSSEN_TEX = {seite: KACHELN.AUSSEN_TEX_SEITE, gesamt: KACHELN.AUSSEN_TEX_MAX};
+  /* Scharfes Bodenbild: 4 × 4 Kacheln der Stufe z um den Piloten. Liefert die Eckkachel (X, Y), den Schlüssel und ob das vorhandene Bild (L: {X, Y}) noch reicht:
+     solange der Pilot im mittleren Feld (zwischen 1 und 3 Kacheln vom Rand) bleibt, wird nicht nachgeladen. */
+  function detPlan(lon, lat, z, L) {
+    const fx = kx(lon, z),
+      fy = ky(lat, z),
+      X = Math.round(fx) - 2,
+      Y = Math.round(fy) - 2;
+    return {fx, fy, X, Y, bleibt: !!L && fx > L.X + 1 && fx < L.X + 3 && fy > L.Y + 1 && fy < L.Y + 3};
+  }
+  /* „Keine Bilddaten“-Kacheln des Satellitenanbieters sind einfarbig: aus 16 × 16 Grünwerten (256 Zahlen) die Streuung; unter 3 gilt das Bild als leer */
+  function bildLeer(gruen) {
+    let m = 0,
+      v = 0;
+    for (let i = 0; i < gruen.length; i++) m += gruen[i];
+    m /= gruen.length;
+    for (let i = 0; i < gruen.length; i++) v += (gruen[i] - m) ** 2;
+    return v / gruen.length < 3;
   }
   const kachelLon = (x, z) => (x / 2 ** z) * 360 - 180,
     kachelLat = (y, z) => (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * y) / 2 ** z));
 
-  root.GsRechnung = {distanceM, bearing, angleDiff, parseGpx, ausPunkte, istFlug, mitDaten, KACHELN, gebiet, demPlan, texPlan, kachelX: kx, kachelY: ky, kachelLon, kachelLat, pruefe, takt, analyze, freeDistance, triangle, score, wind, dirTxt, idxAt, profil, varioKlasse, C, pilotKamera, pilotFenster, kursPruefung, winkelFolgen, bogenDiff, PILOT, FOLGEN, TEMPO, tempoZahl, tempoVon, tempoStand};
+  root.GsRechnung = {distanceM, bearing, angleDiff, parseGpx, ausPunkte, istFlug, mitDaten, KACHELN, gebiet, aussenGebiet, aussenPlan, AUSSEN_TEX, demPlan, texPlan, detPlan, bildLeer, kachelX: kx, kachelY: ky, kachelLon, kachelLat, pruefe, takt, analyze, freeDistance, triangle, score, wind, dirTxt, idxAt, profil, varioKlasse, C, pilotKamera, pilotFenster, kursPruefung, winkelFolgen, bogenDiff, PILOT, FOLGEN, TEMPO, tempoZahl, tempoVon, tempoStand};
   if (typeof module !== "undefined" && module.exports) module.exports = root.GsRechnung;
 })(typeof window !== "undefined" ? window : globalThis);
