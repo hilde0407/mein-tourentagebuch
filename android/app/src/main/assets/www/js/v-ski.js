@@ -16,7 +16,12 @@ const SkiAnsicht = {
     keine: 'Für diese Tour liegt keine Strecke vor.',
   },
   HINT_PILOT: 'Skifahrer-Sicht: Der Blick geht in Fahrtrichtung. Ziehen schaut sich um, zwei Finger zoomen, „Ansicht zurücksetzen“ richtet den Blick wieder nach vorn.',
-  HINT_BODEN: 'Die Spur ist für die Darstellung an das Gelände angepasst; die Höhenwerte stammen aus der Datei.',
+  HINT_KINO: 'Kino: Die Kamera wechselt alle paar Sekunden die Einstellung, immer am Boden. Ein Tipp aufs Bild springt zur nächsten.',
+  HINT_SONST: 'Ziehen dreht und neigt (beim Umkreisen), zwei Finger zoomen.',
+  HINT_GELAENDE: 'Das Gelände ist überhöht dargestellt.',
+  HINT_BODEN: 'Die Spur liegt für die Darstellung auf dem Schnee des Geländemodells; die Höhenwerte stammen aus der Datei.',
+  STIL: { label: 'Gelände', opts: [['schnee', 'Schnee'], ['map', 'Karte'], ['sat', 'Satellit']] },
+  STILE: ['schnee', 'map', 'sat'],
   GROSS: 'Der Skitag ist für das 3D-Gelände zu weit (mehr als 25 Höhenkacheln). Es gilt die einfache Ansicht ohne Gelände.',
   STUFEN: [
     { n: 'grün', bis: 'bis 15 %' },
@@ -64,6 +69,10 @@ const SkiAnsicht = {
   },
   farbeHtml: id => `<label class="gsol skifarbe"><span>Farbe</span><select id="${id}" class="skimod"><option value="gefaelle">Gefälle</option><option value="tempo">Geschwindigkeit</option><option value="abfahrt">Abfahrt</option></select></label>`,
   wahl: () => (SkiAnsicht.MODI.includes(Set_.get('skiFarbe')) ? Set_.get('skiFarbe') : 'gefaelle'),
+  /** Gelände der 3D-Ansicht (Einstellung skiStil): Schnee (Vorgabe, ohne Kartenbild), Karte oder Satellit (stark entsättigt, nur zur Orientierung) */
+  stil: () => (SkiAnsicht.STILE.includes(Set_.get('skiStil')) ? Set_.get('skiStil') : 'schnee'),
+  /** Spur der Rechnung mit hellem Schnee angepasst: dunkler Rand statt des weißen (auf Schnee unsichtbar) */
+  spurWinter: spur => Object.assign(spur, { halo: 'rgba(8,20,40,.82)' }),
 
   /** Die Seite #/tour/<id>/ski. Gibt die Aufräumfunktion zurück (beendet 3D-Ansicht und Karte). */
   async seite(root, id) {
@@ -117,8 +126,8 @@ const SkiAnsicht = {
 
     /* --- 3D-Abfahrten --- */
     const hud = '<span><i>Zeit</i> <b id="gshz">0:00</b></span><span><i>Abschnitt</i> <b id="skihabs">–</b></span><span><i>Höhe</i> <b id="gsha">–</b></span><span><i>Geschwindigkeit</i> <b id="gshv">–</b></span><span id="gshgw" hidden><i>Gefälle</i> <b id="gshg">–</b></span>';
-    const stage = FlugAnsicht.stageHtml(FlugAnsicht.bar3dHtml(dauerS, { pilot: 'Skifahrer-Sicht', opt: Z.farbeHtml('skimod3') }),
-      { label: '3D-Abfahrten', hud, hint: `<span>${FlugAnsicht.HINT}</span> <span>${FlugAnsicht.HINT_HOEHE}</span> <span>${Z.HINT_BODEN}</span>` });
+    const stage = FlugAnsicht.stageHtml(FlugAnsicht.bar3dHtml(dauerS, { pilot: 'Skifahrer-Sicht', opt: Z.farbeHtml('skimod3'), stil: Z.STIL }),
+      { label: '3D-Abfahrten', hud, hint: `<span>${Z.HINT_SONST}</span> <span>${Z.HINT_GELAENDE}</span> <span>${Z.HINT_BODEN}</span>` });
     body.append(UI.section('3D-Abfahrten', h('div', { html: stage + '<ul class="skileg" id="skileg3" aria-label="Legende"></ul>' }), { id: 'skisec-3d' }));
 
     /* --- Höhenprofil --- */
@@ -167,7 +176,7 @@ const SkiAnsicht = {
 
     const Q = { A, t, t0, t1, modus: Z.wahl(), spur: {}, sel: -1, map: null, layer: null, selLayer: null, bounds: null, stageEnde: null, tot: false };
     Z.S = Q;
-    Object.assign(Q.spur, SkiRechnung.spur(A, Q.modus));
+    Object.assign(Q.spur, Z.spurWinter(SkiRechnung.spur(A, Q.modus)));
     Z.karte();
     Z.farbe(Q.modus, true);
     Z.stage();
@@ -187,7 +196,7 @@ const SkiAnsicht = {
     if (!Q) return;
     Q.modus = modus;
     Set_.v.skiFarbe = modus; Set_.set('skiFarbe', modus).catch(() => {});
-    Object.assign(Q.spur, SkiRechnung.spur(Q.A, modus));
+    Object.assign(Q.spur, Z.spurWinter(SkiRechnung.spur(Q.A, modus)));
     for (const id of ['skimod', 'skimod3']) { const e = document.getElementById(id); if (e) e.value = modus; }
     for (const id of ['skileg', 'skileg2', 'skileg3']) { const e = document.getElementById(id); if (e) e.innerHTML = Z.legendeHtml(modus); }
     if (!erst) {
@@ -308,7 +317,8 @@ const SkiAnsicht = {
   /* ---------- 3D (Bühne der Flug-Seite mit Hooks für Ski) ---------- */
   stage() {
     const Z = SkiAnsicht, Q = Z.S, A = Q.A;
-    const hooks = { spur: Q.spur, figur: SkiFigur.hook, look: SkiFigur.DEF, aufGelaende: true, kamera: { skala: 0.35, auge: 1.7 } };
+    /* am Boden (2.54.1): ski = Winterlook, Kameras und Figur am Boden, Spur auf dem Schnee; abschnitt = Art des Abschnitts je Messpunkt (0 Abfahrt, 1 Lift) */
+    const hooks = { ski: true, spur: Q.spur, figur: Object.assign({}, SkiFigur.hook, { kmax: 220, ziel: 48 }), look: SkiFigur.DEF, aufGelaende: true, abschnitt: i => A.kindIdx[Math.max(0, Math.min(A.fixes.length - 1, i))], liftArt: i => { const s = A.lifte.find(q => i >= q.a && i <= q.e); return s ? s.liftArt : ''; }, kamera: { skala: 1, auge: 1.7, zex: 1.3 } };
     const hud = (zs, set) => {
       const i = Math.max(0, Math.min(A.fixes.length - 1, zs.idx)), kd = A.kindIdx[i];
       set('skihabs', kd === 0 ? 'Abfahrt ' + A.abNr[i] : Z.ABSCHNITT[kd]);
@@ -318,7 +328,7 @@ const SkiAnsicht = {
       if (kd === 0) set('gshg', Z.pct(Math.max(0, A.gef[i])));
     };
     Q.stageEnde = FlugAnsicht.stage(Q.t, A.fixes, { vario: A.vz }, { takeoffIdx: A.startIdx, landingIdx: A.endeIdx }, null,
-      { hooks, hud, hinweise: { pilot: Z.HINT_PILOT }, hinweisPlus: Z.HINT_BODEN, scrollen: false, gross: Z.GROSS });
+      { hooks, hud, stil: { get: Z.stil, key: 'skiStil' }, hinweise: { pilot: Z.HINT_PILOT, kino: Z.HINT_KINO, sonst: Z.HINT_SONST, hoehe: Z.HINT_GELAENDE }, hinweisPlus: Z.HINT_BODEN, scrollen: false, gross: Z.GROSS });
   },
 
   /* ---------- Bedienung ---------- */

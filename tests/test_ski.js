@@ -182,5 +182,72 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
     eq(Fig.draw(ctx, p => [200 + p[0] * 50, 300 - p[2] * 50, 1], null, 0.4, 1), true); ok(log.some(s => /d62828|rgb\(214/.test(String(s))), 'zeichnet die rote Jacke');
     eq(Fig.draw(ctx, () => null, null, 0, 1), false, 'hinter der Kamera: nichts'); }
 
+  /* ---------- Figur am Boden und im Lift (2.54.1) ---------- */
+  { const hoch = P => Math.max(...P.prims.flatMap(p => (p.pts || [p.a, p.b, p.p].filter(Boolean)).map(q => q[2])));
+    const H0 = Fig.parts(null, 0, 1), HK = Fig.parts(null, 0, 1, {hocke: 1}), HL = Fig.parts(null, 0, 1, {lift: true}), HW = Fig.parts(null, 0, 1, {lift: 0.4});
+    ok(hoch(HK) < hoch(H0) - 0.2 && hoch(HK) > 1.2, 'Hocke ist niedriger als die Haltung (Kopf unter 1,5 m, über 1,2 m)'); ok(hoch(Fig.parts(null, 0, 1, {hocke: 0})) === hoch(H0), 'hocke 0 = wie 2.54.0');
+    ok(HL.prims.some(p => p.col === '#2a2d33') && HL.schatten.length === 0, 'im Lift: Sessel, Seil, kein Schatten'); ok(Math.abs(hoch(HL)) < 0.01 && Math.min(...HL.prims.flatMap(p => (p.pts || [p.a, p.b, p.p].filter(Boolean)).map(q => q[2]))) < -2.2, 'im Lift hängt die Figur 3 m unter dem Seil');
+    { const HG = Fig.parts(null, 0, 1, {lift: 1, kabine: true}), alle = HG.prims.flatMap(p => (p.pts || [p.a, p.b, p.p].filter(Boolean)));
+      ok(HG.prims.filter(p => p.t === 'poly' && /^rgba\(214,40,40/.test(p.col)).length === 4, 'Gondel: vier rote Wände'); ok(HG.prims.some(p => p.col === '#b01e1e'), 'Gondel: Dach'); ok(HG.schatten.length === 0, 'Gondel: kein Schatten');
+      ok(Math.max(...alle.map(q => q[2])) <= 0.001 && Math.min(...alle.map(q => q[2])) < -2.9, 'Gondel hängt am Seil (nichts über dem Seil, Boden der Kabine 3 m darunter)');
+      ok(HG.prims.length > HL.prims.length - 3 && HG.prims.some(p => p.t === 'dot' && p.col === Fig.DEF.helm), 'Gondel: Figur sitzt darin'); }
+    ok(HW.schatten.length === 14 && HW.schatten[0][2] < 0, 'Schatten folgt den Füßen beim Einsteigen'); }
+
+  /* ---------- Kameras am Boden (2.54.1, js/v-kamera-ski.js): nie im Gelände, Sicht zum Skifahrer frei ---------- */
+  { const K = require(W + 'js/v-kamera-ski.js'), Z0 = 12, N = 500, X0 = -3000;
+    // Gelände als Gitter (Zelle 12 m, bilinear wie das Netz der Ansicht): 30° Hang, scharfer Kamm bei x = 150 (Flanken über 60°), zweiter Kamm quer bei y = -400, Buckel
+    const grid = new Float32Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = X0 + i * Z0, y = X0 + j * Z0;
+      grid[j * N + i] = 2000 - 0.55 * y + 380 * Math.exp(-Math.abs(x - 150) / 80) + 220 * Math.exp(-Math.abs(y + 400) / 60) * Math.exp(-Math.abs(x) / 700) + 18 * Math.sin(x / 70) * Math.cos(y / 55); }
+    const gAt = (x, y) => { const fx = Math.max(0, Math.min(N - 1.001, (x - X0) / Z0)), fy = Math.max(0, Math.min(N - 1.001, (y - X0) / Z0)), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, o = j * N + i;
+      return (grid[o] * (1 - u) + grid[o + 1] * u) * (1 - v) + (grid[o + N] * (1 - u) + grid[o + N + 1] * u) * v; };
+    let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    let pruef = 0, lift = 0, oben = 0;
+    for (let cfg = 0; cfg < 120; cfg++) {
+      const x0 = -300 + rnd() * 600, y0 = -700 + rnd() * 900, h = rnd() * 6.28, v = 3 + rnd() * 22, kr = (rnd() - 0.5) * 0.004, inLift = rnd() < 0.2;
+      const xy = ms => { const t = ms / 1000, a = h + kr * v * t; return [x0 + Math.sin(a) * v * t, y0 + Math.cos(a) * v * t]; };
+      const atT = ms => { const p = xy(ms); return [p[0], p[1], gAt(p[0], p[1]) + (inLift ? 4.5 : 0.12)]; };
+      const heading = (ms, w) => { const a = atT(ms - w), b = atT(ms + w), dx = b[0] - a[0], dy = b[1] - a[1]; return Math.hypot(dx, dy) > 1 ? Math.atan2(dx, dy) : null; };
+      const spur = Array.from({length: 40}, (_, i) => atT(i * 3000));
+      const env = {groundAt: gAt, atT, heading, spur: () => spur, mitte: () => ({cx: x0, cy: y0, midZ: 1800, minZ: 900, span: 2500}), zelle: () => Z0, art: () => (inLift ? 1 : 0)};
+      for (const mode of K.MODI) {
+        const kam = new K(env); kam.setMode(mode); if (mode === 'orbit') kam.setView(rnd() * 6.28, 0.08 + rnd() * 0.3);
+        const speed = [1, 60, 240][cfg % 3];
+        for (let f = 0; f < 14; f++) {
+          if (mode === 'cine' && f % 3 === 0) kam.vor(9100);
+          const tn = 20000 + f * 450 * (speed > 1 ? 4 : 1), cur = atT(tn), c = kam.frame({tn, cur, now: 1000 + f * 16, playing: true, speed, W: 360, H: 420, zex: 1.3, gCur: gAt(cur[0], cur[1])}), e = c.eyeReal, ch = [cur[0], cur[1], cur[2] + (inLift ? -2.0 : 1.0)];
+          const mz = 900; if (mode !== 'orbit') nahe(c.eye[2] + mz, e[2], 1e-6, 'Szenenhöhe = echte Höhe − minZ (zv 1 außer Umkreisen)'); else nahe(c.eye[2] / 1.3 + mz, e[2], 1e-6, 'Umkreisen: Szene mit Überhöhung');
+          const augeAmSki = mode === 'pilot' || c.shot === 'liftview'; // Auge sitzt am Skifahrer: nur der Boden darunter zählt
+          const klar = e[2] - (augeAmSki ? gAt(e[0], e[1]) : Math.max(gAt(e[0], e[1]), gAt(e[0] + 2, e[1]), gAt(e[0] - 2, e[1]), gAt(e[0], e[1] + 2), gAt(e[0], e[1] - 2)));
+          ok(klar >= (augeAmSki ? 0.85 : mode === 'orbit' ? 6 : 1.5), `${mode} cfg ${cfg} f ${f}: Kamera ${klar.toFixed(2)} m über dem Gelände`);
+          ok(c.near > 0 && c.near <= Math.max(0.2, klar * 0.6) + (mode === 'orbit' ? 1e9 : 0), `${mode}: Nahebene ${c.near} passt zum Abstand ${klar.toFixed(1)}`);
+          if (mode !== 'pilot' && !(mode === 'cine' && c.shot === 'liftview')) {
+            const L = Math.hypot(e[0] - ch[0], e[1] - ch[1], e[2] - ch[2]), M = 600; let frei = true, worst = 1e9;
+            for (let k = 1; k < M * 0.97; k++) { const u = k / M, z = ch[2] + (e[2] - ch[2]) * u, g = gAt(ch[0] + (e[0] - ch[0]) * u, ch[1] + (e[1] - ch[1]) * u); worst = Math.min(worst, z - g); if (z < g - 0.6) { frei = false; break; } }
+            ok(frei, `${mode}${c.shot ? '/' + c.shot : ''} cfg ${cfg} f ${f}: Sicht zum Skifahrer frei (schlechtester Abstand ${worst.toFixed(2)} m, Entfernung ${L.toFixed(0)} m)`); ok(L > c.near * 1.5, `Skifahrer liegt hinter der Nahebene (${L.toFixed(1)} m > ${c.near})`);
+            if (mode !== 'orbit') ok(c.far > L && c.fov > 0.5 && c.fov < 1.3, 'Ferne und Blickwinkel');
+          }
+          if (c.oben) oben++; pruef++; if (inLift) lift++;
+        }
+      }
+    }
+    ok(pruef > 6000 && lift > 500, `Kameraprüfungen: ${pruef} (davon ${lift} im Lift), ${oben} Mal steil von oben`);
+    // einzelne Eigenschaften: Verfolger niedrig hinter dem Skifahrer in Fahrtrichtung, Skifahrer-Sicht in Augenhöhe, Kino mit bodennahen Einstellungen und Abschnitten des Lifts
+    { const atT = ms => { const t = ms / 1000; return [20 * t * 0.5, 20 * t * 0.866, 1700 - 3 * t]; }, G = (x, y) => 1700 - 0.2 * Math.hypot(x, y) * 0.3 - 0; // Hang: Skifahrer 0,12 m darüber
+      const gl = (x, y) => 1700 - 0.01 * Math.hypot(x, y) * 3; const at2 = ms => { const t = ms / 1000, x = 10 * t * 0.5, y = 10 * t * 0.866; return [x, y, gl(x, y) + 0.12]; };
+      const env = {groundAt: gl, atT: at2, heading: (ms, w) => 0.5236, spur: () => [at2(0), at2(60000)], mitte: () => ({cx: 0, cy: 0, midZ: 1700, minZ: 1500, span: 600}), zelle: () => 10, art: () => 0};
+      const kam = new K(env); kam.setMode('chase'); const c = kam.frame({tn: 30000, cur: at2(30000), now: 100, playing: false, speed: 1, W: 360, H: 420, zex: 1, gCur: gl(...at2(30000))}), P = at2(30000);
+      const hinter = (P[0] - c.eyeReal[0]) * Math.sin(0.5236) + (P[1] - c.eyeReal[1]) * Math.cos(0.5236); ok(hinter > 4 && hinter < 16, `Verfolger ${hinter.toFixed(1)} m hinter dem Skifahrer`); ok(c.eyeReal[2] - P[2] < 5, 'Verfolger niedrig (unter 5 m über dem Skifahrer)'); ok(c.fov < 1.2, 'Verfolger: normaler Blickwinkel');
+      kam.setMode('pilot'); const p = kam.frame({tn: 30000, cur: P, now: 100, playing: false, speed: 1, W: 360, H: 420, zex: 1, gCur: gl(P[0], P[1])}); nahe(p.eyeReal[2] - P[2], 1.7, 0.2, 'Skifahrer-Sicht in Augenhöhe'); ok(Math.hypot(p.eyeReal[0] - P[0], p.eyeReal[1] - P[1]) < 1e-9, 'Auge am Skifahrer');
+      kam.setMode('cine'); const gesehen = new Set(), liftEnv = Object.assign({}, env, {art: () => 1}); for (let k = 0; k < 10; k++) { const r = kam.frame({tn: 30000, cur: P, now: 100 + k, playing: false, speed: 1, W: 360, H: 420, zex: 1, gCur: gl(P[0], P[1])}); gesehen.add(r.shot); kam.vor(9100); }
+      eq([...gesehen].sort(), ['chase', 'front', 'pass', 'side', 'slope'], 'Kino am Boden: Verfolger niedrig, Vorbeifahrt, Hang von oben, Gegenblick, Seite (keine Flug-Einstellungen wie Überblick oder Kreisen)');
+      const k2 = new K(liftEnv); k2.setMode('cine'); const ls = new Set(); for (let k = 0; k < 8; k++) { const r = k2.frame({tn: 30000, cur: [P[0], P[1], P[2] + 4.4], now: 100 + k, playing: false, speed: 1, W: 360, H: 420, zex: 1, gCur: gl(P[0], P[1])}); ls.add(r.shot); k2.vor(9100); }
+      eq([...ls].sort(), ['front', 'liftview', 'pass', 'side'], 'Kino im Lift: Ausblick aus dem Lift, Vorbeifahrt, Seite, Gegenblick');
+      ok(!K.LAUF.includes('high') && !K.LAUF.includes('orbit') && !K.LIFT.includes('high'), 'kein Überblick aus der Luft'); }
+    // Zeitsprung und Wechsel der Kamera setzen die Sicherung zurück; Tipp springt zur nächsten Einstellung
+    { const env = {groundAt: gAt, atT: ms => [0, ms / 100, gAt(0, ms / 100) + 0.12], heading: () => 0, spur: () => [[0, 0, 2000], [0, 500, 1800]], mitte: () => ({cx: 0, cy: 250, midZ: 1900, minZ: 900, span: 600}), zelle: () => Z0, art: () => 0};
+      const kam = new K(env); kam.setMode('cine'); const a = kam.frame({tn: 30000, cur: env.atT(30000), now: 100, playing: true, speed: 60, W: 360, H: 420, zex: 1, gCur: gAt(0, 300)}); const k0 = kam.shotCount(); ok(kam.tap() && kam.shotCount() >= 0, 'Tipp im Kino'); kam.frame({tn: 30000, cur: env.atT(30000), now: 116, playing: true, speed: 60, W: 360, H: 420, zex: 1, gCur: gAt(0, 300)}); ok(kam.shotCount() === k0 + 1, 'Tipp springt zur nächsten Einstellung');
+      kam.setMode('chase'); ok(!kam.tap() && kam.shotCount() === -1, 'kein Tipp außerhalb des Kinos'); kam.setMode('orbit'); ok(kam.drag(10, 4) && kam.getView().yaw !== 0.6, 'Ziehen dreht beim Umkreisen'); kam.setMode('pilot'); ok(kam.drag(20, 0) && kam.getView().lookYaw < 0, 'Ziehen schaut sich um in der Skifahrer-Sicht'); kam.reset(); eq(kam.getView().lookYaw, 0, 'Zurücksetzen'); } }
+
   console.log('test_ski.js: ' + n + ' Prüfungen ok (' + verglichen + ' Vergleiche mit Meine Touren 3.108.0)');
 })().catch(e => { console.error(e); process.exit(1); });

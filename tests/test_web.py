@@ -9493,6 +9493,51 @@ def gleitschirm_2510(pg):
     return bad
 
 
+# ---- 2.54.1: nachgestellte Berglandschaft für die Ski-Ansicht (Höhenkacheln im Terrarium-Format, Karte und Satellit im Sommerlook) ----
+_SKI_PROFIL = [(0, 1500), (1600, 1900), (3400, 1504), (4400, 1754), (5100, 1544), (5200, 1552), (5900, 1342), (8400, 1942), (9200, 1582), (12000, 1700)]      # Höhe längs des Muster-Skitags (tests/ski_fixture.js, Kurs 70°)
+
+
+_SKI_GLATT = None
+
+
+def ski_berge_hoehe(lat, lon):
+    """Berglandschaft um den Muster-Skitag (Start 47,0 N / 11,0 O, Kurs 70°): die Höhe längs der Spur gleicht dem Tag, rechts davon ein scharfer Kamm (steile Flanken), ein Querkamm bei 6900 m, links fällt das Tal ab."""
+    import numpy as np
+    ky = 111320.0; kx = ky * np.cos(np.radians(47.0)); x = (lon - 11.0) * kx; y = (lat - 47.0) * ky
+    b = np.radians(70.0); s = x * np.sin(b) + y * np.cos(b); q = x * np.cos(b) - y * np.sin(b)
+    global _SKI_GLATT
+    if _SKI_GLATT is None:      # Profil weich gerundet (Gauß, 260 m), damit der Hang keine Knicke hat
+        sx = np.arange(-3000.0, 15001.0, 10.0); px, py = zip(*_SKI_PROFIL); roh = np.interp(sx, px, py)
+        k = np.exp(-0.5 * (np.arange(-1000.0, 1001.0, 10.0) / 260.0) ** 2); k /= k.sum(); _SKI_GLATT = (sx, np.convolve(np.pad(roh, 100, mode="edge"), k, mode="same")[100:-100])
+    prof = np.interp(s, _SKI_GLATT[0], _SKI_GLATT[1])
+    seite = 0.16 * np.clip(q, -1500, 3000) + 420.0 * np.exp(-np.abs(q - 750.0) / 190.0) - 0.22 * np.clip(-q - 500, 0, None)
+    quer = 75.0 * np.exp(-np.abs(s - 6900.0) / 110.0) * np.exp(-np.abs(q) / 900.0)
+    fein = 6.0 * np.sin(s / 95.0 + q / 140.0) * np.cos(q / 85.0 - s / 160.0) + 3.5 * np.sin(s / 61.0 - q / 77.0)      # sanfte Buckel (Wellenlänge über 380 m), damit das gröbere Außennetz nichts „überhört“
+    return prof + seite + quer + fein
+
+
+def ski_berge_kachel(art, z, x, y):
+    """PNG-Bytes einer Kachel: 'dem' (Terrarium), 'osm' (Karte, grünlich), 'sat' (Satellit, Sommer: Wald, Wiese, Fels)."""
+    import numpy as np, io as _io
+    from PIL import Image as _Im
+    n = 2.0 ** z; u = (x + (np.arange(256) + 0.5) / 256.0) / n; v = (y + (np.arange(256) + 0.5) / 256.0) / n
+    lon = np.tile(u * 360.0 - 180.0, (256, 1)); lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * v))))[:, None] * np.ones((1, 256))
+    h = ski_berge_hoehe(lat, lon)
+    if art == "dem":
+        q = h + 32768.0; r = np.floor(q / 256.0); g = np.floor(q) % 256.0; bb = np.floor((q - np.floor(q)) * 256.0)
+        im = _Im.fromarray(np.dstack([r, g, bb]).astype(np.uint8), "RGB")
+    else:
+        rng = np.random.RandomState((z * 7919 + x * 104729 + y * 1299709) % (2 ** 31))
+        rau = rng.rand(256, 256)
+        if art == "osm":
+            col = np.dstack([np.where(h < 1700, 173, 226) + rau * 6, np.where(h < 1700, 209, 232) + rau * 6, np.where(h < 1700, 158, 220) + rau * 4])
+        else:
+            wald = (h < 1750).astype(float); fels = (h > 1900).astype(float)
+            col = np.dstack([40 * wald + 110 * (1 - wald) * (1 - fels) + 130 * fels, 85 * wald + 150 * (1 - wald) * (1 - fels) + 124 * fels, 40 * wald + 62 * (1 - wald) * (1 - fels) + 118 * fels]) * (0.8 + 0.4 * rau[:, :, None])
+        im = _Im.fromarray(np.clip(col, 0, 255).astype(np.uint8), "RGB")
+    b = _io.BytesIO(); im.save(b, "PNG"); return b.getvalue()
+
+
 def ski_2540(pg):
     """2.54.0: Ski-Ansicht der Skitage (Sportart Ski alpin; eigener Browser-Kontext, Kacheln nachgestellt, kein echtes Netz, keine festen Wartezeiten). Dieselben künstlichen Tage wie Meine Touren 3.108.0 (tests/ski_fixture.js).
     (a) Einstiegskarte „Ski“ mit „Abfahrten ansehen ›“ nur bei Ski alpin (auch in einer Sportartenliste), nicht bei anderen Sportarten; (b) Stoppseiten „Kein Skitag“ / „Keine Skidaten“ mit Grund;
@@ -9510,6 +9555,7 @@ def ski_2540(pg):
     p = ctx.new_page()
     p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
     p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    if os.environ.get("TD_DEBUG"): p.on("console", lambda m: print("CONSOLE", m.type, m.text[:400]))
     cors = {"access-control-allow-origin": "*"}
     zahl = {"dem": 0, "osm": 0, "sat": 0}; kacheln = {}
     def kachel(art, z, x, y):
@@ -9662,8 +9708,8 @@ def ski_2540(pg):
                 assert p.evaluate("GS_STAGE.getMode()") == m
                 shot("ski-3d-" + m, "#gsstage")
             kam("pilot"); assert "Skifahrer-Sicht" in p.inner_text("#gshint") and "Ansicht zurücksetzen" in p.inner_text("#gshint") and "Pilotensicht" not in p.inner_text("#skisec-3d"), p.inner_text("#gshint")
-            # Kino: der rote Skifahrer wird bei jedem Bild gezeichnet, in den anderen Kameras nicht
-            kam("orbit"); warte_bild(); f_o = p.evaluate("GS_STAGE.figurCount()"); warte_bild(); assert p.evaluate("GS_STAGE.figurCount()") == f_o, "Orbit zeichnet keine Figur"
+            # Kino: der rote Skifahrer wird bei jedem Bild gezeichnet (seit 2.54.1 auch beim Umkreisen und im Verfolger), nur nicht in der Skifahrer-Sicht
+            kam("pilot"); warte_bild(); f_o = p.evaluate("GS_STAGE.figurCount()"); warte_bild(); assert p.evaluate("GS_STAGE.figurCount()") == f_o, "Skifahrer-Sicht zeichnet keine Figur (2.54.1: Umkreisen, Verfolger und Kino schon)"
             kam("cine"); p.evaluate("t => GS_STAGE.setT(t + 60000)", t2); warte_bild(); fz0 = p.evaluate("GS_STAGE.figurCount()"); assert fz0 >= 1, "Kino zeichnet den Skifahrer"
             warte_bild(); warte_bild(); assert p.evaluate("GS_STAGE.figurCount()") > fz0, "die Figur wird bei jedem Bild gezeichnet"
             shot("ski-3d-kino-figur", "#gsstage")
@@ -9704,6 +9750,194 @@ def ski_2540(pg):
         ctx.close()
     assert not fehler, "\n".join(fehler)
     return bad
+
+
+def _ski_start(pg, shots=None):
+    """Gemeinsame Einrichtung der Ski-3D-Tests (2.54.1): eigener Browser-Kontext (390 px), Berglandschaft nachgestellt (ski_berge_kachel), Muster-Skitag importiert. Gibt (ctx, p, fehler, zahl, tour_id, werkzeuge) zurück."""
+    import json as _json, subprocess as _sp, re as _re
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; fehler = []
+    wurzel = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    js = "const F=require('./tests/ski_fixture.js');console.log(JSON.stringify(F.musterTag({start:Date.UTC(2026,0,17,9)}).punkte()))"
+    muster = _json.loads(_sp.run(["node", "-e", js], cwd=wurzel, capture_output=True, text=True, check=True).stdout)
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    if os.environ.get("TD_DEBUG"): p.on("console", lambda m: print("CONSOLE", m.type, m.text[:400]))
+    cors = {"access-control-allow-origin": "*"}; zahl = {"dem": 0, "osm": 0, "sat": 0}; kacheln = {}
+    def antwort(art):
+        def f(r):
+            m = _re.search(r"/(\d+)/(\d+)/(\d+)(?:\.png)?(?:\?|$)", r.request.url) if art != "sat" else _re.search(r"/tile/(\d+)/(\d+)/(\d+)", r.request.url)
+            z, a1, a2 = (int(m.group(1)), int(m.group(2)), int(m.group(3))); x, y = (a1, a2) if art != "sat" else (a2, a1)
+            zahl[art] += 1; k = (art, z, x, y)
+            if k not in kacheln: kacheln[k] = ski_berge_kachel(art, z, x, y)
+            r.fulfill(status=200, body=kacheln[k], content_type="image/png", headers=cors)
+        return f
+    p.route("**/s3.amazonaws.com/elevation-tiles-prod/**", antwort("dem"))
+    p.route("**/tile.openstreetmap.org/**", antwort("osm"))
+    p.route("**/server.arcgisonline.com/**", antwort("sat"))
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
+    p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json", headers=cors))
+    ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(sel)
+    p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+    p.evaluate("async () => { try { localStorage.clear(); } catch (e) { /* egal */ } await Set_.set('tileMerken', true); await Set_.set('gsTempo', 60); await Set_.set('gsKamera', 'orbit'); await Set_.set('skiStil', 'schnee'); await Set_.set('skiFarbe', 'gefaelle'); await MapKit.clearCache(); }")
+    tid = p.evaluate("""async muster => { const SH = 400 * 86400000; const pts = muster.map(q => Object.assign({}, q, { t: q.t - SH }));
+      const r = await Tours.add({ name: 'Skitag Berge', sport: 'skialpin', pts, src: 'file', force: true }); Tours.invalidate(); return r.tour.id; }""", muster)
+    w = {"ruhig": ruhig, "geh": geh, "wurzel": wurzel}
+    return ctx, p, fehler, zahl, tid, w
+
+
+def _ski_buehne(p, tid, geh, warten=240000):
+    """Öffnet die Ski-Seite und wartet, bis das Gelände mit der Umgebung steht (oder die einfache Ansicht gilt)."""
+    geh("#/tour/" + tid + "/ski", "#skifigs")
+    p.wait_for_function("() => document.querySelector('#gsstage') && ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=warten)
+    if p.get_attribute("#gsstage", "data-ansicht") != "gelaende": return False
+    p.wait_for_function("() => GS_STAGE.hasSurround === true || GS_STAGE.surroundError", timeout=warten)
+    p.locator("#gs3d").scroll_into_view_if_needed()
+    return True
+
+
+def ski_2541(pg):
+    """2.54.1: Ski-Ansicht am Boden (Dev-Fassung)."""
+    ctx, p, fehler, zahl, tid, w = _ski_start(pg)
+    ruhig, geh = w["ruhig"], w["geh"]
+    shots = os.environ.get("TD_SHOTS")
+    def bild(name, modus=None, t=None, dark=False, sel="#gsstage"):
+        p.evaluate("() => { const e = document.querySelector('#gsstage'), v = document.querySelector('#view'); if (!document.documentElement.classList.contains('gsfs')) v.scrollTop += e.getBoundingClientRect().top - 66; }")
+        if modus: p.select_option("#gscam", modus); p.wait_for_function("m => GS_STAGE.getMode() === m", arg=modus, timeout=60000)
+        if t is not None: p.evaluate("t => GS_STAGE.setT(t)", t)
+        p.evaluate("() => new Promise(r => { GS_STAGE.now(); GS_STAGE.now(); requestAnimationFrame(() => requestAnimationFrame(r)); })")
+        if os.environ.get("TD_DEBUG"): print("SICHT", name, p.evaluate("() => { const s = GS_STAGE.sicht(); return JSON.stringify({m: s.mode, e: s.eye.map(Math.round), z: s.skier.map(Math.round), gA: Math.round(s.bodenAuge), art: s.art, shot: s.shot, near: +s.near.toFixed(2), pull: s.pull, lift: s.lift && Math.round(s.lift), ob: s.oben}); }"))
+        if shots:
+            for sch in (("light", "hell"), ("dark", "dunkel")) if dark else (("light", "hell"),):
+                p.emulate_media(color_scheme=sch[0]); ruhig(); p.evaluate("() => GS_STAGE.now()"); p.locator(sel).screenshot(path=os.path.join(shots, f"{name}-{sch[1]}.png"))
+            p.emulate_media(color_scheme="light"); ruhig()
+    try:
+        if shots: os.makedirs(shots, exist_ok=True)
+        assert _ski_buehne(p, tid, geh), "kein Gelände"
+        ab = p.evaluate("SkiAnsicht.S.A.abfahrten.map(s => [s.t0, s.t1])"); li = p.evaluate("SkiAnsicht.S.A.lifte.map(s => [s.t0, s.t1])")
+        if os.environ.get("TD_DEM"):
+            import numpy as np
+            xs = np.arange(-400, 3000, 12.0); ys = [700.0] * len(xs)
+            g = p.evaluate("([xs, y]) => xs.map(x => GS_STAGE.groundAt(x, y))", [list(xs), 700.0])
+            kx = 111320.0 * np.cos(np.radians(47.0)); lon = 11.0 + xs / kx; lat = 47.0 + 700.0 / 111320.0
+            ref = ski_berge_hoehe(np.full_like(xs, lat), lon)
+            d = np.array(g) - ref; print("DEM-Abweichung max", np.abs(d).max(), "Mittel", np.abs(d).mean())
+            print("Sprung g", np.abs(np.diff(np.array(g))).max(), "ref", np.abs(np.diff(ref)).max())
+        # (1) Kein Netzabruf von Karten im Schneestil; Gelände steht
+        assert p.evaluate("GS_STAGE.getStyle()") == "schnee", "Vorgabe ist Schnee"
+        assert zahl["sat"] == 0 and zahl["dem"] > 0, ("Schneestil holt kein Satellitenbild", zahl)
+        osm0 = zahl["osm"]       # die 2D-Karte der Seite holt OSM-Kacheln selbst; die 3D-Ansicht darf im Schneestil keine zusätzlichen holen (auch nicht beim Heranzoomen)
+        for _ in range(3): p.click("#gszoomin")
+        p.evaluate("() => GS_STAGE.now()"); p.wait_for_timeout(1500)
+        assert zahl["osm"] == osm0 and zahl["sat"] == 0 and not any(d["on"] or d["busy"] for d in p.evaluate("GS_STAGE.detail()")), ("Schneestil holt keine Bodenbilder", zahl)
+        p.click("#gsreset")
+        # (2) Kamera nie im oder hinter dem Gelände: alle Kameras über den ganzen Tag, in der Seite mit feiner Strahlverfolgung (Höhenfeld GS_STAGE.groundAt)
+        pruefe = """([modus, ts, drehen]) => { const S = GS_STAGE, out = {n: 0, klar: 1e9, sicht: 1e9, fehler: [], formen: {}};
+          const ein = (nm) => { const c = S.sicht(); if (!c) { out.fehler.push(nm + ': keine Sicht'); return; } out.n++;
+            const e = c.eye, t = c.ziel, g = c.bodenAuge, pil = c.mode === 'pilot' || c.shot === 'liftview';
+            const klar = e[2] - g; out.klar = Math.min(out.klar, klar); if (c.shot) out.formen[c.shot] = (out.formen[c.shot] || 0) + 1;
+            if (klar < (pil ? 0.8 : 1.4)) out.fehler.push(nm + ': Kamera nur ' + klar.toFixed(2) + ' m über dem Boden (' + c.mode + ' ' + c.shot + ')');
+            if (c.near <= 0 || c.near > Math.max(0.2, klar * 0.6)) out.fehler.push(nm + ': Nahebene ' + c.near + ' bei ' + klar.toFixed(2) + ' m');
+            if (!pil) { const L = Math.hypot(e[0] - t[0], e[1] - t[1], e[2] - t[2]), M = Math.min(2500, Math.max(200, Math.round(L / 1.5)));
+              let w = 1e9; for (let k = 1; k < M * 0.97; k++) { const u = k / M; w = Math.min(w, t[2] + (e[2] - t[2]) * u - S.groundAt(t[0] + (e[0] - t[0]) * u, t[1] + (e[1] - t[1]) * u)); }
+              out.sicht = Math.min(out.sicht, w); if (w < -0.6) out.fehler.push(nm + ': Sicht zum Skifahrer verdeckt (' + w.toFixed(1) + ' m, ' + c.mode + ' ' + c.shot + ', Abstand ' + L.toFixed(0) + ' m)'); } };
+          S.setMode(modus);
+          ts.forEach((t, i) => { S.setT(t);
+            if (modus === 'orbit' && drehen) { for (let k = 0; k < 12; k++) { S.camera.setView(k * Math.PI / 6, k % 2 ? 0.06 : 0.35); S.now(); ein('t' + i + ' drehen ' + k); } }
+            else if (modus === 'cine') { for (let k = 0; k < 7; k++) { S.kinoVor(9100); S.now(); ein('t' + i + ' schnitt ' + k); } }
+            else { S.now(); ein('t' + i); } });
+          return out; }"""
+        gesehen = {}
+        for m in ("orbit", "chase", "pilot", "cine"):
+            for k, (a, b2) in enumerate(ab):
+                ts = [a + (b2 - a) * q for q in (0.05, 0.25, 0.5, 0.75, 0.95)]
+                r = p.evaluate(pruefe, [m, ts, k == 0])
+                assert r["n"] >= 5 and not r["fehler"], (m, k, r["fehler"][:6])
+                for f, c in r["formen"].items(): gesehen[f] = gesehen.get(f, 0) + c
+            for k, (a, b2) in enumerate(li):
+                r = p.evaluate(pruefe, [m, [a + (b2 - a) * q for q in (0.1, 0.5, 0.9)], False])
+                assert r["n"] >= 3 and not r["fehler"], (m, "Lift", k, r["fehler"][:6])
+                for f, c in r["formen"].items(): gesehen[f] = gesehen.get(f, 0) + c
+        assert {"chase", "pass", "slope", "front", "side", "liftview"} <= set(gesehen), ("Kino zeigt alle Einstellungen", gesehen)
+        # (3) Skifahrer am Boden: Figur folgt dem Gelände, Spur liegt auf dem Schnee, im Lift am Seil; keine Flugbegriffe
+        def lage(m, t):
+            p.evaluate("([m, t]) => { GS_STAGE.setMode(m); GS_STAGE.setT(t); GS_STAGE.now(); GS_STAGE.now(); }", [m, t])
+            return p.evaluate("() => { const f = GS_STAGE.figurLage(), s = GS_STAGE.sicht(); return f && {up: f.up, nB: f.nBoden, fwd: f.fwd, lift: f.lift, lw: f.lw, hocke: f.hocke, bank: f.bank, ueber: s.skier[2] - s.bodenSkier}; }")
+        for k, (a, b2) in enumerate(ab):
+            for q in (0.2, 0.5, 0.8):
+                L = lage("chase", a + (b2 - a) * q); assert L, "Figur wird gezeichnet"
+                dot = sum(x * y for x, y in zip(L["up"], L["nB"])); assert dot > 0.9, ("Figur steht im Gelände (Aufwärtsrichtung = Normale)", dot, L)
+                assert 0.0 <= L["ueber"] <= 0.5, ("Spur liegt auf dem Schnee", L["ueber"]); assert not L["lift"] and L["lw"] < 0.1, ("kein Lift in der Abfahrt", L)
+                assert 0 <= L["hocke"] <= 1 and abs(L["bank"]) < 1.2
+                assert abs(sum(x * y for x, y in zip(L["fwd"], L["up"]))) < 0.2, "Fahrtrichtung liegt in der Geländeebene"
+        assert max(lage("chase", a + (b - a) * q)["hocke"] for a, b in ab for q in (0.3, 0.5, 0.7)) > 0.05, "bei Tempo geht der Skifahrer in die Hocke"
+        for a, b2 in li:
+            L = lage("chase", (a + b2) / 2); assert L and L["lw"] > 0.8 and 3.0 <= L["ueber"] <= 6.0, ("Lift: Figur hängt am Seil, nicht frei im Raum", L)
+        # Liftfahrt als Liftfahrt: Masten (Stützen mit Querträger) entlang der Liftspur, Seil hängt durch, Gondel bei Gondel/Seilbahn, Sessel sonst
+        arten = p.evaluate("SkiAnsicht.S.A.lifte.map(s => s.liftArt)")
+        for k, (a, b2) in enumerate(li):
+            L = lage("orbit", (a + b2) / 2); assert L, "Figur im Lift"
+            info = p.evaluate("() => GS_STAGE.liftInfo()")
+            assert info["masten"] >= 3, ("Masten an der Liftspur", info)
+            assert info["kabine"] == (arten[k] in ("gondel", "seilbahn")), ("Gondel bei Gondel/Seilbahn, sonst Sessel", arten[k], info)
+            assert p.evaluate("() => { const s = GS_STAGE.sicht(); return s.skier[2] - s.bodenSkier }") <= 4.5 + 1e-6, "Seil hängt durch, nie höher als die Masten"
+        mx = 0
+        for k, (a, b2) in enumerate(li):
+            for q in (0.2, 0.5, 0.8):
+                p.evaluate("([m, t]) => { GS_STAGE.setMode(m); GS_STAGE.setT(t); GS_STAGE.now(); GS_STAGE.now(); }", ["orbit", a + (b2 - a) * q]); mx = max(mx, p.evaluate("GS_STAGE.liftInfo().gezeichnet"))
+        assert mx >= 2, ("Masten werden gezeichnet", mx)
+        for m in ("orbit", "chase", "pilot", "cine"):
+            p.select_option("#gscam", m); p.wait_for_function("m => GS_STAGE.getMode() === m", arg=m, timeout=60000)
+            txt = p.evaluate("() => [...document.querySelectorAll('#gs3d, #gs3d *, .gsbar, .gsbar *')].map(e => (e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.title || '')).join(' ').toLowerCase()")
+            for w in ("flug", "gleitzahl", "pilot", "über grund", "steigen", "gleitschirm", "thermik", "agl"):
+                assert w not in txt, ("Flugbegriff in der Ski-Ansicht", w, m)
+        assert "Gelände" in p.inner_text("#gsstylew") and [o for o in p.evaluate("[...document.querySelectorAll('#gsstyle option')].map(o => o.textContent.trim())")] == ["Schnee", "Karte", "Satellit"]
+        # (4) Winterlook: Bildpunkte der 3D-Fläche (Umkreisen, Chase), hell und dunkel
+        import io as _io2
+        from PIL import Image as _I2
+        def stat(name, m, t, sch):
+            p.select_option("#gscam", m); p.wait_for_function("m => GS_STAGE.getMode() === m", arg=m, timeout=60000)
+            p.emulate_media(color_scheme=sch); p.evaluate("t => { GS_STAGE.setT(t); GS_STAGE.now(); }", t); ruhig(); p.evaluate("() => GS_STAGE.now()")
+            im = _I2.open(_io2.BytesIO(p.locator("#gs3d").screenshot())).convert("RGB").crop((0, 80, 290, 440)).convert("HSV")
+            px = list(im.getdata()); n = len(px)
+            sat = sum(q[1] for q in px) / n / 255; val = sum(q[2] for q in px) / n / 255
+            grun = sum(1 for q in px if 50 < q[0] < 110 and q[1] > 60 and q[2] > 50) / n
+            if os.environ.get("TD_DEBUG"): print("STAT", name, m, round(sat, 3), round(val, 3), round(grun, 4))
+            return sat, val, grun, px
+        a3, b3 = ab[2]; tm = a3 + (b3 - a3) * 0.5
+        for m in ("orbit", "chase"):
+            sat, val, grun, px = stat("hell", m, tm, "light")
+            assert sat < 0.22 and val > 0.62 and grun < 0.02, ("Winterlook hell", m, sat, val, grun)
+            vs = sorted(q[2] for q in px); assert vs[int(len(vs) * 0.9)] - vs[int(len(vs) * 0.1)] > 12, ("Hillshade sichtbar (Helligkeitsstreuung)", m)
+            sat, vald, grun, px = stat("dunkel", m, tm, "dark")
+            assert vald < val - 0.15 and grun < 0.02 and sat < 0.5, ("Nachtwinter dunkel", m, sat, vald, val)
+        p.emulate_media(color_scheme="light")
+        # (5) Stil Karte/Satellit: Karten werden jetzt geladen, bleiben aber entsättigt; Wahl wird gemerkt
+        for stil, art in (("map", "osm"), ("sat", "sat")):
+            p.select_option("#gsstyle", stil); p.wait_for_function("s => GS_STAGE.getStyle() === s", arg=stil, timeout=120000); p.wait_for_timeout(1500)
+            assert zahl[art] > (osm0 if art == "osm" else 0), ("Karte wird erst bei Wahl geholt", stil, zahl)
+            p.select_option("#gscam", "orbit"); p.evaluate("t => { GS_STAGE.setT(t); GS_STAGE.now(); }", tm); ruhig()
+            sat, val, grun, px = stat("x", "orbit", tm, "light"); assert sat < 0.35 and grun < 0.08, ("Karte nur entsättigt", stil, sat, grun)
+        assert p.evaluate("async () => await Set_.get('skiStil')") == "sat", "Stilwahl wird gemerkt"
+        p.select_option("#gsstyle", "schnee"); p.wait_for_function("() => GS_STAGE.getStyle() === 'schnee'", timeout=60000)
+        for m in ("orbit", "chase", "pilot", "cine"):
+            for k, (a, b2) in enumerate(ab):
+                bild(f"ab{k+1}-{m}", m, a + (b2 - a) * 0.5, dark=(k == 2))
+        bild("lift2-cine", "cine", (li[1][0] + li[1][1]) / 2, dark=True)
+        bild("lift2-chase", "chase", (li[1][0] + li[1][1]) / 2)
+        # Vollbild: Kamera bleibt sicher
+        p.click("#gsfs"); p.wait_for_function("() => document.documentElement.classList.contains('gsfs')", timeout=30000); p.wait_for_timeout(800)
+        r = p.evaluate(pruefe, ["chase", [ab[1][0] + (ab[1][1] - ab[1][0]) * 0.5], False]); assert not r["fehler"], r["fehler"]
+        bild("vollbild-chase", "chase", ab[1][0] + (ab[1][1] - ab[1][0]) * 0.5, sel="#gsstage")
+        p.click("#gsfs")
+    finally:
+        ctx.close()
+    assert not fehler, "\n".join(fehler)
+    return []
 
 
 def xss_2521(pg):
@@ -10522,6 +10756,7 @@ def main():
         bad += fuehrer_seite_2520(pg)      # 2.52.0: Wanderführer-Seite aufgeräumt (Reiter, Als Nächstes, schlanke Bücher, Menü ⋮, Entdecken)
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
         bad += gleitschirm_2510(pg)      # 2.51.0: Flug-Ansicht der Gleitschirmflüge (Karte, Seite, 3D-Flug mit Gelände, Rückfall, Tempo, Pilotensicht, Namen)
+        bad += ski_2541(pg)      # 2.54.1: Ski-Ansicht am Boden (Winterlook, Kamera nie im Gelände, Figur am Boden, keine Flugbegriffe)
         bad += ski_2540(pg)      # 2.54.0: Ski-Ansicht der Skitage (Einstiegskarte, Stoppseiten, Kennzahlen, Karte mit Farbmodi, Abfahrten antippen, 3D mit Skifahrer, Vollbild, 390 px hell/dunkel)
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)

@@ -33,7 +33,8 @@ const FlugAnsicht = {
   },
 
   /** Bedienleiste der 3D-Ansicht (Wiedergabe, Zeitregler, Tempo, Kamera, Karte). Wörter über o, damit andere Sportarten (js/v-ski.js) dieselbe Ansicht mit eigenen Beschriftungen bauen:
-      o.pilot = Beschriftung der Kamera „pilot“ (Vorgabe „Pilotensicht“), o.opt = weitere Auswahlfelder neben „Kamera“ und „Karte“ (HTML). */
+      o.pilot = Beschriftung der Kamera „pilot“ (Vorgabe „Pilotensicht“), o.opt = weitere Auswahlfelder neben „Kamera“ und „Karte“ (HTML),
+      o.stil = {label, opts: [[Wert, Beschriftung], …]} (2.54.1, Ski: „Gelände“ mit Schnee, Karte, Satellit; Vorgabe „Karte“ mit Karte und Satellit). */
   bar3dHtml(dauerS, o) {
     o = o || {};
     const Z = FlugAnsicht;
@@ -44,7 +45,7 @@ const FlugAnsicht = {
       <div class="gsstufen" id="gsstufen" role="group" aria-label="Schnellwahl">${GsRechnung.TEMPO.stufen.map(f => `<button type="button" class="chip gstb" id="gsspd-${f}" data-f="${f}" aria-pressed="false">${f}×</button>`).join('')}</div></div>
       <div class="gsopt">
       <label class="gsol" id="gscamw" hidden><span>Kamera</span><select id="gscam"><option value="orbit">Umkreisen</option><option value="chase">Verfolger</option><option value="pilot">${o.pilot || 'Pilotensicht'}</option><option value="cine">Kino</option></select></label>
-      <label class="gsol" id="gsstylew" hidden><span>Karte</span><select id="gsstyle"><option value="map">Karte</option><option value="sat">Satellit</option></select></label>${o.opt || ''}</div></div>`;
+      <label class="gsol" id="gsstylew" hidden><span>${(o.stil && o.stil.label) || 'Karte'}</span><select id="gsstyle">${(o.stil ? o.stil.opts : [['map', 'Karte'], ['sat', 'Satellit']]).map(x => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label>${o.opt || ''}</div></div>`;
   },
   /** Bühne der 3D-Ansicht mit Bedienleiste (bar). o.label = Name der Bühne (Vorgabe „3D-Flug“), o.hud = Lesefeld im Bild (HTML), o.hint = Hinweis unter dem Bild (HTML). */
   stageHtml(bar, o) {
@@ -205,7 +206,7 @@ const FlugAnsicht = {
 
   /** 3D-Ansicht und Bedienung. Gibt die Aufräumfunktion zurück.
       opt (nur andere Sportarten, js/v-ski.js; ohne opt gilt alles wie beim Gleitschirm): opt.hooks = zusätzliche Hooks der 3D-Ansicht (Figur, Spur, Kamera, aufGelaende), opt.hud(z, set) = Lesefeld im Bild,
-      opt.hinweise = {pilot, kino} Hinweistexte, opt.scrollen = false: ein Sprung in einer Liste scrollt nicht zur Bühne, opt.fehler = {gross, offline} Texte der einfachen Ansicht. */
+      opt.stil = {get(), key} (Kartenbild der Ansicht, gemerkt unter key; Vorgabe gsStil), opt.hinweise = {pilot, kino} Hinweistexte, opt.scrollen = false: ein Sprung in einer Liste scrollt nicht zur Bühne, opt.fehler = {gross, offline} Texte der einfachen Ansicht. */
   stage(t, fixes, a, s, body, opt) {
     opt = opt || {};
     const Z = FlugAnsicht, box = $('#gs3d'), st = $('#gsstage'), ov = $('#gsov'), msg = $('#gsmsg'), t0 = fixes[s.takeoffIdx].t, t1 = fixes[s.landingIdx].t;
@@ -224,12 +225,12 @@ const FlugAnsicht = {
     };
     const tempoSetzen = (f, mitRegler, jetzt) => { tempoF = f; Z.merke('gsTempo', f, jetzt); if (inst) inst.speed = f; tempoZeigen(mitRegler); };
     tempoZeigen(true);
-    $('#gsstyle').value = Z.wahl.stil();
+    $('#gsstyle').value = opt.stil ? opt.stil.get() : Z.wahl.stil();
     $('#gscam').value = Z.wahl.kamera();
     const hinweis = () => {      // Hinweis unter der Ansicht: je nach Kamera und Ansicht
       const terrain = !!inst && inst.kind === 'terrain', kam = $('#gscam').value;
       st.dataset.kamera = terrain ? kam : '';
-      const hw = opt.hinweise || {}, teile = [terrain && kam === 'pilot' ? hw.pilot || Z.HINT_PILOT : terrain && kam === 'cine' ? hw.kino || Z.HINT_KINO : Z.HINT, Z.HINT_HOEHE];
+      const hw = opt.hinweise || {}, teile = [terrain && kam === 'pilot' ? hw.pilot || Z.HINT_PILOT : terrain && kam === 'cine' ? hw.kino || Z.HINT_KINO : hw.sonst || Z.HINT, hw.hoehe || Z.HINT_HOEHE];
       if (opt.hinweisPlus) teile.push(opt.hinweisPlus);
       const orb = terrain && kam === 'orbit';
       for (const id of ['gshoch', 'gsflach']) { const b = document.getElementById(id); if (b) { b.disabled = !orb; b.hidden = !terrain; } }
@@ -303,7 +304,7 @@ const FlugAnsicht = {
     $('#gsspd').onchange = () => Set_.set('gsTempo', tempoF).catch(() => {});
     $('#gsstufen').addEventListener('click', e => { const b = e.target.closest('.gstb'); if (b) tempoSetzen(+b.dataset.f, true, true); });
     $('#gscam').onchange = () => { Z.merke('gsKamera', $('#gscam').value, true); if (inst) inst.setMode($('#gscam').value); hinweis(); };
-    $('#gsstyle').onchange = () => { Z.merke('gsStil', $('#gsstyle').value, true); if (inst && inst.kind === 'terrain') inst.setStyle($('#gsstyle').value).then(attr); };
+    $('#gsstyle').onchange = () => { Z.merke(opt.stil ? opt.stil.key : 'gsStil', $('#gsstyle').value, true); if (inst && inst.kind === 'terrain') inst.setStyle($('#gsstyle').value).then(attr); };
     $('#gszoomin').onclick = () => inst && inst.zoomBy(1.3);
     $('#gszoomout').onclick = () => inst && inst.zoomBy(1 / 1.3);
     $('#gsreset').onclick = () => inst && inst.resetView();
