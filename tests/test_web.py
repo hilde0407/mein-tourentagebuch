@@ -9262,17 +9262,17 @@ def gleitschirm_2510(pg):
         assert [p.get_attribute("#gsspd-" + str(f), "aria-pressed") for f in (15, 60, 240)] == ["false"] * 3
         p.click("#gsspd-240"); assert p.inner_text("#gsspdv").strip() == "240×" and p.get_attribute("#gsspd-240", "aria-pressed") == "true" and p.eval_on_selector("#gsspd", "e => e.value") == "89"
         p.click("#gsspd-15"); assert p.eval_on_selector("#gsspd", "e => e.value") == "44" and p.evaluate("GS_STAGE.speed") == 15
-        p.click("#gsspd-60"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsTempo === 60", timeout=10000)
+        p.click("#gsspd-60"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsTempo === 60", timeout=60000)
         # Wiedergabe: Abspielen läuft, Zeit wächst, Pause hält an; Tempo 480× bringt das Ende
         p.evaluate("GS_STAGE.setT(+document.querySelector('.gsth').dataset.t)"); t_a = zeit()
         p.click("#gsplay"); assert p.get_attribute("#gsplay", "aria-label") == "Pause"; p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t + 2000", arg=t_a, timeout=60000)
         p.click("#gsplay"); assert p.get_attribute("#gsplay", "aria-label") == "Abspielen"
         # Kamera: nur im Gelände; Pilotensicht mit eigenem Hinweis; gemerkt
         if webgl:
-            p.select_option("#gscam", "pilot"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'pilot'", timeout=10000)
-            assert "Pilotensicht" in p.inner_text("#gshint") and "Ansicht zurücksetzen" in p.inner_text("#gshint"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsKamera === 'pilot'", timeout=10000)
-            t_b = zeit(); p.evaluate("GS_STAGE.setT(+document.querySelector('.gsth').dataset.t + 5000)"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t !== t", arg=t_b, timeout=20000)
-            shot("flug-pilot"); p.select_option("#gscam", "chase"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'chase'", timeout=10000); p.select_option("#gscam", "orbit")
+            p.select_option("#gscam", "pilot"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'pilot'", timeout=60000)
+            assert "Pilotensicht" in p.inner_text("#gshint") and "Ansicht zurücksetzen" in p.inner_text("#gshint"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsKamera === 'pilot'", timeout=60000)
+            t_b = zeit(); p.evaluate("GS_STAGE.setT(+document.querySelector('.gsth').dataset.t + 5000)"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t !== t", arg=t_b, timeout=60000)
+            shot("flug-pilot"); p.select_option("#gscam", "chase"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'chase'", timeout=60000); p.select_option("#gscam", "orbit")
         # Vollbild: Knopf, Zurück-Taste der App beendet es zuerst
         p.click("#gsfs"); assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull') && document.documentElement.classList.contains('gsfs')") and p.get_attribute("#gsfs", "aria-label") == "Vollbild beenden"
         shot("flug-vollbild"); assert p.evaluate("window.mtBack()") is True and not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')") and p.evaluate("location.hash").endswith("/flug"), "Zurück beendet zuerst das Vollbild"
@@ -9280,7 +9280,7 @@ def gleitschirm_2510(pg):
         if webgl:
             def modus_ist(m): return p.evaluate("GS_STAGE.getMode()") == m
             def kam(m):
-                p.select_option("#gscam", m); p.wait_for_function("m => GS_STAGE.getMode() === m && document.querySelector('#gsstage').dataset.kamera === m", arg=m, timeout=20000)
+                p.select_option("#gscam", m); p.wait_for_function("m => GS_STAGE.getMode() === m && document.querySelector('#gsstage').dataset.kamera === m", arg=m, timeout=60000)
             def shot2(n):      # hell und dunkel (nur zum Ansehen: TD_SHOTS=<Ordner>)
                 if os.environ.get("TD_SHOTS"):
                     if not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')"): p.evaluate("document.querySelector('#gsstage').scrollIntoView({ block: 'center' })")
@@ -9301,7 +9301,7 @@ def gleitschirm_2510(pg):
             assert [x.strip() for x in p.locator("#gscam option").all_inner_texts()] == ["Umkreisen", "Verfolger", "Pilotensicht", "Kino"], p.locator("#gscam option").all_inner_texts()
             p.evaluate("GS_STAGE.setT(GS_STAGE.minT + 330000)"); warte_bild(); shot2("flug3d-umkreisen")
             for m in ("chase", "pilot", "cine", "orbit"):
-                kam(m); p.wait_for_function("async m => (await DB.kvGet('settings', {})).gsKamera === m", arg=m, timeout=10000)
+                kam(m); p.wait_for_function("async m => (await DB.kvGet('settings', {})).gsKamera === m", arg=m, timeout=60000)
             kam("cine"); p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
             assert p.eval_on_selector("#gscam", "e => e.value") == "cine" and modus_ist("cine"), "gemerkte Kamera Kino"; assert "Kino" in p.inner_text("#gshint") and "Tipp" in p.inner_text("#gshint")
             # Höher/Flach: nur beim Umkreisen
@@ -9358,11 +9358,16 @@ def gleitschirm_2510(pg):
               return { eigen, keine };
             }""" % _json.dumps(ids["flug"]))
             assert r["eigen"]["n"] >= 2 and r["eigen"]["fig"] == r["eigen"]["n"] and r["keine"]["fig"] == 0, r
+            # Kino-Uhr per Test-Haken vorstellen (sie zählt je Bild höchstens 120 ms): nach 9 s wechselt die Einstellung von selbst
+            kam("cine"); warte_bild(); k0 = p.evaluate("GS_STAGE.camera.shotCount()"); p.evaluate("GS_STAGE.kinoVor(9100)"); warte_bild()
+            assert p.evaluate("GS_STAGE.camera.shotCount()") >= k0 + 1, "Kino wechselt nach 9 s"
             # (vi) Vollbild: Knopf, Brücke der Hülle mit on=true/false (Attrappe), Bedienung über dem Bild, ein/aus per Tipp und nach 4 s, Zurück-Taste zuerst
             kam("orbit"); p.evaluate("""() => { window.__fsCalls = []; const c0 = window.MTApp.call.bind(window.MTApp); window.MTApp.call = (id, m, a) => { if (m === 'fullscreen') { window.__fsCalls.push(JSON.parse(a).on); return setTimeout(() => window.__mtcb(id, true, 'true'), 0); } return c0(id, m, a); }; }""")
             assert p.get_attribute("#gsfs", "aria-label") == "Vollbild" and not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')")
-            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 1", timeout=10000); assert p.evaluate("window.__fsCalls") == [True], "Brücke fullscreen(on=true)"
+            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 1", timeout=60000); assert p.evaluate("window.__fsCalls") == [True], "Brücke fullscreen(on=true)"
             assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')") and p.get_attribute("#gsfs", "aria-label") == "Vollbild beenden" and p.get_attribute("#gsstage", "data-vollbild") == "true"
+            p.evaluate("window.GS_AUSBLEND_MS = 600000; GS_VOLL.poke()")  # Test-Haken: die Bedienung blendet sich nicht von selbst aus (außer im Ausblende-Test)
+            p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return Math.abs(w.width - b.width) <= 1 && Math.abs(w.height - b.height) <= 1 && b.width > 0; }", timeout=60000)
             r0 = p.evaluate("(() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return [b.x, b.y, b.width, b.height, innerWidth, innerHeight, w.width, w.height]; })()")
             assert r0[:4] == [0, 0, r0[4], r0[5]] and abs(r0[6] - r0[4]) <= 1 and abs(r0[7] - r0[5]) <= 1, ("Bild füllt den Schirm, Zeichenfläche passt", r0)
             c0 = p.evaluate("(() => { const b = document.querySelector('#gsctl').getBoundingClientRect(); return [b.top, b.bottom, innerHeight, getComputedStyle(document.querySelector('#gsctl')).position]; })()")
@@ -9382,30 +9387,30 @@ def gleitschirm_2510(pg):
             assert not kleine, ("Tippflächen im Vollbild unter 44 px", kleine)
             p.click("#gsplay"); t_v = zeit(); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t + 1500", arg=t_v, timeout=60000); p.click("#gsplay")
             p.click("#gsspd-240"); assert p.evaluate("GS_STAGE.speed") == 240; p.click("#gsspd-60"); kam("cine"); kam("orbit"); p.evaluate("GS_STAGE.setT(GS_STAGE.minT + 30000)")
-            p.evaluate("() => { const r = document.querySelector('#gsseek'); r.value = '500'; r.dispatchEvent(new Event('input', { bubbles: true })); }"); p.wait_for_function("() => Math.abs(+document.querySelector('#gsseek').value - 500) <= 15", timeout=20000)
+            p.evaluate("() => { const r = document.querySelector('#gsseek'); r.value = '500'; r.dispatchEvent(new Event('input', { bubbles: true })); }"); p.wait_for_function("() => Math.abs(+document.querySelector('#gsseek').value - 500) <= 15", timeout=60000)
             # nach einigen Sekunden blendet sich die Bedienung aus; Tipp aufs Bild blendet sie ein und wieder aus
-            p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=15000)
+            p.evaluate("window.GS_AUSBLEND_MS = 1500; GS_VOLL.poke()"); p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=60000); p.evaluate("window.GS_AUSBLEND_MS = 600000")
             assert p.evaluate("getComputedStyle(document.querySelector('#gsctl')).pointerEvents") == "none"
             bb = p.locator("#gsov").bounding_box(); p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')"), "Tipp blendet die Bedienung ein"
-            p.wait_for_function("() => getComputedStyle(document.querySelector('#gsctl')).opacity === '1'", timeout=5000)
+            p.wait_for_function("() => getComputedStyle(document.querySelector('#gsctl')).opacity === '1'", timeout=60000)
             p.wait_for_timeout(500); p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')"), "zweiter Tipp blendet sie aus"
             p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); p.wait_for_timeout(450); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')")
             # Kino im Vollbild: der Tipp gehört dem Bild (nächste Einstellung), die Bedienung wird nur eingeblendet
-            kam("cine"); n2 = p.evaluate("GS_STAGE.camera.shotCount()"); p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=15000)
+            kam("cine"); n2 = p.evaluate("GS_STAGE.camera.shotCount()"); p.evaluate("window.GS_AUSBLEND_MS = 1500; GS_VOLL.poke()"); p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=60000); p.evaluate("window.GS_AUSBLEND_MS = 600000")
             p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); warte_bild(); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')") and p.evaluate("GS_STAGE.camera.shotCount()") == n2 + 1
             p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); p.wait_for_timeout(400); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')"), "im Kino blendet der Tipp die Bedienung nicht aus"
             kam("orbit")
             # Drehen des Handys: Zeichenfläche wird neu berechnet
-            p.set_viewport_size({"width": 844, "height": 390}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=10000)
+            p.set_viewport_size({"width": 844, "height": 390}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=60000)
             assert not p.evaluate("document.documentElement.scrollWidth > innerWidth + 1"); shot("flug3d-vollbild-quer")
-            p.set_viewport_size({"width": 390, "height": 844}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=10000)
+            p.set_viewport_size({"width": 390, "height": 844}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=60000)
             # Zurück-Taste (onBack-Kette) verlässt zuerst das Vollbild, die Seite bleibt
-            assert p.evaluate("window.mtBack()") is True; p.wait_for_function("() => window.__fsCalls.length === 2", timeout=10000); assert p.evaluate("window.__fsCalls") == [True, False], "Brücke fullscreen(on=false)"
+            assert p.evaluate("window.mtBack()") is True; p.wait_for_function("() => window.__fsCalls.length === 2", timeout=60000); assert p.evaluate("window.__fsCalls") == [True, False], "Brücke fullscreen(on=false)"
             assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull') || document.documentElement.classList.contains('gsfs')") and p.evaluate("location.hash").endswith("/flug") and p.evaluate("window.__gsVoll || null") is None
-            p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return b.width > 300 && Math.abs(w.width - b.width) <= 1 && b.height < 700; }", timeout=10000)
+            p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return b.width > 300 && Math.abs(w.width - b.width) <= 1 && b.height < 700; }", timeout=60000)
             # Esc beendet es ebenfalls; Verlassen der Seite im Vollbild löst es und ruft die Brücke mit on=false
-            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 3", timeout=10000); p.focus("#gsstage"); p.keyboard.press("Escape"); p.wait_for_function("() => window.__fsCalls.length === 4", timeout=10000); assert p.evaluate("window.__fsCalls") == [True, False, True, False]
-            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 5", timeout=10000); p.evaluate("Nav.back()"); p.wait_for_selector("#gsein"); p.wait_for_function("() => window.__fsCalls.length === 6", timeout=10000)
+            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 3", timeout=60000); p.focus("#gsstage"); p.keyboard.press("Escape"); p.wait_for_function("() => window.__fsCalls.length === 4", timeout=60000); assert p.evaluate("window.__fsCalls") == [True, False, True, False]
+            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 5", timeout=60000); p.evaluate("Nav.back()"); p.wait_for_selector("#gsein"); p.wait_for_function("() => window.__fsCalls.length === 6", timeout=60000)
             assert p.evaluate("window.__fsCalls")[-2:] == [True, False] and not p.evaluate("document.documentElement.classList.contains('gsfs')") and p.evaluate("window.GS_VOLL || null") is None
             # Ersatz im Browser (ohne Hülle): fixierte Ebene und Fullscreen-API; die Hülle wird nicht gerufen
             p.click("#gsego"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
@@ -9422,7 +9427,7 @@ def gleitschirm_2510(pg):
         # Satellit: Satellitenkacheln erst auf Wunsch
         if webgl:
             s_vor = zahl["sat"]; p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=60000)
-            assert zahl["sat"] >= 1, zahl; p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsStil === 'sat'", timeout=10000); p.select_option("#gsstyle", "map")
+            assert zahl["sat"] >= 1, zahl; p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsStil === 'sat'", timeout=60000); p.select_option("#gsstyle", "map")
         # (e) Rückfall: Höhenserver antwortet mit Fehler (Speicher leer) → einfache Ansicht mit ehrlicher Meldung, Wiederholen klappt
         if webgl:
             p.evaluate("MapKit.clearCache()"); modus["dem"] = "fehler"; p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage")

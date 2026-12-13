@@ -3,8 +3,8 @@
    Benutzung: const vb = new Vollbild3D({box, bild, bedienung: [Elemente], knopf, ...}); vb.umschalten(); vb.destroy().
    Was er tut:
    · setzen(an): Klasse „gsfull“ auf box (fixierte Ebene über der ganzen Seite) und „gsfs“ auf <html>; in der App die Systemleisten aus-/einblenden (Native.call("fullscreen", {on}), dieselbe Brücke wie die Diashow;
-     Drehen bleibt erlaubt); im Browser stattdessen die Fullscreen-API (Ersatz; die fixierte Ebene gilt in jedem Fall). Danach wird die Zeichenfläche neu berechnet (onGroesse), sofort und nach 250 ms.
-   · Bedienung liegt im Vollbild über dem Bild: Tipp aufs Bild blendet sie ein/aus, nach 4 s blendet sie sich von selbst aus (poke() startet die Zeit neu; jede Bedienung ruft poke()). Ausgeblendet = Klasse „gsoff“ auf box.
+     Drehen bleibt erlaubt); im Browser stattdessen die Fullscreen-API (Ersatz; die fixierte Ebene gilt in jedem Fall). Danach wird die Zeichenfläche neu berechnet (onGroesse), sofort, im nächsten Bild und danach alle 100 ms bis etwa 2 s.
+   · Bedienung liegt im Vollbild über dem Bild: Tipp aufs Bild blendet sie ein/aus, nach 4 s (Test-Haken window.GS_AUSBLEND_MS) blendet sie sich von selbst aus (poke() startet die Zeit neu; jede Bedienung ruft poke()). Ausgeblendet = Klasse „gsoff“ auf box.
    · Kino (opt.tippEigen() gibt true zurück): der Tipp gehört dem Bild (nächste Einstellung), die Bedienung wird nur eingeblendet. Doppeltipp: opt.doppel().
    · opt.zurueck (Name auf window, Vorgabe „__gsVoll“): die Zurück-Taste der App ruft window[zurueck](false) und beendet so zuerst das Vollbild.
    Hinweis zur Sicherheit: keine Inline-Handler, kein innerHTML mit Daten. */
@@ -20,10 +20,12 @@
       bild = opt.bild || box,
       bed = (opt.bedienung || []).filter(Boolean),
       knopf = opt.knopf || null,
-      zeit = opt.ausblendenMs || 4000,
+      zeit = () => opt.ausblendenMs || root.GS_AUSBLEND_MS || 4000, // root.GS_AUSBLEND_MS: reiner Test-Haken (ms), in der Produktion nie gesetzt
+      NACH = 20, // so oft wird die Größe nach dem Umschalten/Drehen nachgeprüft (alle 100 ms, also bis etwa 2 s)
       name = opt.zurueck || "__gsVoll";
     let an = false,
       hideT = null,
+      nachT = null,
       tapS = null,
       lastTap = 0,
       tot = false,
@@ -42,12 +44,25 @@
       box.classList.add("gsoff");
       if (opt.onAus) opt.onAus();
     };
+    /* Größe der Zeichenfläche sicher nachziehen: sofort, im nächsten Bild und danach alle 100 ms (bis etwa 2 s), falls das Umschalten/Drehen verzögert wirkt (langsames Gerät, gedrosselte Bilder) –
+       onGroesse ist billig, wenn sich nichts geändert hat */
+    const groesse = () => {
+      if (!opt.onGroesse || tot) return;
+      clearInterval(nachT);
+      opt.onGroesse();
+      root.requestAnimationFrame(() => !tot && opt.onGroesse());
+      let k = 0;
+      nachT = setInterval(() => {
+        if (tot || ++k > NACH) return clearInterval(nachT);
+        opt.onGroesse();
+      }, 100);
+    };
     /* Bedienung zeigen und die Ausblendzeit neu starten (nur im Vollbild läuft die Zeit) */
     self.poke = () => {
       if (tot) return;
       zeigen();
       clearTimeout(hideT);
-      if (an) hideT = setTimeout(verbergen, zeit);
+      if (an) hideT = setTimeout(verbergen, zeit());
     };
     self.istAn = () => an;
     self.bedienungSichtbar = () => !box.classList.contains("gsoff");
@@ -89,10 +104,7 @@
       zeigen();
       self.poke();
       if (opt.onAender) opt.onAender(on);
-      if (opt.onGroesse) {
-        root.requestAnimationFrame(() => !tot && opt.onGroesse());
-        setTimeout(() => !tot && opt.onGroesse(), 250);
-      }
+      groesse();
     };
     self.umschalten = () => self.setzen(!an);
     self.beenden = () => {
@@ -134,9 +146,7 @@
     };
     root.document.addEventListener("fullscreenchange", fsc);
     // Drehen/Größenänderung des Fensters: Zeichenfläche neu berechnen
-    const gr = () => {
-      if (opt.onGroesse && !tot) root.requestAnimationFrame(() => !tot && opt.onGroesse());
-    };
+    const gr = groesse;
     root.addEventListener("resize", gr);
     root.addEventListener("orientationchange", gr);
     if (knopf) {
@@ -148,6 +158,7 @@
       self.setzen(false);
       tot = true;
       clearTimeout(hideT);
+      clearInterval(nachT);
       bild.removeEventListener("pointerdown", down, true);
       bild.removeEventListener("pointerup", up, true);
       root.document.removeEventListener("fullscreenchange", fsc);

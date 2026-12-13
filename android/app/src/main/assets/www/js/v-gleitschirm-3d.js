@@ -517,6 +517,9 @@
       self.redraw();
     };
     self.resize = () => {
+      const r = canvas.getBoundingClientRect(),
+        d = window.devicePixelRatio || 1;
+      if (Math.abs(r.width - W) < 0.5 && Math.abs(r.height - H) < 0.5 && d === dpr && canvas.width === Math.round(W * dpr)) return; // nichts geändert
       size();
       self.redraw();
     };
@@ -1440,6 +1443,9 @@
     };
     self.getExaggeration = () => zex;
     self.resize = () => {
+      const r = canvas.getBoundingClientRect(),
+        d = Math.min(window.devicePixelRatio || 1, dprCap);
+      if (Math.abs(r.width - W) < 0.5 && Math.abs(r.height - H) < 0.5 && d === dpr && canvas.width === Math.round(W * dpr)) return; // nichts geändert
       size();
       self.redraw();
     };
@@ -1452,6 +1458,7 @@
     self.getPilot = () => pilCam; // (Test) letzter Kamerazustand der Pilotensicht
     self.getCam = () => lastCam; // (Test) letzter Kamerazustand (Auge, Ziel, Nebel, Himmel …)
     self.camera = kam;
+    self.kinoVor = ms => { kam.vor(ms); self.redraw(); }; // (Test) Kino-Uhr vorstellen; sie zählt je Bild höchstens 120 ms
     self.figurCount = () => figurN; // (Test) wie oft die Figur gezeichnet wurde
     self.detail = () => DET.map(L => ({z: L.z, on: L.on, key: L.key, bad: L.bad, busy: L.busy})); // (Test)
     self.meshInfo = () => ({inner: inner && {zd: inner.zd, gnx: inner.gnx, gny: inner.gny}, outer: outer && {zd: outer.zd, gnx: outer.gnx, gny: outer.gny, hole: outer.hole}});

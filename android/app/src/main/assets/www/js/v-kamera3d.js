@@ -96,6 +96,7 @@
       camClock = (Math.floor(camClock / SHOT) + 1) * SHOT;
       return true;
     };
+    self.vor = ms => { camClock += ms; }; // (Test) Kino-Uhr vorstellen
     self.shotNow = () => shot;
     self.shotCount = () => (mode === "cine" ? camK : -1);
     self.heading = () => hdg;
