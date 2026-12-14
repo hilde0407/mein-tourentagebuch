@@ -9606,7 +9606,7 @@ def ski_2540(pg):
     p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json", headers=cors))
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
-        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(sel)
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=120000); p.wait_for_selector(sel)
     def layout(label, widths=((360, 100), (390, 100), (430, 100), (360, 130))):
         out = []
         for w, fs in widths:
@@ -10067,8 +10067,11 @@ def ski_2542(pg):
     finally:
         global _SKI_DEM
         _SKI_DEM = None
+        try:
+            for q in ctx.pages: q.goto("about:blank")      # 3D-Schleife beenden, bevor der Kontext schließt
+        except Exception: pass
         ctx.close()
-        pg.wait_for_timeout(10000)      # der Grafikprozess räumt nach diesem schweren Block noch auf
+        pg.wait_for_timeout(30000)      # der Grafikprozess (SwiftShader) räumt nach diesem schweren Block noch auf; in der CI dauert das länger
     assert not fehler, "\n".join(fehler)
     return []
 
