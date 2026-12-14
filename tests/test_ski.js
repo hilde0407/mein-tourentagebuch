@@ -249,5 +249,16 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
       const kam = new K(env); kam.setMode('cine'); const a = kam.frame({tn: 30000, cur: env.atT(30000), now: 100, playing: true, speed: 60, W: 360, H: 420, zex: 1, gCur: gAt(0, 300)}); const k0 = kam.shotCount(); ok(kam.tap() && kam.shotCount() >= 0, 'Tipp im Kino'); kam.frame({tn: 30000, cur: env.atT(30000), now: 116, playing: true, speed: 60, W: 360, H: 420, zex: 1, gCur: gAt(0, 300)}); ok(kam.shotCount() === k0 + 1, 'Tipp springt zur nächsten Einstellung');
       kam.setMode('chase'); ok(!kam.tap() && kam.shotCount() === -1, 'kein Tipp außerhalb des Kinos'); kam.setMode('orbit'); ok(kam.drag(10, 4) && kam.getView().yaw !== 0.6, 'Ziehen dreht beim Umkreisen'); kam.setMode('pilot'); ok(kam.drag(20, 0) && kam.getView().lookYaw < 0, 'Ziehen schaut sich um in der Skifahrer-Sicht'); kam.reset(); eq(kam.getView().lookYaw, 0, 'Zurücksetzen'); } }
 
+  /* ---------- Grob aufgezeichneter Tag (2.54.2, Ausflug im großen Skigebiet: alle 14 s ein Punkt, lange Lifte, ca. 1500 Punkte) ---------- */
+  { const d = F.grobTag(20), p = S.ausPunkte(d.punkte()), a = S.analyze(p.fixes);
+    ok(p.fixes.length > 1200 && p.fixes.length < 1700, 'rund 1500 Punkte: ' + p.fixes.length);
+    eq([a.abfahrten.length, a.lifte.length], [20, 20], 'je 20 Abfahrten und Lifte bei grober Aufzeichnung');
+    ok(a.lifte.every(l => l.b - l.a >= 30 && l.gewinnM > 450 && l.gewinnM < 560), 'lange Lifte mit mindestens 30 Punkten');
+    ok(a.abfahrten.every(x => x.verlustM > 450 && x.verlustM < 560), 'Abfahrten vollständig erkannt');
+    ok(a.lifte.some(l => l.liftArt === 'gondel') && a.lifte.some(l => l.liftArt === 'schlepp'), 'Liftarten gemischt'); }
+  /* Echter Tag (nur zum Entwickeln, Daten des Nutzers, nie im Repository): ISCHGL=<GPX> node tests/test_ski.js; Kreuzprüfung gegen Meine Touren: 16 Abfahrten, 12 Lifte, Abstieg 6825 m, längste Abfahrt 1228 m, Vmax 54 km/h */
+  if (process.env.ISCHGL) { const a = S.analyze(S.parseGpx(fs.readFileSync(process.env.ISCHGL, 'utf8')).fixes), m = a.summary;
+    eq([m.abfahrtAnzahl, m.liftAnzahl, Math.round(m.abstiegM), Math.round(m.groessteHoehe.verlustM), Math.round(m.vMaxKmh)], [16, 12, 6825, 1228, 54], 'echter Skitag wie Meine Touren'); }
+
   console.log('test_ski.js: ' + n + ' Prüfungen ok (' + verglichen + ' Vergleiche mit Meine Touren 3.108.0)');
 })().catch(e => { console.error(e); process.exit(1); });

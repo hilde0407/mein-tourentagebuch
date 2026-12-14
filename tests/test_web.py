@@ -9498,9 +9498,27 @@ _SKI_PROFIL = [(0, 1500), (1600, 1900), (3400, 1504), (4400, 1754), (5100, 1544)
 
 
 _SKI_GLATT = None
+_SKI_DEM = None      # 2.54.2: Höhenfunktion (lat, lon) -> m für andere Tage als den Muster-Skitag (ski_dem_aus_punkten)
+
+
+def ski_dem_aus_punkten(punkte):
+    """2.54.2: Höhenfeld zu einem Skitag (z. B. grob aufgezeichnet): sanfte Rücken und Mulden als Grundform, dazu die Höhen der Messpunkte (Rest nach Abstand gewichtet, nach 300 m abklingend), damit die Spur auf dem
+    Gelände liegt und Kämme zwischen den Liften stehen."""
+    import numpy as np
+    from scipy.spatial import cKDTree
+    la = np.array([q["lat"] for q in punkte]); lo = np.array([q["lon"] for q in punkte]); h = np.array([q["ele"] for q in punkte], dtype=float)
+    la0, lo0, ky = la[0], lo[0], 111320.0; kx = ky * np.cos(np.radians(la0)); X = (lo - lo0) * kx; Y = (la - la0) * ky; h0 = float(h.mean())
+    basis = lambda x, y: 55.0 * np.sin(x / 330.0 + 0.7) * np.cos(y / 290.0 - 0.3) + 38.0 * np.sin(y / 170.0 - x / 230.0) + 20.0 * np.sin(x / 90.0 + y / 130.0)
+    rest = h - h0 - basis(X, Y); baum = cKDTree(np.c_[X, Y])
+    def fn(lat, lon):
+        x = (lon - lo0) * kx; y = (lat - la0) * ky; q = np.c_[np.ravel(x), np.ravel(y)]
+        d, i = baum.query(q, k=8); w = 1.0 / (d ** 2 + 30.0 ** 2); r = (w * rest[i]).sum(1) / (w.sum(1) + 1.0 / 300.0 ** 2)
+        return (h0 + basis(q[:, 0], q[:, 1]) + r).reshape(np.shape(x))
+    return fn
 
 
 def ski_berge_hoehe(lat, lon):
+    if _SKI_DEM is not None: return _SKI_DEM(lat, lon)
     """Berglandschaft um den Muster-Skitag (Start 47,0 N / 11,0 O, Kurs 70°): die Höhe längs der Spur gleicht dem Tag, rechts davon ein scharfer Kamm (steile Flanken), ein Querkamm bei 6900 m, links fällt das Tal ab."""
     import numpy as np
     ky = 111320.0; kx = ky * np.cos(np.radians(47.0)); x = (lon - 11.0) * kx; y = (lat - 47.0) * ky
@@ -9752,13 +9770,15 @@ def ski_2540(pg):
     return bad
 
 
-def _ski_start(pg, shots=None):
+def _ski_start(pg, shots=None, punkte=None, dem=None):
     """Gemeinsame Einrichtung der Ski-3D-Tests (2.54.1): eigener Browser-Kontext (390 px), Berglandschaft nachgestellt (ski_berge_kachel), Muster-Skitag importiert. Gibt (ctx, p, fehler, zahl, tour_id, werkzeuge) zurück."""
     import json as _json, subprocess as _sp, re as _re
     basis = pg.url.split("#")[0]; browser = pg.context.browser; fehler = []
     wurzel = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     js = "const F=require('./tests/ski_fixture.js');console.log(JSON.stringify(F.musterTag({start:Date.UTC(2026,0,17,9)}).punkte()))"
-    muster = _json.loads(_sp.run(["node", "-e", js], cwd=wurzel, capture_output=True, text=True, check=True).stdout)
+    muster = punkte if punkte is not None else _json.loads(_sp.run(["node", "-e", js], cwd=wurzel, capture_output=True, text=True, check=True).stdout)
+    global _SKI_DEM
+    _SKI_DEM = ski_dem_aus_punkten(muster) if dem else None
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
     ctx.add_init_script(MOCK)
     p = ctx.new_page()
@@ -9876,7 +9896,7 @@ def ski_2541(pg):
                 assert abs(sum(x * y for x, y in zip(L["fwd"], L["up"]))) < 0.2, "Fahrtrichtung liegt in der Geländeebene"
         assert max(lage("chase", a + (b - a) * q)["hocke"] for a, b in ab for q in (0.3, 0.5, 0.7)) > 0.05, "bei Tempo geht der Skifahrer in die Hocke"
         for a, b2 in li:
-            L = lage("chase", (a + b2) / 2); assert L and L["lw"] > 0.8 and 3.0 <= L["ueber"] <= 6.0, ("Lift: Figur hängt am Seil, nicht frei im Raum", L)
+            L = lage("chase", (a + b2) / 2); assert L and L["lw"] > 0.8 and 6.0 - 0.05 <= L["ueber"] <= 20.0, ("Lift: Figur hängt am Seil (2.54.2: mindestens 6 m über dem Gelände), nicht frei im Raum", L)
         # Liftfahrt als Liftfahrt: Masten (Stützen mit Querträger) entlang der Liftspur, Seil hängt durch, Gondel bei Gondel/Seilbahn, Sessel sonst
         arten = p.evaluate("SkiAnsicht.S.A.lifte.map(s => s.liftArt)")
         for k, (a, b2) in enumerate(li):
@@ -9884,12 +9904,12 @@ def ski_2541(pg):
             info = p.evaluate("() => GS_STAGE.liftInfo()")
             assert info["masten"] >= 3, ("Masten an der Liftspur", info)
             assert info["kabine"] == (arten[k] in ("gondel", "seilbahn")), ("Gondel bei Gondel/Seilbahn, sonst Sessel", arten[k], info)
-            assert p.evaluate("() => { const s = GS_STAGE.sicht(); return s.skier[2] - s.bodenSkier }") <= 4.5 + 1e-6, "Seil hängt durch, nie höher als die Masten"
+            assert p.evaluate("() => { const s = GS_STAGE.sicht(); return s.skier[2] - s.bodenSkier }") <= 18.0 + 1e-6, "Seil nie höher als die Masten (höchstens 18 m über dem Gelände)"
         mx = 0
         for k, (a, b2) in enumerate(li):
             for q in (0.2, 0.5, 0.8):
-                p.evaluate("([m, t]) => { GS_STAGE.setMode(m); GS_STAGE.setT(t); GS_STAGE.now(); GS_STAGE.now(); }", ["orbit", a + (b2 - a) * q]); mx = max(mx, p.evaluate("GS_STAGE.liftInfo().gezeichnet"))
-        assert mx >= 2, ("Masten werden gezeichnet", mx)
+                p.evaluate("([m, t]) => { GS_STAGE.setMode(m); GS_STAGE.setT(t); GS_STAGE.now(); GS_STAGE.now(); }", ["orbit", a + (b2 - a) * q]); mx = max(mx, p.evaluate("() => { const q = GS_STAGE.seilProbe(3, true).filter(z => z.v).length; GS_STAGE.seilProbe(0, false); return q; }"))      # 2.54.2: Probe ohne die Auslassung kleiner Masten aus der Ferne
+        assert mx >= 2, ("Masten werden gezeichnet", mx, p.evaluate("GS_STAGE.liftInfo()"))
         for m in ("orbit", "chase", "pilot", "cine"):
             p.select_option("#gscam", m); p.wait_for_function("m => GS_STAGE.getMode() === m", arg=m, timeout=60000)
             txt = p.evaluate("() => [...document.querySelectorAll('#gs3d, #gs3d *, .gsbar, .gsbar *')].map(e => (e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.title || '')).join(' ').toLowerCase()")
@@ -9936,6 +9956,119 @@ def ski_2541(pg):
         p.click("#gsfs")
     finally:
         ctx.close()
+    assert not fehler, "\n".join(fehler)
+    return []
+
+
+def ski_2542(pg):
+    """2.54.2: Lifte der Ski-Ansicht mit Tiefentest. Grob aufgezeichneter Skitag (alle 14 s ein Punkt, lange Lifte, rund 1500 Punkte; Nachbau eines großen Skigebiets, tests/ski_fixture.js grobTag) auf einem
+    Höhenfeld mit Rücken und Mulden. Geprüft: (1) Seil mindestens 6 m über dem Gelände auf der ganzen Strecke (eigene dichte Abtastung im Test, unabhängig von der Rechnung der Ansicht), Masten stehen auf dem Gelände und
+    erreichen das Seil, höchstens 18 m hoch, Durchhang höchstens 0,5 m; (2) Verdeckung per Bildpunkt: ein Seilstück, das hinter dem Gelände liegt (eigene feine Strahlverfolgung), hat im Bild keinen Bildpunkt, ein frei
+    sichtbares ist gezeichnet; ebenso Mastteile und die Spur der Abfahrten; (3) Figur und Kamera bei grober Aufzeichnung: Figur am Boden bzw. am Seil, Bewegung ohne Sprünge. Mit TD_ISCHGL=<GPX> (nur zum Entwickeln,
+    Daten des Nutzers, nie ins Repository) läuft dasselbe auf einem echten Track; mit TD_SHOTS=<Ordner> entstehen Bilder."""
+    import json as _json, subprocess as _sp, math as _math
+    shots = os.environ.get("TD_SHOTS")
+    wurzel = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if os.environ.get("TD_ISCHGL"):
+        js = ("const S=require('./android/app/src/main/assets/www/js/calc-ski.js');const p=S.parseGpx(require('fs').readFileSync(%s,'utf8'));"
+              "console.log(JSON.stringify(p.fixes.map(f=>({lat:f.lat,lon:f.lon,ele:f.alt,t:f.t-400*86400000,hr:f.hr||null,newSeg:false,skip:false}))))") % _json.dumps(os.environ["TD_ISCHGL"])
+    else:
+        js = "const F=require('./tests/ski_fixture.js');console.log(JSON.stringify(F.grobTag(20,{start:Date.UTC(2026,0,17,9)}).punkte()))"
+    punkte = _json.loads(_sp.run(["node", "-e", js], cwd=wurzel, capture_output=True, text=True, check=True).stdout)
+    ctx, p, fehler, zahl, tid, w = _ski_start(pg, punkte=punkte, dem=True)
+    ruhig, geh = w["ruhig"], w["geh"]
+    try:
+        if shots: os.makedirs(shots, exist_ok=True)
+        assert 1100 <= len(punkte) <= 1700 or os.environ.get("TD_ISCHGL"), ("grobe Aufzeichnung mit rund 1500 Punkten", len(punkte))
+        import time as _tm; t00 = _tm.time(); mel = lambda *a: os.environ.get("TD_DEBUG") and print("T2542 %5.0f s" % (_tm.time() - t00), *a, flush=True)
+        assert _ski_buehne(p, tid, geh), "kein Gelände"; mel("Bühne steht")
+        ab = p.evaluate("SkiAnsicht.S.A.abfahrten.map(s => [s.t0, s.t1])"); li = p.evaluate("SkiAnsicht.S.A.lifte.map(s => [s.t0, s.t1])")
+        assert len(li) >= 8 and len(ab) >= 8, (len(li), len(ab))
+        # (1) Seilhöhe, Masten, Durchhang: eigene dichte Abtastung (1 m) gegen das Höhenfeld
+        info = p.evaluate("() => GS_STAGE.liftInfo()")
+        assert info["seile"] >= len(li) - 2 and info["masten"] >= 3 * info["seile"], ("Seile und Masten", info)
+        assert info["seilMin"] >= 6.0 - 0.01, ("Seil mindestens 6 m über dem Gelände (Abtastung der Ansicht)", info)
+        assert info["mastMax"] <= 18.0 + 0.01, ("Masten höchstens 18 m", info)
+        r = p.evaluate("""() => { const S = GS_STAGE, out = {min: 1e9, sag: 0, n: 0, mastFehl: 0, mastMin: 1e9, mastZuNah: 0};
+          for (const L of S.seilLinie()) for (let k = 0; k + 1 < L.x.length; k++) {
+            const dx = L.x[k + 1] - L.x[k], dy = L.y[k + 1] - L.y[k], dz = L.z[k + 1] - L.z[k], len = Math.hypot(dx, dy), M = Math.max(1, Math.ceil(len));
+            for (let j = 0; j <= M; j++) { const u = j / M; out.min = Math.min(out.min, L.z[k] + dz * u - S.groundAt(L.x[k] + dx * u, L.y[k] + dy * u)); out.n++; } }
+          for (const m of S.maststellen()) { const g = S.groundAt(m.x, m.y); out.mastMin = Math.min(out.mastMin, m.z - g); }
+          return out; }""")
+        assert r["n"] > 5000 and r["min"] >= 6.0 - 0.6, ("Seil über dem Gelände auf der ganzen Strecke (1-m-Abtastung; zwischen den Abtastpunkten der Ansicht höchstens 0,6 m Abweichung)", r)
+        assert r["mastMin"] >= 6.0, ("Masten erreichen das Seil", r)
+        mel("(1) fertig", info)
+        # (2) Verdeckung per Bildpunkt
+        pixel = """([modus, nur]) => { const S = GS_STAGE, ov = document.querySelector('#gsov'), cx = ov.getContext('2d'), pts = S.seilProbe(modus, true), c = S.sicht(), e = S.augeSeil();
+          const W = ov.width, sx = W / ov.clientWidth, out = {hiddenSure: 0, visSure: 0, fehlHidden: [], fehlVis: [], n: pts.length};
+          const kl = (q) => { const dx = q.x - e[0], dy = q.y - e[1], dz = q.z - e[2], L = Math.hypot(dx, dy), D = Math.hypot(L, dz), N = Math.max(8, Math.ceil(D / 1.5)); let mn = 1e9;
+            for (let k = 1; k < N; k++) { const u = k / N; if ((1 - u) * D < 8 + 0.002 * D) break; mn = Math.min(mn, e[2] + dz * u - S.groundAt(e[0] + dx * u, e[1] + dy * u)); } return mn; };
+          const dat = cx.getImageData(0, 0, ov.width, ov.height).data, a = (x, y) => { x = Math.round(x * sx); y = Math.round(y * sx); let m = 0;
+            for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < ov.width && Y < ov.height) m = Math.max(m, dat[(Y * ov.width + X) * 4 + 3]); } return m; };
+          for (let i = 0; i < pts.length; i += 4) { const q = pts[i]; if (q.px < 6 || q.py < 6 || q.px > ov.clientWidth - 6 || q.py > ov.clientHeight - 6) continue;
+            const m = kl(q), D = Math.hypot(q.x - e[0], q.y - e[1], q.z - e[2]), tol = 0.8 + 0.0012 * D + 4, nb = [pts[i - 1], pts[i + 1]].filter(z => z && z.m === q.m && Math.hypot(z.x - q.x, z.y - q.y, z.z - q.z) < 40);
+            if (D > 14000 - 200) continue;
+            if (D >= 5000 && pts.some(z => z.v !== q.v && Math.abs(z.px - q.px) < 12 && Math.abs(z.py - q.py) < 12)) continue;      // weit weg ist ein Bildpunkt über 30 m Seil: die Grenze zwischen sichtbar und verdeckt ist nur auf wenige Bildpunkte genau
+            if (m < -tol) { if (nb.every(z => kl(z) < -tol) && !pts.some(z => z.v && Math.abs(z.px - q.px) < 10 && Math.abs(z.py - q.py) < 10)) { out.hiddenSure++; if (q.v || a(q.px, q.py) > 0) out.fehlHidden.push([q.v ? 'v' : 'p', Math.round(q.px), Math.round(q.py), +m.toFixed(1), q.m, +D.toFixed(0)]); } }
+            else if (m > 0.5 && D < (modus === 3 ? 4000 : 6000)) { if (nb.length && nb.every(z => kl(z) > 0.5)) { out.visSure++; if (!q.v || a(q.px, q.py) === 0) out.fehlVis.push([Math.round(q.px), Math.round(q.py), +m.toFixed(1), q.v, q.m, +D.toFixed(0), pts[i - 1] && pts[i - 1].v, pts[i + 1] && pts[i + 1].v, a(q.px, q.py), ov.clientWidth, ov.clientHeight, ov.width]); } } }
+          S.seilProbe(0, false); return out; }"""
+        sums = {1: [0, 0], 2: [0, 0], 3: [0, 0]}; bads = []
+        p.evaluate("() => GS_STAGE.setMode('orbit')")
+        def ansichten(t, modi, n=6):
+            p.evaluate("t => { GS_STAGE.setT(t); GS_STAGE.now(); }", t)
+            for ri in range(n):
+                p.evaluate("([i]) => { GS_STAGE.camera.setView(i * Math.PI / 3 + 0.3, i % 2 ? 0.12 : 0.5); GS_STAGE.now(); }", [ri])
+                for modus in modi:
+                    o = p.evaluate(pixel, [modus, 0]); sums[modus][0] += o["hiddenSure"]; sums[modus][1] += o["visSure"]
+                    if o["fehlHidden"] or o["fehlVis"]: bads.append((modus, t, ri, o["fehlHidden"][:3], o["fehlVis"][:3]))
+            mel("Ansichten", t, sums)
+        for k in sorted({1, len(li) // 2, len(li) - 2}):
+            a, b2 = li[k]; ansichten(a + (b2 - a) * 0.5, (1, 3))
+        for k in (len(ab) // 2, len(ab) - 1): ansichten(ab[k][0] + (ab[k][1] - ab[k][0]) * 0.8, (2,))
+        p.evaluate("() => { for (let i = 0; i < 7; i++) GS_STAGE.zoomBy(1.3); }")      # nah heran: die Lifte rund um den Skifahrer, Abstand wenige Kilometer
+        for k in sorted({1, len(li) // 2, len(li) - 2}):
+            a, b2 = li[k]; ansichten(a + (b2 - a) * 0.5, (1, 3))
+        for k in (len(ab) // 2, len(ab) - 1): ansichten(ab[k][0] + (ab[k][1] - ab[k][0]) * 0.8, (2,))
+        p.click("#gsreset")
+        if os.environ.get("TD_DEBUG"): print("PIXEL", sums, len(bads))
+        # (3) grobe Aufzeichnung: Figur am Boden bzw. am Seil, ruhige Bewegung (Schrittweite je Bild), Kamera über dem Gelände
+        ruck = p.evaluate("""([ab, li]) => { const S = GS_STAGE, out = {boden: [], seil: [], sprung: 0, maxSchritt: 0, klar: 1e9, n: 0}; S.setMode('chase');
+          const lauf = (a, b, art) => { let last = null; for (let k = 0; k <= 60; k++) { const t = a + (b - a) * k / 60; S.setT(t); S.now(); const c = S.sicht(), f = S.figurLage(); if (!c || !f) continue; out.n++;
+            const ueber = c.skier[2] - c.bodenSkier; (art === 'ab' ? out.boden : out.seil).push(ueber); out.klar = Math.min(out.klar, c.eye[2] - c.bodenAuge);
+            if (last) { const d = Math.hypot(c.skier[0] - last[0], c.skier[1] - last[1], c.skier[2] - last[2]), dt = (b - a) / 60 / 1000; out.maxSchritt = Math.max(out.maxSchritt, d / dt); }
+            last = c.skier; } };
+          ab.slice(0, 4).forEach(x => lauf(x[0], x[1], 'ab')); li.slice(0, 4).forEach(x => lauf(x[0] + (x[1] - x[0]) * 0.12, x[1] - (x[1] - x[0]) * 0.12, 'li')); return out; }""", [ab, li])
+        assert ruck["n"] >= 400 and ruck["klar"] >= 1.2, ("Kamera über dem Gelände", ruck["n"], ruck["klar"])
+        assert all(-0.05 <= u <= 0.6 for u in ruck["boden"]), ("Figur steht auf dem Schnee (grobe Aufzeichnung)", min(ruck["boden"]), max(ruck["boden"]))
+        assert all(6.0 - 0.05 <= u <= 60.0 for u in ruck["seil"]), ("Figur im Lift am Seil (mindestens 6 m über dem Gelände, über Mulden auch höher)", min(ruck["seil"]), max(ruck["seil"]))
+        assert ruck["maxSchritt"] < 25.0, ("Figur springt nicht (höchstens 25 m/s, Skifahrer fahren bis 15 m/s)", ruck["maxSchritt"])
+        if shots:
+            def bild(name, modus, t, dark=False, ansicht=None):
+                p.evaluate("() => { const e = document.querySelector('#gsstage'), v = document.querySelector('#view'); if (!document.documentElement.classList.contains('gsfs')) v.scrollTop += e.getBoundingClientRect().top - 66; }")
+                p.select_option("#gscam", modus); p.wait_for_function("m => GS_STAGE.getMode() === m", arg=modus, timeout=60000)
+                if ansicht: p.evaluate("([a, e]) => GS_STAGE.camera.setView(a, e)", ansicht)
+                p.evaluate("t => GS_STAGE.setT(t)", t); p.evaluate("() => { GS_STAGE.now(); GS_STAGE.now(); }"); ruhig()
+                for sch in (("light", "hell"), ("dark", "dunkel")) if dark else (("light", "hell"),):
+                    p.emulate_media(color_scheme=sch[0]); ruhig(); p.evaluate("() => GS_STAGE.now()"); p.locator("#gsstage").screenshot(path=os.path.join(shots, f"{name}-{sch[1]}.png"))
+                p.emulate_media(color_scheme="light")
+            for k in sorted({0, 3, len(li) // 2, len(li) - 1}):
+                a, b2 = li[k]
+                for q in (0.2, 0.6):
+                    for m in ("orbit", "chase", "cine"): bild(f"lift{k+1}-{int(q*10)}-{m}", m, a + (b2 - a) * q, dark=(m == "chase" and q == 0.6))
+                    bild(f"lift{k+1}-{int(q*10)}-orbit-a", "orbit", a + (b2 - a) * q, ansicht=[2.2, 0.15])
+                    bild(f"lift{k+1}-{int(q*10)}-pilot", "pilot", a + (b2 - a) * q)
+            for k in sorted({0, 4, len(ab) // 2, len(ab) - 1}):
+                a, b2 = ab[k]
+                for m in ("orbit", "chase", "pilot", "cine"): bild(f"ab{k+1}-{m}", m, a + (b2 - a) * 0.5, dark=(m == "orbit"))
+        assert not bads, ("Verdeckung: Seil, Spur, Masten", bads[:6])
+        assert sums[1][0] >= 40 and sums[1][1] >= 100, ("Seil: genug verdeckte und freie Punkte geprüft", sums)
+        assert sums[2][0] >= 20 and sums[2][1] >= 100, ("Spur: genug verdeckte und freie Punkte geprüft", sums)
+        assert sums[3][0] >= 10 and sums[3][1] >= 30, ("Masten: genug verdeckte und freie Punkte geprüft", sums)
+    finally:
+        global _SKI_DEM
+        _SKI_DEM = None
+        ctx.close()
+        pg.wait_for_timeout(10000)      # der Grafikprozess räumt nach diesem schweren Block noch auf
     assert not fehler, "\n".join(fehler)
     return []
 
@@ -10012,7 +10145,7 @@ def csp_2521(pg):
 
 
 def main():
-    srv = socketserver.TCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]
+    socketserver.ThreadingTCPServer.daemon_threads = True; srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]      # 2.54.2: ein Faden je Verbindung (ein untätiger Vorab-Anschluss des Browsers hielt den einfädigen Server nach einem langen Test auf)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     errs = []
     with sync_playwright() as p:
@@ -10757,6 +10890,7 @@ def main():
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
         bad += gleitschirm_2510(pg)      # 2.51.0: Flug-Ansicht der Gleitschirmflüge (Karte, Seite, 3D-Flug mit Gelände, Rückfall, Tempo, Pilotensicht, Namen)
         bad += ski_2541(pg)      # 2.54.1: Ski-Ansicht am Boden (Winterlook, Kamera nie im Gelände, Figur am Boden, keine Flugbegriffe)
+        bad += ski_2542(pg)      # 2.54.2: Lifte mit Tiefentest (Seil mindestens 6 m über dem Gelände, Masten, Verdeckung per Bildpunkt), grobe Aufzeichnung (nach den anderen Ski-Blöcken: der Grafikprozess braucht nach diesem schweren Block einige Sekunden)
         bad += ski_2540(pg)      # 2.54.0: Ski-Ansicht der Skitage (Einstiegskarte, Stoppseiten, Kennzahlen, Karte mit Farbmodi, Abfahrten antippen, 3D mit Skifahrer, Vollbild, 390 px hell/dunkel)
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)

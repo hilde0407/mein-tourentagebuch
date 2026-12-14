@@ -211,7 +211,25 @@ function tage() {
   t['lang'] = langerTag();
   return t;
 }
+
+/** Grob aufgezeichneter Skitag wie ein echter Ausflug im großen Skigebiet (2.54.2): alle 14 s ein Punkt, lange Lifte (2 km und mehr, je rund 50 Punkte), um 1500 Punkte; Lifte, Gondeln und Abfahrten in verschiedenen Richtungen,
+   GPS-Zittern in Lage und Höhe. Höhe 2000 m, Start 47,0 N / 11,0 O wie die anderen Tage. */
+function grobTag(zyklen = 16, kw = {}) {
+  const d = new Tag(mit({rauschLage: 2.5, rauschHoehe: 2.0, seed: 11, alt: 2000.0}, kw));
+  const kurse = [70, 110, 35, 150];
+  for (let i = 0; i < zyklen; i++) {
+    const k = kurse[i % kurse.length];
+    d.kurs = k; d.stand(40);
+    if (i % 4 === 1) d.lift(2400, 500, 4.8); else d.lift(2000, 520, 3.5, i % 3 === 0 ? {haltNach: 900, halt: 60} : {});
+    d.stand(60);
+    d.kurs = k + 180 + (i % 2 ? 14 : -14);
+    d.abfahrt(2300, 22.5, 9.5, {kurven: 7});
+    d.stand(120);
+  }
+  d.pts = d.pts.filter((_, i) => i % 14 === 0);
+  return d;
+}
 /** Ein flacher Weg ohne Skitag (Prüfung „kein Skitag“) */
 function flach() { const d = new Tag(); d.bewege(3000, 0.2, 1.4); return d; }
 
-module.exports = {Tag, PyRandom, musterTag, langerTag, gpx, tage, flach, START};
+module.exports = {Tag, PyRandom, musterTag, langerTag, grobTag, gpx, tage, flach, START};

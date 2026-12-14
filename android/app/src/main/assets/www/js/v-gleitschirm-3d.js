@@ -720,7 +720,10 @@
       pilCam = null,
       lastCam = null,
       figurN = 0;
-    let skyProg = null, skyBuf = null, hovA = null, masten = [], mastN = 0; // Ski: Himmelskuppel, Höhe der Spur über dem Schnee je Messpunkt
+    let mastPx = 0, lastEyeR = null, testModus = 0, testPunkte = false, spurProbe = []; // (Test) 1 nur Seile und Masten, 2 nur die Spur zeichnen
+    let skyProg = null, skyBuf = null, hovA = null, masten = [], mastN = 0, seile = [], seilF = null, seilK = null, wL = null, seilR = null, seilSicht = {ok: 0, weg: 0};
+    const SEIL_MIN = 6, SEIL_SAG = 0.5, MAST_H = 8, MAST_MAX = 18; // Seil: Mindesthöhe über dem Gelände (m), Durchhang nach unten (m), Anfangshöhe und Höchstgrenze der Masten (m)
+    // Ski: Himmelskuppel, Höhe der Spur über dem Schnee je Messpunkt
     const SU = {};
     let gl, prog, inner = null, outer = null, minZ = 1e9, maxZ = -1e9, cx = 0, cy = 0, span = 1, midZ = 0, maxTex = 2048, MAXG = 250, mvp = null;
     const U = {},
@@ -1103,35 +1106,99 @@
         for (let i = sum.takeoffIdx; i <= sum.landingIdx; i += Math.max(1, Math.round((sum.landingIdx - sum.takeoffIdx) / 400))) dz.push(groundAt(pts[i][0], pts[i][1]) - pts[i][2]);
         dz.sort((x, y) => x - y);
         self.hoehenVersatz = dz.length ? dz[dz.length >> 1] : 0;
-        const art = hooks.abschnitt || (() => 0),
-          h0 = new Float32Array(n);
-        for (let i = 0; i < n; i++) h0[i] = art(i) === 1 ? 4.5 : 0.12;
-        hovA = new Float32Array(n);
-        for (let i = 0; i < n; i++) {
-          let sx = 0,
-            c = 0;
-          for (let j = Math.max(0, i - 4); j <= Math.min(n - 1, i + 4); j++) {
-            sx += h0[j];
-            c++;
-          }
-          hovA[i] = sx / c;
-        }
-        // Seil mit Masten: in Liftabschnitten alle 80 m ein Mast (und Tal- und Bergstation), dazwischen hängt das Seil bis 0,5 m durch (die Figur hängt am durchhängenden Seil)
+        const art = hooks.abschnitt || (() => 0);
+        // Seile der Lifte (2.54.2): Seil und Masten aus dem Höhenfeld gerechnet, nicht aus der Spur. Das Seil liegt auf der ganzen Strecke mindestens SEIL_MIN über dem Gelände, hängt zwischen
+        // den Masten höchstens SEIL_SAG durch; die Masten stehen auf dem Gelände und werden angehoben, wo das Gelände zwischen ihnen ansteigt (engerer Abstand, wenn ein Mast sonst zu hoch würde).
         masten = [];
-        for (let i = 0; i < n;) {
+        seile = [];
+        const Rn = new Float32Array(n),
+          lw0 = new Float32Array(n);
+        seilF = new Float32Array(n);
+        seilK = new Int16Array(n).fill(-1);
+        for (let i = 0; i < n; i++) Rn[i] = groundAt(pts[i][0], pts[i][1]) + SEIL_MIN;
+        for (let i = 0; i < n; ) {
           if (art(i) !== 1) { i++; continue; }
           let e = i;
           while (e + 1 < n && art(e + 1) === 1) e++;
-          let sl = 0, nm = 0;
-          for (let j = i; j <= e; j++) {
-            if (j > i) sl += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
-            const u = (sl % 80) / 80;
-            if (Math.floor(sl / 80) >= nm || j === e) { masten.push({x: pts[j][0], y: pts[j][1], h: hovA[j]}); nm = Math.floor(sl / 80) + 1; hovA[j] = hovA[j]; }
-            else hovA[j] -= 2 * u * (1 - u);
-          }
+          for (let j = i; j <= e; j++) lw0[j] = 1;
+          const sl = [0];
+          for (let j = i + 1; j <= e; j++) sl.push(sl[sl.length - 1] + Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]));
+          const L = sl[sl.length - 1];
+          if (L >= 6) {
+            const ns = Math.max(3, Math.ceil(L / Math.max(4, L / 700))) + 1,
+              sx = new Float32Array(ns), sy = new Float32Array(ns), sg = new Float32Array(ns), sz = new Float32Array(ns);
+            let q = 0;
+            for (let k = 0; k < ns; k++) {
+              const s = (L * k) / (ns - 1);
+              while (q < sl.length - 2 && sl[q + 1] < s) q++;
+              const d = sl[q + 1] - sl[q], u = d > 0 ? Math.max(0, Math.min(1, (s - sl[q]) / d)) : 0, A = pts[i + q], B = pts[i + q + 1];
+              sx[k] = A[0] + (B[0] - A[0]) * u;
+              sy[k] = A[1] + (B[1] - A[1]) * u;
+              sg[k] = groundAt(sx[k], sy[k]);
+            }
+            let best = null;
+            for (const sp of [80, 50, 30, 20]) {
+              const mk = [0];
+              for (let s = sp; s < L - sp * 0.4; s += sp) mk.push(Math.round((s / L) * (ns - 1)));
+              mk.push(ns - 1);
+              const top = mk.map(k => sg[k] + MAST_H);
+              for (let it = 0; it < 12; it++) {
+                let ch = false;
+                for (let m = 0; m + 1 < mk.length; m++) {
+                  const k0 = mk[m], k1 = mk[m + 1], len = (k1 - k0) * (L / (ns - 1));
+                  let viol = 0;
+                  for (let k = k0; k <= k1; k++) {
+                    const u = k1 > k0 ? (k - k0) / (k1 - k0) : 0, r = top[m] + (top[m + 1] - top[m]) * u - (len > 20 ? SEIL_SAG * 4 * u * (1 - u) : 0);
+                    viol = Math.max(viol, sg[k] + SEIL_MIN + 0.05 - r);
+                  }
+                  if (viol > 1e-4) { top[m] += viol; top[m + 1] += viol; ch = true; }
+                }
+                if (!ch) break;
+              }
+              best = {mk, top};
+              let hmax = 0;
+              for (let m = 0; m < mk.length; m++) hmax = Math.max(hmax, top[m] - sg[mk[m]]);
+              if (hmax <= MAST_MAX) break;
+            }
+            const {mk, top} = best;
+            for (let m = 0; m + 1 < mk.length; m++) {
+              const k0 = mk[m], k1 = mk[m + 1], len = (k1 - k0) * (L / (ns - 1));
+              for (let k = k0; k <= k1; k++) {
+                const u = k1 > k0 ? (k - k0) / (k1 - k0) : 0;
+                sz[k] = top[m] + (top[m + 1] - top[m]) * u - (len > 20 ? SEIL_SAG * 4 * u * (1 - u) : 0);
+              }
+            }
+            for (let m = 0; m < mk.length; m++) masten.push({x: sx[mk[m]], y: sy[mk[m]], z: top[m]});
+            seile.push({x: sx, y: sy, z: sz, g: sg, n: ns, a: i, b: e});
+            for (let j = i; j <= e; j++) {
+              const f = (sl[j - i] / L) * (ns - 1), k0 = Math.min(ns - 2, Math.floor(f)), u = f - k0;
+              Rn[j] = sz[k0] + (sz[k0 + 1] - sz[k0]) * u;
+              seilF[j] = f;
+              seilK[j] = seile.length - 1;
+            }
+          } else for (let j = i; j <= e; j++) Rn[j] = groundAt(pts[j][0], pts[j][1]) + SEIL_MIN;
+          for (let j = Math.max(0, i - 4); j < i; j++) Rn[j] = Rn[i];
+          for (let j = e + 1; j <= Math.min(n - 1, e + 4); j++) Rn[j] = Rn[e];
           i = e + 1;
         }
-        for (let i = 0; i < n; i++) pts[i][2] = groundAt(pts[i][0], pts[i][1]) + hovA[i];
+        // Gewicht „am Seil“ je Messpunkt: bei dichter Aufzeichnung über ±4 Punkte weich, bei grober (z. B. 14 s) nur über den Nachbarn
+        const dts = [];
+        for (let i = 1; i < n; i++) dts.push(fixes[i].t - fixes[i - 1].t);
+        dts.sort((x, y) => x - y);
+        const rad = Math.max(1, Math.min(4, Math.round(4000 / Math.max(1, dts[dts.length >> 1] || 1000))));
+        wL = new Float32Array(n);
+        seilR = Rn;
+        for (let i = 0; i < n; i++) {
+          let sx = 0, c = 0;
+          for (let j = Math.max(0, i - rad); j <= Math.min(n - 1, i + rad); j++) { sx += lw0[j]; c++; }
+          wL[i] = sx / c;
+        }
+        for (let i = 0; i < n; i++) {
+          const g = groundAt(pts[i][0], pts[i][1]) + 0.12;
+          pts[i][2] = g + wL[i] * (Rn[i] - g);
+        }
+        hovA = new Float32Array(n);
+        for (let i = 0; i < n; i++) hovA[i] = pts[i][2] - groundAt(pts[i][0], pts[i][1]);
         trk = trkBauen();
         trkCls = trkKlassen(trk);
         self.trackPoints = trk.length;
@@ -1221,14 +1288,24 @@
         f = k => 0.5 * (2 * a1[k] + (-a0[k] + a2[k]) * u + (2 * a0[k] - 5 * a1[k] + 4 * a2[k] - a3[k]) * u2 + (-a0[k] + 3 * a1[k] - 3 * a2[k] + a3[k]) * u3);
       return [f(0), f(1), f(2)];
     };
+    /* Höhe der Figur und der Spur zwischen zwei Messpunkten (Ski): auf dem Schnee (+ 0,12 m), im Lift am Seil, dazwischen weich nach dem Gewicht wL */
+    const zSki = (x, y, i, u) => {
+      const g = groundAt(x, y) + 0.12, w = wL[i] + (wL[i + 1] - wL[i]) * u;
+      let zr;
+      if (seilK[i] >= 0 && seilK[i] === seilK[i + 1]) { // am Seil: die Höhe des Seils selbst (nicht die Sehne zwischen zwei Messpunkten, die unter einem Knick am Mast liegen kann)
+        const z = seile[seilK[i]].z, f = seilF[i] + (seilF[i + 1] - seilF[i]) * u, k0 = Math.max(0, Math.min(z.length - 2, Math.floor(f)));
+        zr = z[k0] + (z[k0 + 1] - z[k0]) * (f - k0);
+      } else zr = seilR[i] + (seilR[i + 1] - seilR[i]) * u;
+      return w <= 0 ? g : g + w * (zr - g);
+    };
     const atT = tm => {
       tm = Math.max(fixes[sum.takeoffIdx].t, Math.min(fixes[sum.landingIdx].t, tm));
       const i = base.idxOf(tm);
       if (i >= n - 1) return pts[n - 1].slice();
       const dt = fixes[i + 1].t - fixes[i].t,
         u = dt > 0 ? (tm - fixes[i].t) / dt : 0,
-        q = cr(i, u);
-      if (SKI && hovA) q[2] = groundAt(q[0], q[1]) + hovA[i] + (hovA[i + 1] - hovA[i]) * Math.max(0, Math.min(1, u)); // auf dem Schnee, nicht zwischen den Messpunkten im Boden
+        q = SKI && wL && wL[i] >= 1 && wL[i + 1] >= 1 ? [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u, 0] : cr(i, u); // am Seil: gerade zwischen den Messpunkten (das Seil ist gerade)
+      if (SKI && wL) q[2] = zSki(q[0], q[1], i, Math.max(0, Math.min(1, u))); // auf dem Schnee, nicht zwischen den Messpunkten im Boden; im Lift am Seil
       return q;
     };
     const heading = (tm, w) => {
@@ -1301,49 +1378,107 @@
     let figLage = null; // (Test) letzte Lage der Figur: {up, fwd, nBoden, lift, hocke, bank, k}
     function skiZeichnen(o, cam, tn, pos, cur, tz, dtf) {
       const zv = cam.zv,
-        eyeR = [cam.eye[0], cam.eye[1], cam.eye[2] / zv + minZ],
+        eyeR = (lastEyeR = [cam.eye[0], cam.eye[1], cam.eye[2] / zv + minZ]),
         zl = Math.max(4, kamEnv.zelle()),
         sichtbar = (x, y, z) => {
           const dx = x - eyeR[0],
             dy = y - eyeR[1],
             dz = z - eyeR[2],
             L = Math.hypot(dx, dy),
-            N = Math.max(3, Math.min(36, Math.ceil(L / (zl * 1.2)))),
-            tol = 0.8 + 0.003 * Math.hypot(L, dz);
+            D = Math.hypot(L, dz),
+            N = Math.max(3, Math.min(400, Math.ceil(L / (zl * 1.2)))),
+            tol = 0.8 + 0.0012 * D,
+            rest = 8 + 0.002 * D; // kurz vor dem Ziel zählt das Gelände nicht (der Punkt liegt selbst nah am Boden)
           for (let k = 1; k < N; k++) {
             const u = k / N;
-            if (u > 0.97) break;
+            if ((1 - u) * D < rest) break;
             if (eyeR[2] + dz * u < groundAt(eyeR[0] + dx * u, eyeR[1] + dy * u) - tol) return false;
           }
           return true;
+        },
+        /* Sichtbarkeit einer Punktfolge (Linie): nur etwa alle 4 Bildpunkte wird der Strahl geprüft; wechselt der Zustand zwischen zwei geprüften Punkten, wird die Grenze durch Halbieren genau gesucht.
+           Punkte hinter der Kamera gelten als verdeckt, Punkte weit außerhalb des Bildes als sichtbar (damit die Linie am Rand nicht abreißt). */
+        sichtLauf = (X, Y, Z, P, dz) => {
+          const m = P.length, T = new Int8Array(m).fill(-1);
+          const test = i => (T[i] < 0 ? (T[i] = sichtbar(X[i], Y[i], Z[i] + dz) ? 1 : 0) : T[i]);
+          let lp = null;
+          for (let i = 0; i < m; i++) {
+            const p = P[i];
+            if (!p) T[i] = 0;
+            else if (p[0] < -40 || p[0] > W + 40 || p[1] < -40 || p[1] > H + 40) T[i] = 1;
+            else if (!lp || i === m - 1 || Math.abs(p[0] - lp[0]) + Math.abs(p[1] - lp[1]) >= 4) { test(i); lp = p; }
+          }
+          for (let a0 = 0; a0 < m; ) {
+            if (T[a0] >= 0) { a0++; continue; }
+            const a = a0 - 1;
+            let b = a0;
+            while (b < m && T[b] < 0) b++;
+            if (a < 0 || b >= m) { for (let i = a0; i < b; i++) T[i] = a < 0 ? (b < m ? T[b] : 0) : T[a]; a0 = b; continue; }
+            if (T[a] === T[b]) { for (let i = a0; i < b; i++) T[i] = T[a]; a0 = b; continue; }
+            let lo = a, hi = b;
+            while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (test(mid) === T[a]) lo = mid; else hi = mid; }
+            for (let i = a0; i < b; i++) if (T[i] < 0) T[i] = i <= lo ? T[a] : T[b];
+            a0 = b;
+          }
+          return T;
         },
         nah = mode !== "orbit",
         spurAb = nah ? tn - 45000 : -1,
         P2 = [],
         C2 = [],
         V2 = [];
-      const addPt = (x, y, z, c) => {
+      const SK = [], // Strecke (i−1 → i) wird nicht gezeichnet (Lift: dort zeichnet das Seil)
+        isL = i => !!hooks.abschnitt && hooks.abschnitt(i) === 1;
+      const X2 = [], Y2 = [], Z2 = [];
+      const put = (x, y, z, c, skip) => {
         const p = toScreen(x, y, tz(z));
         P2.push(p);
-        V2.push(p ? (p[0] < -40 || p[0] > W + 40 || p[1] < -40 || p[1] > H + 40 ? true : sichtbar(x, y, z + 0.3)) : false);
+        X2.push(x); Y2.push(y); Z2.push(z);
         C2.push(c);
+        SK.push(!!skip);
       };
-      for (let k = 0; k < trk.length && trk[k] <= pos; k++) {
-        if (fixes[trk[k]].t < spurAb) continue;
-        if (k > 0 && P2.length && trk[k] === trk[k - 1] + 1) {
-          const dts = (fixes[trk[k]].t - fixes[trk[k - 1]].t) / 1000;
-          if (dts > 3) {
-            const kk = Math.min(10, Math.ceil(dts / 3));
-            for (let j = 1; j < kk; j++) {
-              const w = cr(trk[k - 1], j / kk);
-              addPt(w[0], w[1], groundAt(w[0], w[1]) + hovA[trk[k - 1]], trkCls[k - 1]);
+      /* Punkt der Spur; zwischen zwei Punkten mit mehr als 8 m Abstand (grobe Aufzeichnung, z. B. alle 14 s) liegen Zwischenpunkte, jeweils auf dem Schnee (Höhe über dem Gelände wird mitgenommen), und jeder Zwischenpunkt wird
+         einzeln auf Verdeckung geprüft: eine Geländekante zwischen zwei sichtbaren Punkten schneidet die Linie dort ab */
+      let lastW = null, needStart = false;
+      const addPt = (x, y, z, c) => {
+        if (needStart && lastW) { put(lastW[0], lastW[1], lastW[2], lastW[3], true); needStart = false; }
+        if (lastW && P2.length) {
+          const len = Math.hypot(x - lastW[0], y - lastW[1]);
+          const m = Math.min(10, Math.ceil(len / 8));
+          if (m > 1) {
+            const h0 = lastW[2] - groundAt(lastW[0], lastW[1]), h1 = z - groundAt(x, y);
+            for (let j = 1; j < m; j++) {
+              const u = j / m, wx = lastW[0] + (x - lastW[0]) * u, wy = lastW[1] + (y - lastW[1]) * u;
+              put(wx, wy, groundAt(wx, wy) + h0 + (h1 - h0) * u, c, false);
             }
           }
         }
+        put(x, y, z, c, false);
+        lastW = [x, y, z, c];
+      };
+      for (let k = 0; k < trk.length && trk[k] <= pos; k++) {
+        if (fixes[trk[k]].t < spurAb) continue;
         const q = pts[trk[k]];
+        if (SKI && k > 0 && isL(trk[k - 1]) && isL(trk[k])) { lastW = [q[0], q[1], q[2], trkCls[k - 1]]; needStart = true; continue; }      // Lift: Seil statt Spur
+        if (k > 0 && P2.length && trk[k] === trk[k - 1] + 1) {
+          const dts = (fixes[trk[k]].t - fixes[trk[k - 1]].t) / 1000;
+          if (dts > 3) {
+            const kk = Math.min(12, Math.ceil(dts / 1.5));
+            for (let j = 1; j < kk; j++) {
+              const w = cr(trk[k - 1], j / kk);
+              addPt(w[0], w[1], zSki(w[0], w[1], trk[k - 1], j / kk), trkCls[k - 1]);
+            }
+          }
+        }
         addPt(q[0], q[1], q[2], k > 0 ? trkCls[k - 1] : 0);
       }
-      addPt(cur[0], cur[1], cur[2], C2.length ? C2[C2.length - 1] : 0);
+      if (cur && !(SKI && isL(Math.min(pos, n - 1)))) addPt(cur[0], cur[1], cur[2], C2.length ? C2[C2.length - 1] : 0);
+      {
+        const T = sichtLauf(X2, Y2, Z2, P2, 0.3);
+        for (let i = 0; i < P2.length; i++) V2.push(!!T[i]);
+        if (testPunkte && testModus === 2) for (let i = 0; i < P2.length; i++) { const p = P2[i]; if (!SK[i] && p && p[0] > 2 && p[0] < W - 2 && p[1] > 2 && p[1] < H - 2) spurProbe.push({x: X2[i], y: Y2[i], z: Z2[i], px: p[0], py: p[1], v: V2[i], m: 0}); }
+      }
+      if (testModus === 1 || testModus === 3) P2.length = V2.length = C2.length = SK.length = 0; // (Test) nur Seile bzw. nur Masten
       const ok = i => P2[i] && V2[i];
       // Rand (Halo) in einem Zug, unterbrochen wo die Spur verdeckt ist; dann die Farbläufe
       o.strokeStyle = SPH.halo();
@@ -1351,20 +1486,20 @@
       o.beginPath();
       let pen = false;
       for (let i = 0; i < P2.length; i++) {
-        if (!ok(i)) {
+        if (!ok(i) || SK[i]) {
           pen = false;
-          continue;
+          if (!ok(i)) continue;
         }
         if (pen && ok(i - 1)) o.lineTo(P2[i][0], P2[i][1]);
         else o.moveTo(P2[i][0], P2[i][1]);
         pen = true;
       }
-      o.stroke();
+      if (testModus === 0 || testModus === 2) o.stroke();
       let runC = -1;
       pen = false;
       for (let i = 1; i < P2.length; i++) {
         const c0 = C2[i] | 0;
-        if (!ok(i - 1) || !ok(i)) {
+        if (!ok(i - 1) || !ok(i) || SK[i]) {
           if (pen) o.stroke();
           pen = false;
           continue;
@@ -1381,28 +1516,59 @@
         }
         o.lineTo(P2[i][0], P2[i][1]);
       }
-      if (pen) o.stroke();
+      if (pen && (testModus === 0 || testModus === 2)) o.stroke();
       o.setLineDash([]);
-      // Masten der Lifte (Stütze vom Boden bis zum Seil, Querträger oben)
+      /* Seile und Masten der Lifte (2.54.2): jeder Seilpunkt und jeder Punkt eines Mastes wird einzeln gegen das Höhenfeld geprüft (Strahl vom Auge); verdeckte Stücke werden nicht gezeichnet.
+         Das Seil ist eine eigene dichte Linie (alle 4 m und mehr), nicht die Spur der Messpunkte. */
+      seilSicht = {ok: 0, weg: 0, punkte: []};
+      const sc = hooks.spur ? hooks.spur.lift : 0, fernMax = nah ? 4000 : 14000;
+      if (SKI && seile.length && (testModus === 0 || testModus === 1)) {
+        for (const [si, S] of seile.entries()) {
+          const P = [];
+          for (let k = 0; k < S.n; k++) P.push(Math.hypot(S.x[k] - eyeR[0], S.y[k] - eyeR[1]) > fernMax ? null : toScreen(S.x[k], S.y[k], tz(S.z[k])));
+          const Vv = sichtLauf(S.x, S.y, S.z, P, 0);
+          for (let k = 0; k < S.n; k++) {
+            const p = P[k];
+            if (p && p[0] >= -40 && p[0] <= W + 40 && p[1] >= -40 && p[1] <= H + 40) { if (Vv[k]) seilSicht.ok++; else seilSicht.weg++; if (testPunkte && p[0] > 2 && p[0] < W - 2 && p[1] > 2 && p[1] < H - 2) seilSicht.punkte.push({x: S.x[k], y: S.y[k], z: S.z[k], px: p[0], py: p[1], v: !!Vv[k], m: si}); }
+          }
+          const lauf = (breite, farbe, dash) => {
+            o.strokeStyle = farbe; o.lineWidth = breite; o.setLineDash(dash);
+            let on = false;
+            o.beginPath();
+            for (let k = 0; k < S.n; k++) {
+              if (P[k] && Vv[k]) { if (on && P[k - 1] && Vv[k - 1]) o.lineTo(P[k][0], P[k][1]); else o.moveTo(P[k][0], P[k][1]); on = true; } else on = false;
+            }
+            o.stroke();
+          };
+          lauf(nah ? 3.4 : 3.4, SPH.halo(), []);
+          lauf(SPH.breite(sc, nah ? 2.0 : 2.2), SPH.farbe(sc), SPH.strich(sc));
+          o.setLineDash([]);
+        }
+      }
+      // Masten: Stütze vom Gelände bis zum Seil (Querträger oben), in Stücken gezeichnet: nur was nicht hinter dem Gelände liegt
       mastN = 0;
-      for (const m of masten) {
-        const gz = groundAt(m.x, m.y), top = gz + m.h + 0.3;
-        if (Math.hypot(m.x - eyeR[0], m.y - eyeR[1]) > 12000) continue;
-        const a = toScreen(m.x, m.y, tz(gz)), b = toScreen(m.x, m.y, tz(top));
-        if (!a || !b || b[0] < -40 || b[0] > W + 40 || b[1] < -40 || b[1] > H + 40 || !sichtbar(m.x, m.y, top)) continue;
+      mastPx = 0;
+      if (SKI && (testModus === 0 || testModus === 3)) for (const m of masten.map((q, mi) => Object.assign({mi}, q))) {
+        if (Math.hypot(m.x - eyeR[0], m.y - eyeR[1]) > fernMax) continue;
+        const gz = groundAt(m.x, m.y), hh = m.z - gz, NP = 6, Q = [];
+        for (let k = 0; k <= NP; k++) {
+          const z = gz + (hh * k) / NP + (k === 0 ? 0.15 : 0), p = toScreen(m.x, m.y, tz(z));
+          const vis = !p || p[0] < -40 || p[0] > W + 40 || p[1] < -40 || p[1] > H + 40 ? false : sichtbar(m.x, m.y, z + (k === 0 ? 0.3 : 0));
+          Q.push(p && vis ? p : null);
+          if (testPunkte && p && p[0] > 2 && p[0] < W - 2 && p[1] > 2 && p[1] < H - 2) seilSicht.punkte.push({x: m.x, y: m.y, z: z + (k === 0 ? 0.3 : 0), px: p[0], py: p[1], v: vis, m: m.mi});
+        }
+        if (!Q.some(Boolean)) continue;
+        { const p0 = toScreen(m.x, m.y, tz(gz)), p1 = toScreen(m.x, m.y, tz(m.z)); if (p0 && p1) mastPx = Math.max(mastPx, Math.hypot(p0[0] - p1[0], p0[1] - p1[1])); if (!testPunkte && p0 && p1 && Math.hypot(p0[0] - p1[0], p0[1] - p1[1]) < 3) continue; } // aus der Ferne nur ein Strich: nicht zeichnen
         mastN++;
-        const br = Math.max(1.5, Math.min(3, Math.hypot(a[0] - b[0], a[1] - b[1]) / 25));
+        const top = Q[NP], br = Math.max(1.5, Math.min(3, (Q[0] && top ? Math.hypot(Q[0][0] - top[0], Q[0][1] - top[1]) : 40) / 25));
         o.strokeStyle = "rgba(60,66,76,.95)";
         o.lineWidth = br;
         o.beginPath();
-        o.moveTo(a[0], a[1]);
-        o.lineTo(b[0], b[1]);
+        for (let k = 0; k < NP; k++) if (Q[k] && Q[k + 1]) { o.moveTo(Q[k][0], Q[k][1]); o.lineTo(Q[k + 1][0], Q[k + 1][1]); }
         o.stroke();
-        o.beginPath();
-        o.moveTo(b[0] - br * 2.5, b[1]);
-        o.lineTo(b[0] + br * 2.5, b[1]);
-        o.stroke();
+        if (top) { o.beginPath(); o.moveTo(top[0] - br * 2.5, top[1]); o.lineTo(top[0] + br * 2.5, top[1]); o.stroke(); }
       }
+      if (testModus) return;
       const s0 = pts[sum.takeoffIdx],
         sp0 = toScreen(s0[0], s0[1], tz(s0[2]));
       if (sp0 && sichtbar(s0[0], s0[1], s0[2] + 0.3) && (spurAb < 0 || fixes[sum.takeoffIdx].t >= spurAb)) {
@@ -1864,7 +2030,17 @@
     self.kinoVor = ms => { kam.vor(ms); self.redraw(); }; // (Test) Kino-Uhr vorstellen; sie zählt je Bild höchstens 120 ms
     self.figurCount = () => figurN; // (Test) wie oft die Figur gezeichnet wurde
     self.figurLage = () => figLage; // (Test, Ski) Lage der Figur: Aufwärtsrichtung, Fahrtrichtung, Gelände-Normale, Lift, Hocke, Kurvenlage
-    self.liftInfo = () => ({masten: masten.length, gezeichnet: mastN, kabine: !!(figLage && figLage.kabine)}); // (Test, Ski) Masten der Lifte
+    self.liftInfo = () => {
+      // (Test, Ski) Masten und Seile der Lifte: Anzahl, gezeichnete Masten, geringster Abstand des Seils zum Gelände (über alle Seilpunkte), höchster Mast über dem Gelände, Seilpunkte im Bild (sichtbar / verdeckt)
+      let mn = 1e9, mh = 0, np = 0;
+      for (const S of seile) for (let k = 0; k < S.n; k++) { mn = Math.min(mn, S.z[k] - groundAt(S.x[k], S.y[k])); np++; }
+      for (const m of masten) mh = Math.max(mh, m.z - groundAt(m.x, m.y));
+      return {masten: masten.length, gezeichnet: mastN, kabine: !!(figLage && figLage.kabine), seile: seile.length, seilPunkte: np, seilMin: seile.length ? mn : null, mastMax: mh, seilSichtbar: seilSicht.ok, seilVerdeckt: seilSicht.weg, mastPx};
+    };
+    self.seilProbe = (modus, an) => { testModus = modus | 0; testPunkte = !!an; spurProbe = []; self.now(); return modus === 2 ? spurProbe : seilSicht.punkte; }; // (Test, Ski) modus 1: nur Seile und Masten, 2: nur die Spur zeichnen (0: alles); liefert die Punkte im Bild {x, y, z, px, py, v}
+    self.augeSeil = () => lastEyeR; // (Test, Ski) Auge der letzten Ski-Überlagerung in Metern
+    self.seilLinie = () => seile.map(S => ({x: Array.from(S.x), y: Array.from(S.y), z: Array.from(S.z)})); // (Test, Ski) Seile als Punktlisten (Meter)
+    self.maststellen = () => masten.map(m => ({x: m.x, y: m.y, z: m.z})); // (Test, Ski)
     self.minZ = () => minZ; // (Test) Bezugshöhe der Szene
     /* (Test, Ski) Kamera, Skifahrer und Gelände in echten Metern: {eye, ziel (Brust), skier, bodenSkier, bodenAuge, art, near, pull, lift} */
     self.sicht = () => {
