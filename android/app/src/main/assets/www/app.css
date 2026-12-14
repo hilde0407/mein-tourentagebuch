@@ -1006,8 +1006,7 @@ html.gsfs,html.gsfs body{overflow:hidden}
 @media (prefers-color-scheme:dark){:root{--skiblk:#aab3c2}}
 .skiein .gseic{color:var(--ink)}
 .skiktl{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px}
-.skiktl .btn{min-height:48px}
-.skifarbe{flex:1 1 140px;max-width:220px}
+.skiktl .btn{min-height:var(--tipp)}
 .skileg{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;padding:0;list-style:none;font-size:.84rem}
 .skileg li{display:inline-flex;align-items:center;gap:6px;min-height:24px}
 .skilt{font-size:.84rem;color:var(--ink)}.skilt small{font-size:.84rem;color:var(--muted)}
@@ -1017,20 +1016,19 @@ html.gsfs,html.gsfs body{overflow:hidden}
 .skisym.sk2{clip-path:polygon(50% 0,100% 100%,0 100%);border:0;width:16px;height:15px}
 .skisym.sk3{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);border:0;width:17px;height:17px;background:var(--skiblk)!important}
 .skisw{display:inline-block;flex:none;width:26px;height:4px;border-radius:2px}
-.skiswl{height:0;border-top:3px dashed #8a8f98;border-radius:0;width:26px}
-.skipal{display:inline-flex;flex:none;gap:2px}.skipal i{display:inline-block;width:12px;height:12px;border-radius:2px}
+.skiswl{height:0;border-top:3px dashed var(--ink);border-radius:0;width:26px;background:none!important}
 .skimap{height:340px;margin-top:10px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--soft)}
 .skinr{background:none;border:0}
 .skinr span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--yellow);color:var(--yellow-ink);border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.55);font:700 .84rem var(--d)}
 .skistufe{display:inline-flex;align-items:center;gap:5px;font-size:.84rem;color:var(--ink)}
 .skiab[aria-pressed=true]{background:color-mix(in srgb,var(--yellow) 22%,transparent)}
 .skiluecke{color:var(--muted)}
-.gsthn.skin2{background:var(--soft);color:var(--ink)}
+.gsthn.skin2{background:var(--soft);color:var(--ink);font-size:.84rem}
 .skil{fill:none;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .skil2{opacity:.9}
 .gsprof path.skil[stroke="#111111"]{stroke:var(--skiblk)}
 .skilift .gsth{padding-left:4px}
-@media (max-width:480px){.skifarbe{max-width:none}.skiein .btn{flex:1 1 auto}}
+@media (max-width:480px){.skiein .btn{flex:1 1 auto}}
 .gsprof{position:relative;height:176px;padding-bottom:22px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .gsprof svg{position:absolute;left:0;top:0;width:100%;height:calc(100% - 22px);display:block}
 .gsfl{fill:color-mix(in srgb,var(--acc) 18%,transparent);stroke:none}
@@ -1085,14 +1083,18 @@ html.gsfs,html.gsfs body{overflow:hidden}
 .list.fu-ent .li-t small{white-space:normal}
 #fu-akarte .fu-map{height:340px}
 
-/* ---------- 2.55.0 Ski: Reiter Tagesübersicht · Tagesfilm · Einzelne Abfahrt über einer gemeinsamen Bühne (js/v-ski.js; wie Meine Touren 3.109.0) ---------- */
-.skitag{margin:14px 0 0}
-.skitabs{display:flex;gap:2px;background:var(--soft);border-radius:var(--r-s);padding:3px;margin:0 0 10px}
-.skitab{flex:1 1 0;min-width:0;min-height:var(--tipp);padding:6px;border:0;border-radius:var(--r-s);background:transparent;color:var(--ink);font:600 1rem/1.15 var(--d);cursor:pointer;text-align:center}
-.skitab[aria-selected=true]{background:var(--card);box-shadow:0 0 0 1px var(--edge)}
-.skitab:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
-.skipn[hidden]{display:none}
-.skitagleg{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-top:10px;font-size:.84rem}.skitagleg .skileg{margin:0}
+/* ---------- 2.56.0 Ski: nur noch die Tagesübersicht (3D-Bühne mit Färbung, Legende, Wertekarte) und die Abfahrtsliste mit Balken der höchsten Geschwindigkeit (js/v-ski.js; wie Meine Touren 3.110.0) ---------- */
+.skibuehne .gsstage{aspect-ratio:1/1}
+@media (min-width:700px){.skibuehne .gsstage{aspect-ratio:16/10}}
+.skictl .skiopt{align-items:flex-end;margin-top:10px}
+.skimodus{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;flex:1 1 280px}
+.skiml{flex:1 1 100%;font-size:.84rem;color:var(--muted)}
+.skibuehne:not(.gsfull) .gstools .ico{width:48px;height:48px;min-width:48px;min-height:48px}
+.skimb{min-width:0;flex:1 1 0;padding:0 8px}
+.skilook{flex:0 1 140px}
+.gshud.skiwahl{right:auto;top:auto;bottom:28px;gap:2px 12px}.gshud.skiwahl[hidden]{display:none}
+.skibuehne:not(.gsfull) .gstools{gap:4px;top:6px;bottom:auto;left:8px;right:8px;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;max-height:none}
+.gs3d.gsfull .skiml,.gs3d.gsfull .skilt,.gs3d.gsfull .skilt small{color:rgba(255,255,255,.9)}
 .skikarte{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);color:var(--ink)}.skikarte[hidden]{display:none}
 .skikarte0{margin:10px 0 0}.skikarte0[hidden]{display:none}
 .skikh{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}.skikh b{font:600 1.2rem var(--d)}.skikz{color:var(--muted);font-size:.84rem}
@@ -1101,36 +1103,16 @@ html.gsfs,html.gsfs body{overflow:hidden}
 .skikx svg{width:22px;height:22px;display:block}
 .skikdl{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.4rem,1fr));gap:6px 14px;margin:8px 0 10px}
 .skikr dt{font-size:.84rem;color:var(--muted)}.skikr dd{margin:0;font:600 1rem var(--d)}.skikr small{font-weight:400;color:var(--muted);font-size:.84rem}
+.skikprof{position:relative;height:72px;border-radius:8px;background:var(--soft);overflow:hidden}.skikprof svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.skifa2{fill:color-mix(in srgb,var(--acc) 18%,transparent);stroke:none}
+.skikpa,.skikpb{position:absolute;top:2px;font-size:.84rem;line-height:1.2;color:var(--muted);padding:0 4px;background:color-mix(in srgb,var(--soft) 82%,transparent);border-radius:4px}.skikpa{left:2px}.skikpb{right:2px;top:auto;bottom:2px}
 .skikarte .btn{min-height:var(--tipp)}
-.skifbar{display:flex;align-items:center;gap:8px;margin-top:10px}
-.skifbar .ico{flex:none}
-.skifseekw{position:relative;flex:1 1 auto;min-width:0}.skifseekw .gsseek{width:100%;display:block}
-.skifticks{position:absolute;left:0;right:0;bottom:2px;height:7px;pointer-events:none}.skifticks i{position:absolute;top:0;width:3px;height:7px;margin-left:-1px;border-radius:2px;background:var(--yellow);box-shadow:0 0 0 1px rgba(0,0,0,.45)}
-.skifnote{margin:8px 0 0}.skifnote[hidden]{display:none}
-.gsstage[data-tab=tag] .gshud,.gsstage[data-tab=film] .gshud{display:none}
-.gsstage[data-tab=film] #gszoomin,.gsstage[data-tab=film] #gszoomout,.gsstage[data-tab=film] #gsreset,.gsstage[data-tab=film] #gshoch,.gsstage[data-tab=film] #gsflach{display:none}
-.skifov{position:absolute;inset:0;pointer-events:none;color:#fff;font-family:var(--d)}.skifov[hidden]{display:none}.skifov [hidden]{display:none!important}
-.skifcap{position:absolute;left:8px;top:8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.6);max-width:calc(100% - 16px)}
-.skifc1{font-weight:700;font-size:1.2rem}.skifc2{font-size:1rem;opacity:.95}.skifc3{font-size:.84rem;opacity:.85;font-variant-numeric:tabular-nums}
-.skifhud{position:absolute;left:8px;right:58px;bottom:8px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.62)}
-.skifwerte{display:flex;justify-content:space-between;gap:4px 12px}.skifwerte span{display:flex;flex-direction:column;min-width:0}.skifwerte i{font-style:normal;font-size:.84rem;opacity:.85}
-.skifwerte b{font:700 1.4rem var(--d);font-variant-numeric:tabular-nums;white-space:nowrap}
-.skifprof{position:relative;margin-top:6px;height:44px}.skifprof svg{width:100%;height:100%;display:block}
-.skifa{fill:rgba(255,255,255,.2);stroke:none}.skifl{fill:none;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.skifdot{position:absolute;width:13px;height:13px;margin:-6px 0 0 -6px;border-radius:50%;background:#ffd400;border:2px solid #fff;box-sizing:border-box}
-.skifkarte{position:absolute;left:10px;right:10px;top:50%;transform:translateY(-50%);padding:16px 14px;border-radius:14px;background:rgba(8,18,28,.72);text-align:center;box-sizing:border-box}
-.skifeb{display:block;font-size:.84rem;letter-spacing:.08em;text-transform:uppercase;opacity:.9}
-.skifh1{margin:4px 0 2px;font:700 1.6rem/1.15 var(--d);overflow-wrap:anywhere}.skifsub{margin:0 0 12px;font-size:1rem;opacity:.92}
-.skiffigs{display:flex;justify-content:center;gap:10px 22px;flex-wrap:wrap;margin-top:10px}.skiffg{display:flex;flex-direction:column;align-items:center;min-width:76px}
-.skiffg b{font:700 1.6rem var(--d);font-variant-numeric:tabular-nums}.skiffg b small{font-size:.84rem;font-weight:600;margin-left:3px}.skiffg span{font-size:.84rem;opacity:.9}
-.skiffigs6{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px}
-.skifade{position:absolute;inset:0;background:#000;opacity:0}
-/* Vollbild: die Bedienung des Tagesfilms liegt wie die der Einzelansicht unten über dem Bild, die Werte darüber; die Karte der Übersicht entfällt */
-.gs3d.gsfull #skip-tag{display:none}
-.gs3d.gsfull .skifbar{position:absolute;left:0;right:0;bottom:0;z-index:6;margin:0;padding:30px calc(env(safe-area-inset-right,0px) + 12px) calc(env(safe-area-inset-bottom,0px) + 8px) calc(env(safe-area-inset-left,0px) + 12px);background:linear-gradient(transparent,rgba(11,26,46,.9) 38%);color:#fff;--ink:#fff;--muted:#d3deec;--acc:#8fd3ff}
-.gs3d.gsfull .skifbar .ico,.gs3d.gsfull .skifbar .gstime{color:#fff}
-.gs3d.gsfull .skifnote{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);z-index:6;color:#fff}
-.gs3d.gsfull .skifbar,.gs3d.gsfull .skifnote{transition:opacity .35s}
-.gs3d.gsfull.gsoff .skifbar{opacity:0;pointer-events:none}
-.gs3d.gsfull .skifhud{bottom:calc(env(safe-area-inset-bottom,0px) + 96px)}
-@media (max-width:480px){.skitab{font-size:.94rem;padding:6px 3px}.skifh1{font-size:1.4rem}.skifbar .gstime{min-width:64px}.skifbar{gap:6px}}
+.skimk{display:inline-block;flex:none;width:14px;height:14px;border-radius:50%;box-sizing:border-box;border:2px solid var(--ink)}
+.skimk1{background:var(--ink)}.skimk2{background:var(--card)}
+.skiab .gsths{grid-column:1/-1}
+.skitb{grid-column:2;display:flex;align-items:center;gap:8px;min-width:0}
+.skitbar{flex:1 1 auto;height:8px;border-radius:4px;background:var(--soft);overflow:hidden;min-width:40px}
+.skitbar i{display:block;height:100%;width:calc(var(--f) * 100%);background:var(--c);border-radius:4px}
+.skitv{flex:none;min-width:64px;text-align:right;font:600 .9rem var(--d);font-variant-numeric:tabular-nums}
+.skiab[aria-pressed=true] .skitbar{background:color-mix(in srgb,var(--ink) 14%,var(--soft))}
+@media (max-width:480px){.skimb{font-size:.84rem}}

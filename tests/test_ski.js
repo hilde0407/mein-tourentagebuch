@@ -1,13 +1,13 @@
-/* 2.54.0: Rechnung der Ski-Ansicht (js/calc-ski.js, Figur js/v-ski-figur.js) ohne Oberfläche und ohne Netz, an den künstlichen Skitagen von Meine Touren 3.108.0 (tests/ski_fixture.js, Nachbau von tests/ski_fixture.py):
-   (1) Kreuzprüfung: dieselben Tage durch die Rechnung von Meine Touren (tests/data/mt-3.108.0-ski-erwartet.json, erzeugt mit tests/data/mt-3.108.0-ski-erzeugen.py) und durch die des Tagebuchs – Anzahl, Grenzen (Indizes),
+/* 2.54.0, ab 2.56.0 wie Meine Touren 3.110.0: Rechnung der Ski-Ansicht (js/calc-ski.js) ohne Oberfläche und ohne Netz, an den künstlichen Skitagen von Meine Touren (tests/ski_fixture.js, Nachbau von tests/ski_fixture.py):
+   (1) Kreuzprüfung: dieselben Tage durch die Rechnung von Meine Touren (tests/data/mt-3.110.0-ski-erwartet.json, erzeugt mit tests/data/mt-3.110.0-ski-erzeugen.py) und durch die des Tagebuchs – Anzahl, Grenzen (Indizes),
    Kennzahlen und Farbklassen müssen gleich sein; (2) die Sollwert-Prüfungen der Tests von Meine Touren (Strecke, Abstieg, Gefälle, Geschwindigkeit, Einstufung, Zeitbilanz, Rauschen, Lücken, Bus, Lift-Arten, GPX-Stile);
    (3) der Weg im Tagebuch: GPX → Parse.any → Tourpunkte (Tours.points) → SkiRechnung.ausPunkte. Aufruf: node tests/test_ski.js. Echte Skitage mit echten Uhren prüft dieser Test nicht. */
 process.env.TZ = 'Europe/Berlin';
 const A = require('assert'), fs = require('fs');
 const W = __dirname + '/../android/app/src/main/assets/www/';
 global.fflate = require(W + 'vendor/fflate.js');
-const S = require(W + 'js/calc-ski.js'), Fig = require(W + 'js/v-ski-figur.js'), {Parse} = require(W + 'js/parse.js'), F = require('./ski_fixture.js');
-const ERW = JSON.parse(fs.readFileSync(__dirname + '/data/mt-3.108.0-ski-erwartet.json', 'utf8')).tage;
+const S = require(W + 'js/calc-ski.js'), {Parse} = require(W + 'js/parse.js'), F = require('./ski_fixture.js');
+const ERW = JSON.parse(fs.readFileSync(__dirname + '/data/mt-3.110.0-ski-erwartet.json', 'utf8')).tage;
 let n = 0;
 const ok = (c, m) => { n++; A.ok(c, m); };
 const eq = (a, b, m) => { n++; A.deepStrictEqual(a, b, m); };
@@ -28,7 +28,7 @@ const soll = (d, art) => d.soll.filter(s => s.art === art);
 const TAGE = F.tage();
 const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
 
-/* ---------- (1) Kreuzprüfung gegen Meine Touren 3.108.0 ---------- */
+/* ---------- (1) Kreuzprüfung gegen Meine Touren 3.110.0 ---------- */
 (async () => {
   let verglichen = 0;
   eq(Object.keys(ERW).sort(), Object.keys(TAGE).sort(), 'dieselben Tage');
@@ -65,7 +65,8 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
       eq(a.fahrten.length, e.fahrten, wo + ': Fahrten');
       if (gerundet) {      // Farbklassen je Punkt: gleiche Summenprüfung wie in der Erzeugung
         const h = c => { let x = 0; for (const v of c.cls) x = (x * 31 + v) >>> 0; return x; };
-        eq({gefaelle: h(S.spur(a, 'gefaelle')), tempo: h(S.spur(a, 'tempo')), abfahrt: h(S.spur(a, 'abfahrt'))}, e.spur, wo + ': Farbklassen je Punkt');
+        eq({gefaelle: h(S.spur(a, 'gefaelle')), tempo: h(S.spur(a, 'tempo')), zeit: h(S.spur(a, 'zeit'))}, e.spur, wo + ': Farbklassen je Punkt');
+        eq(a.lifte.map(x => x.liftNr), e.liftNr, wo + ': Liftnummern'); eq(a.liftGruppen.map(g => [g.nr, g.fahrten]), e.liftGruppen, wo + ': Liftgruppen');
       }
       verglichen++;
     }
@@ -148,17 +149,28 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
     eq([p.fixes.length, p.fixes.map(f => f.alt), p.ohneZeit, p.ohneHoehe, p.punkte], [3, [1000, 1000, 1002], 1, 1, 5]); eq([p.fixes[2].v, p.fixes[2].hr, p.fixes[0].v], [3.5, 101, undefined]);
   }
 
-  /* Farbklassen, Stufen */
-  { const d = TAGE['muster'], a = S.analyze(S.parseGpx(d.gpx()).fixes), g = S.spur(a, 'gefaelle'), t = S.spur(a, 'tempo'), b = S.spur(a, 'abfahrt'), mitte = s => s.a + ((s.e - s.a) >> 2);
+  /* Farbklassen, Stufen (3.110.0: Geschwindigkeit in Stufen 20/35/50 km/h, Gefälle, Tageszeit) */
+  { const d = TAGE['muster'], a = S.analyze(S.parseGpx(d.gpx()).fixes), g = S.spur(a, 'gefaelle'), t = S.spur(a, 'tempo'), z = S.spur(a, 'zeit'), x = S.spur(a), mitte = s => s.a + ((s.e - s.a) >> 2);
     eq([g.farben.length, g.cls.length, g.lift, g.zwischen, g.strich], [6, d.pts.length, 4, 5, [false, false, false, false, true, false]]);
     const br = g.breite.slice(0, 4); eq(br, br.slice().sort((x, y) => x - y)); eq(new Set(br).size, 4, 'je steiler, desto breiter');
-    eq(a.abfahrten.map(s => g.cls[mitte(s)]), [1, 2, 3]); eq(a.abfahrten.map(s => t.cls[mitte(s)]), [1, 1, 1]); eq(a.abfahrten.map(s => b.cls[mitte(s)]), [0, 1, 2]);
-    ok(a.lifte.every(s => g.cls[mitte(s)] === 4 && t.cls[mitte(s)] === 4 && b.cls[mitte(s)] === 8), 'Lifte grau gestrichelt'); eq([g.cls[10], b.farben.length, b.lift], [5, 10, 8]);
-    eq([0, 14.9, 15, 24.9, 25, 39.9, 40, 80].map(S.stufeGef), [0, 0, 1, 1, 2, 2, 3, 3]); eq([0, 19.9, 20, 39.9, 40, 59.9, 60, 120].map(S.stufeTempo), [0, 0, 1, 1, 2, 2, 3, 3]);
+    eq(a.abfahrten.map(s => g.cls[mitte(s)]), [1, 2, 3]); eq(a.abfahrten.map(s => t.cls[mitte(s)]), [2, 1, 1]);
+    const zm = a.abfahrten.map(s => z.cls[mitte(s)]); eq(zm, zm.slice().sort((p, q) => p - q), 'Tageszeit: spätere Abfahrt, spätere Farbe'); eq(z.farben.length, 7);
+    ok(x.cls[mitte(a.abfahrten[0])] === t.cls[mitte(a.abfahrten[0])], 'Vorgabe ist die Geschwindigkeit'); eq(S.MODI, ['tempo', 'gefaelle', 'zeit']);
+    ok(a.lifte.every(s => g.cls[mitte(s)] === 4 && t.cls[mitte(s)] === 4 && z.cls[mitte(s)] === z.lift && z.strich[z.lift]), 'Lifte gestrichelt'); eq(g.cls[10], 5);
+    eq([0, 14.9, 15, 24.9, 25, 39.9, 40, 80].map(S.stufeGef), [0, 0, 1, 1, 2, 2, 3, 3]); eq([0, 19.9, 20, 34.9, 35, 49.9, 50, 120].map(S.stufeTempo), [0, 0, 1, 1, 2, 2, 3, 3]);
+    eq(S.C.TEMPO_STUFEN, [20, 35, 50]); eq([S.C.STEIL_M, S.C.GEF_FENSTER_M, S.C.GEF_MAX, S.C.LIFT_GLEICH_M], [100, 100, 80, 150], 'Gefälle nur über Fenster ab 100 m, über 80 % zählt nicht');
     ok(S.FARBEN_GEF.every((c, i) => c !== S.FARBEN_GEF[(i + 1) % 4]), 'vier verschiedene Farben');
+    ok(['FILM', 'filmPlan', 'filmAt', 'filmSprung', 'HL_ARTEN', 'highlights', 'FARBEN_AB'].every(k => !(k in S)), 'Tagesfilm und Farbe je Abfahrt sind entfernt');
     const pf = S.profil(a, a.startIdx, a.endeIdx, 300); ok(pf.length > 100 && pf.length <= 300 && pf.every(c => c.lo <= c.hi), 'Profilspalten');
     eq([S.idxAt(a.t, a.t[100]), S.idxAt(a.t, a.t[0] - 5000), S.idxAt(a.t, a.t[a.t.length - 1] + 5000)], [100, 0, a.t.length - 1]);
   }
+  /* Gefälle ohne Ausreißer: ein Höhenfehler von 40 m auf 5 m Strecke darf keinen Spitzenwert machen (Fenster ab 100 m, über 80 % zählt nicht) */
+  { const d = TAGE['muster'], a0 = S.analyze(S.parseGpx(d.gpx()).fixes); ok(a0.abfahrten.every(x => x.gefMaxPct < 60), 'Muster-Tag: kein Gefälle über 60 %');
+    const pts = d.punkte().map(p => Object.assign({}, p)), k = (a0.abfahrten[0].a + a0.abfahrten[0].e) >> 1; pts[k].ele -= 40; pts[k + 1].ele -= 40;
+    const a1 = S.analyze(S.ausPunkte(pts).fixes); ok(Math.max(...a1.abfahrten.map(x => x.gefMaxPct)) < 70, 'Höhensprung wird nicht zum Spitzenwert: ' + Math.max(...a1.abfahrten.map(x => x.gefMaxPct))); }
+  /* Gleiche Lifte (Tal- und Bergstation am selben Ort) tragen dieselbe Nummer; der grobe Tag (Uhr, alle 14 s) fährt sechsmal dieselben drei Lifte */
+  { const a = S.analyze(S.ausPunkte(F.groberTag().punkte()).fixes); eq([a.lifte.length, a.liftGruppen.length], [18, 3], 'Liftgruppen: 3 Nummern für 18 Fahrten (wie Meine Touren)');
+    eq(a.liftGruppen.map(g => g.nr), [1, 2, 3]); eq(a.liftGruppen.reduce((q, g) => q + g.fahrten, 0), 18); eq(a.lifte.map(l => l.liftNr).slice(0, 4), [1, 2, 3, 1]); }
 
   /* ---------- (3) Tagebuch: Tourpunkte, Sportart, ausgeschlossene Punkte ---------- */
   { const d = TAGE['muster'], pts = d.punkte();
@@ -173,112 +185,6 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
     eq((await Parse.any('x.gpx', new TextEncoder().encode(d.gpx({stil: 'garmin'}))))[0].sport, 'skialpin', 'GPX-Typ „alpine_skiing“ ist Ski alpin');
   }
 
-  /* ---------- Figur ---------- */
-  { const P0 = Fig.parts(null, 0, 1), PR = Fig.parts(null, 0.5, 1), PL = Fig.parts(null, -0.5, 1);
-    const alle = P => P.prims.flatMap(p => p.pts || [p.a, p.b, p.p].filter(Boolean)), xs = P => alle(P).map(q => q[0]), mid = P => (Math.max(...xs(P)) + Math.min(...xs(P))) / 2, maxZ = P => Math.max(...alle(P).map(q => q[2]));
-    ok(maxZ(P0) >= 1.5 && maxZ(P0) <= 1.9 && Fig.hook.groesse === 1.8, 'Größe 1,8 m'); ok(P0.prims.some(p => p.col === '#d62828'), 'rote Jacke');
-    eq([Fig.look(null).jacke, Fig.look({jacke: 'rot;x'}).jacke], ['#d62828', '#d62828'], 'ungültige Farbe wird ersetzt'); ok(mid(PR) !== mid(P0) && Math.abs(mid(PR) + mid(PL) - 2 * mid(P0)) < 1e-9, 'spiegelsymmetrische Neigung');
-    const log = []; const ctx = new Proxy({}, {get: (t, k) => (k in t ? t[k] : () => { log.push(k); }), set: (t, k, v) => { t[k] = v; if (k === 'fillStyle') log.push('fill:' + v); return true; }});
-    eq(Fig.draw(ctx, p => [200 + p[0] * 50, 300 - p[2] * 50, 1], null, 0.4, 1), true); ok(log.some(s => /d62828|rgb\(214/.test(String(s))), 'zeichnet die rote Jacke');
-    eq(Fig.draw(ctx, () => null, null, 0, 1), false, 'hinter der Kamera: nichts'); }
-
-  /* ---------- Figur am Boden und im Lift (2.54.1) ---------- */
-  { const hoch = P => Math.max(...P.prims.flatMap(p => (p.pts || [p.a, p.b, p.p].filter(Boolean)).map(q => q[2])));
-    const H0 = Fig.parts(null, 0, 1), HK = Fig.parts(null, 0, 1, {hocke: 1}), HL = Fig.parts(null, 0, 1, {lift: true}), HW = Fig.parts(null, 0, 1, {lift: 0.4});
-    ok(hoch(HK) < hoch(H0) - 0.2 && hoch(HK) > 1.2, 'Hocke ist niedriger als die Haltung (Kopf unter 1,5 m, über 1,2 m)'); ok(hoch(Fig.parts(null, 0, 1, {hocke: 0})) === hoch(H0), 'hocke 0 = wie 2.54.0');
-    ok(HL.prims.some(p => p.col === '#2a2d33') && HL.schatten.length === 0, 'im Lift: Sessel, Seil, kein Schatten'); ok(Math.abs(hoch(HL)) < 0.01 && Math.min(...HL.prims.flatMap(p => (p.pts || [p.a, p.b, p.p].filter(Boolean)).map(q => q[2]))) < -2.2, 'im Lift hängt die Figur 3 m unter dem Seil');
-    { const HG = Fig.parts(null, 0, 1, {lift: 1, kabine: true}), alle = HG.prims.flatMap(p => (p.pts || [p.a, p.b, p.p].filter(Boolean)));
-      ok(HG.prims.filter(p => p.t === 'poly' && /^rgba\(214,40,40/.test(p.col)).length === 4, 'Gondel: vier rote Wände'); ok(HG.prims.some(p => p.col === '#b01e1e'), 'Gondel: Dach'); ok(HG.schatten.length === 0, 'Gondel: kein Schatten');
-      ok(Math.max(...alle.map(q => q[2])) <= 0.001 && Math.min(...alle.map(q => q[2])) < -2.9, 'Gondel hängt am Seil (nichts über dem Seil, Boden der Kabine 3 m darunter)');
-      ok(HG.prims.length > HL.prims.length - 3 && HG.prims.some(p => p.t === 'dot' && p.col === Fig.DEF.helm), 'Gondel: Figur sitzt darin'); }
-    ok(HW.schatten.length === 14 && HW.schatten[0][2] < 0, 'Schatten folgt den Füßen beim Einsteigen'); }
-
-  /* ---------- Kameras am Boden (2.54.1, js/v-kamera-ski.js): nie im Gelände, Sicht zum Skifahrer frei ---------- */
-  { const K = require(W + 'js/v-kamera-ski.js'), Z0 = 12, N = 500, X0 = -3000;
-    // Gelände als Gitter (Zelle 12 m, bilinear wie das Netz der Ansicht): 30° Hang, scharfer Kamm bei x = 150 (Flanken über 60°), zweiter Kamm quer bei y = -400, Buckel
-    const grid = new Float32Array(N * N);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = X0 + i * Z0, y = X0 + j * Z0;
-      grid[j * N + i] = 2000 - 0.55 * y + 380 * Math.exp(-Math.abs(x - 150) / 80) + 220 * Math.exp(-Math.abs(y + 400) / 60) * Math.exp(-Math.abs(x) / 700) + 18 * Math.sin(x / 70) * Math.cos(y / 55); }
-    const gAt = (x, y) => { const fx = Math.max(0, Math.min(N - 1.001, (x - X0) / Z0)), fy = Math.max(0, Math.min(N - 1.001, (y - X0) / Z0)), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, o = j * N + i;
-      return (grid[o] * (1 - u) + grid[o + 1] * u) * (1 - v) + (grid[o + N] * (1 - u) + grid[o + N + 1] * u) * v; };
-    let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-    let pruef = 0, lift = 0, oben = 0;
-    for (let cfg = 0; cfg < 120; cfg++) {
-      const x0 = -300 + rnd() * 600, y0 = -700 + rnd() * 900, h = rnd() * 6.28, v = 3 + rnd() * 22, kr = (rnd() - 0.5) * 0.004, inLift = rnd() < 0.2;
-      const xy = ms => { const t = ms / 1000, a = h + kr * v * t; return [x0 + Math.sin(a) * v * t, y0 + Math.cos(a) * v * t]; };
-      const atT = ms => { const p = xy(ms); return [p[0], p[1], gAt(p[0], p[1]) + (inLift ? 4.5 : 0.12)]; };
-      const heading = (ms, w) => { const a = atT(ms - w), b = atT(ms + w), dx = b[0] - a[0], dy = b[1] - a[1]; return Math.hypot(dx, dy) > 1 ? Math.atan2(dx, dy) : null; };
-      const spur = Array.from({length: 40}, (_, i) => atT(i * 3000));
-      const env = {groundAt: gAt, atT, heading, spur: () => spur, mitte: () => ({cx: x0, cy: y0, midZ: 1800, minZ: 900, span: 2500}), zelle: () => Z0, art: () => (inLift ? 1 : 0)};
-      for (const mode of K.MODI) {
-        const kam = new K(env); kam.setMode(mode); if (mode === 'orbit') kam.setView(rnd() * 6.28, 0.08 + rnd() * 0.3);
-        const speed = [1, 60, 240][cfg % 3];
-        for (let f = 0; f < 14; f++) {
-          if (mode === 'cine' && f % 3 === 0) kam.vor(9100);
-          const tn = 20000 + f * 450 * (speed > 1 ? 4 : 1), cur = atT(tn), c = kam.frame({tn, cur, now: 1000 + f * 16, playing: true, speed, W: 360, H: 420, zex: 1.3, gCur: gAt(cur[0], cur[1])}), e = c.eyeReal, ch = [cur[0], cur[1], cur[2] + (inLift ? -2.0 : 1.0)];
-          const mz = 900; if (mode !== 'orbit') nahe(c.eye[2] + mz, e[2], 1e-6, 'Szenenhöhe = echte Höhe − minZ (zv 1 außer Umkreisen)'); else nahe(c.eye[2] / 1.3 + mz, e[2], 1e-6, 'Umkreisen: Szene mit Überhöhung');
-          const augeAmSki = mode === 'pilot' || c.shot === 'liftview'; // Auge sitzt am Skifahrer: nur der Boden darunter zählt
-          const klar = e[2] - (augeAmSki ? gAt(e[0], e[1]) : Math.max(gAt(e[0], e[1]), gAt(e[0] + 2, e[1]), gAt(e[0] - 2, e[1]), gAt(e[0], e[1] + 2), gAt(e[0], e[1] - 2)));
-          ok(klar >= (augeAmSki ? 0.85 : mode === 'orbit' ? 6 : 1.5), `${mode} cfg ${cfg} f ${f}: Kamera ${klar.toFixed(2)} m über dem Gelände`);
-          ok(c.near > 0 && c.near <= Math.max(0.2, klar * 0.6) + (mode === 'orbit' ? 1e9 : 0), `${mode}: Nahebene ${c.near} passt zum Abstand ${klar.toFixed(1)}`);
-          if (mode !== 'pilot' && !(mode === 'cine' && c.shot === 'liftview')) {
-            const L = Math.hypot(e[0] - ch[0], e[1] - ch[1], e[2] - ch[2]), M = 600; let frei = true, worst = 1e9;
-            for (let k = 1; k < M * 0.97; k++) { const u = k / M, z = ch[2] + (e[2] - ch[2]) * u, g = gAt(ch[0] + (e[0] - ch[0]) * u, ch[1] + (e[1] - ch[1]) * u); worst = Math.min(worst, z - g); if (z < g - 0.6) { frei = false; break; } }
-            ok(frei, `${mode}${c.shot ? '/' + c.shot : ''} cfg ${cfg} f ${f}: Sicht zum Skifahrer frei (schlechtester Abstand ${worst.toFixed(2)} m, Entfernung ${L.toFixed(0)} m)`); ok(L > c.near * 1.5, `Skifahrer liegt hinter der Nahebene (${L.toFixed(1)} m > ${c.near})`);
-            if (mode !== 'orbit') ok(c.far > L && c.fov > 0.5 && c.fov < 1.3, 'Ferne und Blickwinkel');
-          }
-          if (c.oben) oben++; pruef++; if (inLift) lift++;
-        }
-      }
-    }
-    ok(pruef > 6000 && lift > 500, `Kameraprüfungen: ${pruef} (davon ${lift} im Lift), ${oben} Mal steil von oben`);
-    // einzelne Eigenschaften: Verfolger niedrig hinter dem Skifahrer in Fahrtrichtung, Skifahrer-Sicht in Augenhöhe, Kino mit bodennahen Einstellungen und Abschnitten des Lifts
-    { const atT = ms => { const t = ms / 1000; return [20 * t * 0.5, 20 * t * 0.866, 1700 - 3 * t]; }, G = (x, y) => 1700 - 0.2 * Math.hypot(x, y) * 0.3 - 0; // Hang: Skifahrer 0,12 m darüber
-      const gl = (x, y) => 1700 - 0.01 * Math.hypot(x, y) * 3; const at2 = ms => { const t = ms / 1000, x = 10 * t * 0.5, y = 10 * t * 0.866; return [x, y, gl(x, y) + 0.12]; };
-      const env = {groundAt: gl, atT: at2, heading: (ms, w) => 0.5236, spur: () => [at2(0), at2(60000)], mitte: () => ({cx: 0, cy: 0, midZ: 1700, minZ: 1500, span: 600}), zelle: () => 10, art: () => 0};
-      const kam = new K(env); kam.setMode('chase'); const c = kam.frame({tn: 30000, cur: at2(30000), now: 100, playing: false, speed: 1, W: 360, H: 420, zex: 1, gCur: gl(...at2(30000))}), P = at2(30000);
-      const hinter = (P[0] - c.eyeReal[0]) * Math.sin(0.5236) + (P[1] - c.eyeReal[1]) * Math.cos(0.5236); ok(hinter > 4 && hinter < 16, `Verfolger ${hinter.toFixed(1)} m hinter dem Skifahrer`); ok(c.eyeReal[2] - P[2] < 5, 'Verfolger niedrig (unter 5 m über dem Skifahrer)'); ok(c.fov < 1.2, 'Verfolger: normaler Blickwinkel');
-      kam.setMode('pilot'); const p = kam.frame({tn: 30000, cur: P, now: 100, playing: false, speed: 1, W: 360, H: 420, zex: 1, gCur: gl(P[0], P[1])}); nahe(p.eyeReal[2] - P[2], 1.7, 0.2, 'Skifahrer-Sicht in Augenhöhe'); ok(Math.hypot(p.eyeReal[0] - P[0], p.eyeReal[1] - P[1]) < 1e-9, 'Auge am Skifahrer');
-      kam.setMode('cine'); const gesehen = new Set(), liftEnv = Object.assign({}, env, {art: () => 1}); for (let k = 0; k < 10; k++) { const r = kam.frame({tn: 30000, cur: P, now: 100 + k, playing: false, speed: 1, W: 360, H: 420, zex: 1, gCur: gl(P[0], P[1])}); gesehen.add(r.shot); kam.vor(9100); }
-      eq([...gesehen].sort(), ['chase', 'front', 'pass', 'side', 'slope'], 'Kino am Boden: Verfolger niedrig, Vorbeifahrt, Hang von oben, Gegenblick, Seite (keine Flug-Einstellungen wie Überblick oder Kreisen)');
-      const k2 = new K(liftEnv); k2.setMode('cine'); const ls = new Set(); for (let k = 0; k < 8; k++) { const r = k2.frame({tn: 30000, cur: [P[0], P[1], P[2] + 4.4], now: 100 + k, playing: false, speed: 1, W: 360, H: 420, zex: 1, gCur: gl(P[0], P[1])}); ls.add(r.shot); k2.vor(9100); }
-      eq([...ls].sort(), ['front', 'liftview', 'pass', 'side'], 'Kino im Lift: Ausblick aus dem Lift, Vorbeifahrt, Seite, Gegenblick');
-      ok(!K.LAUF.includes('high') && !K.LAUF.includes('orbit') && !K.LIFT.includes('high'), 'kein Überblick aus der Luft'); }
-    // Zeitsprung und Wechsel der Kamera setzen die Sicherung zurück; Tipp springt zur nächsten Einstellung
-    { const env = {groundAt: gAt, atT: ms => [0, ms / 100, gAt(0, ms / 100) + 0.12], heading: () => 0, spur: () => [[0, 0, 2000], [0, 500, 1800]], mitte: () => ({cx: 0, cy: 250, midZ: 1900, minZ: 900, span: 600}), zelle: () => Z0, art: () => 0};
-      const kam = new K(env); kam.setMode('cine'); const a = kam.frame({tn: 30000, cur: env.atT(30000), now: 100, playing: true, speed: 60, W: 360, H: 420, zex: 1, gCur: gAt(0, 300)}); const k0 = kam.shotCount(); ok(kam.tap() && kam.shotCount() >= 0, 'Tipp im Kino'); kam.frame({tn: 30000, cur: env.atT(30000), now: 116, playing: true, speed: 60, W: 360, H: 420, zex: 1, gCur: gAt(0, 300)}); ok(kam.shotCount() === k0 + 1, 'Tipp springt zur nächsten Einstellung');
-      kam.setMode('chase'); ok(!kam.tap() && kam.shotCount() === -1, 'kein Tipp außerhalb des Kinos'); kam.setMode('orbit'); ok(kam.drag(10, 4) && kam.getView().yaw !== 0.6, 'Ziehen dreht beim Umkreisen'); kam.setMode('pilot'); ok(kam.drag(20, 0) && kam.getView().lookYaw < 0, 'Ziehen schaut sich um in der Skifahrer-Sicht'); kam.reset(); eq(kam.getView().lookYaw, 0, 'Zurücksetzen'); } }
-
-  /* ---------- Tagesfilm (2.55.0, wie Meine Touren 3.109.0): Highlights und Filmplan; Rechnung 1:1 übernommen, Kreuzprüfung gegen Meine Touren und Sollwerte ---------- */
-  { const FE = JSON.parse(fs.readFileSync(__dirname + '/data/mt-3.109.0-ski-film-erwartet.json', 'utf8')).tage, R = x => JSON.parse(JSON.stringify(x, (k, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)));
-    let tage = 0;
-    for (const [name, d] of Object.entries(TAGE)) {
-      const a = S.analyze(S.parseGpx(d.gpx({stil: 'schlicht'})).fixes), e = FE[name];
-      if (!e) { ok(!S.pruefe(S.parseGpx(d.gpx({stil: 'schlicht'}))).ok || !a.abfahrten.length, name + ': ohne Abfahrt kein Film'); continue; }
-      const plan = S.filmPlan(a), seg = plan.segmente, wo = name + ': ';
-      eq(R(plan), e.plan, wo + 'Filmplan wie in Meine Touren'); eq(R(S.highlights(a)), e.highlights, wo + 'Highlights wie in Meine Touren');
-      eq(R(S.filmPlan(a)), R(plan), wo + 'deterministisch');
-      eq([-3, 0, 0.7, 3.99, 4, 9.5, plan.dauerS / 2, plan.dauerS - 0.01, plan.dauerS, plan.dauerS + 5].map(f => R(S.filmAt(plan, f))), e.at, wo + 'filmAt');
-      { const vor = []; let f = 0, g = 0; while (g++ < 30) { const nn = S.filmSprung(plan, f, 1); vor.push(nn); if (nn >= plan.dauerS) break; f = nn; } eq(R(vor), e.vor, wo + 'Vor'); }
-      { const zur = []; let f = plan.dauerS, g = 0; while (g++ < 30) { const nn = S.filmSprung(plan, f, -1); zur.push(nn); if (nn <= 0) break; f = nn; } eq(R(zur), e.zur, wo + 'Zurück'); }
-      // Zeitplan lückenlos, Dauer, Lifte nur kurz vor einem Highlight
-      ok(seg[0].art === 'titel' && seg[seg.length - 1].art === 'ende' && seg[0].f0 === 0, wo + 'Titel bis Schluss'); nahe(seg[seg.length - 1].f1, plan.dauerS, 1e-9, wo + 'Dauer');
-      seg.forEach((x, i) => { if (i) nahe(x.f0, seg[i - 1].f1, 1e-9, wo + 'lückenlos'); nahe(x.dauerS, x.f1 - x.f0, 1e-9, wo + 'Segmentdauer');
-        if (x.art === 'highlight') { ok(x.dauerS >= 5 - 1e-9 && x.dauerS <= 8 + 1e-9, wo + 'Highlight 5 bis 8 s'); nahe(x.lapse, (x.t1 - x.t0) / 1000 / x.dauerS, 1e-9, wo + 'Zeitraffer'); }
-        if (x.art === 'lift') { eq(x.dauerS, 2, wo + 'Lift 2 s'); ok(seg[i + 1].art === 'highlight' && x.t1 <= seg[i + 1].t0 + 1000, wo + 'Lift direkt vor dem Highlight'); } });
-      ok(plan.dauerS <= 60 + 1e-9 && plan.highlights.length >= 1 && plan.highlights.length <= 5, wo + 'höchstens 60 s, 1 bis 5 Highlights');
-      if (plan.highlights.length >= 4) ok(plan.dauerS >= 45, wo + 'ab vier Highlights 45 bis 60 s: ' + plan.dauerS);
-      const hl = plan.highlights; ok(hl.every((h, i) => !i || hl[i - 1].t0 <= h.t0) && new Set(hl.map(h => h.nr)).size === hl.length, wo + 'zeitliche Reihenfolge, jede Abfahrt einmal');
-      hl.forEach(h => { const ab = a.abfahrten[h.nr - 1]; ok(ab.a <= h.i0 && h.i0 < h.i1 && h.i1 <= ab.e, wo + 'Stück in der Abfahrt'); if (h.arten.includes('laengste')) ok(h.ganz, wo + 'längste ganz'); else ok(h.spanS <= 255, wo + 'Fenster'); });
-      tage++;
-    }
-    ok(tage >= 18, 'Film an ' + tage + ' Tagen verglichen');
-    { const r = S.highlights(S.analyze(S.parseGpx(TAGE['muster'].gpx()).fixes)); eq(r.length, 3, 'Muster-Tag: drei Abfahrten, drei Highlights'); ok(['schnellste', 'laengste', 'steilste', 'hoechste'].every(k => r.some(h => h.arten.includes(k))), 'Kennungen verteilt'); }
-    { const k = new F.Tag(); k.stand(30); k.lift(1500, 300, 3.0); k.stand(20); k.abfahrt(1500, 25, 10.0); k.stand(30);
-      const a = S.analyze(S.parseGpx(F.gpx(k.pts)).fixes), pl = S.filmPlan(a); eq(a.abfahrten.length, 1); eq(pl.highlights.length, 1); eq(pl.highlights[0].arten.slice().sort(), ['beste', 'hoechste', 'laengste', 'schnellste', 'steilste']); eq(pl.segmente.map(x => x.art), ['titel', 'lift', 'highlight', 'ende']); ok(pl.dauerS < 25, 'ein Tag mit einer Abfahrt: kurzer Film'); }
-    { const a = S.analyze(S.parseGpx(F.langerTag(12).gpx()).fixes), pl = S.filmPlan(a); ok(a.abfahrten.length >= 20 && pl.highlights.length >= 4 && pl.highlights.length <= 5 && pl.dauerS <= 60, 'langer Tag: höchstens fünf Highlights, bis 60 s'); }
-    n += 0; }
-
   /* ---------- Grob aufgezeichneter Tag (2.54.2, Ausflug im großen Skigebiet: alle 14 s ein Punkt, lange Lifte, ca. 1500 Punkte) ---------- */
   { const d = F.grobTag(20), p = S.ausPunkte(d.punkte()), a = S.analyze(p.fixes);
     ok(p.fixes.length > 1200 && p.fixes.length < 1700, 'rund 1500 Punkte: ' + p.fixes.length);
@@ -286,9 +192,10 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
     ok(a.lifte.every(l => l.b - l.a >= 30 && l.gewinnM > 450 && l.gewinnM < 560), 'lange Lifte mit mindestens 30 Punkten');
     ok(a.abfahrten.every(x => x.verlustM > 450 && x.verlustM < 560), 'Abfahrten vollständig erkannt');
     ok(a.lifte.some(l => l.liftArt === 'gondel') && a.lifte.some(l => l.liftArt === 'schlepp'), 'Liftarten gemischt'); }
-  /* Echter Tag (nur zum Entwickeln, Daten des Nutzers, nie im Repository): ISCHGL=<GPX> node tests/test_ski.js; Kreuzprüfung gegen Meine Touren: 16 Abfahrten, 12 Lifte, Abstieg 6825 m, längste Abfahrt 1228 m, Vmax 54 km/h */
+  /* Echter Tag (nur zum Entwickeln, Daten des Nutzers, nie im Repository): ISCHGL=<GPX> node tests/test_ski.js; Kreuzprüfung gegen Meine Touren 3.110.0: 16 Abfahrten, 12 Lifte (11 Nummern), Abstieg 6825 m, steilstes Gefälle 57 % (unter 70 %) */
   if (process.env.ISCHGL) { const a = S.analyze(S.parseGpx(fs.readFileSync(process.env.ISCHGL, 'utf8')).fixes), m = a.summary;
-    eq([m.abfahrtAnzahl, m.liftAnzahl, Math.round(m.abstiegM), Math.round(m.groessteHoehe.verlustM), Math.round(m.vMaxKmh)], [16, 12, 6825, 1228, 54], 'echter Skitag wie Meine Touren'); }
+    eq([m.abfahrtAnzahl, m.liftAnzahl, a.liftGruppen.length, Math.round(m.abstiegM), Math.round(m.groessteHoehe.verlustM), Math.round(m.vMaxKmh), Math.round(m.steilste.gefMaxPct)], [16, 12, 11, 6825, 1228, 54, 57], 'echter Skitag wie Meine Touren');
+    ok(a.abfahrten.every(x => x.gefMaxPct < 70), 'kein Gefälle über 70 %'); }
 
-  console.log('test_ski.js: ' + n + ' Prüfungen ok (' + verglichen + ' Vergleiche mit Meine Touren 3.108.0, Tagesfilm 3.109.0)');
+  console.log('test_ski.js: ' + n + ' Prüfungen ok (' + verglichen + ' Vergleiche mit Meine Touren 3.110.0)');
 })().catch(e => { console.error(e); process.exit(1); });

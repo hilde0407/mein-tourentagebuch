@@ -8,7 +8,6 @@
      heading(ms, w)   Flugrichtung (Bogenmaß, 0 = Norden) aus dem Weg ± w Millisekunden oder null
      spur()           ausgedünnte Spurpunkte [[x, y, z], …] (für den Radius der Außenansicht)
      mitte()          {cx, cy, midZ, minZ, span}: Mitte des Flugs, mittlere Höhe (echte Meter), tiefster Punkt des Geländes, Ausdehnung in Metern
-     skala            (optional, 2.54.0) Maßstab der Abstände von Verfolger und Kino, Vorgabe 1 (Gleitschirm); Ski Alpin nimmt 0,35, weil der Läufer am Boden steht und nicht in der Luft hängt
    frame() liefert {eye, target, up, fov, near, far, sky, fog, needDet, zv, ...} in Szenenkoordinaten (z = (Höhe − minZ) · zv); zv ist die Überhöhung (Umkreisen: zex, sonst 1).
    Kino: alle 9 s wechselt die Einstellung (Verfolger, Vorbeiflug, Umkreisen, Gegenblick, Überblick); Tipp (tap) springt zur nächsten; die Sichtprüfung hebt die Kamera, bis kein Gelände dazwischen liegt. */
 (function (root) {
@@ -20,8 +19,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function Kamera3D(env) {
-    const self = this,
-      sk = env.skala || 1;
+    const self = this;
     let mode = "orbit",
       yaw = 0.6,
       pitch = 0.55,
@@ -142,17 +140,17 @@
           camK = k;
           const A = env.atT(tn + (7000 * Math.min(sp, 30)) / 10 + 3000),
             sd = k % 2 ? 1 : -1;
-          camAnchor = kind === "side" ? [A[0] + rx * 150 * sk * D * sd, A[1] + ry * 150 * sk * D * sd, A[2] + 12 * sk * D] : [A[0], A[1], A[2] + 25 * sk * D];
+          camAnchor = kind === "side" ? [A[0] + rx * 150 * D * sd, A[1] + ry * 150 * D * sd, A[2] + 12 * D] : [A[0], A[1], A[2] + 25 * D];
         }
         let e;
-        if (kind === "chase") e = [P[0] - fx * 110 * sk * D, P[1] - fy * 110 * sk * D, P[2] + 35 * sk * D];
+        if (kind === "chase") e = [P[0] - fx * 110 * D, P[1] - fy * 110 * D, P[2] + 35 * D];
         else if (kind === "orbit") {
           const ang = camClock * 0.00032 + k;
-          e = [P[0] + Math.sin(ang) * 170 * sk * D, P[1] + Math.cos(ang) * 170 * sk * D, P[2] + 55 * sk * D];
-        } else if (kind === "high") e = [P[0] - fx * 200 * sk * D, P[1] - fy * 200 * sk * D, P[2] + 260 * sk * D];
+          e = [P[0] + Math.sin(ang) * 170 * D, P[1] + Math.cos(ang) * 170 * D, P[2] + 55 * D];
+        } else if (kind === "high") e = [P[0] - fx * 200 * D, P[1] - fy * 200 * D, P[2] + 260 * D];
         else e = camAnchor.slice();
-        const tg = [P[0] + fx * 15 * sk, P[1] + fy * 15 * sk, P[2]];
-        e[2] = Math.max(e[2], env.groundAt(e[0], e[1]) + Math.max(4, 12 * sk));
+        const tg = [P[0] + fx * 15, P[1] + fy * 15, P[2]];
+        e[2] = Math.max(e[2], env.groundAt(e[0], e[1]) + 12);
         if (!camE) {
           camE = e.slice();
           camT = tg.slice();
@@ -166,12 +164,12 @@
           }
         }
         // Freie Sicht auf den Piloten: Kamera so weit anheben, bis kein Gelände dazwischen liegt
-        const ez0 = Math.max(camE[2], env.groundAt(camE[0], camE[1]) + Math.max(3, 8 * sk));
+        const ez0 = Math.max(camE[2], env.groundAt(camE[0], camE[1]) + 8);
         let lift = 0;
-        while (lift < 500 * sk * D && !los(camE[0], camE[1], ez0 + lift, camT[0], camT[1], Math.max(camT[2], gCur + Math.max(1.5, 3 * sk)), Math.max(2, 6 * sk))) lift += Math.max(2, 12 * sk) * D;
+        while (lift < 500 * D && !los(camE[0], camE[1], ez0 + lift, camT[0], camT[1], Math.max(camT[2], gCur + 3), 6)) lift += 12 * D;
         camLift += (lift - camLift) * (dtc ? 1 - Math.exp(-dtc / 350) : 1);
         const ez = ez0 + camLift;
-        return {eye: [camE[0], camE[1], ez - minZ], target: [camT[0], camT[1], camT[2] - minZ], up: [0, 0, 1], fov: 0.95, near: Math.max(0.5, 5 * sk), far: 120000, sky: HIMMEL, fog: 0.00003, needDet: true, zv: 1, lift: camLift, shot: kind, k};
+        return {eye: [camE[0], camE[1], ez - minZ], target: [camT[0], camT[1], camT[2] - minZ], up: [0, 0, 1], fov: 0.95, near: 5, far: 120000, sky: HIMMEL, fog: 0.00003, needDet: true, zv: 1, lift: camLift, shot: kind, k};
       }
       if (mode === "chase") {
         // Verfolger: hinter und über dem Piloten, weich nachgeführt (die Flugrichtung kommt aus dem Verlauf der Spur)
@@ -182,9 +180,9 @@
         const fx = Math.sin(hdg),
           fy = Math.cos(hdg),
           D = 1 / zoom,
-          e = [cur[0] - fx * 110 * sk * D, cur[1] - fy * 110 * sk * D, cur[2] + 35 * sk * D],
-          tg = [cur[0] + fx * 15 * sk, cur[1] + fy * 15 * sk, cur[2]];
-        e[2] = Math.max(e[2], env.groundAt(e[0], e[1]) + Math.max(4, 12 * sk));
+          e = [cur[0] - fx * 110 * D, cur[1] - fy * 110 * D, cur[2] + 35 * D],
+          tg = [cur[0] + fx * 15, cur[1] + fy * 15, cur[2]];
+        e[2] = Math.max(e[2], env.groundAt(e[0], e[1]) + 12);
         if (!camE) {
           camE = e.slice();
           camT = tg.slice();
@@ -196,7 +194,7 @@
             camT[i] += (tg[i] - camT[i]) * a2;
           }
         }
-        return {eye: [camE[0], camE[1], Math.max(camE[2], env.groundAt(camE[0], camE[1]) + Math.max(3, 8 * sk)) - minZ], target: [camT[0], camT[1], camT[2] - minZ], up: [0, 0, 1], fov: 0.95, near: Math.max(0.5, 5 * sk), far: 120000, sky: HIMMEL, fog: 0.00003, needDet: true, zv: 1};
+        return {eye: [camE[0], camE[1], Math.max(camE[2], env.groundAt(camE[0], camE[1]) + 8) - minZ], target: [camT[0], camT[1], camT[2] - minZ], up: [0, 0, 1], fov: 0.95, near: 5, far: 120000, sky: HIMMEL, fog: 0.00003, needDet: true, zv: 1};
       }
       // Umkreisen (Außenansicht): bei Zoom 1 passt der ganze Flug ins Bild; je weiter herangezoomt, desto mehr folgt die Kamera dem Piloten
       const zex = c.zex,
@@ -230,6 +228,77 @@
       return {eye, target, up: [0, 0, 1], fov: 0.8, near: r * 0.02, far: r * 14 + 40000, sky: [0.1, 0.2, 0.33], fog: 0.11 / (r + m.span * 2 + 6000), needDet: zoom > 2.5, zv: zex, r, pe: orbP};
     };
   }
+  /* ---------------------------------------------------------------- Kamera am Boden (3.108.1, ab 3.110.0 nur noch Umkreisen)
+     Für Ansichten am Boden (Ski-Tagesübersicht): Kamera3D.boden.orbit. Alles in echten Metern (x Ost, y Nord, z Höhe), nur Rechnung. Ergebnis wie bei den anderen Kameras ({eye, target, fov, near, far, needDet, …}), aber mit Gewähr:
+       1. Die Kamera liegt über dem Gelände an ihrer Position (und im Umkreis von 2,5 m) um mindestens den Sicherheitsabstand.
+       2. Die Sichtlinie Kamera → Ziel ist frei (Strahl über das Höhenfeld in Schritten von höchstens 3 m).
+     Verletzt die Wunschposition eine der beiden, wird die Kamera zuerst steiler gestellt (bis fast senkrecht von oben), dann näher herangezogen. */
+  const RING = 2.5; // m: auch das Gelände in diesem Umkreis der Kamera zählt
+  const gmax = (g, x, y, rad) => {
+    let m = g(x, y);
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      m = Math.max(m, g(x + Math.cos(a) * rad, y + Math.sin(a) * rad));
+    }
+    return m;
+  };
+  /** Nötige senkrechte Anhebung der Kamera e, damit die Sicht e → t über das Gelände frei ist (0 = frei). marg: Abstand zum Gelände entlang der Sicht (läuft zum Ziel hin aus). */
+  function anhebung(g, e, t, marg) {
+    const dx = t[0] - e[0],
+      dy = t[1] - e[1],
+      dz = t[2] - e[2],
+      d = Math.max(1, Math.hypot(dx, dy, dz)),
+      n = Math.max(8, Math.min(1500, Math.ceil(d / 3))),
+      mg = marg + 0.0006 * d, // bei großer Entfernung gröber abgetastet: etwas mehr Abstand
+      end = Math.max(0.5, 1 - 4 / d);
+    let L = 0;
+    for (let k = 1; k <= n; k++) {
+      const u = (k / n) * end,
+        need = g(e[0] + dx * u, e[1] + dy * u) + Math.min(mg, 0.1 * (1 - u) * d) - (e[2] + dz * u); // Abstand zum Gelände: marg, zum Ziel hin höchstens 10 % der Entfernung zum Ziel
+      if (need > 0) L = Math.max(L, need / (1 - u));
+    }
+    return L;
+  }
+  const Boden = {
+    MIN: {orbit: 6}, // Sicherheitsabstand der Kamera zum Gelände (m)
+    MARG: 1.0, // Abstand der Sichtlinie zum Gelände (m)
+    RING,
+    gmax,
+    anhebung,
+    /* Umkreisen um ein Blickziel mit Sichtgewähr. c: ground(x, y), target [x, y, z] (echte Meter), r (Abstand), yaw (Kamera steht auf der Seite (sin yaw, −cos yaw) des Ziels), pitch (Blickwinkel über dem Horizont).
+       Reihenfolge, wenn die Wunschlage verletzt ist: erst steiler blicken (bis 57°), dann etwas näher heranrücken, zuletzt bis fast senkrecht von oben. Ergebnis {eye, target, fov, near, far, needDet, r, lift, frei}. */
+    orbit(c) {
+      const g = c.ground,
+        target = c.target.slice(),
+        r0 = c.r,
+        eyeAt = (pe, r) => [target[0] + r * Math.sin(c.yaw) * Math.cos(pe), target[1] - r * Math.cos(c.yaw) * Math.cos(pe), target[2] + r * Math.sin(pe)],
+        min = () => Math.max(Boden.MIN.orbit, r0 * 0.004),
+        marg = Math.max(Boden.MARG, r0 * 0.002);
+      let r = r0,
+        pe = Math.max(0.2, c.pitch),
+        e = null,
+        ok = false;
+      for (const [rr, lim] of [[0, 1.0], [1, 1.0], [2, 1.0], [0, 1.45], [1, 1.45], [2, 1.45], [3, 1.45], [4, 1.45], [5, 1.45]]) {
+        r = r0 * Math.pow(0.8, rr);
+        pe = Math.max(0.2, c.pitch);
+        for (let it = 0; it < 40 && !ok; it++) {
+          e = eyeAt(pe, r);
+          if (e[2] >= gmax(g, e[0], e[1], RING) + min() && anhebung(g, e, target, marg) === 0) ok = true;
+          else if (pe >= lim) break;
+          else pe = Math.min(lim, pe + 0.07);
+        }
+        if (ok) break;
+      }
+      const eye = eyeAt(pe, r);
+      // letzte Prüfung (nur anheben): nie in den Berg
+      eye[2] = Math.max(eye[2], gmax(g, eye[0], eye[1], RING) + min());
+      const L = anhebung(g, eye, target, marg);
+      eye[2] += L > 0 ? L + 0.25 : 0;
+      const frei = eye[2] - gmax(g, eye[0], eye[1], RING);
+      return {eye, target, fov: 0.8, near: Math.max(0.5, Math.min(r0 * 0.02, 0.3 * frei)), far: r0 * 14 + 40000, needDet: r0 < 3000, r, lift: L, frei};
+    },
+  };
+  Kamera3D.boden = Boden;
   Kamera3D.SHOT = SHOT;
   Kamera3D.SHOTS = SHOTS;
   Kamera3D.MODI = MODI;

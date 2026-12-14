@@ -1,9 +1,9 @@
-# Erzeugt mt-3.108.0-ski-erwartet.json: die künstlichen Skitage von Meine Touren 3.108.0 (tests/ski_fixture.py) werden mit DEREN Rechnung (app/static/js/75-ski-rechnung.js) ausgewertet.
+# Erzeugt mt-3.110.0-ski-erwartet.json: die künstlichen Skitage von Meine Touren 3.110.0 (tests/ski_fixture.py) werden mit DEREN Rechnung (app/static/js/75-ski-rechnung.js) ausgewertet.
 # tests/test_ski.js baut dieselben Tage in JavaScript (tests/ski_fixture.js, gleiche Zufallszahlen wie Python) und rechnet sie mit js/calc-ski.js des Tagebuchs; die Ergebnisse müssen gleich sein (Kreuzprüfung).
-# Aufruf: MEINE_TOUREN=/pfad/zu/meine-touren python3 mt-3.108.0-ski-erzeugen.py   (Ausgabe: mt-3.108.0-ski-erwartet.json neben diesem Skript; Node nötig)
+# Aufruf: MEINE_TOUREN=/pfad/zu/meine-touren python3 mt-3.110.0-ski-erzeugen.py   (Ausgabe: mt-3.110.0-ski-erwartet.json neben diesem Skript; Node nötig)
 import json, os, subprocess, sys, tempfile
 from pathlib import Path
-MT = Path(os.environ.get('MEINE_TOUREN', '/home/claude/mt-ski'))
+MT = Path(os.environ.get('MEINE_TOUREN', '/home/claude/mt-winter'))
 sys.path.insert(0, str(MT))
 from tests import ski_fixture as F
 
@@ -48,21 +48,22 @@ for (const [name, gpx] of Object.entries(IN)) {
     o.sum = {}; for (const k of ks) o.sum[k] = typeof s[k] === 'number' ? r(s[k], 3) : s[k];
     o.sum.laengste = s.laengste && s.laengste.nr; o.sum.schnellste = s.schnellste && s.schnellste.nr; o.sum.steilste = s.steilste && s.steilste.nr; o.sum.groessteHoehe = s.groessteHoehe && s.groessteHoehe.nr;
     o.fahrten = a.fahrten.length;
-    const sp = S.spur(a, 'gefaelle'), tp = S.spur(a, 'tempo'), ap = S.spur(a, 'abfahrt'), z = c => Array.from(c.cls);
+    const sp = S.spur(a, 'gefaelle'), tp = S.spur(a, 'tempo'), ap = S.spur(a, 'zeit'), z = c => Array.from(c.cls);
     const h = c => { let x = 0; for (const v of z(c)) x = (x * 31 + v) >>> 0; return x; };
-    o.spur = {gefaelle: h(sp), tempo: h(tp), abfahrt: h(ap)};
+    o.spur = {gefaelle: h(sp), tempo: h(tp), zeit: h(ap)};
+    o.liftNr = a.lifte.map(x => x.liftNr); o.liftGruppen = a.liftGruppen.map(g => [g.nr, g.fahrten]);
   }
   out[name] = o;
 }
 fs.writeFileSync(process.argv[4], JSON.stringify(out));
 """
 if __name__ == '__main__':
-    ziel = Path(__file__).with_name('mt-3.108.0-ski-erwartet.json')
+    ziel = Path(__file__).with_name('mt-3.110.0-ski-erwartet.json')
     t = tage()
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'in.json').write_text(json.dumps({k: v.gpx(stil='schlicht') for k, v in t.items()}), encoding='utf-8')
         (Path(d) / 'run.js').write_text(JS, encoding='utf-8')
         subprocess.run(['node', str(Path(d) / 'run.js'), str(MT / 'app/static/js/75-ski-rechnung.js'), str(Path(d) / 'in.json'), str(Path(d) / 'out.json')], check=True)
         erg = json.loads((Path(d) / 'out.json').read_text(encoding='utf-8'))
-    ziel.write_text(json.dumps({'quelle': 'Meine Touren 3.108.0, app/static/js/75-ski-rechnung.js, GPX im Stil schlicht (ohne Geschwindigkeit der Uhr)', 'tage': erg}, separators=(',', ':')), encoding='utf-8')
+    ziel.write_text(json.dumps({'quelle': 'Meine Touren 3.110.0, app/static/js/75-ski-rechnung.js, GPX im Stil schlicht (ohne Geschwindigkeit der Uhr)', 'tage': erg}, separators=(',', ':')), encoding='utf-8')
     print(ziel, ziel.stat().st_size, 'Bytes,', len(erg), 'Tage')

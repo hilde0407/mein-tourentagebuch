@@ -229,7 +229,19 @@ function grobTag(zyklen = 16, kw = {}) {
   d.pts = d.pts.filter((_, i) => i % 14 === 0);
   return d;
 }
+/** 2.56.0 (wie Meine Touren 3.108.1 grober_tag): Skitag wie von einer Uhr mit grober Abtastung (alle 14 s, rund 1500 Punkte), lange Lifte (3 km, 690 m) und lange Abfahrten mit Schwüngen; die Lifte laufen auf drei Linien (gleiche Lifte, gleiche Nummer) */
+function groberTag(zyklen = 18, schritt = 14, kw = {}) {
+  const d = new Tag(mit({rauschLage: 2.0, rauschHoehe: 2.0, seed: 5, alt: 1400.0, kurs: 40.0}, kw));
+  for (let k = 0; k < zyklen; k++) {
+    d.kurs = 40.0 + (k % 3) * 6; d.stand(40);
+    d.lift(3000, 690, 4.0, {haltNach: 1500, halt: 40}); d.stand(30);
+    d.kurs = 220.0 + (k % 3) * 6; d.abfahrt(3000, 23, 10.0, {kurven: 8});
+  }
+  d.stand(30);
+  d.pts = d.pts.filter((_, i) => i % schritt === 0);
+  return d;
+}
 /** Ein flacher Weg ohne Skitag (Prüfung „kein Skitag“) */
 function flach() { const d = new Tag(); d.bewege(3000, 0.2, 1.4); return d; }
 
-module.exports = {Tag, PyRandom, musterTag, langerTag, grobTag, gpx, tage, flach, START};
+module.exports = {Tag, PyRandom, musterTag, langerTag, grobTag, groberTag, gpx, tage, flach, START};
