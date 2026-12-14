@@ -78,7 +78,7 @@ jobs:
           python-version: "3.12"
       - name: Oberfläche im Browser prüfen
         run: |
-          pip install playwright pillow pypdf numpy
+          pip install playwright pillow pypdf numpy scipy
           python -m playwright install --with-deps chromium || python -m playwright install chromium
           python tests/test_cast_2360.py
           python tests/test_web.py
