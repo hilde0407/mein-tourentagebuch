@@ -19,6 +19,7 @@
      und nachts; style „schnee“ lädt gar keine Kartenkacheln, „map“ und „sat“ erscheinen stark entsättigt und aufgehellt; Dunkelmodus folgt prefers-color-scheme), Kameras am Boden (js/v-kamera-ski.js: nie im Gelände, Sicht zum Skifahrer frei),
      Skifahrer und Spur auf dem Schnee (Höhe aus dem Geländemodell + 0,12 m; Lifte als Seil: + 4,5 m), Spur nur dort gezeichnet, wo sie nicht hinter dem Gelände liegt, Figur nach dem Hang geneigt (Normale), Kurvenlage und Hocke, keine Flug-Elemente
      (kein Lotstrich zum Boden). hooks.abschnitt(i) = Art des Abschnitts (0 Abfahrt, 1 Lift) für Kino und Seil, hooks.kamera = {skala, auge, zex}.
+   3.109.0 (nur am Boden): setUebersicht({sel, fokus} | null) = ganzer Tag, keine Figur, Abfahrt gelb hervorgehoben; setFilm(Zeitraffer), setKinoUhr(ms), setView({yaw, pitch, zoom}), setTNow(ms), pick(x, y) → {nr, i, d}; hooks.onTap(treffer), hooks.boden.nr (Abfahrtsnummer je Punkt).
    Methoden: setT(ms) / getT(), play(an), speed (Flugsekunden je Sekunde), isPlaying(), zoomBy(f), turn(dyaw, dpitch), resetView(), exaggerate(f) („Höher“/„Flach“, nur Umkreisen),
    setMode("orbit"|"chase"|"pilot"|"cine") (nur Gelände; „pilot“ = Pilotensicht: Kamera am Gleitschirm, Blick in Flugrichtung, Kurs/Nick/Rollen aus GsRechnung.pilotKamera, Ziehen schaut sich um;
    „cine“ = Kino, Tipp aufs Bild wechselt die Einstellung), setStyle("map"|"sat"), resize(), destroy(), state() → {t, idx, alt, vario, agl}.
@@ -258,6 +259,11 @@
       t = Math.max(tMin, Math.min(tMax, ms));
       self.redraw();
     };
+    /* 3.109.0 Zeit setzen und sofort zeichnen (Tagesfilm: ein Bild je Schritt der Film-Uhr, kein zweites Bild über redraw) */
+    self.setTNow = ms => {
+      t = Math.max(tMin, Math.min(tMax, ms));
+      if (!dead && !playing) o.paint();
+    };
     self.redraw = () => {
       if (dead || pend || playing) return;
       pend = true;
@@ -305,6 +311,7 @@
     // Gesten: ein Finger/Maus dreht und neigt, zwei Finger zoomen; Rad zoomt; Tasten wie die Knöpfe
     const ptrs = new Map();
     let lastD = 0,
+      lastTap = 0,
       downP = null;
     overlay.addEventListener("pointerdown", e => {
       try {
@@ -335,7 +342,14 @@
       ptrs.delete(e.pointerId);
       lastD = 0;
       downP = null;
-      if (tipp && o.tap) o.tap();
+      if (tipp && o.tap) {
+        // 3.109.0: Doppeltipp erkennen und den Tippunkt (Leinwandkoordinaten) mitgeben (Tagesübersicht: Abfahrt wählen, Doppeltipp setzt die Ansicht zurück)
+        const now = Date.now(),
+          dbl = now - lastTap < 320,
+          rc = overlay.getBoundingClientRect();
+        lastTap = dbl ? 0 : now;
+        o.tap(dbl, e.clientX - rc.left, e.clientY - rc.top);
+      }
     };
     overlay.addEventListener("pointerup", up);
     overlay.addEventListener("pointercancel", up);
@@ -424,13 +438,14 @@
     let base = {
       idxOf: null,
     };
+    let ueb = null; // 3.109.0 Tagesübersicht (wie GsTerrain3D.setUebersicht, ohne Gelände): ganze Spur, gewählte Abfahrt gelb unterlegt, keine Marke der aktuellen Stelle
     function paint() {
       if (!W) size();
       if (!W || !H) return;
       const tn = base.time(),
-        end = base.idxOf(tn),
-        fr = end < n - 1 && fixes[end + 1].t > fixes[end].t ? (tn - fixes[end].t) / (fixes[end + 1].t - fixes[end].t) : 0,
-        cur = end < n - 1 ? [0, 1, 2].map(k => pts[end][k] + (pts[end + 1][k] - pts[end][k]) * fr) : pts[end].slice();
+        end = ueb ? landing : base.idxOf(tn),
+        fr = !ueb && end < n - 1 && fixes[end + 1].t > fixes[end].t ? (tn - fixes[end].t) / (fixes[end + 1].t - fixes[end].t) : 0,
+        cur = end < n - 1 && !ueb ? [0, 1, 2].map(k => pts[end][k] + (pts[end + 1][k] - pts[end][k]) * fr) : pts[end].slice();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       // Bodenraster
@@ -474,6 +489,22 @@
         ctx.lineTo(b[0], b[1]);
       }
       ctx.stroke();
+      if (ueb && ueb.sel) {
+        // gewählte Abfahrt: dunkler Rand und gelber Streifen unter der Spur
+        for (const [fb, lw] of [["rgba(0,0,0,.6)", 11], ["#ffd400", 7]]) {
+          ctx.strokeStyle = fb;
+          ctx.lineWidth = lw;
+          ctx.lineCap = "round";
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          for (let i = Math.max(takeoff, ueb.sel[0]); i <= Math.min(landing, ueb.sel[1]); i++) {
+            const p = proj(pts[i][0], pts[i][1], pts[i][2]);
+            if (i === Math.max(takeoff, ueb.sel[0])) ctx.moveTo(p[0], p[1]);
+            else ctx.lineTo(p[0], p[1]);
+          }
+          ctx.stroke();
+        }
+      }
       // Flugbahn in Variofarben (je Farbklasse zusammenhängend)
       ctx.lineWidth = 3;
       ctx.lineCap = "round";
@@ -501,7 +532,7 @@
       }
       const cp = proj(cur[0], cur[1], cur[2]);
       if (pen) {
-        ctx.lineTo(cp[0], cp[1]);
+        if (!ueb) ctx.lineTo(cp[0], cp[1]);
         ctx.stroke();
       }
       ctx.setLineDash([]);
@@ -511,13 +542,15 @@
       ctx.beginPath();
       ctx.arc(s0[0], s0[1], 5, 0, 7);
       ctx.fill();
-      ctx.fillStyle = "#ffb703";
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(cp[0], cp[1], 7, 0, 7);
-      ctx.fill();
-      ctx.stroke();
+      if (!ueb) {
+        ctx.fillStyle = "#ffb703";
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cp[0], cp[1], 7, 0, 7);
+        ctx.fill();
+        ctx.stroke();
+      }
       if (hooks.onFrame) hooks.onFrame(zustand(fixes, vario, sum, tn, base.idxOf, null));
     }
     base = grundlage(self, {
@@ -540,8 +573,47 @@
         pitch = Math.max(0.1, Math.min(1.5, pitch + dp));
         self.redraw();
       },
+      tap: (dbl, px, py) => {
+        if (!ueb) return;
+        if (dbl) self.resetView();
+        else if (hooks.onTap) hooks.onTap(self.pick(px, py));
+      },
     });
     self.kind = "simple";
+    self.setUebersicht = o => {
+      if (!hooks.ski) return;
+      ueb = o ? {sel: o.sel || null, fokus: o.fokus != null ? o.fokus : null} : null;
+      self.redraw();
+    };
+    self.getUebersicht = () => (ueb ? {sel: ueb.sel ? ueb.sel.slice() : null, fokus: ueb.fokus} : null);
+    self.setFilm = () => {};
+    self.setKinoUhr = () => {};
+    self.setView = (v, still) => {
+      if (v.yaw !== undefined) yaw = v.yaw;
+      if (v.pitch !== undefined) pitch = Math.max(0.1, Math.min(1.5, v.pitch));
+      if (v.zoom !== undefined) zoom = Math.max(0.4, Math.min(6, v.zoom));
+      if (!still) self.redraw();
+    };
+    self.pick = (px, py, maxD = 26) => {
+      if (!hooks.ski || !hooks.abschnitt) return null;
+      let best = null,
+        pa = null;
+      for (let i = takeoff; i <= landing; i++) {
+        const ab = hooks.abschnitt(i) === 0,
+          q = ab ? proj(pts[i][0], pts[i][1], pts[i][2]) : null,
+          nr = hooks.abfahrtNr ? hooks.abfahrtNr(i) : 0;
+        if (ab && pa && hooks.abschnitt(i - 1) === 0 && (!hooks.abfahrtNr || nr === hooks.abfahrtNr(i - 1))) {
+          const dx = q[0] - pa[0],
+            dy = q[1] - pa[1],
+            L = dx * dx + dy * dy,
+            u = L ? Math.max(0, Math.min(1, ((px - pa[0]) * dx + (py - pa[1]) * dy) / L)) : 0,
+            d = Math.hypot(px - pa[0] - u * dx, py - pa[1] - u * dy);
+          if (d <= maxD && (!best || d < best.d)) best = {nr, i: u < 0.5 ? i - 1 : i, d};
+        }
+        pa = q;
+      }
+      return best;
+    };
     self.setSpur = sp => {
       SPH.sp = sp || null;
       self.redraw();
@@ -719,7 +791,12 @@
       lookPitch = 0,
       pilCam = null,
       lastCam = null,
+      ueb = null, // 3.109.0 Tagesübersicht (nur Ski): {sel: [i0, i1] | null, fokus: Punktindex | null}; ganze Spur, keine Figur, Umkreisen um die Mitte oder die gewählte Abfahrt
+      filmSpeed = 0, // 3.109.0 Tagesfilm: Zeitraffer-Faktor (Aufzeichnungssekunden je Filmsekunde); > 0 behandelt die Kameras wie bei einer Wiedergabe mit diesem Tempo
+      projFn = null,
       figurN = 0;
+    const UEB_ANSICHT = {yaw: 0.6, pitch: 0.8, zoom: 1.2},
+      spd = () => (filmSpeed > 0 ? filmSpeed : self.speed);
     let mastPx = 0, lastEyeR = null, testModus = 0, testPunkte = false, spurProbe = []; // (Test) 1 nur Seile und Masten, 2 nur die Spur zeichnen
     let skyProg = null, skyBuf = null, hovA = null, masten = [], mastN = 0, seile = [], seilF = null, seilK = null, wL = null, seilR = null, seilSicht = {ok: 0, weg: 0};
     const SEIL_MIN = 6, SEIL_SAG = 0.5, MAST_H = 8, MAST_MAX = 18; // Seil: Mindesthöhe über dem Gelände (m), Durchhang nach unten (m), Anfangshöhe und Höchstgrenze der Masten (m)
@@ -1423,25 +1500,30 @@
           return T;
         },
         nah = mode !== "orbit",
-        spurAb = nah ? tn - 45000 : -1,
+        spurAb = nah ? tn - Math.max(45000, filmSpeed * 5000) : -1, // Tagesfilm: die zuletzt gefahrene Strecke (etwa fünf Filmsekunden) bleibt sichtbar
         P2 = [],
         C2 = [],
+        TI2 = [], // Punktindex je Stück der Spur (für die Auswahl in der Tagesübersicht)
         V2 = [];
+      projFn = (x, y, z) => toScreen(x, y, tz(z));
+      const sel = ueb && ueb.sel ? ueb.sel : null,
+        imSel = i => !!sel && TI2[i] >= sel[0] && TI2[i] <= sel[1];
       const SK = [], // Strecke (i−1 → i) wird nicht gezeichnet (Lift: dort zeichnet das Seil)
         isL = i => !!hooks.abschnitt && hooks.abschnitt(i) === 1;
       const X2 = [], Y2 = [], Z2 = [];
-      const put = (x, y, z, c, skip) => {
+      const put = (x, y, z, c, skip, ti) => {
         const p = toScreen(x, y, tz(z));
         P2.push(p);
+        TI2.push(ti);
         X2.push(x); Y2.push(y); Z2.push(z);
         C2.push(c);
         SK.push(!!skip);
       };
       /* Punkt der Spur; zwischen zwei Punkten mit mehr als 8 m Abstand (grobe Aufzeichnung, z. B. alle 14 s) liegen Zwischenpunkte, jeweils auf dem Schnee (Höhe über dem Gelände wird mitgenommen), und jeder Zwischenpunkt wird
          einzeln auf Verdeckung geprüft: eine Geländekante zwischen zwei sichtbaren Punkten schneidet die Linie dort ab */
-      let lastW = null, needStart = false;
-      const addPt = (x, y, z, c) => {
-        if (needStart && lastW) { put(lastW[0], lastW[1], lastW[2], lastW[3], true); needStart = false; }
+      let lastW = null, needStart = false, lastTi = 0;
+      const addPt = (x, y, z, c, ti) => {
+        if (needStart && lastW) { put(lastW[0], lastW[1], lastW[2], lastW[3], true, lastTi); needStart = false; }
         if (lastW && P2.length) {
           const len = Math.hypot(x - lastW[0], y - lastW[1]);
           const m = Math.min(10, Math.ceil(len / 8));
@@ -1449,30 +1531,31 @@
             const h0 = lastW[2] - groundAt(lastW[0], lastW[1]), h1 = z - groundAt(x, y);
             for (let j = 1; j < m; j++) {
               const u = j / m, wx = lastW[0] + (x - lastW[0]) * u, wy = lastW[1] + (y - lastW[1]) * u;
-              put(wx, wy, groundAt(wx, wy) + h0 + (h1 - h0) * u, c, false);
+              put(wx, wy, groundAt(wx, wy) + h0 + (h1 - h0) * u, c, false, lastTi);
             }
           }
         }
-        put(x, y, z, c, false);
+        put(x, y, z, c, false, ti);
         lastW = [x, y, z, c];
+        lastTi = ti;
       };
       for (let k = 0; k < trk.length && trk[k] <= pos; k++) {
         if (fixes[trk[k]].t < spurAb) continue;
         const q = pts[trk[k]];
-        if (SKI && k > 0 && isL(trk[k - 1]) && isL(trk[k])) { lastW = [q[0], q[1], q[2], trkCls[k - 1]]; needStart = true; continue; }      // Lift: Seil statt Spur
+        if (SKI && k > 0 && isL(trk[k - 1]) && isL(trk[k])) { lastW = [q[0], q[1], q[2], trkCls[k - 1]]; lastTi = trk[k]; needStart = true; continue; }      // Lift: Seil statt Spur
         if (k > 0 && P2.length && trk[k] === trk[k - 1] + 1) {
           const dts = (fixes[trk[k]].t - fixes[trk[k - 1]].t) / 1000;
           if (dts > 3) {
             const kk = Math.min(12, Math.ceil(dts / 1.5));
             for (let j = 1; j < kk; j++) {
               const w = cr(trk[k - 1], j / kk);
-              addPt(w[0], w[1], zSki(w[0], w[1], trk[k - 1], j / kk), trkCls[k - 1]);
+              addPt(w[0], w[1], zSki(w[0], w[1], trk[k - 1], j / kk), trkCls[k - 1], trk[k - 1]);
             }
           }
         }
-        addPt(q[0], q[1], q[2], k > 0 ? trkCls[k - 1] : 0);
+        addPt(q[0], q[1], q[2], k > 0 ? trkCls[k - 1] : 0, trk[k]);
       }
-      if (cur && !(SKI && isL(Math.min(pos, n - 1)))) addPt(cur[0], cur[1], cur[2], C2.length ? C2[C2.length - 1] : 0);
+      if (cur && !ueb && !(SKI && isL(Math.min(pos, n - 1)))) addPt(cur[0], cur[1], cur[2], C2.length ? C2[C2.length - 1] : 0, Math.min(pos, n - 1));
       {
         const T = sichtLauf(X2, Y2, Z2, P2, 0.3);
         for (let i = 0; i < P2.length; i++) V2.push(!!T[i]);
@@ -1480,48 +1563,82 @@
       }
       if (testModus === 1 || testModus === 3) P2.length = V2.length = C2.length = SK.length = 0; // (Test) nur Seile bzw. nur Masten
       const ok = i => P2[i] && V2[i];
-      // Rand (Halo) in einem Zug, unterbrochen wo die Spur verdeckt ist; dann die Farbläufe
+      // Rand (Halo) in einem Zug, unterbrochen wo die Spur verdeckt ist; dann die Farbläufe. Mit gewählter Abfahrt (Tagesübersicht): alles andere zurückgenommen, die Wahl liegt auf gelber Unterlage
+      const dimm = sel ? 0.42 : 1,
+        sl = i => imSel(i - 1) && imSel(i);
+      const halo = nurSel => {
+        o.beginPath();
+        let pen = false;
+        for (let i = 0; i < P2.length; i++) {
+          if (nurSel !== null) {
+            if (i === 0 || sl(i) !== nurSel || !ok(i - 1) || !ok(i) || SK[i]) { pen = false; continue; }
+            if (!pen) o.moveTo(P2[i - 1][0], P2[i - 1][1]);
+            o.lineTo(P2[i][0], P2[i][1]);
+            pen = true;
+            continue;
+          }
+          if (!ok(i) || SK[i]) {
+            pen = false;
+            if (!ok(i)) continue;
+          }
+          if (pen && ok(i - 1)) o.lineTo(P2[i][0], P2[i][1]);
+          else o.moveTo(P2[i][0], P2[i][1]);
+          pen = true;
+        }
+        o.stroke();
+      };
       o.strokeStyle = SPH.halo();
       o.lineWidth = nah ? 4.6 : 6;
-      o.beginPath();
-      let pen = false;
-      for (let i = 0; i < P2.length; i++) {
-        if (!ok(i) || SK[i]) {
-          pen = false;
-          if (!ok(i)) continue;
-        }
-        if (pen && ok(i - 1)) o.lineTo(P2[i][0], P2[i][1]);
-        else o.moveTo(P2[i][0], P2[i][1]);
-        pen = true;
+      if (testModus === 0 || testModus === 2) {
+        if (sel) {
+          o.globalAlpha = dimm;
+          halo(false);
+          o.globalAlpha = 1;
+          halo(true);
+        } else halo(null);
       }
-      if (testModus === 0 || testModus === 2) o.stroke();
-      let runC = -1;
-      pen = false;
+      if (sel && testModus === 0) {
+        // Unterlage der gewählten Abfahrt: dunkler Rand, gelber Streifen
+        for (const [fb, lw] of [["rgba(0,0,0,.6)", 13], ["#ffd400", 9]]) {
+          o.strokeStyle = fb;
+          o.lineWidth = lw;
+          o.beginPath();
+          for (let i = 1; i < P2.length; i++) if (sl(i) && ok(i - 1) && ok(i) && !SK[i]) { o.moveTo(P2[i - 1][0], P2[i - 1][1]); o.lineTo(P2[i][0], P2[i][1]); }
+          o.stroke();
+        }
+      }
+      let runC = -1,
+        runS = false,
+        pen = false;
       for (let i = 1; i < P2.length; i++) {
-        const c0 = C2[i] | 0;
+        const c0 = C2[i] | 0,
+          s0 = sl(i);
         if (!ok(i - 1) || !ok(i) || SK[i]) {
           if (pen) o.stroke();
           pen = false;
           continue;
         }
-        if (c0 !== runC || !pen) {
+        if (c0 !== runC || s0 !== runS || !pen) {
           if (pen) o.stroke();
+          o.globalAlpha = s0 || !sel ? 1 : dimm;
           o.strokeStyle = SPH.farbe(c0);
           o.setLineDash(SPH.strich(c0));
           o.lineWidth = SPH.breite(c0, nah ? 2.6 : 3.5);
           o.beginPath();
           o.moveTo(P2[i - 1][0], P2[i - 1][1]);
           runC = c0;
+          runS = s0;
           pen = true;
         }
         o.lineTo(P2[i][0], P2[i][1]);
       }
       if (pen && (testModus === 0 || testModus === 2)) o.stroke();
+      o.globalAlpha = 1;
       o.setLineDash([]);
       /* Seile und Masten der Lifte (2.54.2): jeder Seilpunkt und jeder Punkt eines Mastes wird einzeln gegen das Höhenfeld geprüft (Strahl vom Auge); verdeckte Stücke werden nicht gezeichnet.
          Das Seil ist eine eigene dichte Linie (alle 4 m und mehr), nicht die Spur der Messpunkte. */
       seilSicht = {ok: 0, weg: 0, punkte: []};
-      const sc = hooks.spur ? hooks.spur.lift : 0, fernMax = nah ? 4000 : 14000;
+      const sc = hooks.spur ? hooks.spur.lift : 0, fernMax = ueb ? 1e9 : nah ? 4000 : 14000;
       if (SKI && seile.length && (testModus === 0 || testModus === 1)) {
         for (const [si, S] of seile.entries()) {
           const P = [];
@@ -1540,8 +1657,8 @@
             }
             o.stroke();
           };
-          lauf(nah ? 3.4 : 3.4, SPH.halo(), []);
-          lauf(SPH.breite(sc, nah ? 2.0 : 2.2), SPH.farbe(sc), SPH.strich(sc));
+          lauf(ueb ? 2.8 : 3.4, SPH.halo(), []);
+          lauf(SPH.breite(sc, ueb ? 3.2 : nah ? 2.0 : 2.2), SPH.farbe(sc), SPH.strich(sc));
           o.setLineDash([]);
         }
       }
@@ -1550,6 +1667,7 @@
       mastPx = 0;
       if (SKI && (testModus === 0 || testModus === 3)) for (const m of masten.map((q, mi) => Object.assign({mi}, q))) {
         if (Math.hypot(m.x - eyeR[0], m.y - eyeR[1]) > fernMax) continue;
+        if (ueb && m.mi % 3) continue; // Übersicht: nur jeder dritte Mast (angedeutet)
         const gz = groundAt(m.x, m.y), hh = m.z - gz, NP = 6, Q = [];
         for (let k = 0; k <= NP; k++) {
           const z = gz + (hh * k) / NP + (k === 0 ? 0.15 : 0), p = toScreen(m.x, m.y, tz(z));
@@ -1558,7 +1676,7 @@
           if (testPunkte && p && p[0] > 2 && p[0] < W - 2 && p[1] > 2 && p[1] < H - 2) seilSicht.punkte.push({x: m.x, y: m.y, z: z + (k === 0 ? 0.3 : 0), px: p[0], py: p[1], v: vis, m: m.mi});
         }
         if (!Q.some(Boolean)) continue;
-        { const p0 = toScreen(m.x, m.y, tz(gz)), p1 = toScreen(m.x, m.y, tz(m.z)); if (p0 && p1) mastPx = Math.max(mastPx, Math.hypot(p0[0] - p1[0], p0[1] - p1[1])); if (!testPunkte && p0 && p1 && Math.hypot(p0[0] - p1[0], p0[1] - p1[1]) < 3) continue; } // aus der Ferne nur ein Strich: nicht zeichnen
+        { const p0 = toScreen(m.x, m.y, tz(gz)), p1 = toScreen(m.x, m.y, tz(m.z)); if (p0 && p1) mastPx = Math.max(mastPx, Math.hypot(p0[0] - p1[0], p0[1] - p1[1])); if (!testPunkte && p0 && p1 && Math.hypot(p0[0] - p1[0], p0[1] - p1[1]) < (ueb ? 2 : 3)) continue; } // aus der Ferne nur ein Strich: nicht zeichnen
         mastN++;
         const top = Q[NP], br = Math.max(1.5, Math.min(3, (Q[0] && top ? Math.hypot(Q[0][0] - top[0], Q[0][1] - top[1]) : 40) / 25));
         o.strokeStyle = "rgba(60,66,76,.95)";
@@ -1583,7 +1701,7 @@
       // Skifahrer
       const pc = toScreen(cur[0], cur[1], tz(cur[2]));
       let gezeichnet = false;
-      if (mode !== "pilot" && figur && pc) {
+      if (mode !== "pilot" && !ueb && figur && pc) {
         const art = hooks.abschnitt ? hooks.abschnitt(Math.min(pos, n - 1)) : 0,
           lw = Math.max(0, Math.min(1, (cur[2] - groundAt(cur[0], cur[1]) - 0.12) / 4.38)), // 0 auf dem Schnee, 1 am Seil
           lift = art === 1 || lw > 0.5,
@@ -1630,7 +1748,7 @@
           o.stroke();
         }
       }
-      if (!gezeichnet && pc && mode !== "pilot") {
+      if (!gezeichnet && pc && mode !== "pilot" && !ueb) {
         o.fillStyle = "#ffb703";
         o.strokeStyle = "#fff";
         o.lineWidth = 2;
@@ -1645,11 +1763,11 @@
       if (!ready || base.isDead()) return;
       const t0 = performance.now(),
         tn = base.time(),
-        pos = base.idxOf(tn),
-        playing = self.isPlaying(),
+        pos = ueb ? n - 1 : base.idxOf(tn),
+        playing = self.isPlaying() || filmSpeed > 0,
         cine = mode === "cine",
         pilot = mode === "pilot" && !!root.GsRechnung && !SKI,
-        cur = atT(tn),
+        cur = ueb ? (ueb.fokus != null ? [pts[ueb.fokus][0], pts[ueb.fokus][1], groundAt(pts[ueb.fokus][0], pts[ueb.fokus][1])] : [cx, cy, midZ]) : atT(tn),
         gCur = groundAt(cur[0], cur[1]),
         agl = cur[2] - gCur,
         nowF = performance.now(),
@@ -1696,7 +1814,7 @@
           needDet: true,
           zv: 1,
         };
-      } else cam = kam.frame({tn, cur, now: t0, playing, speed: self.speed, W, H, zex, gCur});
+      } else cam = kam.frame({tn, cur, now: t0, playing, speed: spd(), W, H, zex, gCur});
       lastCam = cam;
       const zv = cam.zv,
         tz = v => (v - minZ) * zv,
@@ -1737,7 +1855,7 @@
       }
       drawMesh(inner);
       // Scharfes Bodenbild nachladen (nur bei ruhiger Wiedergabe, sonst wäre es veraltet, bevor es ankommt)
-      if (cam.needDet && (!playing || self.speed <= 20)) {
+      if (cam.needDet && (!playing || spd() <= 20)) {
         const lon = lon0 + cur[0] / kx,
           lat = lat0 + cur[1] / ky;
         detUpdate(DET[0], lon, lat);
@@ -1976,7 +2094,13 @@
         }
         if (kam.turn(dy, dp)) self.redraw();
       },
-      tap: () => {
+      tap: (dbl, px, py) => {
+        if (ueb) {
+          // Tagesübersicht: Tipp wählt die Abfahrt unter dem Finger (oder hebt die Wahl auf), Doppeltipp setzt die Ansicht zurück
+          if (dbl) self.resetView();
+          else if (hooks.onTap) hooks.onTap(self.pick(px, py));
+          return;
+        }
         if (kam.tap()) self.redraw();
       },
     });
@@ -2000,8 +2124,52 @@
       self.redraw();
     };
     self.getMode = () => mode;
+    /* 3.109.0 Tagesübersicht (nur Ski): o = {sel: [Punktindex von, bis] | null (hervorgehobene Abfahrt), fokus: Punktindex | null (Umkreisen und Heranzoomen um diese Stelle statt um die Mitte)} oder null (aus: Einzelansicht mit Figur).
+       Die ganze Spur ist sichtbar (unabhängig von der Zeit), keine Figur, die Lifte dünn mit angedeuteten Masten. */
+    self.setUebersicht = o => {
+      if (!SKI) return;
+      ueb = o ? {sel: o.sel || null, fokus: o.fokus != null ? o.fokus : null} : null;
+      if (kam.neuOrbit) kam.neuOrbit();
+      self.redraw();
+    };
+    self.getUebersicht = () => (ueb ? {sel: ueb.sel ? ueb.sel.slice() : null, fokus: ueb.fokus} : null);
+    /* Tagesfilm: Zeitraffer-Faktor (Aufzeichnungssekunden je Filmsekunde, 0 = aus); die Kameras rechnen dann wie bei einer Wiedergabe mit diesem Tempo, ohne dass die Zeit von selbst läuft */
+    self.setFilm = f => {
+      filmSpeed = Math.max(0, +f || 0);
+    };
+    self.getFilm = () => filmSpeed;
+    /* Kino-Uhr (ms) setzen: so wählt der Film die Einstellung (Verfolger, Seite, Hang von oben) selbst; die Uhr zählt je Bild noch die echte Bildzeit dazu */
+    self.setKinoUhr = ms => kam.setKinoUhr(ms);
+    /* Ansicht (Umkreisen) setzen: {yaw, pitch, zoom}; fehlende Werte bleiben */
+    self.setView = (v, still) => {
+      kam.setAnsicht(v);
+      if (!still) self.redraw();
+    };
+    /* Abfahrt unter dem Finger (Bildpunkt px, py in der Leinwand): {nr, i (Punktindex des nächsten Stücks), d (Bildpunkte)} oder null; nur Stücke, die als Abfahrt gelten (hooks.abschnitt = 0, hooks.abfahrtNr = Nummer) */
+    self.projiziere = i => (projFn && pts[i] ? projFn(pts[i][0], pts[i][1], groundAt(pts[i][0], pts[i][1]) + 0.12) : null); // (Test) Bildpunkt eines Messpunkts im letzten Bild
+    self.pick = (px, py, maxD = 26) => {
+      if (!SKI || !projFn || !hooks.abschnitt) return null;
+      let best = null,
+        pa = null;
+      for (let i = sum.takeoffIdx; i <= sum.landingIdx; i++) {
+        const ab = hooks.abschnitt(i) === 0,
+          q = ab ? projFn(pts[i][0], pts[i][1], groundAt(pts[i][0], pts[i][1]) + 0.12) : null,
+          nr = hooks.abfahrtNr ? hooks.abfahrtNr(i) : 0;
+        if (ab && pa && q && hooks.abschnitt(i - 1) === 0 && (!hooks.abfahrtNr || nr === hooks.abfahrtNr(i - 1))) {
+          const dx = q[0] - pa[0],
+            dy = q[1] - pa[1],
+            L = dx * dx + dy * dy,
+            u = L ? Math.max(0, Math.min(1, ((px - pa[0]) * dx + (py - pa[1]) * dy) / L)) : 0,
+            d = Math.hypot(px - pa[0] - u * dx, py - pa[1] - u * dy);
+          if (d <= maxD && (!best || d < best.d)) best = {nr, i: u < 0.5 ? i - 1 : i, d};
+        }
+        pa = q;
+      }
+      return best;
+    };
     self.resetView = () => {
-      kam.reset();
+      if (ueb) kam.setAnsicht(UEB_ANSICHT);
+      else kam.reset();
       lookYaw = lookPitch = 0;
       self.redraw();
     };

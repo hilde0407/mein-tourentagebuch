@@ -143,6 +143,18 @@
       pitch = clamp(p, 0.08, 1.45);
       orbP = null;
     };
+    /* 3.109.0 Tagesfilm und Tagesübersicht: Kino-Uhr (ms) setzen (so wählt der Film die Einstellung selbst; die Uhr zählt je Bild noch die echte Bildzeit dazu), Ansicht {yaw, pitch, zoom} setzen (fehlende Werte bleiben), Umkreisen neu einpendeln */
+    self.setKinoUhr = ms => {
+      camClock = Math.max(0, +ms || 0);
+    };
+    self.setAnsicht = v => {
+      if (v.yaw !== undefined) yaw = v.yaw;
+      if (v.pitch !== undefined) pitch = clamp(v.pitch, 0.08, 1.45);
+      if (v.zoom !== undefined) zoom = clamp(v.zoom, 0.3, 12);
+    };
+    self.neuOrbit = () => {
+      orbP = null;
+    };
     self.zoomBy = f => {
       zoom = clamp(zoom * f, mode === "pilot" ? 0.6 : 0.3, 12);
     };

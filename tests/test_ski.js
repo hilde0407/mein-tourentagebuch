@@ -249,6 +249,36 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
       const kam = new K(env); kam.setMode('cine'); const a = kam.frame({tn: 30000, cur: env.atT(30000), now: 100, playing: true, speed: 60, W: 360, H: 420, zex: 1, gCur: gAt(0, 300)}); const k0 = kam.shotCount(); ok(kam.tap() && kam.shotCount() >= 0, 'Tipp im Kino'); kam.frame({tn: 30000, cur: env.atT(30000), now: 116, playing: true, speed: 60, W: 360, H: 420, zex: 1, gCur: gAt(0, 300)}); ok(kam.shotCount() === k0 + 1, 'Tipp springt zur nächsten Einstellung');
       kam.setMode('chase'); ok(!kam.tap() && kam.shotCount() === -1, 'kein Tipp außerhalb des Kinos'); kam.setMode('orbit'); ok(kam.drag(10, 4) && kam.getView().yaw !== 0.6, 'Ziehen dreht beim Umkreisen'); kam.setMode('pilot'); ok(kam.drag(20, 0) && kam.getView().lookYaw < 0, 'Ziehen schaut sich um in der Skifahrer-Sicht'); kam.reset(); eq(kam.getView().lookYaw, 0, 'Zurücksetzen'); } }
 
+  /* ---------- Tagesfilm (2.55.0, wie Meine Touren 3.109.0): Highlights und Filmplan; Rechnung 1:1 übernommen, Kreuzprüfung gegen Meine Touren und Sollwerte ---------- */
+  { const FE = JSON.parse(fs.readFileSync(__dirname + '/data/mt-3.109.0-ski-film-erwartet.json', 'utf8')).tage, R = x => JSON.parse(JSON.stringify(x, (k, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)));
+    let tage = 0;
+    for (const [name, d] of Object.entries(TAGE)) {
+      const a = S.analyze(S.parseGpx(d.gpx({stil: 'schlicht'})).fixes), e = FE[name];
+      if (!e) { ok(!S.pruefe(S.parseGpx(d.gpx({stil: 'schlicht'}))).ok || !a.abfahrten.length, name + ': ohne Abfahrt kein Film'); continue; }
+      const plan = S.filmPlan(a), seg = plan.segmente, wo = name + ': ';
+      eq(R(plan), e.plan, wo + 'Filmplan wie in Meine Touren'); eq(R(S.highlights(a)), e.highlights, wo + 'Highlights wie in Meine Touren');
+      eq(R(S.filmPlan(a)), R(plan), wo + 'deterministisch');
+      eq([-3, 0, 0.7, 3.99, 4, 9.5, plan.dauerS / 2, plan.dauerS - 0.01, plan.dauerS, plan.dauerS + 5].map(f => R(S.filmAt(plan, f))), e.at, wo + 'filmAt');
+      { const vor = []; let f = 0, g = 0; while (g++ < 30) { const nn = S.filmSprung(plan, f, 1); vor.push(nn); if (nn >= plan.dauerS) break; f = nn; } eq(R(vor), e.vor, wo + 'Vor'); }
+      { const zur = []; let f = plan.dauerS, g = 0; while (g++ < 30) { const nn = S.filmSprung(plan, f, -1); zur.push(nn); if (nn <= 0) break; f = nn; } eq(R(zur), e.zur, wo + 'Zurück'); }
+      // Zeitplan lückenlos, Dauer, Lifte nur kurz vor einem Highlight
+      ok(seg[0].art === 'titel' && seg[seg.length - 1].art === 'ende' && seg[0].f0 === 0, wo + 'Titel bis Schluss'); nahe(seg[seg.length - 1].f1, plan.dauerS, 1e-9, wo + 'Dauer');
+      seg.forEach((x, i) => { if (i) nahe(x.f0, seg[i - 1].f1, 1e-9, wo + 'lückenlos'); nahe(x.dauerS, x.f1 - x.f0, 1e-9, wo + 'Segmentdauer');
+        if (x.art === 'highlight') { ok(x.dauerS >= 5 - 1e-9 && x.dauerS <= 8 + 1e-9, wo + 'Highlight 5 bis 8 s'); nahe(x.lapse, (x.t1 - x.t0) / 1000 / x.dauerS, 1e-9, wo + 'Zeitraffer'); }
+        if (x.art === 'lift') { eq(x.dauerS, 2, wo + 'Lift 2 s'); ok(seg[i + 1].art === 'highlight' && x.t1 <= seg[i + 1].t0 + 1000, wo + 'Lift direkt vor dem Highlight'); } });
+      ok(plan.dauerS <= 60 + 1e-9 && plan.highlights.length >= 1 && plan.highlights.length <= 5, wo + 'höchstens 60 s, 1 bis 5 Highlights');
+      if (plan.highlights.length >= 4) ok(plan.dauerS >= 45, wo + 'ab vier Highlights 45 bis 60 s: ' + plan.dauerS);
+      const hl = plan.highlights; ok(hl.every((h, i) => !i || hl[i - 1].t0 <= h.t0) && new Set(hl.map(h => h.nr)).size === hl.length, wo + 'zeitliche Reihenfolge, jede Abfahrt einmal');
+      hl.forEach(h => { const ab = a.abfahrten[h.nr - 1]; ok(ab.a <= h.i0 && h.i0 < h.i1 && h.i1 <= ab.e, wo + 'Stück in der Abfahrt'); if (h.arten.includes('laengste')) ok(h.ganz, wo + 'längste ganz'); else ok(h.spanS <= 255, wo + 'Fenster'); });
+      tage++;
+    }
+    ok(tage >= 18, 'Film an ' + tage + ' Tagen verglichen');
+    { const r = S.highlights(S.analyze(S.parseGpx(TAGE['muster'].gpx()).fixes)); eq(r.length, 3, 'Muster-Tag: drei Abfahrten, drei Highlights'); ok(['schnellste', 'laengste', 'steilste', 'hoechste'].every(k => r.some(h => h.arten.includes(k))), 'Kennungen verteilt'); }
+    { const k = new F.Tag(); k.stand(30); k.lift(1500, 300, 3.0); k.stand(20); k.abfahrt(1500, 25, 10.0); k.stand(30);
+      const a = S.analyze(S.parseGpx(F.gpx(k.pts)).fixes), pl = S.filmPlan(a); eq(a.abfahrten.length, 1); eq(pl.highlights.length, 1); eq(pl.highlights[0].arten.slice().sort(), ['beste', 'hoechste', 'laengste', 'schnellste', 'steilste']); eq(pl.segmente.map(x => x.art), ['titel', 'lift', 'highlight', 'ende']); ok(pl.dauerS < 25, 'ein Tag mit einer Abfahrt: kurzer Film'); }
+    { const a = S.analyze(S.parseGpx(F.langerTag(12).gpx()).fixes), pl = S.filmPlan(a); ok(a.abfahrten.length >= 20 && pl.highlights.length >= 4 && pl.highlights.length <= 5 && pl.dauerS <= 60, 'langer Tag: höchstens fünf Highlights, bis 60 s'); }
+    n += 0; }
+
   /* ---------- Grob aufgezeichneter Tag (2.54.2, Ausflug im großen Skigebiet: alle 14 s ein Punkt, lange Lifte, ca. 1500 Punkte) ---------- */
   { const d = F.grobTag(20), p = S.ausPunkte(d.punkte()), a = S.analyze(p.fixes);
     ok(p.fixes.length > 1200 && p.fixes.length < 1700, 'rund 1500 Punkte: ' + p.fixes.length);
@@ -260,5 +290,5 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
   if (process.env.ISCHGL) { const a = S.analyze(S.parseGpx(fs.readFileSync(process.env.ISCHGL, 'utf8')).fixes), m = a.summary;
     eq([m.abfahrtAnzahl, m.liftAnzahl, Math.round(m.abstiegM), Math.round(m.groessteHoehe.verlustM), Math.round(m.vMaxKmh)], [16, 12, 6825, 1228, 54], 'echter Skitag wie Meine Touren'); }
 
-  console.log('test_ski.js: ' + n + ' Prüfungen ok (' + verglichen + ' Vergleiche mit Meine Touren 3.108.0)');
+  console.log('test_ski.js: ' + n + ' Prüfungen ok (' + verglichen + ' Vergleiche mit Meine Touren 3.108.0, Tagesfilm 3.109.0)');
 })().catch(e => { console.error(e); process.exit(1); });

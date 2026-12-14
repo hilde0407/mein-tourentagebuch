@@ -206,7 +206,7 @@ const FlugAnsicht = {
 
   /** 3D-Ansicht und Bedienung. Gibt die Aufräumfunktion zurück.
       opt (nur andere Sportarten, js/v-ski.js; ohne opt gilt alles wie beim Gleitschirm): opt.hooks = zusätzliche Hooks der 3D-Ansicht (Figur, Spur, Kamera, aufGelaende), opt.hud(z, set) = Lesefeld im Bild,
-      opt.stil = {get(), key} (Kartenbild der Ansicht, gemerkt unter key; Vorgabe gsStil), opt.hinweise = {pilot, kino} Hinweistexte, opt.scrollen = false: ein Sprung in einer Liste scrollt nicht zur Bühne, opt.fehler = {gross, offline} Texte der einfachen Ansicht. */
+      opt.stil = {get(), key} (Kartenbild der Ansicht, gemerkt unter key; Vorgabe gsStil), opt.bereit(inst) = die 3D-Ansicht steht (2.55.0, Ski), opt.taste(e) = Tastendruck selbst behandeln (true = erledigt), opt.hinweise = {pilot, kino} Hinweistexte, opt.scrollen = false: ein Sprung in einer Liste scrollt nicht zur Bühne, opt.fehler = {gross, offline} Texte der einfachen Ansicht. */
   stage(t, fixes, a, s, body, opt) {
     opt = opt || {};
     const Z = FlugAnsicht, box = $('#gs3d'), st = $('#gsstage'), ov = $('#gsov'), msg = $('#gsmsg'), t0 = fixes[s.takeoffIdx].t, t1 = fixes[s.landingIdx].t;
@@ -275,7 +275,9 @@ const FlugAnsicht = {
     const einfach = (grund, retry) => {
       gl.hidden = true;
       const v = new GsView3D(ov, fixes, a.vario, s, hooks);
-      uebernehmen(v); melde(grund, retry); v.now();
+      uebernehmen(v); melde(grund, retry);
+      if (opt.bereit) opt.bereit(v);
+      v.now();
     };
     function starteGelaende() {
       if (tot) return;
@@ -288,7 +290,7 @@ const FlugAnsicht = {
       glBenutzt = true; gl.hidden = false;
       let fertig = false;
       const g = new GsTerrain3D(gl, ov, fixes, a.vario, s, Object.assign({}, hooks, {
-        onReady: texOk => { if (tot) return; fertig = true; uebernehmen(g); melde(texOk ? '' : 'Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false); g.setMode($('#gscam').value); g.now(); },
+        onReady: texOk => { if (tot) return; fertig = true; uebernehmen(g); melde(texOk ? '' : 'Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false); g.setMode($('#gscam').value); if (opt.bereit) opt.bereit(g); g.now(); },
         onFail: e => { if (fertig || tot) return; console.warn('Gelände:', e && e.message); g.destroy(); if (e && e.gross) einfach(opt.gross || 'Der Flug ist für das 3D-Gelände zu weit (mehr als 25 Höhenkacheln). Es gilt die einfache Ansicht ohne Gelände.', false); else einfach('Die Höhendaten sind nicht erreichbar (Internet nötig, wenn das Gelände noch nicht gemerkt ist). Es gilt die einfache Ansicht ohne Gelände.', true); },
         onStyleFail: () => { if (tot) return; melde('Das Satellitenbild ist nicht erreichbar.', false); const e = document.getElementById('gsstyle'); if (e) e.value = g.getStyle(); },
       }));
@@ -310,7 +312,7 @@ const FlugAnsicht = {
     $('#gsreset').onclick = () => inst && inst.resetView();
     /* Vollbild (2.53.0, Baustein js/v-vollbild.js): die ganze Seite als fixierte Ebene, in der App ohne Systemleisten (Native „fullscreen“), die Bedienung liegt über dem Bild und blendet sich aus */
     const vb = new Vollbild3D({
-      box, bild: st, knopf: $('#gsfs'), bedienung: [$('#gsctl'), $('#gstools')], zurueck: '__gsVoll',
+      box, bild: st, knopf: $('#gsfs'), bedienung: [$('#gsctl'), $('#gstools'), $('#skifbar')], zurueck: '__gsVoll',
       onGroesse: () => { if (inst && !inst.isDead()) inst.resize(); },
       onAender: on => { st.dataset.vollbild = String(on); if (on) st.focus({ preventScroll: true }); },
       tippEigen: () => !!inst && inst.kind === 'terrain' && inst.getMode() === 'cine',
@@ -324,6 +326,7 @@ const FlugAnsicht = {
       if (!inst) return;
       const k = e.key;
       if (k === 'Escape' && vb.istAn()) return (e.preventDefault(), vb.beenden());
+      if (opt.taste && opt.taste(e)) return;      // 2.55.0: die Ski-Seite behandelt die Tasten von Tagesübersicht und Tagesfilm selbst
       const m = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, -0.06], ArrowDown: [0, 0.06] }[k];
       if (m) return (e.preventDefault(), inst.turn(m[0], m[1]));
       if (k === '+' || k === '=') return (e.preventDefault(), inst.zoomBy(1.2));

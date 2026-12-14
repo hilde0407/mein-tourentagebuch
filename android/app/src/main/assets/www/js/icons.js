@@ -31,6 +31,8 @@ const ICONS = {
   rec: '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor" stroke="none"/>',
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
+  skipprev: '<path d="M6.5 5.5v13" stroke-width="2.4"/><path d="M19 5.5v13l-9.5-6.5z" fill="currentColor" stroke="none"/>',      // 2.55.0 Tagesfilm: voriges Highlight
+  skipnext: '<path d="M17.5 5.5v13" stroke-width="2.4"/><path d="M5 5.5v13l9.5-6.5z" fill="currentColor" stroke="none"/>',      // nächstes Highlight
   pause: '<path d="M8.5 6v12M15.5 6v12" stroke-width="2.6"/>',
   replay: '<path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
