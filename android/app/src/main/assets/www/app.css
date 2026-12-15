@@ -1125,6 +1125,7 @@ html.gsfs,html.gsfs body{overflow:hidden}
 .skiosmb{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
 .skiosmt{display:inline-flex;align-items:center;gap:8px;min-height:var(--tipp);font-size:.94rem;color:var(--ink);cursor:pointer}
 .skiosmz{margin:0;flex:1 1 220px}.skiosmz[hidden]{display:none}
+.skiosmu{margin:2px 0 0;font-size:.85em;flex:1 1 100%;overflow-wrap:anywhere}.skiosmu[hidden]{display:none}
 .skiosmq{margin:0;flex:1 1 100%}
 .skiosmn{min-height:var(--tipp)}.skiosmn[hidden]{display:none}
 .skiexp{margin-top:10px}.skiexp .btn{min-height:var(--tipp)}

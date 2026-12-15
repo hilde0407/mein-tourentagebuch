@@ -99,7 +99,7 @@ const SkiAnsicht = {
 
   /** Schalter „Pistennamen aus OpenStreetMap laden“ (Standard an) mit Zustand und Quelle */
   osmHtml: () => `<div class="skiosmb" id="skiosmb"><label class="sw skiosmt"><input type="checkbox" id="skiosm" checked> <span>Pistennamen aus OpenStreetMap laden</span></label>
-    <p class="muted small skiosmz" id="skiosmz" role="status"></p><button type="button" class="btn sm skiosmn" id="skiosmneu" hidden>Neu laden</button>
+    <p class="muted small skiosmz" id="skiosmz" role="status"></p><p class="muted small skiosmu" id="skiosmu" hidden></p><button type="button" class="btn sm skiosmn" id="skiosmneu" hidden>Neu laden</button>
     <p class="muted small skiosmq">Quelle: © OpenStreetMap-Mitwirkende (ODbL). Abgefragt wird nur der Kartenausschnitt des Skitags, nichts über dich oder die Tour.</p></div>`,
   exportHtml: () => '<div class="skiexp" id="skiexp"><button type="button" class="btn sm skiexb" id="skiexbtn">Als Bild teilen …</button></div>',
 
@@ -246,27 +246,47 @@ const SkiAnsicht = {
 
   /* ---------- Namen aus OpenStreetMap laden und zuordnen (2.57.0) ----------
      Rückfall still: ohne Verbindung, bei Fehler des Kartendienstes, ohne passende Wege oder bei ausgeschaltetem Schalter bleibt alles wie bisher („Abfahrt 5“, „L1“, Farbe aus dem Gefälle).
-     Die App fragt Overpass selbst (Native.http, zwei Server, Wartezeit OSM_MS je Server); gesendet wird nur das Rechteck um den Skitag. Das Ergebnis liegt je Tour im kv „skiosm:<id>“ und ist offline nutzbar. */
-  OSM_SERVER: ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'],
-  OSM_MS: 25000,      // Wartezeit je Server (ein Test darf sie verkürzen)
-  OSM_RUHE_MS: 60000,      // nach einem Fehler des Dienstes so lange nicht erneut fragen (keine Dauerschleife)
+     Die App fragt Overpass selbst (Native.http, vier Server, Wartezeit OSM_MS je Server, Wiederholung bei 429/5xx und „remark“-Abbruch); gesendet wird nur das Rechteck um den Skitag. Das Ergebnis liegt je Tour im kv „skiosm:<id>“ und ist offline nutzbar. */
+  OSM_SERVER: ['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'],
+  OSM_MS: 40000,      // Wartezeit je Server (ein Test darf sie verkürzen)
+  OSM_RUNDEN: 2,      // zweite Runde mit kurzer Pause bei 429/502/503/504 und bei Abbruch (remark)
+  OSM_PAUSE_MS: 1500,
+  OSM_GESAMT_MS: 100000,
+  OSM_RUHE_MS: 20000,      // nach einem Fehler des Dienstes so lange nicht erneut fragen (keine Dauerschleife); „Neu laden“ ignoriert sie
   ruheBis: 0,
   osmAn: () => Set_.get('skiOsm') !== false,
-  /** Wege im Rechteck holen (Overpass-Elemente, reduziert); wirft bei Fehler beider Server */
+  /** Kurzer Servername für die Ursache: „overpass-api.de“, „lz4.overpass-api.de“, „kumi.systems“ */
+  osmHost(u) { const h = u.split('//')[1].split('/')[0]; return h.startsWith('overpass.') && h !== 'overpass.private.coffee' ? h.slice(9) : h; },
+  /** Wege im Rechteck holen (Overpass-Elemente, reduziert). Wirft bei Fehler aller Server einen Error mit der Ursache je Server
+      („Overpass: HTTP 429 (overpass-api.de); Zeitüberschreitung (kumi.systems)“). HTTP 200 mit „remark“ ohne Elemente (Overpass bricht so ab) zählt als Fehler. */
   async osmHole(box) {
-    const Z = SkiAnsicht, q = SkiRechnung.osmAnfrage(box);
-    let letzte = null;
-    for (const u of Z.OSM_SERVER) {
-      try {
-        const r = await Promise.race([
-          Native.http({ url: u + '?data=' + encodeURIComponent(q), headers: { 'User-Agent': 'MeinTourentagebuch/1.0' } }),
-          new Promise((ok, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), Z.OSM_MS)),
-        ]);
-        if (r.status !== 200) { letzte = new Error('HTTP ' + r.status); continue; }
-        return SkiRechnung.osmReduziere((JSON.parse(r.body) || {}).elements);
-      } catch (e) { letzte = e; }
+    const Z = SkiAnsicht, q = SkiRechnung.osmAnfrage(box), fehler = [], ende = Date.now() + Z.OSM_GESAMT_MS;
+    const WIEDER = [429, 502, 503, 504];
+    for (let runde = 0; runde < Z.OSM_RUNDEN; runde++) {
+      let wieder = false;
+      for (const u of Z.OSM_SERVER) {
+        if (Date.now() >= ende) break;
+        const h = Z.osmHost(u);
+        try {
+          const r = await Promise.race([
+            Native.http({ url: u + '?data=' + encodeURIComponent(q), headers: { 'User-Agent': 'MeinTourentagebuch/2.57 (privat; +https://github.com/hilde0407/mein-tourentagebuch)', 'Accept': 'application/json' } }),
+            new Promise((ok, no) => setTimeout(() => no(new Error('Zeitüberschreitung')), Z.OSM_MS)),
+          ]);
+          if (r.status !== 200) {
+            fehler.push('HTTP ' + r.status + ' (' + h + ')');
+            if (WIEDER.includes(r.status)) { wieder = true; if (Z.OSM_RUNDEN > 1) await new Promise(f => setTimeout(f, Z.OSM_PAUSE_MS * (runde + 1))); }
+            continue;
+          }
+          let js;
+          try { js = JSON.parse(r.body); } catch (e) { fehler.push('keine JSON-Antwort (' + h + ')'); continue; }
+          const els = (js && js.elements) || [], rem = String((js && js.remark) || '').trim();
+          if (rem && !els.length) { fehler.push('Abbruch: ' + rem.slice(0, 60) + ' (' + h + ')'); wieder = true; continue; }
+          return SkiRechnung.osmReduziere(els);
+        } catch (e) { fehler.push(String((e && e.message) || e || 'Fehler').slice(0, 60) + ' (' + h + ')'); }
+      }
+      if (!wieder || Date.now() >= ende) break;
     }
-    throw letzte || new Error('Overpass nicht erreichbar');
+    throw new Error('Overpass: ' + (fehler.length ? fehler.join('; ') : 'keine Antwort'));
   },
   osmStart() {
     const Z = SkiAnsicht, cb = document.getElementById('skiosm'), neu = document.getElementById('skiosmneu');
@@ -293,12 +313,13 @@ const SkiAnsicht = {
     if (Z.S !== Q) return;
     if (!alt || !Array.isArray(alt.ways)) alt = null;
     let ways = null, gespeichert = false;
+    o.ursache = '';
     if (alt && !neu && R.osmDeckt(alt.bbox, box) && Date.now() / 1000 - alt.ts < R.OSM_GUELTIG_S) { ways = alt.ways; gespeichert = true; }
     else if (neu || Date.now() >= Z.ruheBis) {      // „Neu laden“ ignoriert die Ruhezeit nach einem Ausfall
       try {
         ways = await Z.osmHole(box);
-        try { await DB.kvSet(key, { v: 1, bbox: box, ts: Math.floor(Date.now() / 1000), ways }); } catch (e) { /* Speicher voll: egal, dann nur ohne Merken */ }
-      } catch (e) { ways = null; Z.ruheBis = Date.now() + Z.OSM_RUHE_MS; }      // keine Verbindung oder Dienst gestört: still zurück auf die Nummern
+        try { await DB.kvSet(key, { v: 1, bbox: box, ts: Math.floor(Date.now() / 1000) - (ways.length ? 0 : R.OSM_GUELTIG_S - 86400), ways }); } catch (e) { /* Speicher voll: egal, dann nur ohne Merken */ }      // leeres Ergebnis ist verdächtig: nur einen Tag merken (ts zurückdatiert)
+      } catch (e) { ways = null; o.ursache = String((e && e.message) || e || '').slice(0, 300); Z.ruheBis = Date.now() + Z.OSM_RUHE_MS; if (typeof console !== 'undefined') console.warn('Pistennamen: ' + o.ursache); }      // keine Verbindung oder Dienst gestört: still zurück auf die Nummern
     }
     if (Z.S !== Q) return;
     if (!ways && alt) { ways = alt.ways; gespeichert = true; }      // veraltet oder kleineres Rechteck, aber besser als nichts
@@ -320,6 +341,8 @@ const SkiAnsicht = {
     else if (o.status === 'fehler') t = 'Die Pistennamen sind gerade nicht erreichbar. Es gelten die Nummern.';
     z.textContent = t;
     z.hidden = !t;
+    const u = document.getElementById('skiosmu');
+    if (u) { u.textContent = o.status === 'fehler' && o.ursache ? 'Ursache: ' + o.ursache : ''; u.hidden = !u.textContent; }
     if (neu) neu.hidden = !['ok', 'gespeichert', 'keine', 'leer', 'fehler'].includes(o.status);
   },
   /** Listen, Karte, Marken und Wertekarte mit den (neuen oder entfernten) Namen neu zeichnen */

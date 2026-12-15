@@ -1017,7 +1017,7 @@
   /* Overpass-Anfrage für das Rechteck [Süd, West, Nord, Ost] */
   function osmAnfrage(box) {
     const b = "(" + box.map(x => x.toFixed(5)).join(",") + ")";
-    return `[out:json][timeout:25];(way["piste:type"="downhill"]${b};way["aerialway"~"^(${OSM_LIFTE})$"]${b};);out tags geom ${OSM_MAX_WEGE};`;
+    return `[out:json][timeout:60];(way["piste:type"="downhill"]${b};way["aerialway"~"^(${OSM_LIFTE})$"]${b};);out tags geom ${OSM_MAX_WEGE};`;
   }
   /* Rechteck um die Spur (Grad), etwa 450 m Rand; null, wenn zu groß oder ohne Punkte */
   function osmRahmen(a) {

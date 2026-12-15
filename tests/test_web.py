@@ -9589,8 +9589,11 @@ def _ski_start(pg, shots=None, punkte=None, dem=None):
     def overpass(r):
         op["anfragen"].append(r.request.url)
         if op["modus"] == "fehler": return r.fulfill(status=503, body="busy", content_type="text/plain", headers=cors)
+        if op["modus"] == "429": return r.fulfill(status=429, body="slow down", content_type="text/plain", headers=cors)
+        if op["modus"] == "remark": return r.fulfill(status=200, body=_json.dumps({"elements": [], "remark": "runtime error: Query timed out in \"query\" at line 1"}), content_type="application/json", headers=cors)
+        if op["modus"] == "leer": return r.fulfill(status=200, body=_json.dumps({"elements": []}), content_type="application/json", headers=cors)
         r.fulfill(status=200, body=_json.dumps({"elements": op["elemente"]}), content_type="application/json", headers=cors)
-    p.route("**/overpass-api.de/**", overpass); p.route("**/overpass.kumi.systems/**", overpass)
+    p.route("**/overpass-api.de/**", overpass); p.route("**/overpass.kumi.systems/**", overpass); p.route("**/overpass.private.coffee/**", overpass); p.route("**/lz4.overpass-api.de/**", overpass)
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(sel)
@@ -9783,10 +9786,19 @@ def ski_2570(pg):
         # (a1) Ausfall: still zurück auf Nummern
         geh("#/tour/" + tid + "/ski", "#skifigs"); p.wait_for_function("() => /nicht erreichbar/.test(document.getElementById('skiosmz').textContent)", timeout=120000)
         zt = " ".join(p.inner_text("#skiosmz").split()); assert "nicht erreichbar" in zt and "Es gelten die Nummern" in zt, repr(zt)
+        p.evaluate("() => { SkiAnsicht.OSM_PAUSE_MS = 5; }")      # 2.57.1: ab jetzt kurze Pause zwischen den Runden im Test
         assert p.locator("#skiosm").is_checked() and "OpenStreetMap" in p.inner_text("#skiosmb") and "©" in p.inner_text("#skiosmb")
         assert p.get_attribute("#skiab-1", "aria-label").startswith("Abfahrt 1:") and p.locator("#skiabl .skinm").count() == 0 and "L1" in (p.text_content("#skilifte") or "")
         assert p.locator("#skiosmneu").is_visible() and len(op["anfragen"]) >= 1
         assert p.evaluate("() => DB.kvGet('skiosm:' + SkiAnsicht.S.t.id)") is None, "bei Ausfall wird nichts gemerkt"
+        # 2.57.1: Ursache sichtbar (HTTP-Status je Server), vier Spiegel, zweite Runde
+        ut = p.inner_text("#skiosmu"); assert ut.startswith("Ursache: Overpass: HTTP 503 (overpass-api.de)") and "(lz4.overpass-api.de)" in ut and "(overpass.private.coffee)" in ut and "(kumi.systems)" in ut and ut.count("HTTP 503") == 8, ut
+        op["modus"] = "429"; p.click("#skiosmneu"); p.wait_for_function("() => /HTTP 429/.test(document.getElementById('skiosmu').textContent)", timeout=60000)
+        op["modus"] = "remark"; p.click("#skiosmneu"); p.wait_for_function("() => /Abbruch: runtime error/.test(document.getElementById('skiosmu').textContent)", timeout=60000)
+        assert p.evaluate("() => DB.kvGet('skiosm:' + SkiAnsicht.S.t.id)") is None, "Abbruch mit remark wird nicht gemerkt"
+        op["modus"] = "leer"; p.click("#skiosmneu"); p.wait_for_function("() => /keine Pisten und Lifte/.test(document.getElementById('skiosmz').textContent)", timeout=60000)
+        assert p.inner_text("#skiosmu") == "", "leeres Ergebnis ist kein Fehler"
+        kv0 = p.evaluate("() => DB.kvGet('skiosm:' + SkiAnsicht.S.t.id)"); assert kv0 and kv0["ways"] == [] and p.evaluate("t => Date.now() / 1000 - t", kv0["ts"]) > 80 * 86400, "leeres Ergebnis nur einen Tag gemerkt"
         shot("osm-ausfall")
         # (a2) Antwort: Namen, Farben, Karte, Wertekarte
         op["modus"] = "ok"; op["elemente"] = namen_aus_track(); n0 = len(op["anfragen"])
