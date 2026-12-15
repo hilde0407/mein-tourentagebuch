@@ -103,6 +103,45 @@ def strecke(lat0, lon0, n, laenge_km, kurven, ele0, steigt, seed, t0, dauer_s, r
         pts.append({"lat": lat, "lon": lon, "ele": round(ele, 1), "t": t0 + int(u * dauer_s * 1000), "hr": int(100 + hrb + 35 * math.sin(u * 3.1) + rnd.randint(-3, 3))})
     return pts
 
+
+def ski_tag(start_ms, seed=7):
+    """Erfundener Skitag in einem erfundenen Skigebiet (Lage frei erfunden, 47,0 N / 11,0 O): drei Pisten vom selben Gipfel ins selbe Tal, eine Bahn zurück, zehn Abfahrten, Mittagspause. 2 s Takt, leichtes GPS-Zittern."""
+    rnd = random.Random(seed); KY = 111320.0; KX = KY * math.cos(math.radians(47.0))
+    ox, oy, oz = 0.0, 0.0, 2100.0; tx, ty, tz = 1800.0, -2200.0, 1500.0      # Gipfelstation, Talstation (Meter, Höhe)
+    def piste(off, wellen, ph):
+        pl = []
+        for i in range(1201):
+            u = i / 1200.0; seit = off * math.sin(math.pi * u) ** 1.4 + wellen * math.sin(u * math.pi * 5 + ph) * math.sin(math.pi * u)
+            x = ox + (tx - ox) * u + seit * 0.77; y = oy + (ty - oy) * u + seit * 0.63      # quer zur Hauptrichtung
+            z = oz + (tz - oz) * (0.55 * u + 0.45 * (1 - math.cos(math.pi * u)) / 2)       # oben steiler, unten flacher, immer abwärts
+            pl.append((x, y, z))
+        return pl
+    pisten = {"A": piste(0, 45, 0.3), "B": piste(160, 60, 1.7), "C": piste(-190, 50, 3.1)}
+    lift = [(tx + 150 + (ox + 150 - tx - 150) * i / 400.0, ty + (oy - ty) * i / 400.0, tz + 18 + (oz + 18 - tz - 18) * i / 400.0) for i in range(401)]
+    def laufe(pl, v_fkt, t, out):
+        """Entlang der Linie mit Geschwindigkeit v(u) fahren."""
+        d = [0.0]
+        for a, b in zip(pl, pl[1:]): d.append(d[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+        pos = 0.0
+        while pos < d[-1]:
+            i = min(len(pl) - 1, max(0, next(k for k, q in enumerate(d) if q >= pos))); out.append((t, *pl[i])); pos += max(0.5, v_fkt(pos / d[-1])) * 2; t += 2000
+        out.append((t, *pl[-1])); return t + 2000
+    def stehe(pos, t, sek, out):
+        for _ in range(int(sek / 2)): out.append((t, *pos)); t += 2000
+        return t
+    out = []; t = start_ms; folge = "ABACBCABCA"; faktor = [1.0, 0.8, 1.15, 0.9, 1.05, 0.7, 1.1, 0.95, 1.0, 0.85]
+    t = stehe(lift[0], t, 120, out)
+    for n, k in enumerate(folge):
+        t = laufe(lift, lambda u: 5.2, t, out)                       # Bahn hinauf (rund 9 Minuten)
+        if n == 5: t = stehe(lift[-1], t, 45 * 60, out)             # Mittagspause oben
+        else: t = stehe(lift[-1], t, 25, out)
+        f = faktor[n]; t = laufe(pisten[k], lambda u, f=f: f * (6.5 + 7.0 * math.sin(math.pi * u) ** 0.8), t, out)
+        t = stehe(pisten[k][-1], t, rnd.randint(70, 190), out)       # Warten an der Talstation
+    pts = []
+    for (tt, x, y, z) in out:
+        pts.append({"lat": 47.0 + (y + rnd.gauss(0, 1.1)) / KY, "lon": 11.0 + (x + rnd.gauss(0, 1.1)) / KX, "ele": round(z + rnd.gauss(0, 1.5), 1), "t": tt, "hr": None, "newSeg": False, "skip": False})
+    return pts
+
 TAG = 86400000
 def tage(jahr, monat, tag, std=9, minute=0):
     return int(datetime.datetime(jahr, monat, tag, std, minute, tzinfo=datetime.timezone.utc).timestamp() * 1000) - 3600000
@@ -601,6 +640,117 @@ def szenen(pg, nur):
         pg.click("#tw-ansehen"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); S("tour-ansehen"); sheet_zu(pg)
         go(pg, "#/", "a.tour", 800)
     szene(flug)
+
+    # ---- 7c. Ski und Tagesübersicht für Wandern/Rad (ab 2.56.0 / 2.57.0): erfundene Spuren, Höhenfeld, Pistennamen und Overpass nachgestellt ----
+    class _Hülle:
+        """Gibt TW._ski_start einen Browser, der wie der übrige Handbuch-Browser rechnet (doppelte Auflösung, deutsch)."""
+        def __init__(self, seite):
+            self.url = seite.url; br = seite.context.browser
+            self.context = type("C", (), {"browser": type("B", (), {"new_context": staticmethod(lambda **k: br.new_context(**{**k, "device_scale_factor": 2, "locale": "de-DE", "timezone_id": "Europe/Berlin"}))})()})()
+
+    def bis_buehne(p, tid_, pfad, ok_selektor):
+        p.evaluate("h => { location.hash = h; }", f"#/tour/{tid_}/{pfad}"); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(ok_selektor)
+        p.wait_for_function("() => document.querySelector('#gsstage') && ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=240000)
+        p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && (g.hasSurround === true || !!g.surroundError); }", timeout=240000)
+        p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && g.trackPoints > 20; }", timeout=60000)
+
+    def ruhig_(p): p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+    def bild_(p, name, sel=None, versatz=66):
+        """Seite so rollen, dass der Abschnitt oben steht, dann das Fenster aufnehmen."""
+        if sel: p.evaluate("([s, o]) => { const e = document.querySelector(s), v = document.querySelector('#view'); if (e) v.scrollTop += e.getBoundingClientRect().top - o; }", [sel, versatz])
+        else: p.evaluate("() => { document.querySelector('#view').scrollTop = 0; }")
+        p.evaluate("() => window.GS_STAGE && GS_STAGE.flugEnde && GS_STAGE.flugEnde()"); ruhig_(p); ruhig_(p); p.wait_for_timeout(500)
+        if nur and name not in nur: return
+        p.screenshot(path=os.path.join(OUT, name + ".png")); print("Bild", name)
+
+    def ski():
+        SH = 400 * 86400000      # _ski_start rückt die Zeiten um 400 Tage zurück: so liegt der Tag am Samstag, 14.02.2026
+        punkte = ski_tag(int(datetime.datetime(2026, 2, 14, 8, 10, tzinfo=datetime.timezone.utc).timestamp() * 1000) + SH)
+        ctx, p, fehler, zahl, tid_, w = TW._ski_start(_Hülle(pg), punkte=punkte, dem=True)
+        try:
+            p.evaluate("""async id => { const t = await DB.get('tours', id); t.name = 'Skitag am Beispielhorn'; await DB.put('tours', t); Tours.invalidate(); }""", tid_)
+            p.evaluate("async () => { await Set_.set('skiFarbe', 'tempo'); }")
+            p.evaluate("h => { location.hash = h; }", "#/tour/" + tid_); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(".tourp"); p.wait_for_timeout(1500)
+            if p.locator("#skiein, .gsein").count(): bild_(p, "ski-karte", "#skiein, .gsein", 150)
+            bis_buehne(p, tid_, "ski", "#skifigs")
+            n = p.evaluate("() => SkiAnsicht.S.A.abfahrten.length"); print("Abfahrten:", n, "Lifte:", p.evaluate("() => SkiAnsicht.S.A.lifte.length"))
+            # Namen aus „OpenStreetMap“ (Overpass nachgestellt): erfundene Namen auf den Linien der Abfahrten
+            w["op"]["elemente"] = p.evaluate("""() => { const A = SkiAnsicht.S.A, g = s => A.fixes.slice(s.a, s.e + 1).map(f => ({ lat: f.lat, lon: f.lon }));
+              const namen = ['Sonnenhang', 'Talabfahrt Beispieltal', 'Musterrinne']; const stufe = ['easy', 'intermediate', 'advanced'];
+              // dieselbe Piste (gleicher Verlauf) bekommt denselben Namen: die Reihenfolge der Pisten steht in ski_tag (ABACBCABCA)
+              const gruppe = A.abfahrten.map((a, i) => 'ABACBCABCA'.charCodeAt(i) - 65);
+              const seen = {}; const res = [];
+              A.abfahrten.forEach((a, i) => { const k = gruppe[i]; if (seen[k] === undefined) { seen[k] = 1; res.push({ type: 'way', id: 100 + k, tags: { 'piste:type': 'downhill', 'piste:name': namen[k], 'piste:difficulty': stufe[k], 'piste:ref': String(k + 1) }, geometry: g(a) }); } });
+              A.lifte.filter(l => !l.luecke).slice(0, 1).forEach((l, i) => res.push({ type: 'way', id: 200 + i, tags: { aerialway: 'gondola', name: 'Beispielhorn-Bahn' }, geometry: g(l) }));
+              return res; }""")
+            w["op"]["modus"] = "ok"
+            p.wait_for_selector("#skiosmneu", state="visible", timeout=120000); p.click("#skiosmneu")
+            p.wait_for_function("() => /Zugeordnet/.test(document.getElementById('skiosmz').textContent)", timeout=60000)
+            print("OSM:", p.inner_text("#skiosmz").replace("\n", " "))
+            ruhig_(p)
+            bild_(p, "ski-uebersicht")
+            bild_(p, "ski-3d", "#skisec-tag", 66)
+            bild_(p, "ski-schalter", "#skiosmb", 330)
+            bild_(p, "ski-pisten", "#skisec-ab", 66)
+            p.click("#skiab-2"); p.wait_for_timeout(2500); ruhig_(p); bild_(p, "ski-wertekarte", "#skikarte", 130)
+            bild_(p, "ski-zeit", "#skisec-zeit", 66)
+            p.locator("#skiexbtn").scroll_into_view_if_needed()
+            p.click("#skiexbtn"); p.wait_for_selector("#skiexc[data-fertig]", state="attached", timeout=60000); p.wait_for_timeout(800)
+            if not nur or "ski-export" in nur: p.screenshot(path=os.path.join(OUT, "ski-export.png")); print("Bild ski-export")
+            p.keyboard.press("Escape"); p.wait_for_selector(".sheet", state="detached", timeout=10000)
+            assert not fehler, fehler
+        finally:
+            try:
+                for q in ctx.pages: q.goto("about:blank")
+            except Exception: pass
+            ctx.close()
+    szene(ski)
+
+    def wandern():
+        # erfundene Wanderung (Punkte wie im Test wander_2570: Pause, Gipfel, Abstieg), Höhenfeld darum gerechnet
+        pts = []; x = 0.0; base = int(datetime.datetime(2026, 6, 6, 7, tzinfo=datetime.timezone.utc).timestamp() * 1000)
+        for k in range(420):
+            if not (150 <= k < 190): x += 30
+            q = 420 * math.sin(k / 38.0) * math.sin(math.pi * k / 419.0)      # Windungen quer zur Hauptrichtung (Meter)
+            lat = 47.0 + (x * math.cos(1.2) - q * math.sin(1.2)) / 111320; lon = 11.0 + (x * math.sin(1.2) + q * math.cos(1.2)) / (111320 * math.cos(47 * math.pi / 180))
+            h = 800 + 600 * math.sin(k / 280 * math.pi / 2) if k < 280 else 1400 - 560 * ((k - 280) / 140)
+            pts.append({"lat": lat, "lon": lon, "ele": h + 14 * math.sin(k / 9.0) + (k % 7), "t": base + k * 30000, "hr": None, "newSeg": False, "skip": False})
+        ctx, p, fehler, zahl, tid_ski, w = TW._ski_start(_Hülle(pg), punkte=pts, dem=True)
+        try:
+            tid_ = p.evaluate("""async pts => { const r = await Tours.add({ name: 'Wanderung zum Musterjoch', sport: 'hike', pts, src: 'file', force: true }); Tours.invalidate(); return r.tour.id; }""", pts)
+            p.evaluate("async () => { await Set_.set('waLook', 'sommer'); await Set_.set('waFarbe', 'steigung'); }")
+            p.evaluate("h => { location.hash = h; }", "#/tour/" + tid_); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector("#waein"); p.wait_for_timeout(1500)
+            bild_(p, "wandern-karte", "#waein", 300)
+            bis_buehne(p, tid_, "uebersicht", "#wafigs")
+            ruhig_(p); bild_(p, "wandern-uebersicht")
+            bild_(p, "wandern-3d", "#wasec-tag", 66)
+            bild_(p, "wandern-etappen", "#wasec-et", 66)
+            bild_(p, "wandern-profil", "#wasec-prof", 66)
+            assert not fehler, fehler
+        finally:
+            try:
+                for q in ctx.pages: q.goto("about:blank")
+            except Exception: pass
+            ctx.close()
+    szene(wandern)
+
+    # ---- 7d. Gerätecheck im Entwicklermodus (2.57.0): erfundene Messwerte (Pixel 8), keine echten Angaben ----
+    def geraetecheck():
+        go(pg, "#/settings/app", "#set-k-dev", 600)
+        pg.click("#set-entwickler"); pg.wait_for_selector("#gc-open"); pg.wait_for_timeout(300)
+        pg.evaluate("document.querySelector('#set-k-dev').scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(350); S("geraetecheck-einstellung")
+        pg.evaluate("""() => { window.__fz = { anzahl: 0, abgelehnt: 0, ressource: 0, letzte: [] };
+          Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 }); Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });      // erfundenes, übliches Handy statt der Messwerte dieses Rechners
+          for (const K of [WebGLRenderingContext, WebGL2RenderingContext]) { const g = K.prototype.getParameter; K.prototype.getParameter = function (n) { return n === 37446 ? 'Mali-G715 (Beispiel)' : n === 37445 ? 'ARM' : n === 3379 ? 8192 : g.call(this, n); }; }
+          window.GC_MESS = { dauerMs: 100, szene: async () => ({ abstaende: Array.from({ length: 120 }, (_, i) => 8.3 + (i % 17 === 0 ? 1.2 : 0)) }) };
+          if (!window.__nj) { window.__nj = Native.json; Native.json = async (m, a) => m === 'info' ? { version: '2.57.4', device: 'Pixel 8', android: '15 (API 35)', webview: '126.0.6478.122', textZoom: 100, fontScale: 1.0 } : window.__nj.call(Native, m, a); } }""")
+        pg.click("#gc-open"); pg.wait_for_selector("#gcgo"); pg.click("#gcgo"); pg.wait_for_selector("#gcres:not([hidden]) .gczeile", timeout=60000); pg.wait_for_timeout(600)
+        S("geraetecheck-ergebnis")
+        pg.evaluate("() => { Native.json = window.__nj; window.__nj = null; delete window.GC_MESS; }")
+        go(pg, "#/settings/app", "#set-k-dev", 400); pg.click("#set-entwickler"); pg.wait_for_timeout(300)
+        go(pg, "#/start", "#hero", 800)
+    szene(geraetecheck)
 
 def ueberblick():
     """Titelbild des Handbuchs: vier fertige Aufnahmen nebeneinander."""
