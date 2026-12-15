@@ -39,7 +39,7 @@ ok("DEFAULT_MEDIA_RECEIVER_APPLICATION_ID" in opts and "setResumeSavedSession(fa
 for dep in ("play-services-cast-framework:21.5.0", "androidx.mediarouter:mediarouter:1.7.0", "androidx.appcompat:appcompat:1.7.0", "kotlin-bom:1.8.22"):
     ok(dep in gradle, "Gradle: " + dep)
 ok(re.search(r"^android\.useAndroidX=true", props, re.M), "AndroidX an")
-ok("versionName '2.57.2'" in gradle and "versionCode 144" in gradle, "Version in build.gradle")
+ok("versionName '2.57.3'" in gradle and "versionCode 145" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.78.1"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 
@@ -90,4 +90,5 @@ _dlg = lies(R / "android/app/src/main/java/de/tourentagebuch/app/CastGeraeteDial
 ok("isDefault()" in _dlg and "CastRegeln.behalten" in _dlg and "static boolean zeigeRoute" in lies(R / "android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java"), "2.36.3: Gerät selbst ausgeblendet, Rückfall")
 ok("2.36.0" in lies(R / "README.md") and "| **2.36.0** |" in lies(R / "docs/HANDBUCH.md") and "Regeln 15 bis 19" in lies(R / "docs/LEITFADEN-BEGRIFFE.md"), "README, Handbuch, Leitfaden nennen 2.36.0")
 ok("CastRegelnCheck" in lies(R / ".github/workflows/android.yml") and "test_cast_2360.py" in lies(R / ".github/workflows/android.yml"), "CI ruft die Prüfungen auf")
+ok('src="user"' not in lies(R / "android/app/src/main/res/xml/network_security_config.xml"), "TD-01: keine Benutzer-Zertifikate")
 print("test_cast_2360: ok")
