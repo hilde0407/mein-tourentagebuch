@@ -9646,6 +9646,12 @@ def ski_2560(pg):
         assert p.evaluate("() => SkiAnsicht.S.A.abfahrten.length") == 18
         # (e) 3D: ganzer Tag im Bild
         v0 = p.evaluate("() => GS_STAGE.getView()")
+        # Ein Finger/Maus dreht und neigt die Tagesübersicht (Meldung vom Gerät: Zoomen ging, Drehen nicht)
+        bb = p.locator("#gsov").bounding_box(); cx, cy = bb["x"] + bb["width"] * 0.5, bb["y"] + bb["height"] * 0.6
+        p.mouse.move(cx, cy); p.mouse.down(); p.mouse.move(cx + 90, cy + 40, steps=6); p.mouse.up(); fertig()
+        vd = p.evaluate("() => GS_STAGE.getView()")
+        assert abs(vd["yaw"] - v0["yaw"]) > 0.3 and abs(vd["pitch"] - v0["pitch"]) > 0.05, ("Ziehen dreht die Ansicht", v0, vd)
+        p.evaluate("(v) => GS_STAGE.setView(v, true)", {"yaw": v0["yaw"], "pitch": v0["pitch"], "zoom": v0["zoom"]}); fertig()
         r = p.evaluate("""() => { const o = document.getElementById('gsov').getBoundingClientRect(); let drin = 0, ges = 0;
             for (let i = 0; i < GS_STAGE.trackPoints; i += 7) { const q = GS_STAGE.projiziere(i); if (!q) continue; ges++; if (q[0] >= 0 && q[0] <= o.width && q[1] >= 0 && q[1] <= o.height) drin++; } return [drin, ges]; }""")
         assert r[1] > 20 and r[0] >= r[1] - 1, ("alle Punkte der Abfahrten im Bild", r)
@@ -9710,6 +9716,11 @@ def ski_2560(pg):
             ruhig(); ruhig(); fertig()
             bad += [f"Ski {wd} px, {fs} %, {sch}: " + m_ for m_ in p.evaluate(LAYOUT_JS)]
             assert p.evaluate("() => document.documentElement.scrollWidth <= innerWidth + 1"), (wd, fs)
+            # Schalter: Text bleibt im Knopf; Kennzahl-Beschriftungen brechen kein Wort mitten durch
+            ueber = p.evaluate("""() => [...document.querySelectorAll('#skimodus .skimb')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.dataset.m)""")
+            assert not ueber, ("Schalter-Text läuft über", wd, fs, ueber)
+            gebrochen = p.evaluate("""() => [...document.querySelectorAll('.skifigs .kpi small')].filter(e => { const r = document.createRange(); r.selectNodeContents(e); const zl = [...r.getClientRects()].length; const w = e.textContent.trim().split(/\\s+/); const lang = Math.max(...w.map(x => x.length)); const t = document.createElement('span'); t.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:' + getComputedStyle(e).font; t.textContent = w.sort((a, b) => b.length - a.length)[0]; document.body.appendChild(t); const breit = t.getBoundingClientRect().width; t.remove(); return breit > e.clientWidth + 1 && !/[\\u00ad-]/.test(e.textContent); }).map(e => e.textContent)""")
+            assert not gebrochen or fs > 100, ("Kennzahl-Wort breiter als die Spalte", wd, fs, gebrochen)
             if fs == 100 and wd in (430, 1280): shot(f"ueb-seite-{wd}-{sch}", "page", dark=False) if False else (p.screenshot(path=os.path.join(shots, f"ueb-seite-{wd}-{sch}.png")) if shots else None)
         p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); p.emulate_media(color_scheme="light")
         kleine = p.evaluate("""() => [...document.querySelectorAll('#skiabl .skiab, #skiall, #skimodus .skimb, #gstools button, #skilook')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height < 39.5; }).map(e => e.id || e.className)""")

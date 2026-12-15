@@ -2105,6 +2105,13 @@
           self.redraw();
           return;
         }
+        if (bd) {
+          // Tagesübersicht (Bodenmodus): ein Finger dreht und neigt die eigene Ansicht (yaw/pitch der Bühne, nicht die der Flug-Kamera)
+          yaw -= dx * 0.008;
+          pitch = Math.max(0.08, Math.min(1.45, pitch + dy * 0.005));
+          self.redraw();
+          return;
+        }
         if (kam.drag(dx, dy)) self.redraw();
       },
       zoom: f => {
