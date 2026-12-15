@@ -9743,7 +9743,7 @@ def ski_2560(pg):
         p.mouse.move(cx, cy); p.mouse.down(); p.mouse.move(cx + 90, cy + 40, steps=6); p.mouse.up(); fertig()
         vd = p.evaluate("() => GS_STAGE.getView()")
         assert abs(vd["yaw"] - v0["yaw"]) > 0.3 and abs(vd["pitch"] - v0["pitch"]) > 0.05, ("Ziehen dreht die Ansicht", v0, vd)
-        p.evaluate("() => GS_STAGE.resetView()"); p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=60000); fertig()
+        p.evaluate("() => GS_STAGE.resetView()"); p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=ms(60000)); fertig()
         v0 = p.evaluate("() => GS_STAGE.getView()")
         r = p.evaluate("""() => { const o = document.getElementById('gsov').getBoundingClientRect(); let drin = 0, ges = 0;
             for (let i = 0; i < GS_STAGE.trackPoints; i += 7) { const q = GS_STAGE.projiziere(i); if (!q) continue; ges++; if (q[0] >= 0 && q[0] <= o.width && q[1] >= 0 && q[1] <= o.height) drin++; } return [drin, ges]; }""")
