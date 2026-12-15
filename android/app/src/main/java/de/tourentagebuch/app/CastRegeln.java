@@ -200,6 +200,27 @@ final class CastRegeln {
 
     // ---------------------------------------------------------------- Anfrage und Antwort
 
+    /** 2.57.2 (TD-04): Gesamtfrist für Anfragezeile und Kopfzeilen einer Verbindung; wer nur tröpfelt, belegt keinen der vier Arbeiter länger. */
+    static final long KOPF_MS = 10_000L;
+    static final int MAX_ZEILE = 2048, MAX_KOPFZEILEN = 60;
+
+    /**
+     * Liest eine Zeile (bis LF, CR wird übergangen) aus dem Strom. Fehler (IOException): Zeile länger als {@link #MAX_ZEILE} oder die Gesamtfrist (Uhrzeit in ms, System.currentTimeMillis) ist überschritten
+     * – auch wenn die Gegenstelle zwischendurch Zeichen liefert (das Lese-Zeitlimit des Sockets allein fängt nur Stillstand ab). null = Strom zu Ende ohne Zeichen.
+     */
+    static String zeile(java.io.InputStream in, long frist) throws java.io.IOException {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        int c;
+        while ((c = in.read()) >= 0) {
+            if (System.currentTimeMillis() > frist) throw new java.io.IOException("Kopfzeilen zu langsam");
+            if (c == '\n') break;
+            if (c != '\r') b.write(c);
+            if (b.size() > MAX_ZEILE) throw new java.io.IOException("Zeile zu lang");
+        }
+        if (c < 0 && b.size() == 0) return null;
+        return new String(b.toByteArray(), java.nio.charset.StandardCharsets.ISO_8859_1);
+    }
+
     /** {Methode, Ziel} aus „GET /cast/x.jpg HTTP/1.1“; null, wenn die Zeile keine gültige Anfrage ist. */
     static String[] anfrage(String zeile) {
         if (zeile == null || zeile.length() > 1024) return null;

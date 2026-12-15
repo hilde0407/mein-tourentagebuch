@@ -22,10 +22,80 @@
   const dateiname = n => String(n || '').split(/[\\/]/).pop();
   const wieDatei = s => /^[\w\- ]*\.gpx$/i.test(s);
 
+  /* 2.57.2 (Sicherheitsprüfung 2026-12, wie MT-12): Alles Suchen in der GPX-Datei in linearer Zeit. Die früheren RegExp mit „[\\s\\S]*?“ bis zu einem Schluss-Tag brauchten bei vielen Anfängen ohne Ende
+     quadratische Zeit (eine Datei von 1 MB konnte die Oberfläche minutenlang einfrieren). */
+  const wortZeichen = c => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || c === 95 || (c >= 97 && c <= 122);
+  /** Merkt sich den nächsten Fund von `s` ab einer wachsenden Position (kein erneutes Suchen bis zum Dateiende, wenn es keinen mehr gibt). Liefert Infinity, wenn es keinen gibt. */
+  function finder(text, s) {
+    let last = -1, hit = -1;
+    return from => {
+      if (hit === Infinity) return Infinity;
+      if (hit >= from && last <= from) return hit;
+      const i = text.indexOf(s, from);
+      hit = i < 0 ? Infinity : i; last = from;
+      return hit;
+    };
+  }
+  /** Blöcke „<tag …>…</tag>“ (bis zum ersten Schluss-Tag) als Texte, wie text.match(/<tag\b[\s\S]*?<\/tag>/g). */
+  function bloecke(text, tag) {
+    const out = [], open = '<' + tag, close = '</' + tag + '>';
+    let pos = 0;
+    for (;;) {
+      const a = text.indexOf(open, pos);
+      if (a < 0) break;
+      if (wortZeichen(text.charCodeAt(a + open.length))) { pos = a + open.length; continue; }
+      const e = text.indexOf(close, a + open.length);
+      if (e < 0) break;
+      out.push(text.slice(a, e + close.length));
+      pos = e + close.length;
+    }
+    return out;
+  }
+  /** Der Text ohne die Blöcke „<tag …>…</tag>“. */
+  function ohneBloecke(text, tag) {
+    const open = '<' + tag, close = '</' + tag + '>';
+    let out = '', pos = 0;
+    for (;;) {
+      const a = text.indexOf(open, pos);
+      if (a < 0) break;
+      if (wortZeichen(text.charCodeAt(a + open.length))) { out += text.slice(pos, a + open.length); pos = a + open.length; continue; }
+      const e = text.indexOf(close, a + open.length);
+      if (e < 0) break;
+      out += text.slice(pos, a); pos = e + close.length;
+    }
+    return out + text.slice(pos);
+  }
+  /** Trackpunkte und Routenpunkte [{attrs, body}]: <trkpt …/> bzw. <rtept …/> (ohne Inhalt) oder mit Inhalt bis zum Schluss-Tag; ohne „>“ oder ohne Schluss-Tag endet die Suche. */
+  function punktBloecke(text) {
+    const out = [], ft = finder(text, '<trkpt'), fr = finder(text, '<rtept'), ct = finder(text, '</trkpt>'), cr = finder(text, '</rtept>');
+    let pos = 0;
+    for (;;) {
+      const a = Math.min(ft(pos), fr(pos));
+      if (a === Infinity) break;
+      const h = a + 6;
+      if (wortZeichen(text.charCodeAt(h))) { pos = h; continue; }
+      const g = text.indexOf('>', h);
+      if (g < 0) break;
+      if (g > h && text.charCodeAt(g - 1) === 47) { out.push({ attrs: text.slice(h, g - 1), body: '' }); pos = g + 1; continue; }
+      const e = Math.min(ct(g + 1), cr(g + 1));
+      if (e === Infinity) break;
+      out.push({ attrs: text.slice(h, g), body: text.slice(g + 1, e) });
+      pos = e + 8;
+    }
+    return out;
+  }
+
   /** Titel: erster Name in Metadaten, Track, Route, sonst irgendein Name (kein Dateiname) – sonst der Dateiname ohne „.gpx“. */
   function titel(text, name) {
-    const first = rx => { for (const blk of text.match(rx) || []) { const m = /<name>([\s\S]*?)<\/name>/.exec(blk.replace(/<(?:trkpt|rtept|wpt)\b[\s\S]*?<\/(?:trkpt|rtept|wpt)>/g, '')); const v = m && dec(m[1]); if (v && !wieDatei(v)) return v; } return null; };
-    const t = first(/<metadata[\s>][\s\S]*?<\/metadata>/g) || first(/<trk[\s>][\s\S]*?<\/trk>/g) || first(/<rte[\s>][\s\S]*?<\/rte>/g) || first(/<wpt\b[\s\S]*?<\/wpt>/g);
+    const first = tag => {
+      for (const blk of bloecke(text, tag)) {
+        const a = ohneBloecke(ohneBloecke(ohneBloecke(blk, 'trkpt'), 'rtept'), 'wpt'), i = a.indexOf('<name>'), j = i < 0 ? -1 : a.indexOf('</name>', i + 6);
+        const v = j < 0 ? null : dec(a.slice(i + 6, j));
+        if (v && !wieDatei(v)) return v;
+      }
+      return null;
+    };
+    const t = first('metadata') || first('trk') || first('rte') || first('wpt');
     return (t || dateiname(name).replace(/\.gpx$/i, '') || 'Tour').slice(0, 200);
   }
   /** Länge in m (Großkreis) aus Punkten {lat, lon}. */
@@ -49,13 +119,12 @@
   /** GPX-Text einer Buchtour: {titel, pts: [{lat, lon, ele}], km, up}. Wirft bei weniger als 3 Streckenpunkten. */
   function lies(text, name) {
     text = String(text == null ? '' : text);
-    const pts = [], re = /<(?:trkpt|rtept)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:trkpt|rtept)>)/g;
-    let m;
-    while ((m = re.exec(text))) {
-      const la = parseFloat((/lat\s*=\s*["']([^"']+)["']/.exec(m[1]) || [])[1]), lo = parseFloat((/lon\s*=\s*["']([^"']+)["']/.exec(m[1]) || [])[1]);
+    const pts = [];
+    for (const m of punktBloecke(text)) {
+      const la = parseFloat((/lat\s*=\s*["']([^"']+)["']/.exec(m.attrs) || [])[1]), lo = parseFloat((/lon\s*=\s*["']([^"']+)["']/.exec(m.attrs) || [])[1]);
       if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) continue;
-      const e = parseFloat((/<ele>\s*([^<\s]*)\s*<\/ele>/.exec(m[2] || '') || [])[1]);
-      pts.push({ lat: la, lon: lo, ele: isFinite(e) ? e : null });
+      const e = parseFloat((/<ele>\s*([^<\s]*)\s*<\/ele>/.exec(m.body) || [])[1]);
+      pts.push({ lat: la, lon: lo, ele: isFinite(e) && e > -1000 && e < 20000 ? e : null });      // 2.57.2: nur plausible Höhen
     }
     if (pts.length < 3) throw new Error('keine Streckenpunkte');
     return { titel: titel(text, name), pts, km: Math.round(laenge(pts)) / 1000, up: aufstieg(pts.filter(p => p.ele != null).map(p => p.ele)) };
@@ -76,10 +145,13 @@
     if (pts.some(p => p.ele != null)) { let last = 0; const e = pts.map(p => (p.ele != null ? (last = Math.round(p.ele)) : last)); o.e = delta(e); }
     return o;
   }
+  const MAX_PUNKTE = 2000000;      // 2.57.2: mehr Stützpunkte hat keine Buchtour (aus einer Datei von außen kommen sonst beliebig viele)
+  const zahlen = a => a.every(v => typeof v === 'number' && isFinite(v));
   function entpacke(o) {
-    if (!o || !Array.isArray(o.la) || !Array.isArray(o.lo) || o.la.length !== o.lo.length) return [];
-    const la = summe(o.la), lo = summe(o.lo), e = Array.isArray(o.e) && o.e.length === la.length ? summe(o.e) : null;
-    return la.map((v, i) => ({ lat: v / 1e5, lon: lo[i] / 1e5, ele: e ? e[i] : null }));
+    // 2.57.2 (Parser-Härtung): eine Datei von außen liefert nur dann Punkte, wenn alle Werte endliche Zahlen sind (Texte würden beim Aufsummieren aneinandergehängt, NaN/Unendlich die Strecke vergiften)
+    if (!o || !Array.isArray(o.la) || !Array.isArray(o.lo) || o.la.length !== o.lo.length || o.la.length > MAX_PUNKTE || !zahlen(o.la) || !zahlen(o.lo)) return [];
+    const la = summe(o.la), lo = summe(o.lo), e = Array.isArray(o.e) && o.e.length === la.length && zahlen(o.e) ? summe(o.e) : null;
+    return la.map((v, i) => ({ lat: v / 1e5, lon: lo[i] / 1e5, ele: e && isFinite(e[i]) && e[i] > -1000 && e[i] < 20000 ? e[i] : null }));
   }
   /** Umrandung [kleinste Breite, kleinste Länge, größte Breite, größte Länge] (wie Geo.bbox). */
   function umrandung(pts) {

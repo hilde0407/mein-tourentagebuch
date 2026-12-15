@@ -27,6 +27,11 @@ const Tours = {
   async _add(o) {
     const pts = o.pts.filter(p => isFinite(p.lat) && isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180);
     if (pts.length < 2) throw new Error('Zu wenige Punkte');
+    // 2.57.2 (Parser-Härtung): Höhe und Zeit aus Fremddaten nur endlich und plausibel (Höhe −1000..20000 m, Zeit 1970..2100), sonst „unbekannt“ – NaN/Unendlich vergiften sonst Statistik und Karte
+    for (const p of pts) {
+      if (p.ele != null && !(isFinite(p.ele) && p.ele >= -1000 && p.ele <= 20000)) p.ele = null;
+      if (p.t != null && !(isFinite(p.t) && p.t >= 0 && p.t <= 4102444800000)) p.t = null;
+    }
     const st = Geo.stats(pts);
     const all = await Tours.list();
     const bb = Geo.bbox(pts);
@@ -248,6 +253,11 @@ const Tours = {
   async ersetzeStrecke(id, o) {
     const pts = o.pts.filter(p => isFinite(p.lat) && isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180);
     if (pts.length < 2) throw new Error('Zu wenige Punkte');
+    // 2.57.2 (Parser-Härtung): Höhe und Zeit aus Fremddaten nur endlich und plausibel (Höhe −1000..20000 m, Zeit 1970..2100), sonst „unbekannt“ – NaN/Unendlich vergiften sonst Statistik und Karte
+    for (const p of pts) {
+      if (p.ele != null && !(isFinite(p.ele) && p.ele >= -1000 && p.ele <= 20000)) p.ele = null;
+      if (p.t != null && !(isFinite(p.t) && p.t >= 0 && p.t <= 4102444800000)) p.t = null;
+    }
     const t = await DB.get('tours', id);
     if (!t) throw new Error('Die Tour gibt es nicht mehr');
     const st = Geo.stats(pts), bb = Geo.bbox(pts);

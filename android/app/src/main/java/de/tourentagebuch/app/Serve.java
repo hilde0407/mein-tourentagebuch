@@ -35,8 +35,10 @@ final class Serve {
             if (path.startsWith("/photo/") || path.startsWith("/thumb/") || path.startsWith("/cache/")) {
                 File base = path.startsWith("/photo/") ? Photos.dir(c) : path.startsWith("/thumb/") ? Photos.thumbDir(c) : c.getCacheDir();
                 String rel = path.substring(path.indexOf('/', 1) + 1);
+                // 2.57.2 (TD-02): unter /cache/ nur die Unterordner, die die Oberfläche braucht (imp, rec, frames) – nicht der ganze Cache-Ordner (z. B. cam, Zwischendateien)
+                if (path.startsWith("/cache/") && !PfadRegeln.cacheRelOk(rel)) return resp(404, "text/plain", new ByteArrayInputStream(new byte[0]));
                 File f = new File(base, rel);
-                if (!f.getCanonicalPath().startsWith(base.getCanonicalPath() + File.separator) || !f.isFile()) return resp(404, "text/plain", new ByteArrayInputStream(new byte[0]));
+                if (!PfadRegeln.innerhalb(base, f) || !f.isFile()) return resp(404, "text/plain", new ByteArrayInputStream(new byte[0]));
                 if (path.endsWith(".mp4")) return video(f, range);
                 in = new FileInputStream(f);
             } else {

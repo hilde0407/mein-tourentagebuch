@@ -43,6 +43,7 @@ public class ZeppLoginActivity extends Activity {
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setSupportMultipleWindows(false);
+        s.setAllowFileAccess(false); s.setAllowContentAccess(false);      // 2.57.2: Fremdseite, keine Zugriffe auf Dateien/Inhalte des Handys
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         web.setWebViewClient(new WebViewClient());

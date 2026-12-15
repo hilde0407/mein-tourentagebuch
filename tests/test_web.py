@@ -10208,6 +10208,83 @@ def csp_2521(pg):
     assert pg.evaluate("window.__csp") == []
 
 
+def sicherheit_2572(pg):
+    """2.57.2 (Sicherheitsprüfung 2026-12, TD-01 bis TD-05): (a) Quelltext-Prüfungen – keine Inline-Skripte/-Handler, kein eval, strenge CSP, Pfadprüfungen mit Trennzeichen,
+    /cache/ nur mit freigegebenen Unterordnern, keine file:-Adressen im Manifest, kein readFileB64; (b) im Browser: hostile GPX-Dateien (NaN, Unendlich, Bereich, 80 000 offene <trkpt) werden schnell und ohne Vergiftung verarbeitet,
+    Tours.add verwirft nicht endliche Höhen und Zeiten, esc() maskiert alles. Allein laufen lassen: TD_NUR=sicherheit_2572."""
+    bad = []
+    R = os.path.join(os.path.dirname(__file__), "..")
+    def lies(rel):
+        with open(os.path.join(R, rel), encoding="utf-8") as f: return f.read()
+    J = "android/app/src/main/java/de/tourentagebuch/app/"
+    # (a1) Oberfläche: keine Inline-Skripte, -Handler, kein eval
+    html = lies("android/app/src/main/assets/www/index.html")
+    if re.search(r"<script(?![^>]*\bsrc=)", html): bad.append("index.html: <script> ohne src (Inline-Skript)")
+    if re.search(r"<[a-zA-Z][^>]*\son[a-z]+\s*=", html): bad.append("index.html: Inline-Ereignis-Handler")
+    if "javascript:" in html.lower(): bad.append("index.html: javascript:-Adresse")
+    jsdir = os.path.join(WWW, "js")
+    for fn in sorted(os.listdir(jsdir)):
+        if not fn.endswith(".js"): continue
+        t = lies("android/app/src/main/assets/www/js/" + fn)
+        t2 = re.sub(r"/\*.*?\*/", "", t, flags=re.S); t2 = re.sub(r"(?m)(^|\s)//.*$", "", t2)      # Kommentare weg (grob), Texte in Anführungszeichen bleiben
+        for pat, name in ((r"\beval\s*\(", "eval("), (r"new\s+Function\s*\(", "new Function("), (r"document\.write\s*\(", "document.write("), (r"set(Timeout|Interval)\s*\(\s*['\"`]", "setTimeout mit Text")):
+            if re.search(pat, t2): bad.append(f"js/{fn}: {name}")
+        if re.search(r"\son[a-z]{3,}\s*=\s*['\"]", t2) and re.search(r"<[a-z]+[^>]*\son[a-z]{3,}\s*=\s*['\"]", t2): bad.append(f"js/{fn}: Inline-Handler in einer HTML-Vorlage")
+    assert "'unsafe-eval'" not in CSP and "script-src 'self' 'wasm-unsafe-eval' blob:;" in CSP and "object-src 'none'" in CSP and "base-uri 'none'" in CSP, CSP
+    sc = re.search(r"script-src ([^;]*);", CSP).group(1)
+    if "unsafe-inline" in sc or "*" in sc or "http" in sc: bad.append("CSP: script-src zu weit: " + sc)
+    # (a2) Android: Pfadprüfungen und Schnittstellen (nicht kompilierbar im Test – Textprüfung; die JVM-Prüfung steht in tests/android/PfadRegelnCheck.java)
+    for fn in sorted(os.listdir(os.path.join(R, J))):
+        if not fn.endswith(".java"): continue
+        for m in re.finditer(r"getCanonicalPath\(\)\.startsWith\(([^;]*)\)", lies(J + fn)):
+            if "File.separator" not in m.group(1): bad.append(f"{fn}: Pfadprüfung startsWith ohne Trennzeichen: {m.group(0)[:80]}")
+    ma = lies(J + "MainActivity.java")
+    if "readFileB64" in ma.replace("„readFileB64“", ""): bad.append("MainActivity: readFileB64 (Cache-Datei beliebig lesen) ist wieder da")
+    if 'PfadRegeln.innerhalb(new File(getCacheDir(), "imp"), f)' not in ma: bad.append("MainActivity.importFiles: nur cache/imp erlaubt")
+    if "setAllowFileAccess(false)" not in ma or "setAllowContentAccess(false)" not in ma: bad.append("MainActivity: WebView-Dateizugriff muss aus sein")
+    if "PfadRegeln.eigeneSeite(" not in ma or ma.count("PfadRegeln.eigeneSeite(") < 2: bad.append("MainActivity: Navigation/Standort nur für https://app.local")
+    if "setJavaScriptEnabled(true)" in lies(J + "ZeppLoginActivity.java") and "addJavascriptInterface" in lies(J + "ZeppLoginActivity.java"): bad.append("ZeppLogin: Fremdseite darf keine Brücke bekommen")
+    if "PfadRegeln.cacheRelOk(rel)" not in lies(J + "Serve.java"): bad.append("Serve: /cache/ muss auf freigegebene Unterordner beschränkt sein")
+    if "CastRegeln.zeile(in, frist)" not in lies(J + "CastServer.java"): bad.append("CastServer: Gesamtfrist für Kopfzeilen fehlt")
+    man = lies("android/app/src/main/AndroidManifest.xml")
+    if 'android:scheme="file"' in man: bad.append("Manifest: file:-Adressen dürfen nicht angenommen werden")
+    if man.count('android:exported="true"') != 1: bad.append("Manifest: genau eine exportierte Komponente (MainActivity) erwartet, gefunden %d" % man.count('android:exported="true"'))
+    if 'android:allowBackup="false"' not in man or 'android:debuggable' in man: bad.append("Manifest: allowBackup=false, nicht debuggbar")
+    # (b1) hostile Dateien im Browser
+    r = pg.evaluate("""async () => {
+      const enc = s => new TextEncoder().encode(s), out = {}, gp = x => '<gpx><trk><trkseg>' + x + '</trkseg></trk></gpx>';
+      const g = Parse.gpx(gp('<trkpt lat="Infinity" lon="1"/><trkpt lat="nan" lon="2"></trkpt><trkpt lat="48" lon="1e999"/><trkpt lat="95" lon="2"/><trkpt lat="48" lon="11"><ele>Infinity</ele><time>+275760-09-13T00:00:00Z</time></trkpt><trkpt lat="48.6" lon="11.1"><ele>1200.5</ele><time>2024-05-05T10:00:00Z</time></trkpt>'))[0].pts;
+      out.n = g.length; out.ele0 = g[0].ele; out.t0 = g[0].t; out.ele1 = g[1].ele;
+      const bad = '<gpx><trk><trkseg>' + '<trkpt lat="1" lon="2">'.repeat(80000) + '</trkseg></trk></gpx>';
+      let t0 = performance.now(); const a = await Parse.any('bad.gpx', enc(bad)); out.ms1 = performance.now() - t0; out.a = a.length;
+      t0 = performance.now(); GsRechnung.parseGpx(bad); SkiRechnung.parseGpx(bad); WanderRechnung.parseGpx(bad); try { Fuehrer.lies(bad, 'a.gpx'); } catch (e) { out.fl = e.message; } out.ms2 = performance.now() - t0;
+      const id = (await Tours.add({ name: 'Sec 2572', sport: 'hike', src: 'file', srcId: 'sec:2572', pts: [
+        { lat: 47.1, lon: 11.1, ele: Infinity, t: NaN }, { lat: 47.101, lon: 11.101, ele: 99999999, t: 1e300 }, { lat: 47.102, lon: 11.102, ele: 1500, t: 1700000000000 }, { lat: 47.103, lon: 11.103, ele: 1510, t: 1700000060000 }] })).tour.id;
+      const trk = await DB.get('tracks', id); out.ele = trk.ele; out.tt = trk.t;
+      await Tours.remove(id, { stein: false }); Tours.invalidate();
+      out.esc = esc('<img src=x onerror="a(1)">&' + String.fromCharCode(39));
+      return out; }""")
+    if r["n"] != 2 or r["ele0"] is not None or r["t0"] is not None or r["ele1"] != 1200.5: bad.append(f"Parse.gpx mit NaN/Unendlich: {r}")
+    if r["a"] != 0 or r["ms1"] > 3000 or r["ms2"] > 3000: bad.append(f"80 000 offene <trkpt: Laufzeit zu lang oder Treffer ({r['ms1']:.0f} / {r['ms2']:.0f} ms)")
+    if any(v is not None and (not isinstance(v, (int, float)) or v in (float("inf"),)) for v in r["ele"] + r["tt"]) or r["ele"][:2] != [None, None] or r["tt"][:2] != [None, None]: bad.append(f"Tours.add: nicht endliche Höhen/Zeiten gespeichert: {r['ele']} {r['tt']}")
+    if "<" in r["esc"] or '"' in r["esc"] or "'" in r["esc"] or "&lt;img" not in r["esc"]: bad.append("esc(): " + r["esc"])
+    # (b2) Link aus dem Teilen-Menü (die App ist exportiert, jede andere App kann Text schicken): erst nach Rückfrage laden, mit Rechnernamen in der Frage
+    pg.evaluate("""() => { window.__u0 = Import.fromUrl; window.__t0 = MTApp.takeSharedText; window.__calls = [];
+      Import.fromUrl = async u => { window.__calls.push(u); return { added: 0, dup: 1, fail: 0 }; };
+      let n = 0; MTApp.takeSharedText = () => (n++ === 0 ? JSON.stringify([{ text: 'Schau mal: http://192.168.0.1:8080/reset?x=1 bitte' }]) : '[]'); window.__sh = handleShared(); }""")
+    pg.wait_for_selector(".sheet")
+    frage = pg.inner_text(".sheet")
+    if "192.168.0.1:8080" not in frage or "Importieren" not in frage: bad.append("Link aus dem Teilen-Menü: Rückfrage mit Rechnername fehlt: " + frage)
+    pg.click(".sheet button:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached"); pg.evaluate("window.__sh")
+    if pg.evaluate("window.__calls") != []: bad.append("Link aus dem Teilen-Menü wurde ohne Zustimmung geladen")
+    pg.evaluate("""() => { let n = 0; MTApp.takeSharedText = () => (n++ === 0 ? JSON.stringify([{ text: 'https://example.org/tour.gpx' }]) : '[]'); window.__sh = handleShared(); }""")
+    pg.wait_for_selector(".sheet"); pg.click(".sheet button:has-text('Importieren')"); pg.wait_for_selector(".sheet", state="detached"); pg.evaluate("window.__sh")
+    if pg.evaluate("window.__calls") != ["https://example.org/tour.gpx"]: bad.append("Link nach Zustimmung nicht geladen: %s" % pg.evaluate("window.__calls"))
+    pg.evaluate("() => { Import.fromUrl = window.__u0; MTApp.takeSharedText = window.__t0; }")
+    print("Sicherheit 2.57.2: Quelltext, hostile Dateien, Tours.add, esc, Link nur nach Rückfrage ok")
+    return bad
+
+
 def main():
     socketserver.ThreadingTCPServer.daemon_threads = True; srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Q); port = srv.server_address[1]      # 2.54.2: ein Faden je Verbindung (ein untätiger Vorab-Anschluss des Browsers hielt den einfädigen Server nach einem langen Test auf)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -10955,6 +11032,7 @@ def main():
         bad += fuehrer_seite_2520(pg)      # 2.52.0: Wanderführer-Seite aufgeräumt (Reiter, Als Nächstes, schlanke Bücher, Menü ⋮, Entdecken)
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
         bad += gleitschirm_2510(pg)      # 2.51.0: Flug-Ansicht der Gleitschirmflüge (Karte, Seite, 3D-Flug mit Gelände, Rückfall, Tempo, Pilotensicht, Namen)
+        bad += sicherheit_2572(pg)      # 2.57.2: Sicherheitsprüfung (Quelltext, hostile Dateien)
         bad += check_2570(pg)      # 2.57.0: Gerätecheck (nur im Entwicklermodus)
         bad += wander_2570(pg)      # 2.57.0: Tagesübersicht für Wandern und Rad (wie Meine Touren 3.112.0)
         bad += ski_2570(pg)      # 2.57.0: Ski-Plus (Namen aus OpenStreetMap, Zeitverteilung, Bildexport)

@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setGeolocationEnabled(true);
         s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);      // 2.57.2: die Seite lädt nie content:-Adressen (Fotos kommen über https://app.local/photo/)
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setUserAgentString(s.getUserAgentString() + " Tourentagebuch/1.0");
         textZoomStand = s.getTextZoom();
@@ -103,7 +104,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if (u != null && HOST.equals(u.getHost())) return false;
+                if (u != null && PfadRegeln.eigeneSeite(u.getScheme(), u.getHost(), HOST)) return false;      // 2.57.2: nur https://app.local bleibt im WebView
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { /* keine App */ }
                 return true;
             }
@@ -111,6 +112,9 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+                // 2.57.2: Standort nur für die eigene Oberfläche (https://app.local), nie für eine andere Herkunft
+                Uri ou = Uri.parse(origin == null ? "" : origin);
+                if (!PfadRegeln.eigeneSeite(ou.getScheme(), ou.getHost(), HOST)) { cb.invoke(origin, false, false); return; }
                 if (hasLoc()) { cb.invoke(origin, true, false); return; }
                 geoCb = cb;
                 geoOrigin = origin;
@@ -214,8 +218,7 @@ public class MainActivity extends Activity {
     /** 2.52.1: erlaubt sind nur content:-Adressen; file: (und damit jeder Pfad im eigenen Datenordner) und alles Übrige wird abgelehnt. */
     static boolean uriErlaubt(Uri u) {
         if (u == null) return false;
-        String s = u.getScheme();
-        return s != null && s.toLowerCase(java.util.Locale.ROOT).equals("content");
+        return PfadRegeln.schemaContent(u.getScheme());
     }
 
     private JSONArray copyToCache(ArrayList<Uri> uris) throws Exception {
@@ -735,7 +738,8 @@ public class MainActivity extends Activity {
                 JSONArray out = new JSONArray();
                 for (int i = 0; i < pa.length(); i++) {
                     File f = new File(pa.getString(i));
-                    if (!f.getCanonicalPath().startsWith(getCacheDir().getCanonicalPath())) continue;
+                    // 2.57.2 (TD-03): nur Dateien im Importordner (cache/imp) – Pfadprüfung mit Trennzeichen (ein Präfix passt sonst auch auf Nachbarordner)
+                    if (!PfadRegeln.innerhalb(new File(getCacheDir(), "imp"), f)) { AppLog.log("Foto-Import: Pfad abgelehnt"); continue; }
                     try { out.put(Photos.importFile(this, f, a.optString("src", "web"))); } catch (Exception e) { AppLog.log("Foto: " + e); }
                     f.delete();
                 }
@@ -914,11 +918,7 @@ public class MainActivity extends Activity {
                 e.apply();
                 return new JSONObject().put("limit", prefs.getInt("video_limit", 120)).put("gallery", prefs.getBoolean("video_gallery", true)).put("auto", prefs.getBoolean("video_auto", false)).toString();
             }
-            case "readFileB64": {
-                File f = new File(a.getString("path"));
-                if (!f.getCanonicalPath().startsWith(getCacheDir().getCanonicalPath())) throw new Exception("Pfad nicht erlaubt");
-                return JSONObject.quote(android.util.Base64.encodeToString(java.nio.file.Files.readAllBytes(f.toPath()), android.util.Base64.NO_WRAP));
-            }
+            // 2.57.2 (TD-03): „readFileB64“ (beliebige Datei im Cache lesen) entfernt – die Oberfläche hat sie nie aufgerufen
             case "clearCache": {
                 File[] fs = new File(getCacheDir(), "imp").listFiles();
                 if (fs != null) for (File f : fs) f.delete();
@@ -1126,18 +1126,36 @@ public class MainActivity extends Activity {
     }
 
     private String download(JSONObject a) throws Exception {
-        Request.Builder rb = new Request.Builder().url(a.getString("url"));
+        String url = a.getString("url");
+        java.util.LinkedHashMap<String, String> hdr = new java.util.LinkedHashMap<>();
         JSONObject h = a.optJSONObject("headers");
-        if (h != null) { java.util.Iterator<String> it = h.keys(); while (it.hasNext()) { String k = it.next(); rb.header(k, h.getString(k)); } }
+        if (h != null) { java.util.Iterator<String> it = h.keys(); while (it.hasNext()) { String k = it.next(); hdr.put(k, h.getString(k)); } }
         File dir = new File(getCacheDir(), "imp");
         dir.mkdirs();
         File f = new File(dir, System.nanoTime() + "_" + a.optString("name", "datei").replaceAll("[^A-Za-z0-9._-]", "_"));
-        try (Response r = http.newCall(rb.build()).execute()) {
-            if (!r.isSuccessful()) throw new Exception("HTTP " + r.code());
-            try (InputStream in = r.body().byteStream(); OutputStream o = new FileOutputStream(f)) {
-                byte[] b = new byte[64 * 1024];
-                int n;
-                while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        // 2.57.2: Weiterleitungen wie bei Native.http selbst verfolgen – bei Wechsel des Ursprungs (Schema/Host/Port) fallen Kopfzeilen mit Zugangsdaten weg (OkHttp entfernt von selbst nur „Authorization“)
+        OkHttpClient cl = http.newBuilder().followRedirects(false).followSslRedirects(false).build();
+        int hops = 0;
+        while (true) {
+            Request.Builder rb = new Request.Builder().url(url);
+            for (java.util.Map.Entry<String, String> e : hdr.entrySet()) rb.header(e.getKey(), e.getValue());
+            try (Response r = cl.newCall(rb.build()).execute()) {
+                String ort = r.header("Location");
+                if (HttpRegeln.istUmleitung(r.code()) && ort != null && hops < 10) {
+                    String next = HttpRegeln.aufloesen(url, ort);
+                    if (next != null) {
+                        if (!HttpRegeln.gleicherUrsprung(url, next)) { java.util.Iterator<String> ki = hdr.keySet().iterator(); while (ki.hasNext()) if (HttpRegeln.geheim(ki.next())) ki.remove(); }
+                        url = next; hops++;
+                        continue;
+                    }
+                }
+                if (!r.isSuccessful()) throw new Exception("HTTP " + r.code());
+                try (InputStream in = r.body().byteStream(); OutputStream o = new FileOutputStream(f)) {
+                    byte[] b = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                }
+                break;
             }
         }
         return new JSONObject().put("name", f.getName()).put("path", f.getAbsolutePath()).put("url", "/cache/imp/" + f.getName()).put("size", f.length()).toString();

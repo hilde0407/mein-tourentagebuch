@@ -152,6 +152,46 @@ const gpx=Geo.gpx('Test','hike',[{lat:47,lon:11,ele:500,t:1e12},{lat:47.001,lon:
   {const bombe=fflate.zipSync({'b.gpx':new Uint8Array(210*1024*1024)});const z=await zeit(()=>Parse.any('b.zip',bombe));A.ok(z.err&&z.err.grenze&&/entpackt größer als 200 MB/.test(z.err.message),'ZIP-Bombe 210 MB: '+(z.err&&z.err.message));console.log('ZIP-Bombe 210 MB abgelehnt nach',z.ms,'ms, zip',bombe.length,'Byte');}
   // normale ZIP unverändert (wie oben, nur mit .tcx und Unterordner)
   A.strictEqual((await Parse.any('x.zip',fflate.zipSync({'o/a.gpx':enc(g1),'o/b.txt':enc('x')}))).length,2);
+
+ // 2.57.2 (Sicherheitsprüfung TD): Parser-Härtung – NaN/Unendlich/Bereich, Punkte-Grenze, lineare Laufzeit aller GPX-Leser (auch calc-*), strenge Wanderführer-Datei
+ {
+  const J=__dirname+'/../android/app/src/main/assets/www/js/';
+  const Gs=require(J+'calc-gleitschirm.js'),Sk=require(J+'calc-ski.js'),Wa=require(J+'calc-wander.js'),Fu=require(J+'calc-fuehrer.js'),FD=require(J+'calc-fuehrer-datei.js');
+  const gp=x=>'<gpx><trk><trkseg>'+x+'</trkseg></trk></gpx>';
+  // Parse.num: nur endliche Zahlen
+  A.strictEqual(Parse.num('Infinity'),null);A.strictEqual(Parse.num('-Infinity'),null);A.strictEqual(Parse.num('1e999'),null);A.strictEqual(Parse.num('nan'),null);A.strictEqual(Parse.num(undefined),null);A.strictEqual(Parse.num('12.5'),12.5);
+  A.ok(Parse.koord(48,11)&&Parse.koord(-90,180)&&!Parse.koord(91,0)&&!Parse.koord(0,181)&&!Parse.koord(NaN,0)&&!Parse.koord(Infinity,0)&&!Parse.koord(null,0)&&!Parse.koord('48','11'));
+  A.strictEqual(Parse.hoehe(1200),1200);A.strictEqual(Parse.hoehe(-500),-500);A.strictEqual(Parse.hoehe(1e9),null);A.strictEqual(Parse.hoehe(Infinity),null);A.strictEqual(Parse.hoehe(NaN),null);A.strictEqual(Parse.hoehe(null),null);
+  A.strictEqual(Parse.zeit(1714903200000),1714903200000);A.strictEqual(Parse.zeit(8.64e15),null);A.strictEqual(Parse.zeit(-1),null);A.strictEqual(Parse.zeit(NaN),null);A.strictEqual(Parse.zeit(null),null);
+  // GPX: ungültige Koordinaten werden verworfen, Höhe/Zeit nur plausibel
+  {const r=Parse.gpx(gp('<trkpt lat="Infinity" lon="1"/><trkpt lat="nan" lon="2"></trkpt><trkpt lat="48" lon="1e999"/><trkpt lat="95" lon="2"/><trkpt lat="48" lon="11"><ele>Infinity</ele><time>+275760-09-13T00:00:00Z</time></trkpt><trkpt lat="48.5" lon="11"><ele>9999999</ele></trkpt><trkpt lat="48.6" lon="11.1"><ele>1200.5</ele><time>2024-05-05T10:00:00Z</time></trkpt>'))[0].pts;
+   A.strictEqual(r.length,3);A.ok(r.every(p=>isFinite(p.lat)&&isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180));A.strictEqual(r[0].ele,null);A.strictEqual(r[0].t,null);A.strictEqual(r[1].ele,null);A.strictEqual(r[2].ele,1200.5);A.strictEqual(r[2].t,1714903200000);}
+  // TCX und KML ebenso
+  {const t=Parse.tcx('<TrainingCenterDatabase><Activities><Activity Sport="Biking"><Lap><Track><Trackpoint><Time>2024-05-05T10:00:00Z</Time><Position><LatitudeDegrees>Infinity</LatitudeDegrees><LongitudeDegrees>11</LongitudeDegrees></Position></Trackpoint><Trackpoint><Time>2024-05-05T10:00:01Z</Time><Position><LatitudeDegrees>48</LatitudeDegrees><LongitudeDegrees>11</LongitudeDegrees></Position><AltitudeMeters>1e999</AltitudeMeters></Trackpoint></Track></Lap></Activity></Activities></TrainingCenterDatabase>');
+   A.strictEqual(t[0].pts.length,1);A.strictEqual(t[0].pts[0].ele,null);}
+  {const k=Parse.kml('<kml><coordinates>11,48,1e999 nan,48 11,Infinity 12,49,300 13,95</coordinates></kml>')[0].pts;A.strictEqual(k.length,2);A.strictEqual(k[0].ele,null);A.strictEqual(k[1].ele,300);}
+  // Punkte-Grenze (Parse.LIMIT.punkte): Abbruch mit deutscher Meldung
+  {const alt=Parse.LIMIT.punkte;Parse.LIMIT.punkte=5;const viele=gp('<trkpt lat="48" lon="11"/>'.repeat(20));
+   A.throws(()=>Parse.gpx(viele),e=>e.grenze===true&&/Punkte/.test(e.message));A.strictEqual(Parse.gpx(gp('<trkpt lat="48" lon="11"/>'.repeat(5)))[0].pts.length,5);Parse.LIMIT.punkte=alt;A.strictEqual(alt,1000000);}
+  // Laufzeit: viele „<trkpt“ ohne Schluss-Tag (früher quadratisch, 1,8 MB ≈ 44 s) – jeder Leser unter 1,5 s, alle liefern ohne Absturz
+  {const bad='<gpx><trk><trkseg>'+'<trkpt lat="1" lon="2">'.repeat(80000)+'</trkseg></trk></gpx>',bad2='<gpx>'+'<trk '.repeat(60000)+'<metadata '.repeat(60000)+'<wpt '.repeat(60000)+'</gpx>';
+   const zeitMs=f=>{const t0=Date.now();let e=null;try{f();}catch(x){e=x;}return [Date.now()-t0,e];};
+   for (const [n,f] of [['Parse.gpx',()=>Parse.gpx(bad)],['GsRechnung.parseGpx',()=>Gs.parseGpx(bad)],['SkiRechnung.parseGpx',()=>Sk.parseGpx(bad)],['WanderRechnung.parseGpx',()=>Wa.parseGpx(bad)],['Fuehrer.lies',()=>Fu.lies(bad,'a.gpx')],['Fuehrer.lies (viele <trk/<metadata/<wpt)',()=>Fu.lies(bad2,'a.gpx')]]) {
+     const [ms,e]=zeitMs(f);A.ok(ms<1500,n+' braucht '+ms+' ms (Eingabe '+(bad.length>>10)+' KB)');if (e&&!/keine Streckenpunkte/.test(e.message)) throw e; }}
+  // calc-Leser: gleiche Treffer wie früher bei normalen Dateien, NaN/Unendlich/Bereich verworfen
+  {const ok=gp('<trkpt lat="47" lon="11"><ele>500</ele><time>2024-05-05T10:00:00Z</time></trkpt><trkpt lat="47.001" lon="11"/><trkpt lat="47.002" lon="11.001"><ele>1e999</ele><time>2024-05-05T10:00:10Z</time></trkpt><trkpt lat="1e999" lon="1"><time>2024-05-05T10:00:20Z</time></trkpt><trkpt lat="95" lon="1"><time>2024-05-05T10:00:30Z</time></trkpt><trkpt lat="47.003" lon="11.002"><ele>510</ele><time>2024-05-05T10:00:40Z</time></trkpt>');
+   for (const [n,P] of [['Gs',Gs],['Sk',Sk],['Wa',Wa]]) {const r=P.parseGpx(ok);A.strictEqual(r.punkte,6,n+' punkte');A.strictEqual(r.ohneZeit,1,n+' ohneZeit');A.ok(r.fixes.every(f=>Number.isFinite(f.lat)&&Number.isFinite(f.lon)&&Math.abs(f.lat)<=90&&(f.alt==null||Number.isFinite(f.alt))),n+' endlich');A.strictEqual(r.fixes.length,3,n+' Fixes');A.strictEqual(r.fixes[1].alt,500,n+' Höhe 1e999 zählt als fehlend (letzte bekannte)');}}
+  // Fuehrer.lies: normale Datei, Titel aus Metadaten, Routenpunkte, Höhe nur plausibel
+  {const g='<gpx><metadata><name>Mein Weg</name></metadata><trk><name>T</name><trkseg><trkpt lat="48" lon="11"><ele>500</ele></trkpt><rtept lat="48.1" lon="11.1"/><trkpt lat="48.2" lon="11.2"><ele>1e999</ele></trkpt><trkpt lat="91" lon="1"/></trkseg></trk></gpx>';
+   const r=Fu.lies(g,'x.gpx');A.strictEqual(r.titel,'Mein Weg');A.strictEqual(r.pts.length,3);A.strictEqual(r.pts[0].ele,500);A.strictEqual(r.pts[2].ele,null);}
+  // Wanderführer-Datei von außen: Texte/NaN/Unendlich in der gepackten Strecke ergeben keine Punkte; zu viele Punkte werden abgelehnt
+  A.deepStrictEqual(Fu.entpacke({la:[1,'a'],lo:[1,2]}),[]);A.deepStrictEqual(Fu.entpacke({la:[1,null],lo:[1,2]}),[]);A.deepStrictEqual(Fu.entpacke({la:[1,Infinity],lo:[1,2]}),[]);A.deepStrictEqual(Fu.entpacke({la:[1,2],lo:[1]}),[]);
+  A.strictEqual(Fu.entpacke({la:[4800000,10,10],lo:[1100000,10,10]}).length,3);A.strictEqual(Fu.entpacke({la:[4800000,10],lo:[1100000,10],e:['x',1]})[0].ele,null);A.strictEqual(Fu.entpacke({la:[4800000,10],lo:[1100000,10],e:[500,1]})[0].ele,500);
+  {const gross=new Array(2000001).fill(1);A.deepStrictEqual(Fu.entpacke({la:gross,lo:gross}),[]);}
+  {const pk=Fu.packe([{lat:48,lon:11,ele:500},{lat:48.001,lon:11.001,ele:510},{lat:48.002,lon:11.002,ele:520}]);
+   const dat=JSON.stringify({format:'tourentagebuch-wanderfuehrer',version:1,buecher:[{id:'b1',name:'Buch',touren:[{title:'Gut',km:1,pts:pk},{title:'Text-Punkte',km:1,pts:{la:['x','y','z'],lo:[1,2,3]}},{title:'NaN',km:1,pts:{la:[4800000,null,1],lo:[1100000,1,1]}}]}]});
+   const r=FD.lies(dat);A.strictEqual(r.buecher[0].touren.length,1);A.strictEqual(r.buecher[0].touren[0].title,'Gut');A.strictEqual(r.defekt,2);}
+ }
  }
  console.log('OK');
 })();

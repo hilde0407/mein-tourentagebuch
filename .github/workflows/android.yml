@@ -86,6 +86,8 @@ jobs:
           java -cp /tmp/jc de.tourentagebuch.app.CastRegelnCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/HttpRegeln.java tests/android/HttpRegelnCheck.java
           java -cp /tmp/jc de.tourentagebuch.app.HttpRegelnCheck
+          javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/PfadRegeln.java android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/PfadRegelnCheck.java
+          java -cp /tmp/jc de.tourentagebuch.app.PfadRegelnCheck
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

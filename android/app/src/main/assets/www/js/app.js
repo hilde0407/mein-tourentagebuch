@@ -154,7 +154,7 @@ async function handleShared() {
   try {
     const files = JSON.parse(MTApp.takeShared() || '[]');
     const txt = JSON.parse(MTApp.takeSharedText() || '[]');
-    for (const t of txt) { const m = (t.text || '').match(/https?:\/\/\S+/); if (m && confirm_ok(m[0])) { toast('Link wird importiert …'); try { const r = await Import.fromUrl(m[0]); toast(Import.describe(r) + (r.added ? await Dup.satz() : ''), 6000); await Import.frageGeloeschte(r, null); } catch (e) { toastFehler('Link importieren', e); } } }
+    for (const t of txt) { const m = (t.text || '').match(/https?:\/\/\S+/); if (m && confirm_ok(m[0]) && await confirmBox('Link importieren?', 'Eine andere App möchte, dass Mein Tourentagebuch diesen Link lädt und als Tour einliest: ' + linkHost(m[0]) + ' – nur bestätigen, wenn du den Link kennst.', 'Importieren')) { toast('Link wird importiert …'); try { const r = await Import.fromUrl(m[0]); toast(Import.describe(r) + (r.added ? await Dup.satz() : ''), 6000); await Import.frageGeloeschte(r, null); } catch (e) { toastFehler('Link importieren', e); } } }
     if (!files.length) return;
     const photos = files.filter(f => /\.(jpe?g|png|heic|webp)$/i.test(f.name)), tracks = files.filter(f => !photos.includes(f));
     if (tracks.length) {
@@ -169,6 +169,8 @@ async function handleShared() {
   } catch (e) { toastFehler('Teilen', e); }
 }
 const confirm_ok = u => /^https?:\/\//.test(u);
+/** 2.57.2 (Sicherheitsprüfung TD): Rechnername einer Adresse für die Rückfrage (die App wird von außen mit Text beschickt; nie ungefragt laden). */
+const linkHost = u => { try { return new URL(u).host.slice(0, 80); } catch (e) { return String(u).slice(0, 80); } };
 async function handlePhotoQueue() {
   if (!window.MTApp) return;
   try { const q = JSON.parse(MTApp.takePhotoQueue() || '[]'); if (q.length) { await Photos.addMeta(q); await applyPinNote(q); window.dispatchEvent(new Event('photos-changed')); } } catch (e) { /* ignorieren */ }

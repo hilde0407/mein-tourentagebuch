@@ -39,7 +39,7 @@ ok("DEFAULT_MEDIA_RECEIVER_APPLICATION_ID" in opts and "setResumeSavedSession(fa
 for dep in ("play-services-cast-framework:21.5.0", "androidx.mediarouter:mediarouter:1.7.0", "androidx.appcompat:appcompat:1.7.0", "kotlin-bom:1.8.22"):
     ok(dep in gradle, "Gradle: " + dep)
 ok(re.search(r"^android\.useAndroidX=true", props, re.M), "AndroidX an")
-ok("versionName '2.57.1'" in gradle and "versionCode 143" in gradle, "Version in build.gradle")
+ok("versionName '2.57.2'" in gradle and "versionCode 144" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.78.1"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 
@@ -63,7 +63,9 @@ ok("getAssets" not in server and "getCacheDir" not in server and "getExternal" n
 ok("MAX_LANG = 2000" in server and "QUALITAET = 85" in server and "Bitmap.CompressFormat.JPEG" in server and "ExifInterface" not in server, "verkleinert auf 2000 px, JPEG 85 %, neu geschrieben (ohne Exif)")
 ok("equals(\"OPTIONS\")" in server and "equals(\"HEAD\")" in server and "CastRegeln.bereich(range" in server and "405" in server, "OPTIONS, HEAD, Range, andere Methoden 405")
 ok("Access-Control-Allow-Origin: *" in regeln and "Access-Control-Expose-Headers" in regeln and "Content-Range" in regeln and "Accept-Ranges" in regeln, "CORS-Köpfe")
-ok("pool = Executors.newFixedThreadPool(4)" in server and "setSoTimeout" in server and "> 2048" in server, "Grenzen: Fäden, Zeitlimit, Zeilenlänge")
+ok("pool = Executors.newFixedThreadPool(4)" in server and "setSoTimeout" in server and "MAX_ZEILE = 2048" in regeln and "b.size() > MAX_ZEILE" in regeln, "Grenzen: Fäden, Zeitlimit, Zeilenlänge")
+# 2.57.2 (TD-04): feste Gesamtfrist für Anfrage- und Kopfzeilen (nicht nur Lese-Zeitlimit je Aufruf); die Prüfung mit tröpfelnder Gegenstelle steht in tests/android/PfadRegelnCheck.java
+ok("CastRegeln.zeile(in, frist)" in server and "CastRegeln.KOPF_MS" in server and "Kopfzeilen zu langsam" in regeln and "KOPF_MS = 10_000L" in regeln and "MAX_KOPFZEILEN = 60" in regeln, "Gesamtfrist für die Kopfzeilen")
 ok(re.search(r"^import android\.", regeln, re.M) is None, "CastRegeln ohne Android-Klassen (mit javac prüfbar)")
 ok(not re.search(r"okhttp|nanohttpd|ktor|jetty|netty", server, re.I), "keine schwere neue Abhängigkeit")
 

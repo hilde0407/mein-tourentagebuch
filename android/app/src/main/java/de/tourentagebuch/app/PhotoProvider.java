@@ -28,8 +28,9 @@ public class PhotoProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        if (name == null || name.contains("/") || name.contains("..")) throw new FileNotFoundException();
+        if (!PfadRegeln.dateiNameOk(name)) throw new FileNotFoundException();      // 2.57.2: Name ohne Pfadanteile (PfadRegeln)
         File f = new File(camDir(getContext()), name);
+        if (!PfadRegeln.innerhalb(camDir(getContext()), f)) throw new FileNotFoundException();
         int m = mode.contains("w") ? ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_CREATE : ParcelFileDescriptor.MODE_READ_ONLY;
         return ParcelFileDescriptor.open(f, m);
     }
@@ -42,7 +43,7 @@ public class PhotoProvider extends ContentProvider {
     // Name und Größe für Apps wie WhatsApp, die sie über OpenableColumns abfragen (ohne sie kommt das PDF nicht an)
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) {
         String n = u.getLastPathSegment();
-        if (n == null || n.contains("/") || n.contains("..") || getContext() == null) return null;
+        if (!PfadRegeln.dateiNameOk(n) || getContext() == null) return null;
         File f = new File(camDir(getContext()), n);
         if (!f.isFile()) return null;
         String[] cols = p != null ? p : new String[]{android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE};

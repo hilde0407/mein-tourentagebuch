@@ -140,7 +140,7 @@ const Sports = {
 const Parse = {
   /* 2.52.1 Importgrenzen: Text (GPX/TCX/KML) über 50 MB wird nicht geparst; entpackt (ZIP/GZ, auch verschachtelt) höchstens 200 MB insgesamt.
      Per Parameter überschreibbar (Tests): Parse.any(name, data, { text, entpackt }) bzw. Parse.LIMIT. */
-  LIMIT: { text: 50 * 1024 * 1024, entpackt: 200 * 1024 * 1024 },
+  LIMIT: { text: 50 * 1024 * 1024, entpackt: 200 * 1024 * 1024, punkte: 1000000 },      // 2.57.2: höchstens 1 Mio. Punkte je Strecke (sonst Speicher des WebViews)
   mb: n => n >= 1048576 ? Math.round(n / 1048576) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' Byte',
   grenze(msg) { const e = new Error(msg); e.grenze = true; return e; },
   pruefeText(text, max) {
@@ -183,7 +183,16 @@ const Parse = {
     return xml.slice(a + tag.length + 2, b);
   },
   decodeXml: s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&'),
-  num: s => { const v = parseFloat(s); return isNaN(v) ? null : v; },
+  /** Zahl aus Text oder null – nur endliche Werte („Infinity“, „1e999“, „NaN“ ergeben null; parseFloat nimmt „Infinity“ und „1e999“ sonst als Zahl). */
+  num: s => { const v = parseFloat(s); return isFinite(v) ? v : null; },
+  /** 2.57.2 (Parser-Härtung): gültige Koordinate (Breite −90..90, Länge −180..180, beide endlich)? */
+  koord: (la, lo) => typeof la === 'number' && typeof lo === 'number' && Math.abs(la) <= 90 && Math.abs(lo) <= 180,
+  /** Höhe in m, wenn endlich und plausibel (−1000..20000), sonst null. */
+  hoehe: v => (typeof v === 'number' && isFinite(v) && v >= -1000 && v <= 20000 ? v : null),
+  /** Zeitpunkt in ms, wenn endlich und zwischen 1970 und 2100, sonst null. */
+  zeit: t => (typeof t === 'number' && isFinite(t) && t >= 0 && t <= 4102444800000 ? t : null),
+  /** Mehr Punkte als erlaubt: Abbruch mit Meldung (Datei wird nicht übernommen). */
+  zuViele(n) { if (n > Parse.LIMIT.punkte) throw Parse.grenze('Die Datei enthält mehr als ' + Math.round(Parse.LIMIT.punkte / 1000000) + ' Mio. Punkte und wird aus Sicherheitsgründen nicht geöffnet.'); },
   /** Pulswert übernehmen, aber nur wenn er plausibel ist (Fühler liefern sonst 0 oder 255). */
   /* Zepp-Token aus der Zwischenablage: erlaubt „apptoken=…“, Anführungszeichen, Leerraum, Prozent-Kodierung des „=“; null bei Unsinn */
   zeppToken: s => {
@@ -233,12 +242,13 @@ const Parse = {
         let first = true;
         for (const m of Parse.gpxPunkte(sg)) {
           const la = Parse.num((m[1].match(/lat="([^"]+)"/) || [])[1]), lo = Parse.num((m[1].match(/lon="([^"]+)"/) || [])[1]);
-          if (la == null || lo == null) continue;
+          if (!Parse.koord(la, lo)) continue;      // 2.57.2: nur gültige Koordinaten (nicht „nan“, „Infinity“, 999)
           const body = m[2] || '';
-          const el = Parse.num((body.match(/<ele>([^<]*)<\/ele>/) || [])[1]);
+          const el = Parse.hoehe(Parse.num((body.match(/<ele>([^<]*)<\/ele>/) || [])[1]));
           const tm = (body.match(/<time>([^<]*)<\/time>/) || [])[1];
           const t = tm ? Date.parse(tm) : null;
-          pts.push({ lat: la, lon: lo, ele: el, t: isNaN(t) ? null : t, hr: Parse.hr((body.match(/<(?:\w+:)?hr>([^<]*)<\/(?:\w+:)?hr>/) || [])[1]), newSeg: first && si > 0 });
+          Parse.zuViele(pts.length);
+          pts.push({ lat: la, lon: lo, ele: el, t: Parse.zeit(t), hr: Parse.hr((body.match(/<(?:\w+:)?hr>([^<]*)<\/(?:\w+:)?hr>/) || [])[1]), newSeg: first && si > 0 });
           first = false;
         }
       });
@@ -256,9 +266,10 @@ const Parse = {
       for (const tb of Parse.blocks(a, /<Trackpoint>/g, '</Trackpoint>')) {
         const b = a.slice(tb.s + 12, tb.e - 13);
         const la = Parse.num((b.match(/<LatitudeDegrees>([^<]*)</) || [])[1]), lo = Parse.num((b.match(/<LongitudeDegrees>([^<]*)</) || [])[1]);
-        if (la == null || lo == null) continue;
+        if (!Parse.koord(la, lo)) continue;      // 2.57.2
         const t = Date.parse((b.match(/<Time>([^<]*)</) || [])[1]);
-        pts.push({ lat: la, lon: lo, ele: Parse.num((b.match(/<AltitudeMeters>([^<]*)</) || [])[1]), t: isNaN(t) ? null : t,
+        Parse.zuViele(pts.length);
+        pts.push({ lat: la, lon: lo, ele: Parse.hoehe(Parse.num((b.match(/<AltitudeMeters>([^<]*)</) || [])[1])), t: Parse.zeit(t),
           hr: Parse.hr((b.match(/<HeartRateBpm[^>]*>\s*<Value>([^<]*)</) || [])[1]) });
       }
       if (pts.length) out.push({ name: '', sport: Sports.norm(sp), rawSport: sp || '', tags: Sports.tags(sp), pts });
@@ -309,7 +320,8 @@ const Parse = {
           const la = v[0] != null ? v[0] * 180 / 2147483648 : null, lo = v[1] != null ? v[1] * 180 / 2147483648 : null;
           if (la != null && lo != null && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0)) {
             const alt = v[78] != null ? v[78] / 5 - 500 : (v[2] != null ? v[2] / 5 - 500 : null);
-            pts.push({ lat: la, lon: lo, ele: alt, t: lastTs ? FIT_EPOCH + lastTs * 1000 : null, hr: Parse.hr(v[3]) });
+            Parse.zuViele(pts.length);
+            pts.push({ lat: la, lon: lo, ele: Parse.hoehe(alt), t: Parse.zeit(lastTs ? FIT_EPOCH + lastTs * 1000 : null), hr: Parse.hr(v[3]) });
           }
         } else if (d.gm === 12 || d.gm === 18) {
           if (d.gm === 12 && v[0] != null) sport = sport || String(v[0]);
@@ -362,8 +374,9 @@ const Parse = {
     Parse.pruefeText(text, maxText);
     const out = [];
     Parse.blocks(text, /<coordinates>/g, '</coordinates>').map(b => text.slice(b.s, b.e)).forEach(c => {
-      const pts = c.replace(/<\/?coordinates>/g, '').trim().split(/\s+/).map(s => s.split(',').map(Number)).filter(a => a.length >= 2 && !isNaN(a[0]))
-        .map(a => ({ lat: a[1], lon: a[0], ele: a[2] || null, t: null }));
+      const pts = c.replace(/<\/?coordinates>/g, '').trim().split(/\s+/).map(s => s.split(',').map(Number)).filter(a => a.length >= 2 && Parse.koord(a[1], a[0]))      // 2.57.2: Breite UND Länge endlich und im Bereich
+        .map(a => ({ lat: a[1], lon: a[0], ele: a[2] ? Parse.hoehe(a[2]) : null, t: null }));
+      Parse.zuViele(pts.length);
       if (pts.length > 1) out.push({ name: '', sport: 'other', pts });
     });
     return out;

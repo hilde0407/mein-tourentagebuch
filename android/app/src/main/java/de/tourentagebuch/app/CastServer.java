@@ -99,32 +99,22 @@ final class CastServer {
 
     // ---------------------------------------------------------------- Anfragen
 
-    private static String zeile(InputStream in) throws IOException {
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
-        int c;
-        while ((c = in.read()) >= 0) {
-            if (c == '\n') break;
-            if (c != '\r') b.write(c);
-            if (b.size() > 2048) throw new IOException("Zeile zu lang");
-        }
-        if (c < 0 && b.size() == 0) return null;
-        return new String(b.toByteArray(), StandardCharsets.ISO_8859_1);
-    }
-
     private void bedienen(Socket k) {
         try {
             try {
                 if (!(k.getRemoteSocketAddress() instanceof InetSocketAddress) || !CastRegeln.istPrivat(((InetSocketAddress) k.getRemoteSocketAddress()).getAddress().getHostAddress())) {
                     return;          // nur Geräte im Heimnetz, sonst nicht einmal eine Antwort
                 }
-                k.setSoTimeout(15000);
+                // 2.57.2 (TD-04): kurzes Lese-Zeitlimit und feste Gesamtfrist für die Kopfzeilen (wie beim Upload-Server)
+                k.setSoTimeout((int) CastRegeln.KOPF_MS);
+                final long frist = System.currentTimeMillis() + CastRegeln.KOPF_MS;
                 InputStream in = k.getInputStream();
                 OutputStream out = k.getOutputStream();
-                String l1 = zeile(in);
+                String l1 = CastRegeln.zeile(in, frist);
                 String[] rq = CastRegeln.anfrage(l1);
                 String range = null;
-                for (int n = 0; n < 60; n++) {
-                    String h = zeile(in);
+                for (int n = 0; n < CastRegeln.MAX_KOPFZEILEN; n++) {
+                    String h = CastRegeln.zeile(in, frist);
                     if (h == null || h.isEmpty()) break;
                     if (h.regionMatches(true, 0, "range:", 0, 6)) range = h.substring(6).trim();
                 }
