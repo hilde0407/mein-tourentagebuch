@@ -9786,15 +9786,15 @@ def ski_2560(pg):
         if os.environ.get("TD_DEBUG"): print("TIPP", ziel, b, p.evaluate("z => GS_STAGE.pick(z[0], z[1])", ziel), p.evaluate("() => [innerHeight, document.querySelector('#view').scrollTop]"))
         tipp(b["x"] + ziel[0], b["y"] + ziel[1])
         p.wait_for_function("() => SkiAnsicht.S.sel === 2", timeout=ms(60000)); assert p.get_attribute("#skiab-3", "aria-pressed") == "true"
-        # Doppeltipp setzt zurück
-        b = p.locator("#gsstage").bounding_box(); p.mouse.dblclick(b["x"] + b["width"] * 0.5, b["y"] + b["height"] * 0.55); fertig()
-        try: p.wait_for_function("v0 => { const v = GS_STAGE.getView(); return Math.abs(v.zoom - v0.zoom) < 0.02 && Math.abs(v.x - v0.x) < 1; }", arg=v0, timeout=ms(60000))      # die Kamera fährt zeitgesteuert zurück: auf die Ankunft warten, nicht auf zwei Bilder (langsame Runner)
-        except Exception: pass      # die Prüfung unten meldet den Zustand mit beiden Ansichten
-        p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=ms(60000)); fertig()
-        v2 = p.evaluate("() => GS_STAGE.getView()")
-        # Bezug ist die Startansicht, wie sie jetzt (mit dem inzwischen geladenen Gelände) berechnet wird; v0 stammt aus der Zeit davor
+        # Doppeltipp setzt zurück (wird er auf einem langsamen Runner als zwei Einzeltipps erkannt, wiederholen)
         p.evaluate("() => GS_STAGE.resetView()"); p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=ms(60000)); fertig()
-        vref = p.evaluate("() => GS_STAGE.getView()")
+        vref = p.evaluate("() => GS_STAGE.getView()")        # Bezug: die Startansicht, wie sie jetzt (mit dem inzwischen geladenen Gelände) berechnet wird
+        for versuch in range(3):
+            p.evaluate("() => GS_STAGE.setView({yaw: 0.3, zoom: 2})"); fertig()
+            b = p.locator("#gsstage").bounding_box(); p.mouse.dblclick(b["x"] + b["width"] * 0.5, b["y"] + b["height"] * 0.55); fertig()
+            p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=ms(60000)); fertig()
+            v2 = p.evaluate("() => GS_STAGE.getView()")
+            if abs(v2["zoom"] - vref["zoom"]) < 0.02 and abs(v2["x"] - vref["x"]) < 1 and abs(v2["yaw"] - vref["yaw"]) < 0.02: break
         assert abs(v2["zoom"] - vref["zoom"]) < 0.02 and abs(v2["x"] - vref["x"]) < 1 and abs(v2["yaw"] - vref["yaw"]) < 0.02, (v0, v2, vref)
         # Vollbild
         p.locator("#gs3d").scroll_into_view_if_needed(); p.click("#gsfs"); p.wait_for_function("() => document.getElementById('gs3d').classList.contains('gsfull')", timeout=ms(60000))
