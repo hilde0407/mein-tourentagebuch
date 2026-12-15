@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setUserAgentString(s.getUserAgentString() + " Tourentagebuch/1.0");
+        textZoomStand = s.getTextZoom();
         web.addJavascriptInterface(new Bridge(), "MTApp");
         cast = new CastBridge(this, web);      // 2.36.0: „Diashow auf den Fernseher streamen“ (Chromecast) – window.MTCast; ohne Google Play bleibt verfuegbar() false (kein Knopf)
         cast.init();
@@ -641,12 +642,26 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 2.57.0: Textgröße des WebViews (Prozent), beim Start gemerkt: die Brücke darf das WebView nicht von einem anderen Thread anfassen (Gerätecheck im Entwicklermodus). */
+    private volatile int textZoomStand = 100;
+
+    /** 2.57.0: Paket und Version des WebView-Anbieters („com.google.android.webview 120.0.6099.144“), leer wenn unbekannt (Gerätecheck im Entwicklermodus). */
+    private static String webViewVersion() {
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                android.content.pm.PackageInfo pi = WebView.getCurrentWebViewPackage();
+                if (pi != null) return pi.packageName + " " + pi.versionName;
+            }
+        } catch (Exception e) { /* egal */ }
+        return "";
+    }
+
     /** Alle Aufrufe über Bridge.call. Gibt JSON zurück oder null, wenn die Antwort später (Dialog) kommt. */
     private String dispatch(String id, String m, JSONObject a) throws Exception {
         switch (m) {
             case "info": {
                 return new JSONObject().put("version", appVersion()).put("android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
-                        .put("device", Build.MANUFACTURER + " " + Build.MODEL).put("loc", hasLoc())
+                        .put("device", Build.MANUFACTURER + " " + Build.MODEL).put("webview", webViewVersion()).put("textZoom", textZoomStand).put("fontScale", (double) getResources().getConfiguration().fontScale).put("loc", hasLoc())
                         .put("battery_free", ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()))
                         .put("rec", new JSONObject(Recorder.get(this).statusJson())).toString();
             }

@@ -7,9 +7,9 @@ const Nav = {
   tabs: [['/start', 'Start', 'home'], ['/', 'Touren', 'tours'], ['/rec', 'Aufzeichnen', 'rec'], ['/photos', 'Fotos', 'photo'], ['/mehr', 'Mehr', 'more']],
   /* Welcher Reiter ist auf welcher Seite markiert */
   home: { '/tour': '/', '/map': '/', '/story': '/', '/fix': '/', '/flug': '/',
-    '/reisen': '/mehr', '/reise': '/mehr', '/album': '/mehr', '/stats': '/mehr', '/jahr': '/mehr', '/import': '/mehr', '/doppelt': '/mehr', '/geplant': '/mehr', '/aufraeumen': '/mehr', '/fotodoppelt': '/mehr', '/settings': '/mehr', '/sources': '/mehr', '/plan': '/mehr', '/fuehrer': '/mehr', '/offline': '/mehr' },
+    '/reisen': '/mehr', '/reise': '/mehr', '/album': '/mehr', '/stats': '/mehr', '/jahr': '/mehr', '/import': '/mehr', '/doppelt': '/mehr', '/geplant': '/mehr', '/aufraeumen': '/mehr', '/fotodoppelt': '/mehr', '/settings': '/mehr', '/sources': '/mehr', '/plan': '/mehr', '/fuehrer': '/mehr', '/offline': '/mehr', '/geraetecheck': '/mehr' },
   /* Seiten, auf denen man an einer Sache arbeitet: ohne untere Leiste, mit „Zurück“ */
-  deep: ['/tour', '/story', '/settings', '/import', '/doppelt', '/geplant', '/aufraeumen', '/fotodoppelt', '/sources', '/reise', '/album', '/fix', '/flug', '/plan', '/offline'],
+  deep: ['/tour', '/story', '/settings', '/import', '/doppelt', '/geplant', '/aufraeumen', '/fotodoppelt', '/sources', '/reise', '/album', '/fix', '/flug', '/plan', '/offline', '/geraetecheck'],
   go(path) { if (location.hash === '#' + path) Nav.render(); else location.hash = '#' + path; },
   back() { if (history.length > 1 && Nav.depth > 0) { history.back(); } else Nav.go(Nav.oben() || Nav.home[Nav.cur] || '/start'); },
   /** 2.22.0: Eine Ebene höher innerhalb der Einstellungen (/settings/<gruppe>/<seite> → /settings/<gruppe> → /settings), sonst nichts. */

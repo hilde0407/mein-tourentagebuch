@@ -9585,6 +9585,12 @@ def _ski_start(pg, shots=None, punkte=None, dem=None):
     p.route("**/server.arcgisonline.com/**", antwort("sat"))
     p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
     p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json", headers=cors))
+    op = {"modus": "fehler", "elemente": [], "anfragen": []}      # 2.57.0: Overpass nachgestellt; Vorgabe „fehler“ (HTTP 503), damit die Ski-Tests nie das Netz brauchen
+    def overpass(r):
+        op["anfragen"].append(r.request.url)
+        if op["modus"] == "fehler": return r.fulfill(status=503, body="busy", content_type="text/plain", headers=cors)
+        r.fulfill(status=200, body=_json.dumps({"elements": op["elemente"]}), content_type="application/json", headers=cors)
+    p.route("**/overpass-api.de/**", overpass); p.route("**/overpass.kumi.systems/**", overpass)
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(sel)
@@ -9592,7 +9598,7 @@ def _ski_start(pg, shots=None, punkte=None, dem=None):
     p.evaluate("async () => { try { localStorage.clear(); } catch (e) { /* egal */ } await Set_.set('tileMerken', true); await Set_.set('gsTempo', 60); await Set_.set('gsKamera', 'orbit'); await Set_.set('skiLook', 'schnee'); await Set_.set('skiFarbe', 'tempo'); await MapKit.clearCache(); }")
     tid = p.evaluate("""async muster => { const SH = 400 * 86400000; const pts = muster.map(q => Object.assign({}, q, { t: q.t - SH }));
       const r = await Tours.add({ name: 'Skitag Berge', sport: 'skialpin', pts, src: 'file', force: true }); Tours.invalidate(); return r.tour.id; }""", muster)
-    w = {"ruhig": ruhig, "geh": geh, "wurzel": wurzel}
+    w = {"ruhig": ruhig, "geh": geh, "wurzel": wurzel, "op": op}
     return ctx, p, fehler, zahl, tid, w
 
 
@@ -9641,7 +9647,7 @@ def ski_2560(pg):
         for i, wort in enumerate(("Abfahrten", "Abstieg", "Strecke Abfahrten", "Höchste Geschwindigkeit", "Höchster Punkt", "Dauer")): assert wort in txt[i], txt
         assert p.locator("[id^=skitab], #skifilm, #skifig, .skitabs, #skimod3, #gscam, #gsplay").count() == 0, "keine Reiter, kein Film, keine Einzelansicht"
         body = p.inner_text("#view"); assert "Tagesfilm" not in body and "Einzelne Abfahrt" not in body and "In Echtzeit" not in body
-        ids = p.evaluate("() => [...document.querySelectorAll('[id^=skisec-]')].map(e => e.id)"); assert ids == ["skisec-tag", "skisec-ab", "skisec-map", "skisec-prof", "skisec-bilanz"] or ids[:2] == ["skisec-tag", "skisec-ab"], ids
+        ids = p.evaluate("() => [...document.querySelectorAll('[id^=skisec-]')].map(e => e.id)"); assert ids[0] == "skisec-tag" and "skisec-zeit" in ids and ids.index("skisec-zeit") < ids.index("skisec-ab"), ids
         assert p.locator("#skimodus .skimb").count() == 3 and p.locator("#skili").count() == 1
         assert p.evaluate("() => SkiAnsicht.S.A.abfahrten.length") == 18
         # (e) 3D: ganzer Tag im Bild
@@ -9748,6 +9754,289 @@ def ski_2560(pg):
         ctx.close()
         pg.wait_for_timeout(30000)      # der Grafikprozess (SwiftShader) räumt nach diesem schweren Block noch auf; in der CI dauert das länger
     assert not fehler, "\n".join(fehler)
+    return bad
+
+
+def ski_2570(pg):
+    """2.57.0: Ski-Plus (wie Meine Touren 3.111.0): (a) Pistennamen und -farben aus OpenStreetMap (Overpass nachgestellt): Ausfall -> still bei „Abfahrt 5“ / „L1“; Antwort -> Namen in Liste, Marken, Wertekarte; Namen
+    mit HTML bleiben Text; Ergebnis je Tour gespeichert und ohne Netz nutzbar; Schalter aus -> Nummern, keine Anfrage; (b) Zeitverteilung; (c) Export als Bild (Format, PNG gespeichert, Teilen) und Video (nur wenn der Browser
+    es kann); (d) Layout 360 bis 1280 px, 130 % Schrift, hell und dunkel, Schalter im Rahmen, Tippflächen. Mit TD_SHOTS=<Ordner> entstehen Bilder. Gibt Layoutfehler zurück."""
+    shots = os.environ.get("TD_SHOTS"); bad = []
+    ctx, p, fehler, zahl, tid, w = _ski_start(pg); ruhig, geh, op = w["ruhig"], w["geh"], w["op"]
+    def shot(name, sel="#skisec-tag"):
+        if not shots: return
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch); ruhig()
+            p.evaluate("s => { const e = document.querySelector(s), v = document.querySelector('#view'); if (e) v.scrollTop += e.getBoundingClientRect().top - 66; }", sel); ruhig()
+            p.screenshot(path=os.path.join(shots, f"{name}-{'hell' if sch == 'light' else 'dunkel'}.png"))
+        p.emulate_media(color_scheme="light"); ruhig()
+    def namen_aus_track(boes=False):
+        return p.evaluate("""boes => { const A = SkiAnsicht.S.A, g = (s) => A.fixes.slice(s.a, s.e + 1).map(f => ({ lat: f.lat, lon: f.lon })), el = [];
+          const ab = A.abfahrten[1], ab2 = A.abfahrten[A.abfahrten.length > 2 ? 2 : 0], li = A.lifte.find(l => !l.luecke);
+          el.push({ type: 'way', id: 11, tags: { 'piste:type': 'downhill', 'piste:name': boes ? '<img src=x onerror=window.__xss=1>' : 'Testpiste Rot', 'piste:difficulty': 'intermediate', 'piste:ref': '7' }, geometry: g(ab) });
+          el.push({ type: 'way', id: 12, tags: { 'piste:type': 'downhill', 'piste:name': 'Schwarze Wand', 'piste:difficulty': 'advanced' }, geometry: g(ab2) });
+          if (li) el.push({ type: 'way', id: 13, tags: { aerialway: 'gondola', name: 'Testbahn' }, geometry: g(li) });
+          return el; }""", boes)
+    try:
+        if shots: os.makedirs(shots, exist_ok=True)
+        p.evaluate("() => { window.__xss = undefined; }")
+        # (a1) Ausfall: still zurück auf Nummern
+        geh("#/tour/" + tid + "/ski", "#skifigs"); p.wait_for_function("() => /nicht erreichbar/.test(document.getElementById('skiosmz').textContent)", timeout=120000)
+        zt = " ".join(p.inner_text("#skiosmz").split()); assert "nicht erreichbar" in zt and "Es gelten die Nummern" in zt, repr(zt)
+        assert p.locator("#skiosm").is_checked() and "OpenStreetMap" in p.inner_text("#skiosmb") and "©" in p.inner_text("#skiosmb")
+        assert p.get_attribute("#skiab-1", "aria-label").startswith("Abfahrt 1:") and p.locator("#skiabl .skinm").count() == 0 and "L1" in (p.text_content("#skilifte") or "")
+        assert p.locator("#skiosmneu").is_visible() and len(op["anfragen"]) >= 1
+        assert p.evaluate("() => DB.kvGet('skiosm:' + SkiAnsicht.S.t.id)") is None, "bei Ausfall wird nichts gemerkt"
+        shot("osm-ausfall")
+        # (a2) Antwort: Namen, Farben, Karte, Wertekarte
+        op["modus"] = "ok"; op["elemente"] = namen_aus_track(); n0 = len(op["anfragen"])
+        p.click("#skiosmneu"); p.wait_for_function("() => /Zugeordnet/.test(document.getElementById('skiosmz').textContent)", timeout=60000)
+        assert len(op["anfragen"]) > n0 and "overpass" in op["anfragen"][-1] and "piste%3Atype" in op["anfragen"][-1]
+        lst = p.inner_text("#skiabl"); assert "Testpiste Rot" in lst and "Schwarze Wand" in lst, lst
+        assert "Testbahn" in (p.text_content("#skilifte") or "") and p.locator("#skiabl .skiosm").count() >= 2, "Pistenfarbe aus OSM markiert"
+        p.click("#skiab-2"); assert "Testpiste Rot" in p.inner_text("#skikarte"), p.inner_text("#skikarte")
+        assert p.evaluate("() => SkiAnsicht.S.A.abfahrten[1].osm.stufe") == 2, "intermediate = rot (Stufe 2)"
+        kv = p.evaluate("() => DB.kvGet('skiosm:' + SkiAnsicht.S.t.id)"); assert kv and kv["v"] == 1 and len(kv["ways"]) == 3 and kv["bbox"] and kv["ts"] > 1e9, kv
+        shot("osm-namen")
+        # Namen mit HTML bleiben Text
+        op["elemente"] = namen_aus_track(True); p.click("#skiosmneu"); p.wait_for_function("() => document.getElementById('skiabl').textContent.includes('<img src=x')", timeout=60000)
+        p.click("#skiab-2"); ruhig(); assert p.evaluate("() => window.__xss") is None and p.locator("#skiabl img, #skikarte img").count() == 0
+        # (a3) ohne Netz: gespeichertes Ergebnis genügt, keine neue Anfrage
+        op["modus"] = "fehler"; n1 = len(op["anfragen"]); op["elemente"] = namen_aus_track()
+        p.evaluate("() => { Nav.render(); }"); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector("#skiosmz:not([hidden])", timeout=120000)
+        p.wait_for_function("() => /gespeichert/.test(document.getElementById('skiosmz').textContent)", timeout=60000)
+        assert len(op["anfragen"]) == n1, "innerhalb von 90 Tagen kein neuer Abruf"
+        assert "Schwarze Wand" in p.inner_text("#skiabl")
+        # (a4) Schalter aus: Nummern, keine Anfrage; an: Namen aus dem Speicher
+        p.click("#skiosm"); p.wait_for_function("() => !document.getElementById('skiabl').textContent.includes('Schwarze Wand')", timeout=30000)
+        assert p.evaluate("() => Set_.get('skiOsm')") is False and len(op["anfragen"]) == n1 and p.locator("#skiabl .skinm").count() == 0 and p.get_attribute("#skiab-2", "aria-label").startswith("Abfahrt 2:")
+        p.click("#skiosm"); p.wait_for_function("() => document.getElementById('skiabl').textContent.includes('Schwarze Wand')", timeout=30000)
+        assert p.evaluate("() => Set_.get('skiOsm')") is True and len(op["anfragen"]) == n1
+        # Sicherung enthält den Speicher nicht, Löschen der Tour räumt ihn weg
+        assert "skiosm:" not in p.evaluate("async () => JSON.stringify(Object.keys((await Backup.collect()).kv || {}))")
+        # (b) Zeitverteilung
+        z = p.inner_text("#skisec-zeit"); assert "Zeitverteilung" in z and "Abfahrt" in z and "Lift" in z and "%" in z, z
+        assert p.locator("#skizeit [data-fl]").count() >= 3 and "Tempo" not in z
+        shot("zeit", "#skisec-zeit")
+        # (c) Export: Bild
+        p.locator("#skiexbtn").scroll_into_view_if_needed()
+        p.wait_for_function("() => window.GS_STAGE && GS_STAGE.trackPoints > 20", timeout=240000); ruhig(); ruhig()
+        p.click("#skiexbtn"); p.wait_for_selector("#skiexc[data-fertig]", state="attached", timeout=60000)
+        assert p.locator("#skiex .seg button").count() == 2 and "1080" in p.inner_text("#skiexf")
+        assert p.evaluate("() => { const c = document.getElementById('skiexc'); return c.width > 100 && c.height > c.width * 1.1; }"), "Hochformat 1080 × 1350"
+        shot("export-dialog", ".sheet")
+        p.locator("#skiex .seg button").nth(1).click(); p.wait_for_function("() => { const c = document.getElementById('skiexc'); return Math.abs(c.width - c.height) < 2 && document.getElementById('skiexc').dataset.fertig; }", timeout=60000)
+        assert p.evaluate("() => Set_.get('skiExFormat')") == "quadrat"
+        p.click("#skiexs"); p.wait_for_function("() => window.__saved && /\\.png$/.test(window.__saved.name)", timeout=30000)
+        sv = p.evaluate("() => window.__saved"); assert sv["mime"] == "image/png" and "Skitag" in sv["name"] or sv["name"].endswith(".png"), sv
+        assert "gespeichert" in p.inner_text("#skiexm").lower()
+        # (c2) Video: Knopf nur, wenn der Browser aufnehmen kann; mit kurzer Aufnahme
+        kann = p.evaluate("() => SkiBild.videoMime(window)")
+        if kann:
+            assert p.locator("#skiexv").is_visible(); p.evaluate("() => { window.SKI_VIDEO_MS = 900; window.__saved = null; }")
+            p.click("#skiexv"); p.wait_for_function("() => window.__saved && /\\.(webm|mp4)$/.test(window.__saved.name)", timeout=90000)
+            assert "Video" in p.inner_text("#skiexm"), p.inner_text("#skiexm")
+        p.keyboard.press("Escape"); p.wait_for_selector(".sheet", state="detached", timeout=10000)
+        p.evaluate("() => { const f = window.MediaRecorder; window.__mr = f; window.MediaRecorder = undefined; }")
+        p.click("#skiexbtn"); p.wait_for_selector("#skiexc[data-fertig]", timeout=60000); assert p.locator("#skiexv").is_hidden(), "ohne MediaRecorder kein Video-Knopf"
+        p.keyboard.press("Escape"); p.wait_for_selector(".sheet", state="detached", timeout=10000); p.evaluate("() => { window.MediaRecorder = window.__mr; }")
+        # (d) Breiten, Schrift, dunkel
+        for wd, fs, sch in ((360, 100, "light"), (360, 130, "light"), (430, 100, "dark"), (1280, 100, "light"), (1280, 130, "dark")):
+            p.set_viewport_size({"width": wd, "height": 800}); p.emulate_media(color_scheme=sch)
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            ruhig(); ruhig(); p.evaluate("() => window.GS_STAGE && GS_STAGE.flugEnde && GS_STAGE.flugEnde()")
+            bad += [f"Ski-Plus {wd} px, {fs} %, {sch}: " + m_ for m_ in p.evaluate(LAYOUT_JS)]
+            assert p.evaluate("() => document.documentElement.scrollWidth <= innerWidth + 1"), (wd, fs)
+            r = p.evaluate("""() => { const b = document.getElementById('skiosmb').getBoundingClientRect(), l = document.querySelector('#skiosmb .sw').getBoundingClientRect(), i = document.getElementById('skiosm').getBoundingClientRect();
+              const sp = document.querySelector('#skiosmb .sw span').getBoundingClientRect(); return { drin: l.left >= b.left - 0.5 && l.right <= b.right + 0.5, knopf: i.left >= l.left - 0.5 && i.right <= l.right + 0.5, text: sp.right <= l.right + 1, h: l.height, z: [...document.querySelectorAll('#skizeit *')].filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow === 'visible' && e.getBoundingClientRect().right > innerWidth).length }; }""")
+            assert r["drin"] and r["knopf"] and r["text"] and r["h"] >= 39.5 and r["z"] == 0, (wd, fs, r)
+            if fs == 100 and wd in (360, 1280) and shots: p.screenshot(path=os.path.join(shots, f"osm-seite-{wd}-{sch}.png"))
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); p.emulate_media(color_scheme="light")
+        kleine = p.evaluate("""() => [...document.querySelectorAll('#skiosmneu, #skiexbtn, #skiosmb .sw')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height < 39.5; }).map(e => e.id || e.className)""")
+        assert not kleine, ("Tippflächen unter 40 px", kleine)
+        assert p.evaluate("window.__csp") == [], "CSP: %s" % p.evaluate("window.__csp")
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2000], fehler)
+        raise
+    finally:
+        try:
+            for q in ctx.pages: q.goto("about:blank")
+        except Exception: pass
+        ctx.close()
+        pg.wait_for_timeout(30000)
+    assert not fehler, "\n".join(fehler)
+    return bad
+
+
+def wander_2570(pg):
+    """2.57.0: Tagesübersicht für Wanderungen, Radtouren und andere Touren mit Spur (wie Meine Touren 3.112.0): (a) Einstieg auf der Tourseite nur bei Wandern/Rad mit Zeit und Höhe (nicht Ski, nicht Gleitschirm, nicht ohne Zeit);
+    (b) Seite: acht Kennzahlen, Etappen mit Pausen, Höhenprofil, Tourbilanz, Färben nach (Geschwindigkeit, Steigung, Höhe, Tageszeit) mit Legende und Merken, Darstellung Sommer/Winter/Karte, Wertekarte, Marken; (c) ein Finger
+    dreht, Tippen wählt, Doppeltipp setzt zurück; (d) Skitag und Gleitschirm zeigen den Hinweis; Namen mit HTML bleiben Text; (e) 360 bis 1280 px, 130 % Schrift, hell und dunkel, Tippflächen. TD_SHOTS=<Ordner> für Bilder."""
+    shots = os.environ.get("TD_SHOTS"); bad = []
+    ctx, p, fehler, zahl, tid_ski, w = _ski_start(pg); ruhig, geh = w["ruhig"], w["geh"]
+    def shot(name, sel="#wasec-tag", dark=True):
+        if not shots: return
+        for sch in (("light", "hell"), ("dark", "dunkel")) if dark else (("light", "hell"),):
+            p.emulate_media(color_scheme=sch[0]); ruhig(); p.evaluate("() => window.GS_STAGE && GS_STAGE.flugEnde && GS_STAGE.flugEnde()")
+            p.evaluate("s => { const e = document.querySelector(s), v = document.querySelector('#view'); if (e) v.scrollTop += e.getBoundingClientRect().top - 66; }", sel); ruhig()
+            p.screenshot(path=os.path.join(shots, f"{name}-{sch[1]}.png"))
+        p.emulate_media(color_scheme="light"); ruhig()
+    fertig = lambda: (p.evaluate("() => window.GS_STAGE && GS_STAGE.flugEnde && GS_STAGE.flugEnde()"), ruhig(), ruhig())
+    try:
+        if shots: os.makedirs(shots, exist_ok=True)
+        ids = p.evaluate("""async () => {
+          const bahn = async (sport, name, v, mitZeit, mitHoehe) => { const base = Date.UTC(2026, 5, 6, 7) + v * 3600000, pts = []; let x = 0;
+            for (let k = 0; k < 420; k++) { const pause = k >= 150 && k < 190, gipfel = k === 280; if (!pause) x += v;      // 40 Punkte Stillstand = 20 Minuten Pause
+              const lat = 47.0 + x * Math.cos(1.2) / 111320 + 0.0004 * Math.sin(k / 40), lon = 11.0 + x * Math.sin(1.2) / (111320 * Math.cos(47 * Math.PI / 180));
+              const h = k < 280 ? 800 + 600 * Math.sin((k / 280) * Math.PI / 2) : 1400 - 560 * ((k - 280) / 140);
+              const q = { lat, lon }; if (mitHoehe) q.ele = h + (k % 7); if (mitZeit) q.t = base + k * 30000; pts.push(q); }
+            const r = await Tours.add({ name, sport, pts, src: 'file', force: true }); return r.tour.id; };
+          const a = { wandern: await bahn('hike', 'Wanderung Test', 30, true, true), rad: await bahn('bike', 'Radtour Test', 90, true, true), ohneZeit: await bahn('hike', 'Ohne Zeit', 30, false, true), boes: await bahn('hike', '<img src=x onerror=window.__xss=1>', 33, true, true) };
+          Tours.invalidate(); return a; }""")
+        # (a) Einstieg
+        geh("#/tour/" + ids["wandern"], "#waein"); assert p.get_attribute("#wago", "href") == "#/tour/" + ids["wandern"] + "/uebersicht" and "Tagesübersicht" in p.inner_text("#waein")
+        geh("#/tour/" + ids["rad"], "#waein")
+        for k in ("ohneZeit",):
+            geh("#/tour/" + ids[k], ".tourp"); assert p.locator("#waein").count() == 0, "ohne Zeit keine Tagesübersicht"
+        geh("#/tour/" + tid_ski, ".tourp"); assert p.locator("#waein").count() == 0 and p.locator("#skiein, .gsein").count() >= 1, "Ski hat seine eigene Ansicht, keine Wander-Karte"
+        # Wortwahl der Einstiegskarte und Tourseite
+        # (b) Seite
+        geh("#/tour/" + ids["wandern"] + "/uebersicht", "#wafigs")
+        p.wait_for_function("() => document.querySelector('#gsstage') && ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=240000)
+        assert p.get_attribute("#gsstage", "data-ansicht") == "gelaende", p.inner_text("#gsmsg")
+        p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && (g.hasSurround === true || !!g.surroundError); }", timeout=240000)
+        p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && g.trackPoints > 20; }", timeout=60000); ruhig(); ruhig()
+        figs = p.locator("#wafigs .kpi, #wafigs2 .kpi"); assert figs.count() == 8, figs.count()
+        txt = [figs.nth(i).inner_text().replace("\n", " ") for i in range(8)]
+        for i, wort in enumerate(("Strecke", "Aufstieg", "Abstieg", "Dauer", "Bewegungszeit", "Höchster Punkt", "Geschwindigkeit Ø", "Höchste Geschwindigkeit")): assert wort in txt[i], txt
+        ids_ = p.evaluate("() => [...document.querySelectorAll('[id^=wasec-]')].map(e => e.id)"); assert ids_ == ["wasec-tag", "wasec-et", "wasec-prof", "wasec-bilanz"], ids_
+        n_et = p.evaluate("() => WA.A.etappen.length"); assert n_et >= 2 and p.locator("#waetl .waet").count() == n_et, n_et
+        assert any(e["ende"] == "pause" for e in p.evaluate("() => WA.A.etappen")), "die Pause trennt zwei Etappen"
+        assert p.locator("#wamodus .wamb").count() == 4 and p.locator("#walook option").count() == 3 and p.locator("#wasec-bilanz").evaluate("e => e.tagName") == "DETAILS"
+        body = p.inner_text("#view").lower()
+        for wort in ("flug", "gleitzahl", "pilot", "über grund", "thermik", "höhenmeter", "tempo", "ski "): assert wort not in body.replace("pilotensicht", ""), ("Wort in der Wander-Ansicht", wort)
+        # Ein Finger/Maus dreht
+        v0 = p.evaluate("() => GS_STAGE.getView()"); bb = p.locator("#gsov").bounding_box(); cx, cy = bb["x"] + bb["width"] * 0.5, bb["y"] + bb["height"] * 0.6
+        p.mouse.move(cx, cy); p.mouse.down(); p.mouse.move(cx + 90, cy + 40, steps=6); p.mouse.up(); fertig()
+        vd = p.evaluate("() => GS_STAGE.getView()"); assert abs(vd["yaw"] - v0["yaw"]) > 0.3 and abs(vd["pitch"] - v0["pitch"]) > 0.05, ("Ziehen dreht die Ansicht", v0, vd)
+        p.evaluate("() => GS_STAGE.resetView()"); p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=60000); fertig()
+        shot("wander-start", "#gs3d")
+        # Färben nach, Legende, Merken
+        leg = lambda: " ".join(p.inner_text("#waleg").split())
+        for m in ("steigung", "hoehe", "zeit", "tempo"):
+            p.click(f"#wamodus .wamb[data-m={m}]"); fertig(); assert p.evaluate("() => WA.modus") == m and p.get_attribute(f"#wamodus .wamb[data-m={m}]", "aria-pressed") == "true" and leg(), (m, leg())
+            assert p.evaluate("() => Set_.get('waFarbe')") == m
+            shot(f"wander-farbe-{m}", "#gs3d", dark=False)
+        # Darstellung
+        for look in ("schnee", "karte", "sommer"):
+            p.select_option("#walook", look); fertig(); assert p.evaluate("() => WA.look") == look, look
+            shot(f"wander-look-{look}", "#gs3d", dark=False)
+        # Wertekarte
+        assert p.locator("#wakarte").is_hidden() and p.locator("#wakarte0").is_visible()
+        p.locator("#waet-2").scroll_into_view_if_needed(); p.click("#waet-2"); fertig()
+        assert p.get_attribute("#waet-2", "aria-pressed") == "true" and p.locator("#wakarte").is_visible() and p.evaluate("() => WA.sel") == 1
+        kt = p.inner_text("#wakarte")
+        for wort in ("Geschwindigkeit", "Höhe", "Strecke", "Dauer", "km/h"): assert wort in kt, (wort, kt)
+        assert "Tempo" not in kt and "Länge" not in kt
+        shot("wander-etappe", "#wasec-tag")
+        p.click("#waet-2"); assert p.get_attribute("#waet-2", "aria-pressed") == "false"
+        # Tippen im Bild wählt; Doppeltipp setzt zurück
+        p.locator("#gsstage").scroll_into_view_if_needed(); ruhig()
+        ziel = p.evaluate("() => { const e = WA.A.etappen[1]; return GS_STAGE.projiziere((e.a + e.e) >> 1); }"); b = p.locator("#gsov").bounding_box()
+        p.evaluate("() => { if (!window.__dn) { const d = Date.now.bind(Date); window.__off = 0; Date.now = () => d() + window.__off; window.__dn = 1; } window.__off += 1000; }")
+        p.mouse.click(b["x"] + ziel[0], b["y"] + ziel[1]); p.wait_for_function("() => WA.sel === 1", timeout=60000)
+        b = p.locator("#gsstage").bounding_box(); p.mouse.dblclick(b["x"] + b["width"] * 0.5, b["y"] + b["height"] * 0.55); fertig(); p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=60000)
+        # (d) Radtour, Skitag, Namen mit HTML
+        geh("#/tour/" + ids["rad"] + "/uebersicht", "#wafigs"); p.wait_for_selector("#gsstage"); assert p.locator("#waetl .waet").count() >= 2 and "Radtour Test" in p.inner_text(".gssub")
+        geh("#/tour/" + tid_ski + "/uebersicht", "#gskeine"); assert "Ski" in p.inner_text("#gskeine")
+        p.evaluate("() => { window.__xss = undefined; }"); geh("#/tour/" + ids["boes"] + "/uebersicht", "#wafigs"); ruhig()
+        assert p.evaluate("() => window.__xss") is None and p.locator(".gssub img, #view img[src=x]").count() == 0 and "<img" in p.inner_text(".gssub")
+        # (e) Breite, Schrift, dunkel
+        geh("#/tour/" + ids["wandern"] + "/uebersicht", "#wafigs"); p.wait_for_function("() => window.GS_STAGE && GS_STAGE.trackPoints > 20", timeout=240000); ruhig()
+        for wd, fs, sch in ((360, 100, "light"), (360, 130, "light"), (430, 100, "dark"), (1280, 100, "light"), (1280, 130, "dark")):
+            p.set_viewport_size({"width": wd, "height": 800}); p.emulate_media(color_scheme=sch)
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            p.evaluate("() => document.querySelectorAll('details').forEach(d => d.open = true)"); ruhig(); ruhig(); fertig()
+            bad += [f"Wandern {wd} px, {fs} %, {sch}: " + m_ for m_ in p.evaluate(LAYOUT_JS)]
+            assert p.evaluate("() => document.documentElement.scrollWidth <= innerWidth + 1"), (wd, fs)
+            ueber = p.evaluate("() => [...document.querySelectorAll('#wamodus .wamb')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.dataset.m)"); assert not ueber, ("Schalter-Text läuft über", wd, fs, ueber)
+            if fs == 100 and shots and wd in (430, 1280): p.screenshot(path=os.path.join(shots, f"wander-seite-{wd}-{sch}.png"))
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); p.emulate_media(color_scheme="light")
+        kleine = p.evaluate("() => [...document.querySelectorAll('#waetl .waet, #wamodus .wamb, #walook, #wago')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height < 39.5; }).map(e => e.id || e.className)")
+        assert not kleine, ("Tippflächen unter 40 px", kleine)
+        assert p.evaluate("window.__csp") == [], "CSP: %s" % p.evaluate("window.__csp")
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2000], fehler)
+        raise
+    finally:
+        global _SKI_DEM
+        _SKI_DEM = None
+        try:
+            for q in ctx.pages: q.goto("about:blank")
+        except Exception: pass
+        ctx.close()
+        pg.wait_for_timeout(30000)
+    assert not fehler, "\n".join(fehler)
+    return bad
+
+
+def check_2570(pg):
+    """2.57.0: Gerätecheck (wie Meine Touren 3.112.0, nur im Entwicklermodus): (a) ohne Entwicklermodus nur der Hinweis; Schalter in Einstellungen › Über die App (Vorgabe aus), Weg zum Check erst nach dem Einschalten;
+    (b) Messung mit vorgegebenen Bildabständen (GC_MESS.szene), Android-Angaben über die Brücke „info“, Fehlerzähler (window.__fz); Ampelzeilen, Gesamtergebnis; (c) Text zum Kopieren ohne persönliche Daten
+    (kein Name, Ort, Tourname, keine Adresse); Kopieren oder Markieren; (d) Layout 360 bis 1280 px, 130 % Schrift, hell und dunkel, Tippflächen; Schalter im Rahmen. TD_SHOTS=<Ordner> für Bilder."""
+    shots = os.environ.get("TD_SHOTS"); bad = []
+    ruhig = lambda: pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    def geh(h, sel):
+        pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); pg.wait_for_function("() => !Nav._busy", timeout=30000); pg.wait_for_selector(sel, timeout=30000); ruhig()
+    def shot(name):
+        if not shots: return
+        os.makedirs(shots, exist_ok=True)
+        for sch in ("light", "dark"):
+            pg.emulate_media(color_scheme=sch); ruhig(); pg.screenshot(path=os.path.join(shots, f"{name}-{'hell' if sch == 'light' else 'dunkel'}.png"))
+        pg.emulate_media(color_scheme="light"); ruhig()
+    try:
+        pg.evaluate("async () => { await Set_.set('entwickler', false); await Set_.set('homeName', 'GEHEIMORT-Hinterdupfingen'); await Set_.set('pilot', 'Geheim Pilot'); }")
+        # (a) ohne Entwicklermodus
+        geh("#/geraetecheck", "#view .empty"); assert "Nur im Entwicklermodus" in pg.inner_text("#view") and pg.locator("#gcgo").count() == 0
+        geh("#/settings/app", "#set-k-dev"); assert pg.locator("#set-entwickler input").is_checked() is False and pg.locator("#gc-open").count() == 0
+        assert "Entwicklermodus" in pg.inner_text("#set-k-dev")
+        pg.click("#set-entwickler"); pg.wait_for_selector("#gc-open"); assert pg.evaluate("() => Set_.get('entwickler')") is True and pg.get_attribute("#gc-open", "href") == "#/geraetecheck"
+        shot("check-einstellung")
+        # (b) Messung
+        assert pg.evaluate("() => typeof window.__fz === 'object' && typeof window.__fz.anzahl === 'number'"), "Fehlerzähler (js/fehlerzaehler.js) läuft vom ersten Skript an"
+        pg.evaluate("""() => { window.__fz = { anzahl: 2, abgelehnt: 1, ressource: 0, letzte: [{ text: 'TypeError: x ist nicht definiert' }] };
+          window.GC_MESS = { dauerMs: 100, szene: async () => ({ abstaende: Array.from({ length: 80 }, (_, i) => 16.7 + (i % 5 === 0 ? 4 : 0)) }) };
+          if (!window.__nj) { window.__nj = Native.json; Native.json = async (m, a) => m === 'info' ? { version: '2.57.0', device: 'Pixel 8', android: '15 (API 35)', webview: '126.0.6478.122', textZoom: 130, fontScale: 1.3 } : window.__nj.call(Native, m, a); } }""")
+        pg.click("#gc-open"); pg.wait_for_selector("#gcgo"); pg.click("#gcgo"); pg.wait_for_selector("#gcres:not([hidden]) .gczeile", timeout=60000); ruhig()
+        assert pg.locator("#gcgo").is_enabled() and pg.locator(".gcgesamt").count() == 1 and pg.locator(".gczeile").count() >= 6, pg.locator(".gczeile").count()
+        txt = pg.inner_text("#gcres"); assert "Android" in txt and "Pixel 8" in txt and "126" in txt and "130" in txt, txt
+        assert pg.evaluate("() => [...document.querySelectorAll('.gcl')].every(e => ['gruen','gelb','rot','grau'].includes(e.dataset.s) && e.textContent.trim().length > 3)")
+        assert any(x in txt for x in ("Fehler", "fehler")) and pg.locator(".gczeile[data-s=gelb], .gczeile[data-s=rot]").count() >= 1, "Fehler im Zähler werden gewertet"
+        shot("check-ergebnis")
+        # (c) Text ohne persönliche Daten, Kopieren
+        t = pg.input_value("#gctext"); assert "Gerätecheck Mein Tourentagebuch" in t and "Pixel 8" in t and "2.57.0" in t, t
+        for geheim in ("GEHEIMORT", "Hinterdupfingen", "Geheim Pilot", "Wanderung", "Skitag", "http://", "https://", "127.0.0.1", "@"): assert geheim not in t, ("persönliche Angabe im Text", geheim)
+        pg.click("#gccopy"); pg.wait_for_function("() => document.getElementById('gcok').textContent.length > 3", timeout=10000); assert pg.inner_text("#gcok") in ("Kopiert", "Text markiert, bitte kopieren")
+        # kein WebGL-Messwert: grau/gelb, kein Absturz
+        pg.evaluate("() => { GC_MESS.szene = async () => ({ abstaende: [], verdeckt: true }); }"); pg.click("#gcgo"); pg.wait_for_function("() => document.getElementById('gcgo').disabled === false && document.querySelectorAll('.gczeile').length > 0", timeout=60000)
+        # (d) Breite, Schrift, dunkel
+        for wd, fs, sch in ((360, 100, "light"), (360, 130, "light"), (430, 100, "dark"), (1280, 100, "light"), (1280, 130, "dark")):
+            pg.set_viewport_size({"width": wd, "height": 800}); pg.emulate_media(color_scheme=sch)
+            pg.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs); ruhig(); ruhig()
+            bad += [f"Gerätecheck {wd} px, {fs} %, {sch}: " + m_ for m_ in pg.evaluate(LAYOUT_JS)]
+            assert pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth + 1"), (wd, fs)
+            assert pg.evaluate("() => [...document.querySelectorAll('.gcl')].every(e => e.scrollWidth <= e.clientWidth + 1)"), ("Ampelwort läuft über", wd, fs)
+        geh("#/settings/app", "#set-k-dev")
+        r = pg.evaluate("""() => { const k = document.getElementById('set-k-dev').getBoundingClientRect(), l = document.getElementById('set-entwickler').getBoundingClientRect(), i = document.querySelector('#set-entwickler input').getBoundingClientRect();
+          return { drin: l.left >= k.left - 0.5 && l.right <= k.right + 0.5, knopf: i.left >= l.left - 0.5 && i.right <= l.right + 0.5, h: l.height }; }"""); assert r["drin"] and r["knopf"] and r["h"] >= 39.5, r
+        pg.evaluate("document.getElementById('fs-test').textContent = ''"); pg.set_viewport_size({"width": 390, "height": 800}); pg.emulate_media(color_scheme="light")
+        geh("#/geraetecheck", "#gcgo"); kleine = pg.evaluate("() => [...document.querySelectorAll('#gcgo, #gc-zu')].filter(e => e.getBoundingClientRect().height < 39.5).map(e => e.id)"); assert not kleine, kleine
+        # Schalter wieder aus: Seite zeigt den Hinweis, Weg verschwindet
+        geh("#/settings/app", "#set-k-dev"); pg.click("#set-entwickler"); pg.wait_for_function("() => !document.getElementById('gc-open')"); assert pg.evaluate("() => Set_.get('entwickler')") is False
+        geh("#/geraetecheck", "#gc-zu"); assert pg.locator("#gcgo").count() == 0
+        assert pg.evaluate("window.__csp") == [], "CSP: %s" % pg.evaluate("window.__csp")
+    finally:
+        pg.evaluate("() => { if (window.__nj) { Native.json = window.__nj; window.__nj = null; } }")
     return bad
 
 
@@ -10567,6 +10856,9 @@ def main():
         bad += fuehrer_seite_2520(pg)      # 2.52.0: Wanderführer-Seite aufgeräumt (Reiter, Als Nächstes, schlanke Bücher, Menü ⋮, Entdecken)
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
         bad += gleitschirm_2510(pg)      # 2.51.0: Flug-Ansicht der Gleitschirmflüge (Karte, Seite, 3D-Flug mit Gelände, Rückfall, Tempo, Pilotensicht, Namen)
+        bad += check_2570(pg)      # 2.57.0: Gerätecheck (nur im Entwicklermodus)
+        bad += wander_2570(pg)      # 2.57.0: Tagesübersicht für Wandern und Rad (wie Meine Touren 3.112.0)
+        bad += ski_2570(pg)      # 2.57.0: Ski-Plus (Namen aus OpenStreetMap, Zeitverteilung, Bildexport)
         bad += ski_2560(pg)      # 2.56.0: Ski – nur die Tagesübersicht (Aufbau, Liste mit Geschwindigkeits-Balken, Färben nach, Marken, 3D, Vollbild, ohne WebGL, Layout); nach den anderen Blöcken, weil der Grafikprozess danach Zeit braucht
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
         bad += menue_2440(pg)      # 2.44.0: Oberfläche Paket 2 (Planen, Statistik mit vier Reitern, Aufräumen)

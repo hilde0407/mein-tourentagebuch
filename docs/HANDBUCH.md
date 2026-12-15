@@ -897,6 +897,21 @@ Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Stre
 
 > **Hinweis:** Laut den Versionsnotizen ist die Flug-Seite bisher nur im Browser-Test mit nachgestellten Kacheln geprüft. Ob das Gelände auf deinem Handy flüssig läuft, wie sich die Pilotensicht anfühlt und ob die Höhenkacheln direkt geladen werden können, zeigt erst ein echter Flug auf dem Handy.
 
+### Ski (Ski alpin)
+
+Touren mit der Sportart **Ski alpin** zeigen auf der Tourseite die Karte **Ski** (**Abfahrten ansehen ›**). Die Seite zeigt sechs Kennzahlen, die **Tagesübersicht** im 3D-Gelände (Färben nach Geschwindigkeit, Gefälle oder Tageszeit), die **Zeitverteilung**, die **Abfahrten** und **Lifte** als Liste und die **Tagesbilanz**.
+
+* **Pistennamen aus OpenStreetMap:** Der Schalter **Pistennamen aus OpenStreetMap laden** (Vorgabe an) holt Namen, Farben der Pisten und die Art der Lifte von OpenStreetMap (Overpass). Gesendet wird nur das Rechteck um den Skitag, nichts über dich. Wo keine Piste sicher passt, bleibt es bei **Abfahrt 5** und **L1**; ohne Netz oder bei einem Ausfall gilt das auch. Das Ergebnis wird je Tour gespeichert (90 Tage, ohne Netz nutzbar, nicht in der Sicherung); **Neu laden** holt es frisch. Quelle: © OpenStreetMap-Mitwirkende.
+* **Zeitverteilung:** **Auf der Piste**, **Im Lift**, **Warten am Lift** und **Übrige Zeit** als Balken mit Minuten und Prozent, darunter der Tag im Verlauf.
+* **Als Bild teilen …:** Standbild der Tagesübersicht als PNG, **Hochformat 4:5** (1080 × 1350) oder **Quadrat 1:1** (1080 × 1080); **Bild speichern** (in die Galerie) oder **Teilen …**. **Video aufnehmen** (Kamerafahrt, einige Sekunden) erscheint nur, wenn die WebView es kann.
+
+### Tagesübersicht (Wandern, Rad und andere Touren)
+
+Touren mit Spur, **Zeit und Höhe** (nicht Ski, nicht Gleitschirm) haben auf der Tourseite die Karte **Tagesübersicht** (**Tagesübersicht ansehen ›**). Die Seite zeigt acht Kennzahlen (Strecke, Aufstieg, Abstieg, Dauer, Bewegungszeit, Höchster Punkt, Geschwindigkeit Ø, Höchste Geschwindigkeit), die Tour im 3D-Gelände, die **Etappen** (getrennt durch Pausen ab 10 Minuten, Gipfel und Wendepunkte), das **Höhenprofil** und die eingeklappte **Tourbilanz**.
+
+* **Färben nach:** Geschwindigkeit, Steigung, Höhe oder Tageszeit; die Wahl bleibt gemerkt. **Darstellung:** Sommer, Winter oder Karte.
+* Eine Etappe antippen (Liste oder Bild) zeigt ihre Werte; ein Finger dreht und neigt die Ansicht, zwei Finger zoomen, ein Doppeltipp setzt zurück.
+
 <a id="k12"></a>
 
 ## 12. Fotos und Videos
@@ -1244,6 +1259,7 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 
 * **Updates:** Schalter **Auf neue Version prüfen** und **Jetzt prüfen** ([Kapitel 2](#k2)).
 * **Version und Lizenzen:** Versionsnummer und die verwendeten Bibliotheken (Leaflet, fflate, OkHttp, smbj, MapLibre GL, Google ML Kit). **Protokoll** zeigt das Fehlerprotokoll der App; es bleibt auf dem Handy. **Gesichtserkennung testen …** prüft ein Foto und zeigt, was die Erkennung findet ([Kapitel 12](#k12)).
+* **Entwicklermodus:** Schalter (Vorgabe aus). Eingeschaltet erscheint **Gerätecheck öffnen**: eine Messung von 3D-Grafik (WebGL), Bildrate, Gerät, Fehlern, Speicher und Verbindung mit Android-Angaben (Gerät, Android, WebView, Schriftgröße). **Ergebnis kopieren** gibt einen Text ohne Namen, Orte, Tournamen oder Adressen.
 * **Alle Daten löschen** ([Kapitel 16](#k16)).
 
 ![Über die App](handbuch/bilder/einstellungen-app.png)
@@ -1554,3 +1570,4 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.55.0** | Ski: Tagesübersicht und Tagesfilm (wie Meine Touren 3.109.0). Die Seite „Ski“ hat drei Reiter: **Tagesübersicht** (Standard: der ganze Tag im Schneegelände, Abfahrten nach Geschwindigkeit gefärbt mit Legende, Lifte dünn gestrichelt, Antippen einer Abfahrt hebt sie hervor und zeigt Geschwindigkeit, Höhe, Gefälle, Strecke und Dauer, frei drehbar, Doppeltipp setzt zurück), **Tagesfilm** (45 bis 60 s: Titelkarte, vier bis fünf Highlights im Zeitraffer, Lift-Schwenks, Schluss-Bilanz; feste Einblendung mit Geschwindigkeit, Höhe, Gefälle und Mini-Profil; Abspielen/Pause, Vor/Zurück, Zeitleiste, Vollbild) und **Einzelne Abfahrt** (die bisherige Echtzeit-Ansicht). Ohne WebGL: einfache Übersicht, Film nicht verfügbar. Siehe docs/versionen/2.55.0.md. |
 | **2.56.1** | Ski: Ein Finger dreht und neigt die Tagesübersicht wieder; Schalter „Färben nach“ und Kennzahlen passen auch bei großer Schrift (Text läuft nicht mehr aus dem Knopf, kein Umbruch mitten im Wort). |
 | **2.56.0** | Ski: nur noch die Tagesübersicht (wie Meine Touren 3.110.0). **Tagesfilm** und **Einzelne Abfahrt** (Skifahrer, Sessel, Kabine, Kameras) sind entfernt. Die Übersicht zeigt oben sechs Kennzahlen und das Gelände im Winterlook (weiche Schattierung, Fels nach Steilheit, Waldhauch, Höhenlinien), die Startansicht passt alle Abfahrten und Lifte ein; Spuren mit Schatten, Start- und Zielnummern, Lifte L1, L2 …, verdeckte Teile dunkler. **Färben nach** Geschwindigkeit, Gefälle oder Tageszeit mit Legende (wird gemerkt). Abfahrtsliste mit Geschwindigkeits-Balken (Antippen hebt hervor, die Kamera fliegt hin), Wertekarte mit Höhenprofil, Tagesbilanz, Lifte. Gefälle nur über Stücke ab 100 m, Werte über 80 % zählen nicht. |
+| **2.57.0** | Ski: Pistennamen und Pistenfarben aus OpenStreetMap (Schalter, Speicher je Tour, offline nutzbar), Zeitverteilung, Bild und Video der Tagesübersicht (wie Meine Touren 3.111.0). Neue **Tagesübersicht** für Wandern, Rad und andere Touren mit Spur (3.112.0). **Gerätecheck** im Entwicklermodus (Einstellungen › Über die App). |

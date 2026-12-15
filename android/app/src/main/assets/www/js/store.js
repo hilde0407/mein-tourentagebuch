@@ -298,7 +298,7 @@ const Tours = {
     const t = await DB.get('tours', id);
     if (!t) return false;
     await Tours.remove(id);
-    await DB.del('kv', 'pn:' + id).catch(() => {}); await DB.del('kv', 'plan:' + id).catch(() => {});
+    await DB.del('kv', 'pn:' + id).catch(() => {}); await DB.del('kv', 'skiosm:' + id).catch(() => {}); await DB.del('kv', 'plan:' + id).catch(() => {});
     for (const x of (await DB.all('tours')).filter(x => x.plan === id)) { delete x.plan; await DB.put('tours', x); }
     Tours.invalidate();
     return true;

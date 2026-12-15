@@ -12,6 +12,8 @@
 const Backup = {
   /** Nicht in die Sicherung: Zugangsdaten (auch die Sitzung bei „Meine Touren“, kv „mt“) und Zwischenspeicher. */
   SKIP: ['komoot', 'strava', 'zepp', 'mt', 'smb', 'webdav', 'heroMap', 'tilebg', 'lastBackup', 'backupSnooze', 'calcVer', 'calcNote', 'posVer', 'skiVer', 'abgleich', 'guideMatch', 'mtOffen', 'recRoute', 'autoBackupDay', 'dupBasis', 'dupSpaeter', 'importSkip', 'folderZu', 'guideFolderZu', 'guideimgIdx', 'mtFotoAuto', 'mtAbgleichLog'],
+  /** 2.57.0: Zwischenspeicher mit Vorsilbe (Pistennamen je Tour aus OpenStreetMap, „skiosm:<id>“): nicht in die Sicherung, die App lädt sie bei Bedarf neu. */
+  SKIP_PREFIX: ['skiosm:'],
   /** Diese Einträge werden beim Einspielen zurückgeholt, wenn es sie auf dem Gerät noch nicht gibt (Planung und Notizen einer Tour: die Sicherung gilt). */
   RESTORE_KEYS: ['goals', 'goals2', 'comments', 'places', 'tripHidden', 'tripNames', 'tripPeriod', 'tripRegion', 'tripSet', 'dupIgnore'],
   RESTORE_PREFIX: ['plan:', 'pn:'],
@@ -22,7 +24,7 @@ const Backup = {
   /** Inhalt der Sicherung (reines Objekt, noch nicht gepackt). */
   async collect() {
     return { app: 'tourentagebuch', v: 1, date: Date.now(), tours: await DB.all('tours'), tracks: await DB.all('tracks'), photos: await DB.all('photos'),
-      kv: (await DB.all('kv')).filter(k => !Backup.SKIP.includes(k.k)) };
+      kv: (await DB.all('kv')).filter(k => !Backup.SKIP.includes(k.k) && !Backup.SKIP_PREFIX.some(p => k.k.startsWith(p))) };
   },
   /** Gepackte Sicherung als Base64 (für die Hülle). */
   async packB64() {

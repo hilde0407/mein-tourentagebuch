@@ -505,6 +505,7 @@ Views['/settings'] = async (root, args) => {
       karte('set-k-ueber', 'set-ueber-h', 'Version und Lizenzen', 'Mein Tourentagebuch ' + (window.MTApp ? MTApp.version() : '(Browser)') + ' · Kartendaten © OpenStreetMap-Mitwirkende · Leaflet (BSD-2), fflate (MIT), OkHttp (Apache-2.0), smbj (Apache-2.0), Google ML Kit',
         window.MTApp ? h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onclick: () => { const s = sheet('Protokoll', h('pre', { class: 'log' }, MTApp.logText() || '(leer)')); void s; } }, 'Protokoll'),
           h('button', { class: 'btn sm', id: 'set-face-test', onclick: () => Personen.diagnose() }, 'Gesichtserkennung testen …')) : null),
+      karte('set-k-dev', 'set-dev-h', 'Entwicklermodus', 'Für die Fehlersuche: schaltet den Gerätecheck frei, der prüft, ob das Handy die 3D-Ansichten schafft. Für den Alltag nicht nötig.', ...GC.karte()),
       karte('set-k-wipe', 'set-wipe-h', 'Alle Daten löschen', 'Touren, Spuren und Foto-Einträge werden unwiderruflich von diesem Handy gelöscht. Vorher eine Sicherung machen.',
         h('div', { class: 'row wrap' }, h('button', { class: 'btn sm danger', id: 'set-wipe', onclick: wipe }, 'Alle Daten löschen')))], 'info'),
   ];

@@ -84,6 +84,27 @@ def main():
                     for item in pg.evaluate(JS): bad.setdefault(("ski-zeit", item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
                     pg.click("#skimodus .skimb[data-m=gefaelle]"); ruhe(pg)
                     for item in pg.evaluate(JS): bad.setdefault(("ski-gefaelle", item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+            # 2.57.0: Pistennamen (OpenStreetMap), Zeitverteilung, Tagesübersicht Wandern/Rad und Gerätecheck mit Ergebnis
+            pg.evaluate("async () => { await Set_.set('skiOsm', false); }"); pg.evaluate("h => { location.hash = h }", f"#/tour/{ski}/ski"); pg.wait_for_selector("#skifigs"); ruhe(pg)      # ohne Netzabruf; die Namen kommen von Hand
+            pg.evaluate("""async () => { const A = SkiAnsicht.S && SkiAnsicht.S.A; if (!A) return; const g = s => A.fixes.slice(s.a, s.e + 1).map(f => ({ lat: f.lat, lon: f.lon }));
+              const w = [{ k: 'piste', id: 1, n: 'Testpiste Rot', d: 'intermediate', g: g(A.abfahrten[1]).map(q => [q.lat, q.lon]) }]; SkiRechnung.osmAnwenden(A, { ways: w }); SkiAnsicht.osmZustand(); SkiAnsicht.namenAktualisieren(); }""")
+            ruhe(pg); pg.click("#skiab-2"); ruhe(pg)
+            for item in pg.evaluate(JS): bad.setdefault(("ski-osm-namen", item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+            wa = pg.evaluate("""async () => { const base = Date.UTC(2026, 5, 6, 7), pts = []; let x = 0;
+              for (let k = 0; k < 300; k++) { if (!(k >= 120 && k < 150)) x += 30; pts.push({ lat: 47.0 + x * 0.4 / 111320, lon: 11.0 + x * 0.9 / 76000, ele: 800 + (k < 200 ? k * 3 : 600 - (k - 200)), t: base + k * 30000 }); }
+              const r = await Tours.add({ name: 'Wanderung Kontrast', sport: 'hike', pts, src: 'file', force: true }); Tours.invalidate(); return r.tour.id; }""")
+            for r, sel in ((f"#/tour/{wa}", "#waein"), (f"#/tour/{wa}/uebersicht", "#wafigs")):
+                pg.evaluate("h => { location.hash = h }", r); pg.wait_for_selector(sel); ruhe(pg)
+                for item in pg.evaluate(JS): bad.setdefault(("wander-" + r.split("/")[-1], item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+            pg.click("#waet-2"); ruhe(pg)
+            for item in pg.evaluate(JS): bad.setdefault(("wander-etappe", item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+            pg.evaluate("async () => { await Set_.set('entwickler', true); window.GC_MESS = { dauerMs: 100, szene: async () => ({ abstaende: Array.from({ length: 80 }, (_, i) => 16.7 + (i % 5 === 0 ? 40 : 0)) }) }; }")
+            for r, sel in (("#/settings/app", "#gc-open"), ("#/geraetecheck", "#gcgo")):
+                pg.evaluate("h => { location.hash = h }", r); pg.wait_for_selector(sel); ruhe(pg)
+                for item in pg.evaluate(JS): bad.setdefault(("check-" + r.split("/")[-1], item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+            pg.click("#gcgo"); pg.wait_for_selector("#gcres:not([hidden]) .gczeile", timeout=60000); ruhe(pg)
+            for item in pg.evaluate(JS): bad.setdefault(("check-ergebnis", item["txt"], item["cls"], item["fg"], item["bg"], scheme), item)
+            pg.evaluate("async () => { await Set_.set('entwickler', false); await Set_.set('skiOsm', true); }")
             pg.evaluate("location.hash='#/'"); ruhe(pg)
             # Blätter (Sheets) der Importseite
             pg.evaluate("location.hash='#/import'"); pg.wait_for_selector(".list")

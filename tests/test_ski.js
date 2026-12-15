@@ -1,5 +1,5 @@
-/* 2.54.0, ab 2.56.0 wie Meine Touren 3.110.0: Rechnung der Ski-Ansicht (js/calc-ski.js) ohne Oberfläche und ohne Netz, an den künstlichen Skitagen von Meine Touren (tests/ski_fixture.js, Nachbau von tests/ski_fixture.py):
-   (1) Kreuzprüfung: dieselben Tage durch die Rechnung von Meine Touren (tests/data/mt-3.110.0-ski-erwartet.json, erzeugt mit tests/data/mt-3.110.0-ski-erzeugen.py) und durch die des Tagebuchs – Anzahl, Grenzen (Indizes),
+/* 2.54.0, ab 2.56.0 wie Meine Touren 3.110.0, ab 2.57.0 3.111.0 (Namen aus OpenStreetMap, Zeitverteilung, Bild-Export): Rechnung der Ski-Ansicht (js/calc-ski.js) ohne Oberfläche und ohne Netz, an den künstlichen Skitagen von Meine Touren (tests/ski_fixture.js, Nachbau von tests/ski_fixture.py):
+   (1) Kreuzprüfung: dieselben Tage durch die Rechnung von Meine Touren (tests/data/mt-3.111.0-ski-erwartet.json, erzeugt mit tests/data/mt-3.111.0-ski-erzeugen.py) und durch die des Tagebuchs – Anzahl, Grenzen (Indizes),
    Kennzahlen und Farbklassen müssen gleich sein; (2) die Sollwert-Prüfungen der Tests von Meine Touren (Strecke, Abstieg, Gefälle, Geschwindigkeit, Einstufung, Zeitbilanz, Rauschen, Lücken, Bus, Lift-Arten, GPX-Stile);
    (3) der Weg im Tagebuch: GPX → Parse.any → Tourpunkte (Tours.points) → SkiRechnung.ausPunkte. Aufruf: node tests/test_ski.js. Echte Skitage mit echten Uhren prüft dieser Test nicht. */
 process.env.TZ = 'Europe/Berlin';
@@ -7,7 +7,7 @@ const A = require('assert'), fs = require('fs');
 const W = __dirname + '/../android/app/src/main/assets/www/';
 global.fflate = require(W + 'vendor/fflate.js');
 const S = require(W + 'js/calc-ski.js'), {Parse} = require(W + 'js/parse.js'), F = require('./ski_fixture.js');
-const ERW = JSON.parse(fs.readFileSync(__dirname + '/data/mt-3.110.0-ski-erwartet.json', 'utf8')).tage;
+const ERW = JSON.parse(fs.readFileSync(__dirname + '/data/mt-3.111.0-ski-erwartet.json', 'utf8')).tage;
 let n = 0;
 const ok = (c, m) => { n++; A.ok(c, m); };
 const eq = (a, b, m) => { n++; A.deepStrictEqual(a, b, m); };
@@ -25,6 +25,10 @@ const slim = a => ({
 });
 const auswerten = gpx => slim(S.analyze(S.parseGpx(gpx).fixes));
 const soll = (d, art) => d.soll.filter(s => s.art === art);
+const RAD = Math.PI / 180, verschiebe = (la, lo, m, kurs) => [la + (m * Math.cos((kurs === undefined ? 340 : kurs) * RAD)) / 111320, lo + (m * Math.sin((kurs === undefined ? 340 : kurs) * RAD)) / (111320 * Math.cos(la * RAD))];
+const weg = (a, i0, i1, m, kurs) => { const g = []; for (let k = i0; k <= i1; k += 3) { const f = a.fixes[k]; g.push(verschiebe(f.lat, f.lon, m, kurs)); } return g; };
+const osmWege = a => a.abfahrten.map((s2, i) => ({k: 'piste', id: 100 + i, n: 'Piste ' + (i + 1), d: ['easy', 'intermediate', 'advanced'][i % 3], g: weg(a, s2.a, s2.e, 6)}))
+  .concat(a.lifte.map((s2, i) => ({k: 'lift', id: 200 + i, n: 'Lift ' + (i + 1), a: ['gondola', 'chair_lift', 'drag_lift'][i % 3], g: weg(a, s2.a, s2.e, 5)})));
 const TAGE = F.tage();
 const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
 
@@ -67,6 +71,12 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
         const h = c => { let x = 0; for (const v of c.cls) x = (x * 31 + v) >>> 0; return x; };
         eq({gefaelle: h(S.spur(a, 'gefaelle')), tempo: h(S.spur(a, 'tempo')), zeit: h(S.spur(a, 'zeit'))}, e.spur, wo + ': Farbklassen je Punkt');
         eq(a.lifte.map(x => x.liftNr), e.liftNr, wo + ': Liftnummern'); eq(a.liftGruppen.map(g => [g.nr, g.fahrten]), e.liftGruppen, wo + ': Liftgruppen');
+        // 3.111.0: Rollen der Zeit, Zeitleiste, Aufstiege zu Fuß
+        for (const k of Object.keys(e.zeit)) nahe(s.zeit[k], e.zeit[k], 1e-3, wo + ': Zeit ' + k);
+        eq(a.zeitleiste.map(x => [x.rolle, x.t0, x.t1]), e.zeitleiste, wo + ': Zeitleiste'); eq([s.aufstiegAnzahl, Math.round(s.aufstiegM * 1e3) / 1e3], e.aufstieg, wo + ': Aufstiege zu Fuß'); eq(s.wartenAnzahl, e.warten, wo + ': Warten');
+        // 3.111.0: Zuordnung zu künstlichen OSM-Wegen (gleiche Bauart wie in tests/data/mt-3.111.0-ski-erzeugen.py)
+        const a2 = S.analyze(p.fixes), on = S.osmAnwenden(a2, {ways: osmWege(a2)}), r3 = x => Math.round(x * 1e3) / 1e3;
+        eq({n: on, ab: a2.abfahrten.map(x => x.osm && [x.osm.name, x.osm.stufe, r3(x.osm.abdeckung)]), li: a2.lifte.map(x => x.osm && [x.osm.name, x.osm.art])}, e.osm, wo + ': Zuordnung OpenStreetMap');
       }
       verglichen++;
     }
@@ -192,10 +202,86 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
     ok(a.lifte.every(l => l.b - l.a >= 30 && l.gewinnM > 450 && l.gewinnM < 560), 'lange Lifte mit mindestens 30 Punkten');
     ok(a.abfahrten.every(x => x.verlustM > 450 && x.verlustM < 560), 'Abfahrten vollständig erkannt');
     ok(a.lifte.some(l => l.liftArt === 'gondel') && a.lifte.some(l => l.liftArt === 'schlepp'), 'Liftarten gemischt'); }
+
+  /* ---------- 2.57.0: Namen und Pistenfarben aus OpenStreetMap (wie tests/test_ski_3111.py in Meine Touren) ---------- */
+  eq(['novice', 'green', 'grün', 'easy', 'blue', 'Blau', 'intermediate', 'red', 'rot', 'advanced', 'expert', 'schwarz', 'black', 'blue;red', 'freeride', '', null, 'bunt'].map(S.pistenStufe), [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 1, -1, -1, -1, -1], 'Pistenfarbe aus OpenStreetMap-Begriffen');
+  eq(['chair_lift', 'gondola', 'cable_car', 'drag_lift', 't-bar', 'platter', 'magic_carpet', 'mixed_lift', 'funicular', 'pylon', 'station', 'zip_line', 'goods', null].map(S.liftArtOsm),
+    ['sessel', 'gondel', 'seilbahn', 'schlepp', 'schlepp', 'schlepp', 'band', 'kombi', 'standseil', null, null, null, null, null], 'Liftart aus OpenStreetMap');
+  { const d = TAGE['muster-rausch'], a = S.analyze(S.ausPunkte(d.punkte()).fixes), n = S.osmAnwenden(a, {ways: osmWege(a)});
+    eq(n, {abfahrten: 3, lifte: 3}); eq(a.abfahrten.map(x => x.osm.name), ['Piste 1', 'Piste 2', 'Piste 3']); eq(a.abfahrten.map(x => x.osm.stufe), [1, 2, 3]); ok(a.abfahrten.every(x => x.osm.abdeckung >= 0.85), 'Abdeckung');
+    eq(a.liftGruppen.map(g => g.osm.name), ['Lift 1', 'Lift 2', 'Lift 3']);
+    S.osmAnwenden(a, null); ok(a.abfahrten.every(x => x.osm === null) && a.lifte.every(x => x.osm === null) && a.liftGruppen.every(g => g.osm === null), 'ohne Daten: alles zurück auf Nummern');
+    S.osmAnwenden(a, {ways: []}); ok(a.abfahrten.every(x => x.osm === null), 'leere Antwort: keine Namen');
+    // kein Falschtreffer: zu weit weg, quer, zu wenig Deckung
+    const s0 = a.abfahrten[0], s1 = a.abfahrten[1], s2 = a.abfahrten[2], f = a.fixes[(s1.a + s1.e) >> 1];
+    const w1 = {k: 'piste', id: 1, n: 'zu weit weg', d: 'easy', g: weg(a, s0.a, s0.e, 80)}, w2 = {k: 'piste', id: 2, n: 'quer', d: 'easy', g: [verschiebe(f.lat, f.lon, -200, 70), verschiebe(f.lat, f.lon, 200, 70)]};
+    const g3 = weg(a, s2.a, s2.e, 6), w3 = {k: 'piste', id: 3, n: 'nur ein Stück', d: 'red', g: g3.slice(0, Math.floor(g3.length * 0.3))};
+    const b = S.analyze(S.ausPunkte(d.punkte()).fixes); eq(S.osmAnwenden(b, {ways: [w1, w2, w3]}).abfahrten, 0, 'kein Falschtreffer (zu weit, quer, zu kurz)');
+    // zwei verschiedene Wege auf denselben Punkten: nicht raten; gleicher Name auf zwei Stücken zählt zusammen
+    const c = S.analyze(S.ausPunkte(d.punkte()).fixes), t0 = c.abfahrten[0]; S.osmAnwenden(c, {ways: [{k: 'piste', id: 1, n: 'Eins', d: 'easy', g: weg(c, t0.a, t0.e, 5)}, {k: 'piste', id: 2, n: 'Zwei', d: 'red', g: weg(c, t0.a, t0.e, 6)}]});
+    eq(c.abfahrten[0].osm, null, 'zwei Wege mit fast gleichem Abstand: kein Name');
+    const h = (t0.a + t0.e) >> 1, e2 = S.analyze(S.ausPunkte(d.punkte()).fixes); S.osmAnwenden(e2, {ways: [{k: 'piste', id: 1, n: 'Ganze Piste', d: 'easy', g: weg(e2, t0.a, h, 6)}, {k: 'piste', id: 2, n: 'Ganze Piste', d: 'easy', g: weg(e2, h, t0.e, 6)}]});
+    eq([e2.abfahrten[0].osm.name, e2.abfahrten[0].osm.namen.length], ['Ganze Piste', 1]);
+    const f2 = S.analyze(S.ausPunkte(d.punkte()).fixes); S.osmAnwenden(f2, {ways: [{k: 'piste', id: 1, n: 'Obere Piste', d: 'intermediate', g: weg(f2, t0.a, h, 6)}, {k: 'piste', id: 2, n: 'Untere Piste', d: 'easy', g: weg(f2, h, t0.e, 6)}]});
+    eq(f2.abfahrten[0].osm.namen.map(x => x.name), ['Obere Piste', 'Untere Piste'], 'eine Abfahrt über zwei Pisten: beide in Reihenfolge');
+    // Nummer oder Farbe ohne Namen; unbrauchbare Wege werden übergangen
+    const g = S.analyze(S.ausPunkte(d.punkte()).fixes); S.osmAnwenden(g, {ways: [{k: 'piste', id: 9, r: '12', d: 'blau', g: weg(g, t0.a, t0.e, 6)}, {k: 'piste', id: 5, g: [[47, 11], [47.001, 11.001]]}, {k: 'lift', id: 6, a: 'pylon', n: 'Stütze', g: [[47, 11], [47.001, 11.001]]}, {k: 'piste', id: 7, n: 'kaputt', g: [[47, 11]]}, null, {}]});
+    eq([g.abfahrten[0].osm.ref, g.abfahrten[0].osm.stufe], ['12', 1], 'Nummer und Farbe ohne Namen');
+  }
+  // Abruf: Anfrage, Rechteck, Reduktion, Gültigkeit
+  { const a = S.analyze(S.ausPunkte(TAGE['muster'].punkte()).fixes), box = S.osmRahmen(a), q = S.osmAnfrage(box);
+    ok(box.length === 4 && box[0] < box[2] && box[1] < box[3] && box[2] - box[0] < 0.4, 'Rechteck um den Skitag'); ok(q.startsWith('[out:json][timeout:25];') && q.includes('"piste:type"="downhill"') && q.includes('aerialway') && q.includes(box[0].toFixed(5)) && q.endsWith('out tags geom 4000;'), 'Overpass-Anfrage');
+    ok(!/[a-zA-Z]+@|http/.test(q), 'die Anfrage enthält nur Ausschnitt und Art, nichts über Tour oder Nutzer');
+    ok(S.osmDeckt(box, box) && S.osmDeckt([box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1], box) && !S.osmDeckt([box[0] + 0.01, box[1], box[2], box[3]], box) && !S.osmDeckt(null, box) && !S.osmDeckt([1, 2], box), 'gespeichertes Rechteck deckt ab');
+    eq(S.OSM_GUELTIG_S, 90 * 86400);
+    const geom = [{lat: 47.0, lon: 11.0}, {lat: 47.001, lon: 11.0005}, {lat: 47.002, lon: 11.001}];
+    const w = S.osmReduziere([{type: 'way', id: 1, tags: {'piste:name': ' Hohe Wand ', name: 'x', 'piste:ref': '7', 'piste:difficulty': 'red'}, geometry: geom}, {type: 'way', id: 2, tags: {aerialway: 'chair_lift', name: 'Sessel Eins'}, geometry: geom},
+      {type: 'way', id: 3, tags: {'piste:type': 'downhill', area: 'yes'}, geometry: geom}, {type: 'way', id: 4, tags: {}, geometry: [{lat: 1, lon: 2}, {lat: 1.1, lon: 2.1}, {lat: 1.2, lon: 2.2}, {lat: 1, lon: 2}]}, {type: 'node', id: 5}, {type: 'way', id: 6, tags: {}, geometry: [{lat: 1, lon: 2}]}, null]);
+    eq(w.map(x => [x.k, x.id, x.n, x.r, x.d, x.a]), [['piste', 1, 'Hohe Wand', '7', 'red', undefined], ['lift', 2, 'Sessel Eins', undefined, undefined, 'chair_lift']], 'Reduktion: Namen, Nummern, Farben; Flächen und Unbrauchbares fallen weg');
+    eq(w[0].g[1], [47.001, 11.0005]); eq(S.osmReduziere(null), []);
+    eq(S.osmRahmen({fixes: [{lat: 47, lon: 11}, {lat: 48, lon: 13}], startIdx: 0, endeIdx: 1}), null, 'zu großer Ausschnitt: kein Abruf'); }
+
+  /* ---------- 2.57.0: Zeitverteilung ---------- */
+  for (const name of ['muster', 'muster-rausch', 'luecke-pause', 'luecke-lift', 'lang', 'bus']) {
+    const a = S.analyze(S.ausPunkte(TAGE[name].punkte()).fixes), z = a.summary.zeit, rollen = ['piste', 'lift', 'warten', 'pause', 'aufstieg', 'sonst'];
+    nahe(rollen.reduce((q, r) => q + z[r], 0), z.gesamt, 0.01, name + ': Rollen ergeben die Dauer');
+    ok(a.zeitleiste.length > 0 && a.zeitleiste.every((l, i) => l.t1 > l.t0 && (i === 0 || l.t0 === a.zeitleiste[i - 1].t1) && rollen.includes(l.rolle)), name + ': Zeitleiste lückenlos');
+    eq([a.zeitleiste[0].t0, a.zeitleiste[a.zeitleiste.length - 1].t1], [a.t[a.startIdx], a.t[a.endeIdx]], name + ': Zeitleiste von Start bis Ende');
+    ok(z.pauseOhneAufzeichnung <= z.pause + 0.01, name + ': Lücken-Pause höchstens die Pause');
+  }
+  { const a = S.analyze(S.ausPunkte(TAGE['muster'].punkte()).fixes); ok(a.summary.zeit.piste > 0 && a.summary.zeit.lift > 0, 'Muster-Tag: Zeit auf der Piste und im Lift'); }
+
+  /* ---------- 2.57.0: Bild- und Video-Export, reiner Teil (js/calc-ski-bild.js; wie tests/test_ski_3111.py in Meine Touren) ---------- */
+  { const B = require(W + 'js/calc-ski-bild.js');
+    eq(Object.values(B.FORMATE).map(f => [f.id, f.w, f.h]), [['hoch', 1080, 1350], ['quadrat', 1080, 1080]], 'zwei Formate');
+    for (const id of ['hoch', 'quadrat']) {
+      const L = B.layout(id), f = L.format;
+      const innen = r => r.x >= 0 && r.y >= 0 && r.x + r.w <= f.w && r.y + r.h <= f.h;
+      ok([L.kopf, L.buehne, L.legende, L.zeitBalken, L.zeitLegende, L.fuss, ...L.kacheln].every(innen), id + ': alles im Bild');
+      const teile = [L.kopf, L.buehne, L.legende, L.zeitBalken, L.zeitLegende, L.fuss].sort((p, q) => p.y - q.y);
+      ok(teile.every((r, i) => i === 0 || r.y >= teile[i - 1].y + teile[i - 1].h), id + ': Bereiche überlappen nicht');
+      eq(L.kacheln.length, 6, id + ': sechs Kennzahlen'); ok(L.kacheln.every(k => k.w > 200 && k.h > 60), id + ': Kacheln groß genug');
+      ok(L.kacheln.every(k => k.y >= L.legende.y + L.legende.h && k.y + k.h <= L.zeitBalken.y), id + ': Kacheln zwischen Legende und Zeitverteilung');
+    }
+    eq(B.passe(2000, 1000, {x: 0, y: 0, w: 1000, h: 1000}), {x: 0, y: 250, w: 1000, h: 500}, 'Bild passt ganz hinein'); eq(B.passe(0, 0, {x: 1, y: 2, w: 3, h: 4}), {x: 1, y: 2, w: 3, h: 4});
+    const mess = t => t.length * 10; eq([B.kuerze(mess, 'kurz', 100), B.kuerze(mess, 'Ein sehr langer Name einer Piste', 100), B.kuerze(mess, null, 100), B.kuerze(mess, 'abc', 5)], ['kurz', 'Ein sehr…', '', '…']);
+    const v0 = {yaw: 0.6, pitch: 0.85, zoom: 1.2, x: 3, y: 4, z: 5};
+    eq([B.kamera(0, v0), B.kamera(1, v0)].map(v => [v.pitch, v.zoom, v.x, v.y, v.z]), [[0.85, 1.2, 3, 4, 5], [0.85, 1.2, 3, 4, 5]], 'Fahrt beginnt und endet in der Ausgangsansicht'); nahe(B.kamera(1, v0).yaw - v0.yaw, 2 * Math.PI, 1e-9, 'einmal um den Tag');
+    ok(B.kamera(0.5, v0).zoom > 1.2 * 1.3, 'in der Mitte näher dran'); eq(B.kamera(-3, v0), B.kamera(0, v0)); eq(B.kamera(9, v0), B.kamera(1, v0)); ok(Array.from({length: 101}, (_, i) => B.kamera(i / 100, v0).yaw).every((y, i, l) => i === 0 || y >= l[i - 1]), 'Kurs nimmt stetig zu');
+    // Merkmalserkennung des Videos: ohne MediaRecorder oder captureStream kein Video, sonst das erste unterstützte Format
+    eq(B.videoMime({}), null); eq(B.videoMime(null), null); eq(B.videoMime({MediaRecorder: function () {}, HTMLCanvasElement: {prototype: {}}}), null, 'ohne captureStream');
+    const fake = ok2 => ({MediaRecorder: Object.assign(function () {}, {isTypeSupported: t => ok2.includes(t)}), HTMLCanvasElement: {prototype: {captureStream() {}}}});
+    eq(B.videoMime(fake(['video/webm;codecs=vp8', 'video/webm'])), 'video/webm;codecs=vp8', 'WebM, wenn MP4 nicht geht'); eq(B.videoMime(fake(B.VIDEO_MIME)), B.VIDEO_MIME[0], 'MP4 zuerst'); eq(B.videoMime(fake([])), null);
+    eq(B.videoMime({MediaRecorder: Object.assign(function () {}, {isTypeSupported() { throw new Error('x'); }}), HTMLCanvasElement: {prototype: {captureStream() {}}}}), null, 'Fehler im Browser: kein Video, kein Absturz');
+    // Zeichnen auf eine Attrappe: wirft nicht, kürzt lange Texte, deutsche Beschriftung
+    const texte = [], ctx = new Proxy({}, {get: (o, k) => k === 'measureText' ? t => ({width: String(t).length * 9}) : k === 'fillText' ? (t) => texte.push(t) : o[k] || (() => {}), set: (o, k, v) => (o[k] = v, true)});
+    const L = B.zeichne(ctx, {format: 'hoch', dunkel: false, titel: 'Ein sehr langer Name eines Skitags in einem großen Skigebiet mit vielen Wörtern '.repeat(3), untertitel: '16.01.2026 · Skitag', kennzahlen: [{v: '16', u: '', l: 'Abfahrten'}, {v: '6.825', u: 'm', l: 'Abstieg'}, {v: '120', u: 'km', l: 'Strecke Abfahrten'}, {v: '70', u: 'km/h', l: 'Höchste Geschwindigkeit'}, {v: '2.800', u: 'm', l: 'Höchster Punkt'}, {v: '6 h', u: '', l: 'Dauer'}],
+      zeit: [{k: 'piste', name: 'Auf der Piste', wert: 3600, text: '1 h · 20 %'}, {k: 'lift', name: 'Im Lift', wert: 1800, text: '30 min · 10 %'}], legende: [{farbe: '#fff', text: 'grün bis 15 %'}], bildLegende: 'Gefälle', fussL: 'Mein Tourentagebuch', fussR: '© OpenStreetMap', bild: null}, {skala: 0.5});
+    ok(L.format.id === 'hoch' && texte.some(t => /…$/.test(t)) && texte.includes('Auf der Piste') && texte.includes('Gefälle:') && !texte.some(t => /Tempo|Meine Touren/.test(t)), 'Zeichnen: Texte gekürzt, deutsch, Wortwahl des Tagebuchs'); }
   /* Echter Tag (nur zum Entwickeln, Daten des Nutzers, nie im Repository): ISCHGL=<GPX> node tests/test_ski.js; Kreuzprüfung gegen Meine Touren 3.110.0: 16 Abfahrten, 12 Lifte (11 Nummern), Abstieg 6825 m, steilstes Gefälle 57 % (unter 70 %) */
   if (process.env.ISCHGL) { const a = S.analyze(S.parseGpx(fs.readFileSync(process.env.ISCHGL, 'utf8')).fixes), m = a.summary;
     eq([m.abfahrtAnzahl, m.liftAnzahl, a.liftGruppen.length, Math.round(m.abstiegM), Math.round(m.groessteHoehe.verlustM), Math.round(m.vMaxKmh), Math.round(m.steilste.gefMaxPct)], [16, 12, 11, 6825, 1228, 54, 57], 'echter Skitag wie Meine Touren');
     ok(a.abfahrten.every(x => x.gefMaxPct < 70), 'kein Gefälle über 70 %'); }
 
-  console.log('test_ski.js: ' + n + ' Prüfungen ok (' + verglichen + ' Vergleiche mit Meine Touren 3.110.0)');
+  console.log('test_ski.js: ' + n + ' Prüfungen ok (' + verglichen + ' Vergleiche mit Meine Touren 3.111.0)');
 })().catch(e => { console.error(e); process.exit(1); });

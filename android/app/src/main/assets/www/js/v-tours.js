@@ -282,6 +282,7 @@ Views['/'] = async root => {
 Views['/tour'] = async (root, [id, unter]) => {
   if (unter === 'flug') return FlugAnsicht.seite(root, id);      // 2.51.0: Sonderansicht „Flug“ der Gleitschirmflüge (js/v-gleitschirm.js)
   if (unter === 'ski') return SkiAnsicht.seite(root, id);      // 2.54.0: Sonderansicht „Ski“ der Skitage (js/v-ski.js)
+  if (unter === 'uebersicht') return WanderAnsicht.seite(root, id);      // 2.57.0: Tagesübersicht für Wandern, Rad und andere Touren (js/v-wander.js)
   const t = await DB.get('tours', id);
   if (!t) { root.append(topbar('Tour', { back: true }), UI.empty({ title: 'Diese Tour gibt es nicht mehr', actions: [h('a', { class: 'btn', href: '#/' }, 'Zur Tourenliste')] })); return; }
   const pts = await Tours.points(id);
@@ -444,7 +445,7 @@ Views['/tour'] = async (root, [id, unter]) => {
     t.status === 'planned' ? UI.banner('Geplante Tour', [h('a', { class: 'btn pri sm', href: '#/plan/' + t.id }, 'Im Planer öffnen'), h('button', { class: 'btn sm', onclick: () => startWith(t, pts) }, '● Mit Ansagen starten')]) : null,
     schonBox, malBox,
     (t.tags || []).length ? h('div', { class: 'chips wrap' }, t.tags.map(g => h('a', { class: 'chip', href: '#/album/' + encodeURIComponent(g) }, g))) : null,
-    main, more, FlugAnsicht.eintrag(t), SkiAnsicht.eintrag(t), mtInfo(), imBuch,
+    main, more, FlugAnsicht.eintrag(t), SkiAnsicht.eintrag(t), WanderAnsicht.eintrag(t), mtInfo(), imBuch,
     Notiz.el,      // 2.43.0: Notiz gleich unter den Zahlen (dort sucht man sie nach einer Tour zuerst), eingeklappt eine Zeile
     ranBy ? h('a', { class: 'banner', id: 'ranby', href: '#/tour/' + ranBy.id }, 'Gelaufen am ' + F.date(ranBy.start) + ': ' + ranBy.name) : null,
     ...helpPlan,

@@ -37,7 +37,7 @@ public class PhotoProvider extends ContentProvider {
     @Override public String getType(Uri uri) {
         String n = uri.getLastPathSegment();
         String l = n == null ? "" : n.toLowerCase(java.util.Locale.ROOT);
-        return l.endsWith(".mp4") ? "video/mp4" : l.endsWith(".html") ? "text/html" : l.endsWith(".pdf") ? "application/pdf" : "image/jpeg";
+        return l.endsWith(".mp4") ? "video/mp4" : l.endsWith(".webm") ? "video/webm" : l.endsWith(".png") ? "image/png" : l.endsWith(".html") ? "text/html" : l.endsWith(".pdf") ? "application/pdf" : "image/jpeg";
     }
     // Name und Größe für Apps wie WhatsApp, die sie über OpenableColumns abfragen (ohne sie kommt das PDF nicht an)
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) {

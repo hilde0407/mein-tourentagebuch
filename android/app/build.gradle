@@ -10,8 +10,8 @@ android {
         applicationId 'de.tourentagebuch.app'
         minSdk 26
         targetSdk 34
-        versionCode 141
-        versionName '2.56.1'
+        versionCode 142
+        versionName '2.57.0'
     }
 
     signingConfigs {
