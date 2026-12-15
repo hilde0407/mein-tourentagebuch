@@ -247,11 +247,11 @@ const SkiAnsicht = {
   /* ---------- Namen aus OpenStreetMap laden und zuordnen (2.57.0) ----------
      Rückfall still: ohne Verbindung, bei Fehler des Kartendienstes, ohne passende Wege oder bei ausgeschaltetem Schalter bleibt alles wie bisher („Abfahrt 5“, „L1“, Farbe aus dem Gefälle).
      Die App fragt Overpass selbst (Native.http, vier Server, Wartezeit OSM_MS je Server, Wiederholung bei 429/5xx und „remark“-Abbruch); gesendet wird nur das Rechteck um den Skitag. Das Ergebnis liegt je Tour im kv „skiosm:<id>“ und ist offline nutzbar. */
-  OSM_SERVER: ['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'],
-  OSM_MS: 40000,      // Wartezeit je Server (ein Test darf sie verkürzen)
-  OSM_RUNDEN: 2,      // zweite Runde mit kurzer Pause bei 429/502/503/504 und bei Abbruch (remark)
+  OSM_SERVER: ['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'],
+  OSM_MS: 30000,      // Wartezeit je Server (ein Test darf sie verkürzen)
+  OSM_RUNDEN: 3,      // zweite Runde mit kurzer Pause bei 429/502/503/504 und bei Abbruch (remark)
   OSM_PAUSE_MS: 1500,
-  OSM_GESAMT_MS: 100000,
+  OSM_GESAMT_MS: 110000,
   OSM_RUHE_MS: 20000,      // nach einem Fehler des Dienstes so lange nicht erneut fragen (keine Dauerschleife); „Neu laden“ ignoriert sie
   ruheBis: 0,
   osmAn: () => Set_.get('skiOsm') !== false,
@@ -278,7 +278,7 @@ const SkiAnsicht = {
             continue;
           }
           let js;
-          try { js = JSON.parse(r.body); } catch (e) { fehler.push('keine JSON-Antwort (' + h + ')'); continue; }
+          try { js = JSON.parse(r.body); } catch (e) { const kopf = String(r.body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50); fehler.push('keine JSON-Antwort (' + h + (kopf ? ': ' + kopf : '') + ')'); continue; }
           const els = (js && js.elements) || [], rem = String((js && js.remark) || '').trim();
           if (rem && !els.length) { fehler.push('Abbruch: ' + rem.slice(0, 60) + ' (' + h + ')'); wieder = true; continue; }
           return SkiRechnung.osmReduziere(els);

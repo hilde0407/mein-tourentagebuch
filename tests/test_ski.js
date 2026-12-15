@@ -230,7 +230,7 @@ const r3 = (x, k) => Math.round(x * 10 ** k) / 10 ** k;
   }
   // Abruf: Anfrage, Rechteck, Reduktion, Gültigkeit
   { const a = S.analyze(S.ausPunkte(TAGE['muster'].punkte()).fixes), box = S.osmRahmen(a), q = S.osmAnfrage(box);
-    ok(box.length === 4 && box[0] < box[2] && box[1] < box[3] && box[2] - box[0] < 0.4, 'Rechteck um den Skitag'); ok(q.startsWith('[out:json][timeout:60];') && q.includes('"piste:type"="downhill"') && q.includes('aerialway') && q.includes(box[0].toFixed(5)) && q.endsWith('out tags geom 4000;'), 'Overpass-Anfrage');
+    ok(box.length === 4 && box[0] < box[2] && box[1] < box[3] && box[2] - box[0] < 0.4, 'Rechteck um den Skitag'); ok(q.startsWith('[out:json][timeout:25];') && q.includes('"piste:type"="downhill"') && q.includes('aerialway') && q.includes(box[0].toFixed(5)) && q.endsWith('out tags geom 4000;'), 'Overpass-Anfrage');
     ok(!/[a-zA-Z]+@|http/.test(q), 'die Anfrage enthält nur Ausschnitt und Art, nichts über Tour oder Nutzer');
     ok(S.osmDeckt(box, box) && S.osmDeckt([box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1], box) && !S.osmDeckt([box[0] + 0.01, box[1], box[2], box[3]], box) && !S.osmDeckt(null, box) && !S.osmDeckt([1, 2], box), 'gespeichertes Rechteck deckt ab');
     eq(S.OSM_GUELTIG_S, 90 * 86400);

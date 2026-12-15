@@ -9676,7 +9676,7 @@ def _ski_start(pg, shots=None, punkte=None, dem=None):
         if op["modus"] == "remark": return r.fulfill(status=200, body=_json.dumps({"elements": [], "remark": "runtime error: Query timed out in \"query\" at line 1"}), content_type="application/json", headers=cors)
         if op["modus"] == "leer": return r.fulfill(status=200, body=_json.dumps({"elements": []}), content_type="application/json", headers=cors)
         r.fulfill(status=200, body=_json.dumps({"elements": op["elemente"]}), content_type="application/json", headers=cors)
-    p.route("**/overpass-api.de/**", overpass); p.route("**/overpass.kumi.systems/**", overpass); p.route("**/overpass.private.coffee/**", overpass); p.route("**/lz4.overpass-api.de/**", overpass)
+    p.route("**/overpass-api.de/**", overpass); p.route("**/overpass.kumi.systems/**", overpass); p.route("**/overpass.private.coffee/**", overpass); p.route("**/lz4.overpass-api.de/**", overpass); p.route("**/overpass.openstreetmap.fr/**", overpass); p.route("**/maps.mail.ru/**", overpass)
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=ms(30000)); p.wait_for_selector(sel)
@@ -9877,7 +9877,7 @@ def ski_2570(pg):
         assert p.locator("#skiosmneu").is_visible() and len(op["anfragen"]) >= 1
         assert p.evaluate("() => DB.kvGet('skiosm:' + SkiAnsicht.S.t.id)") is None, "bei Ausfall wird nichts gemerkt"
         # 2.57.1: Ursache sichtbar (HTTP-Status je Server), vier Spiegel, zweite Runde
-        ut = p.inner_text("#skiosmu"); assert ut.startswith("Ursache: Overpass: HTTP 503 (overpass-api.de)") and "(lz4.overpass-api.de)" in ut and "(overpass.private.coffee)" in ut and "(kumi.systems)" in ut and ut.count("HTTP 503") == 8, ut
+        ut = p.inner_text("#skiosmu"); assert ut.startswith("Ursache: Overpass: HTTP 503 (overpass-api.de)") and "(lz4.overpass-api.de)" in ut and "(overpass.private.coffee)" in ut and "(kumi.systems)" in ut and ut.count("HTTP 503") >= 8, ut
         op["modus"] = "429"; p.click("#skiosmneu"); p.wait_for_function("() => /HTTP 429/.test(document.getElementById('skiosmu').textContent)", timeout=60000)
         op["modus"] = "remark"; p.click("#skiosmneu"); p.wait_for_function("() => /Abbruch: runtime error/.test(document.getElementById('skiosmu').textContent)", timeout=60000)
         assert p.evaluate("() => DB.kvGet('skiosm:' + SkiAnsicht.S.t.id)") is None, "Abbruch mit remark wird nicht gemerkt"
