@@ -9651,7 +9651,8 @@ def ski_2560(pg):
         p.mouse.move(cx, cy); p.mouse.down(); p.mouse.move(cx + 90, cy + 40, steps=6); p.mouse.up(); fertig()
         vd = p.evaluate("() => GS_STAGE.getView()")
         assert abs(vd["yaw"] - v0["yaw"]) > 0.3 and abs(vd["pitch"] - v0["pitch"]) > 0.05, ("Ziehen dreht die Ansicht", v0, vd)
-        p.evaluate("(v) => GS_STAGE.setView(v, true)", {"yaw": v0["yaw"], "pitch": v0["pitch"], "zoom": v0["zoom"]}); fertig()
+        p.evaluate("() => GS_STAGE.resetView()"); p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=60000); fertig()
+        v0 = p.evaluate("() => GS_STAGE.getView()")
         r = p.evaluate("""() => { const o = document.getElementById('gsov').getBoundingClientRect(); let drin = 0, ges = 0;
             for (let i = 0; i < GS_STAGE.trackPoints; i += 7) { const q = GS_STAGE.projiziere(i); if (!q) continue; ges++; if (q[0] >= 0 && q[0] <= o.width && q[1] >= 0 && q[1] <= o.height) drin++; } return [drin, ges]; }""")
         assert r[1] > 20 and r[0] >= r[1] - 1, ("alle Punkte der Abfahrten im Bild", r)
@@ -9695,6 +9696,7 @@ def ski_2560(pg):
         p.wait_for_function("() => SkiAnsicht.S.sel === 2", timeout=60000); assert p.get_attribute("#skiab-3", "aria-pressed") == "true"
         # Doppeltipp setzt zurück
         b = p.locator("#gsstage").bounding_box(); p.mouse.dblclick(b["x"] + b["width"] * 0.5, b["y"] + b["height"] * 0.55); fertig()
+        p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=60000); fertig()
         v2 = p.evaluate("() => GS_STAGE.getView()"); assert abs(v2["zoom"] - v0["zoom"]) < 0.02 and abs(v2["x"] - v0["x"]) < 1, (v0, v2)
         # Vollbild
         p.locator("#gs3d").scroll_into_view_if_needed(); p.click("#gsfs"); p.wait_for_function("() => document.getElementById('gs3d').classList.contains('gsfull')", timeout=60000)
