@@ -9791,7 +9791,11 @@ def ski_2560(pg):
         try: p.wait_for_function("v0 => { const v = GS_STAGE.getView(); return Math.abs(v.zoom - v0.zoom) < 0.02 && Math.abs(v.x - v0.x) < 1; }", arg=v0, timeout=ms(60000))      # die Kamera fährt zeitgesteuert zurück: auf die Ankunft warten, nicht auf zwei Bilder (langsame Runner)
         except Exception: pass      # die Prüfung unten meldet den Zustand mit beiden Ansichten
         p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=ms(60000)); fertig()
-        v2 = p.evaluate("() => GS_STAGE.getView()"); assert abs(v2["zoom"] - v0["zoom"]) < 0.02 and abs(v2["x"] - v0["x"]) < 1, (v0, v2)
+        v2 = p.evaluate("() => GS_STAGE.getView()")
+        # Bezug ist die Startansicht, wie sie jetzt (mit dem inzwischen geladenen Gelände) berechnet wird; v0 stammt aus der Zeit davor
+        p.evaluate("() => GS_STAGE.resetView()"); p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=ms(60000)); fertig()
+        vref = p.evaluate("() => GS_STAGE.getView()")
+        assert abs(v2["zoom"] - vref["zoom"]) < 0.02 and abs(v2["x"] - vref["x"]) < 1 and abs(v2["yaw"] - vref["yaw"]) < 0.02, (v0, v2, vref)
         # Vollbild
         p.locator("#gs3d").scroll_into_view_if_needed(); p.click("#gsfs"); p.wait_for_function("() => document.getElementById('gs3d').classList.contains('gsfull')", timeout=ms(60000))
         p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), g = document.querySelector('#gsgl'); return Math.abs(g.width - b.width) <= 1 && Math.abs(g.height - b.height) <= 1 && b.width >= innerWidth - 1; }", timeout=ms(60000))
