@@ -5,6 +5,11 @@ name: Veröffentlichen
 # Start: Actions -> „Veröffentlichen“ -> Run workflow. Die Beschreibung kommt aus docs/versionen/<Version>.md.
 on:
   workflow_dispatch:
+    inputs:
+      voll:
+        description: "voll: alle Tests (sonst nur die zu den Änderungen seit dem letzten Release passenden, Rückfall auf voll siehe tests/README)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read      # 2.52.1: Schreibrecht nur in den beiden Jobs unten
@@ -40,6 +45,7 @@ jobs:
     uses: ./.github/workflows/android.yml
     secrets: inherit
     with:
+      voll: ${{ inputs.voll }}
       tag: v${{ needs.release.outputs.version }}
     permissions:
       contents: write

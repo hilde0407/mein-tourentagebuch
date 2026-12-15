@@ -3,14 +3,23 @@ name: Android-App
 on:
   push:
     branches: ["**"]
+  schedule:
+    - cron: "17 3 1 * *"          # monatlich am 1., 03:17 UTC: kompletter Testlauf (sonst nur die zur Änderung passenden Tests, siehe tools/testauswahl.py)
   workflow_dispatch:
     inputs:
+      voll:
+        description: "voll: alle Tests (sonst nur die zu den Änderungen passenden)"
+        type: boolean
+        default: false
       tag:
         description: "Veröffentlichung, an die die APK gehängt wird (z. B. v1.3.0) – leer lassen für einen reinen Testbau"
         required: false
         default: ""
   workflow_call:                 # von „Veröffentlichen“ aufgerufen; eine von GITHUB_TOKEN angelegte
     inputs:                      # Veröffentlichung löst selbst keinen Baulauf aus, darum der direkte Aufruf
+      voll:
+        type: boolean
+        default: false
       tag:
         type: string
         required: true
@@ -24,8 +33,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      modus: ${{ steps.auswahl.outputs.modus }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # Vergleich mit dem letzten Release-Tag und den voll-ok-Tags
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -76,13 +89,43 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # Testauswahl (tools/testauswahl.py, tests/testkarte.json, tests/README): nur die zur Änderung passenden Browser-Prüfungen; voller Lauf monatlich, auf Abruf (Eingabe „voll“) und als sicherer Rückfall.
+      # Die Node- und Java-Prüfungen oben sind billig und laufen immer. Vergleichsstand: Vorgänger-Commit (Push), sonst der letzte Release-Tag.
+      - name: Testauswahl
+        id: auswahl
+        env:
+          VOLL: ${{ (github.event_name == 'schedule' || inputs.voll) && 'true' || 'false' }}
+          BASIS: ${{ github.event.before }}
+        run: |
+          git fetch --tags --force --quiet || true
+          B="$BASIS"
+          if [ -z "$B" ] || [[ "$B" =~ ^0+$ ]]; then B=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || true); fi
+          [ -z "$B" ] && B=HEAD
+          A=(--basis "$B" --github)
+          [ "$VOLL" = "true" ] && A+=(--voll)
+          python3 tests/test_testauswahl.py
+          python3 tools/testauswahl.py "${A[@]}"
       - name: Oberfläche im Browser prüfen
+        # Zeitgrenze, damit ein hängender Lauf nicht bis zur Voreinstellung (6 h) steht; tests/test_web.py schreibt bei einem Hänger alle 20 min die Stacks aller Fäden ins Protokoll (faulthandler).
+        timeout-minutes: 75
+        env:
+          PYTHONUNBUFFERED: "1"          # Meldungen und Traceback sofort ins Protokoll
+          TD_WAIT_FACTOR: "2"            # zentrale Skalierung der Wartezeiten (tests/test_web.py, ms()); auf GitHub ist CI=true ohnehin gesetzt
+          MODUS: ${{ steps.auswahl.outputs.modus }}
+          TESTS: ${{ steps.auswahl.outputs.tests }}
         run: |
           pip install playwright pillow pypdf numpy scipy
           python -m playwright install --with-deps chromium || python -m playwright install chromium
-          python tests/test_cast_2360.py
-          python tests/test_web.py
-          python tests/audit_kontrast.py --fail
+          has() { [ "$MODUS" = "voll" ] || [[ " $TESTS " == *" $1 "* ]]; }
+          has tests/test_cast_2360.py && python tests/test_cast_2360.py
+          if has tests/test_web.py; then
+            python tests/test_web.py
+          else
+            BLOECKE=$(for t in $TESTS; do case "$t" in tests/test_web.py::*) echo "${t#tests/test_web.py::}";; esac; done | paste -sd, -)
+            if [ -n "$BLOECKE" ]; then TD_NUR="$BLOECKE" python tests/test_web.py; else echo "Browser-Prüfung: kein Block ausgewählt"; fi
+          fi
+          has tests/audit_kontrast.py && python tests/audit_kontrast.py --fail
+          echo "Testauswahl: $MODUS"
       - name: Android-SDK-Lizenzen akzeptieren
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -181,3 +224,19 @@ jobs:
           } > "$D/neu.md"
           gh release edit "$TAG" --notes-file "$D/neu.md"
           echo "SHA-256 von Tourentagebuch.apk ($TAG): $H" >> "$GITHUB_STEP_SUMMARY"
+  merken:
+    # letzter voller Erfolg: Git-Tag voll-ok-JJJJ-MM-TT (die Auswahl liest das Datum daraus); nur nach einem VOLLEN Lauf auf dem Hauptzweig
+    needs: apk
+    if: needs.apk.outputs.modus == 'voll' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag setzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="voll-ok-$(date -u +%F)"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$T" -f sha="$GITHUB_SHA" >/dev/null 2>&1 \
+            || gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$T" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          echo "Letzter voller Lauf: $T ($GITHUB_SHA)"

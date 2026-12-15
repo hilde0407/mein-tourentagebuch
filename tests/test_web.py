@@ -1,6 +1,19 @@
 """Browser-Test der Oberfläche mit simulierter Android-Brücke (Playwright)."""
-import http.server, json, os, re, socketserver, threading, sys
+import http.server, json, os, re, socketserver, threading, sys, time, faulthandler
 from playwright.sync_api import sync_playwright
+
+# 2.56.1 (nur Tests): zentrale Skalierung aller Wartezeiten. TD_WAIT_FACTOR=2.5 setzt sie von Hand; in der CI (Umgebungsvariable CI, auf GitHub immer gesetzt) gilt 2, sonst 1.
+# Die Runner haben 2 Kerne; WebGL läuft dort über SwiftShader (Software) und braucht ein Mehrfaches der Zeit eines Entwicklerrechners. Wartezeiten sind Obergrenzen (Playwright kehrt zurück, sobald
+# der Zustand erreicht ist): ein größerer Faktor macht einen gesunden Lauf nicht langsamer. Feste Schlafzeiten (`wait_for_timeout`) bleiben unskaliert.
+def _faktor():
+    try: v = float(os.environ.get("TD_WAIT_FACTOR") or 0)
+    except ValueError: v = 0.0
+    return v if v > 0 else (2.0 if os.environ.get("CI") else 1.0)
+FAKTOR = _faktor()
+def ms(n): return int(n * FAKTOR)
+
+# Hängt ein Lauf, steht alle 20 Minuten der Stack aller Fäden im Protokoll (stderr) – sonst bliebe nur das Ende durch die Zeitgrenze des Workflows ohne Hinweis, wo er stand.
+faulthandler.enable(); faulthandler.dump_traceback_later(1200, repeat=True)
 
 
 # 2.20.1: Zahl und Einheit stehen mit geschütztem Leerzeichen (U+00A0) in der Oberfläche; die Textvergleiche der Tests lesen es als gewöhnliches Leerzeichen.
@@ -25,6 +38,71 @@ def _wf(f):
         return f(self, expression, *a, **k)
     return w
 for _c in (_Page, _Frame): _c.wait_for_function = _wf(_c.wait_for_function)
+
+# Jeder Kontext (Hauptseite und die eigenen Kontexte der Blöcke) bekommt die skalierten Standardgrenzen für Klicks, Warten und Navigation (Playwright: 30 s).
+from playwright.sync_api import Browser as _Browser
+def _mit_grenzen(f):
+    def w(self, *a, **k):
+        c = f(self, *a, **k)
+        if FAKTOR != 1: c.set_default_timeout(ms(30000)); c.set_default_navigation_timeout(ms(30000))
+        return c
+    return w
+_Browser.new_context = _mit_grenzen(_Browser.new_context)
+
+# ---- Browser/Kontext der 3D-Blöcke sauber beenden ----
+# Ursache der „bremsenden Folgeblöcke“: In der CI läuft WebGL über SwiftShader im GPU-Prozess des Chromium. Nach einem schweren 3D-Block rechnet er noch Befehle der geschlossenen Seite ab, und der nächste Block
+# (Navigations-Wartezeiten, Cast) teilt sich die 2 Kerne mit ihm. Statt blind zu schlafen: Szene zerstören, Seiten auf about:blank (Render-Schleife und WebGL-Kontext weg), Kontext schließen,
+# dann warten, bis der GPU-Prozess im Leerlauf ist (/proc, nur Linux; sonst kurze feste Pause). Obergrenze ms(45000).
+def _nachkommen():
+    kinder = {}
+    try:
+        for d in os.listdir("/proc"):
+            if not d.isdigit(): continue
+            try:
+                st = open(f"/proc/{d}/stat", "rb").read().decode("utf-8", "replace")
+                kinder.setdefault(int(st[st.rindex(")") + 2:].split()[1]), []).append(int(d))
+            except (OSError, ValueError, IndexError): continue
+    except OSError: return []
+    out, todo = [], [os.getpid()]
+    while todo:
+        for k in kinder.get(todo.pop(), []): out.append(k); todo.append(k)
+    return out
+
+def _gpu_cpu():
+    """Summe der CPU-Zeit (s) aller GPU-Prozesse dieses Laufs, None ohne /proc oder ohne GPU-Prozess."""
+    summe, n = 0.0, 0
+    clk = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+    for pid in _nachkommen():
+        try:
+            if b"--type=gpu-process" not in open(f"/proc/{pid}/cmdline", "rb").read(): continue
+            t = open(f"/proc/{pid}/stat", "rb").read().decode("utf-8", "replace"); t = t[t.rindex(")") + 2:].split()
+            summe += (int(t[11]) + int(t[12])) / clk; n += 1
+        except (OSError, ValueError, IndexError): continue
+    return summe if n else None
+
+def gpu_ruhe(timeout=None, schwelle=0.15, still=0.4):
+    """Wartet, bis die GPU-Prozesse im Leerlauf sind (weniger als `schwelle` Kern über `still` s, zweimal hintereinander). True bei Ruhe."""
+    timeout = ms(45000) if timeout is None else timeout
+    last = _gpu_cpu()
+    if last is None: return True
+    ende, ruhig = time.time() + timeout / 1000, 0
+    while time.time() < ende:
+        time.sleep(still); jetzt = _gpu_cpu()
+        if jetzt is None: return True
+        ruhig = ruhig + 1 if (jetzt - last) / still < schwelle else 0; last = jetzt
+        if ruhig >= 2: return True
+    return False
+
+def schliesse_3d(ctx, pg=None):
+    """Statt `ctx.close()` nach 3D-Blöcken (siehe oben). Wirft nie; `pg` ist die Hauptseite, falls sie nach dem Schließen noch gebraucht wird."""
+    for q in list(ctx.pages):
+        try: q.evaluate("() => { try { if (window.GS_STAGE && GS_STAGE.destroy) GS_STAGE.destroy(); } catch (e) {} }")
+        except Exception: pass
+        try: q.goto("about:blank", timeout=ms(10000))
+        except Exception: pass
+    try: ctx.close()
+    except Exception: pass
+    if not gpu_ruhe() and pg is not None: pg.wait_for_timeout(2000)
 
 WWW = os.path.join(os.path.dirname(__file__), "..", "android", "app", "src", "main", "assets", "www")
 
@@ -161,7 +239,7 @@ VIDEO_MOCK = """() => {
 def videos_271(pg):
     """2.7.1: HEVC-Videos umwandeln – Knopf „Jetzt umwandeln“ in der Vollbildansicht, Sammelumwandlung unter Foto-Quellen, Meldungen."""
     import base64
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     webm = base64.b64decode(MINI_WEBM)
     # ohne „?c=“ (vor der Umwandlung): Datei, die der Browser nicht abspielen kann (MediaError 4, wie HEVC im WebView); danach ein spielbares Video
     pg.route("**/photo/*v.mp4*", lambda r: r.fulfill(status=200, body=webm, content_type="video/webm") if "?c=" in r.request.url else r.fulfill(status=200, body=b"\x00\x00\x00\x18ftypheic" + b"\x00" * 400, content_type="video/mp4"))
@@ -174,7 +252,7 @@ def videos_271(pg):
     #    (2.9.0: erst der Player der App – hier nachgestellt mit Fehler, dann der bisherige Weg im <video>-Element)
     pg.evaluate("async id => Lightbox.open([await DB.get('photos', id)], 0)", vid1)
     pg.click("#lb-play")
-    pg.wait_for_selector("#lb-err:not([hidden]) #lb-conv", timeout=20000)
+    pg.wait_for_selector("#lb-err:not([hidden]) #lb-conv", timeout=ms(20000))
     assert "Fehler 4" in pg.inner_text("#lb-err") and pg.is_visible("#lb-ext"), pg.inner_text("#lb-err")
     leise(); pg.click("#lb-conv")
     pg.wait_for_function("() => /Video wird umgewandelt/.test(document.querySelector('#lb-err').textContent) && !!document.querySelector('#lb-stop')")
@@ -193,7 +271,7 @@ def videos_271(pg):
     pg.evaluate("__vs.hevc = false")
     pg.evaluate("async id => Lightbox.open([await DB.get('photos', id)], 0)", vid2)
     pg.click("#lb-play")
-    pg.wait_for_selector("#lb-err:not([hidden]) #lb-conv", timeout=20000)
+    pg.wait_for_selector("#lb-err:not([hidden]) #lb-conv", timeout=ms(20000))
     leise(); pg.click("#lb-conv")
     assert "kein HEVC" in toast_text(pg, "kein HEVC")
     assert not pg.evaluate("__vs.cur")
@@ -255,7 +333,7 @@ def videos_290(pg):
     """2.9.0: eigener Player (Native 'playVideo' mit id), Rückfall ins <video>-Element, Vorschaubild mit Abspiel-Symbol und Dauer, Kachel-Kennzeichen,
     Details mit Video-Wegen und Löschen, Einstellungen (Länge, Galerie, Umwandeln) gespeichert und an die Hülle gegeben, Speicheranzeige mit Videos."""
     import base64
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     webm = base64.b64decode(MINI_WEBM)
     pg.route("**/photo/*v.mp4*", lambda r: r.fulfill(status=200, body=webm, content_type="video/webm"))
     tid = pg.evaluate("Tours.list().then(a => a.filter(t => t.status !== 'planned')[0].id)")
@@ -395,7 +473,7 @@ def karte_281(pg, shots=None):
       return { zoom: k.map.getZoom(), linien: k.linien.getLayers().length, gruppen: g, einzeln: e, summe: g.reduce((a, b) => a + b, 0) + e, marker: k.punkte.getLayers().length, info: document.querySelector('#mapinfo').textContent }; }""")
     im_bild = lambda: pg.evaluate(f"async () => {{ const b = {K}.map.getBounds(); return (await Tours.list()).filter(t => t.status !== 'planned' && !t.hidden && t.lat != null && b.contains([t.lat, t.lon])).length; }}")      # andere Testtouren können mit im Bild liegen
     def ruhig():      # keine Zoom-/Schwenk-Animation mehr, danach kurz Zeit für moveend
-        pg.wait_for_function(f"() => {{ const k = {K}; return k && !k.map._animatingZoom && !(k.map._panAnim && k.map._panAnim._inProgress); }}", timeout=10000); pg.wait_for_timeout(400)
+        pg.wait_for_function(f"() => {{ const k = {K}; return k && !k.map._animatingZoom && !(k.map._panAnim && k.map._panAnim._inProgress); }}", timeout=ms(10000)); pg.wait_for_timeout(400)
     # 1. Weltansicht: Touren über mehrere Kontinente → Gruppen statt Linien, alle Touren gezählt, Linien erst ab Zoom 9
     go(pg, "#/map", ".map.full .leaflet-marker-icon"); ruhig()
     s = stand()
@@ -412,11 +490,11 @@ def karte_281(pg, shots=None):
     # 2. Gruppe antippen: Karte zoomt hinein, es werden mehr bzw. kleinere Gruppen
     z0 = s["zoom"]; grp = max(s["gruppen"])
     pg.locator(".map.full .tgrp", has_text=str(grp)).first.click(); ruhig()
-    pg.wait_for_function(f"z => {K}.map.getZoom() > z", arg=z0, timeout=10000); ruhig()
+    pg.wait_for_function(f"z => {K}.map.getZoom() > z", arg=z0, timeout=ms(10000)); ruhig()
     assert stand()["zoom"] > z0
     # 3. Gran Canaria: nah genug → Linien im Ausschnitt, Startpunkte einzeln, Popup mit Name, Datum, Strecke und „Öffnen“
     pg.evaluate(f"{K}.map.setView([27.99, -15.58], 10, {{ animate: false }})"); ruhig()
-    pg.wait_for_function(f"ids => {{ const l = {K}.linien.getLayers().map(x => x._tid); return ids.every(i => l.includes(i)); }}", arg=ids[4:8], timeout=10000)
+    pg.wait_for_function(f"ids => {{ const l = {K}.linien.getLayers().map(x => x._tid); return ids.every(i => l.includes(i)); }}", arg=ids[4:8], timeout=ms(10000))
     s = stand(); n_gc = im_bild(); assert s["summe"] >= n_gc >= 4 and s["info"] == f"{n_gc} Touren", (s, n_gc)
     if n_gc == 4: assert s["einzeln"] == 4 and not s["gruppen"], s      # allein auf der Insel: vier einzelne Startpunkte (im großen Lauf liegen dort auch Wanderführer-Touren)
     if shots: pg.screenshot(path=shots + "/karte_gran_canaria.png")
@@ -426,7 +504,7 @@ def karte_281(pg, shots=None):
     assert pg.get_attribute(".leaflet-popup-content a", "href") == "#/tour/" + ids[6]
     # Herauszoomen unter Zoom 9: Linien verschwinden, Punkte bleiben
     pg.evaluate(f"{K}.map.setZoom(8, {{ animate: false }})"); ruhig()
-    pg.wait_for_function(f"() => {K}.linien.getLayers().length === 0", timeout=10000); s = stand(); assert s["summe"] >= im_bild() and s["info"] == pg.evaluate("n => KartenPunkte.anzahlText(n)", im_bild()), s
+    pg.wait_for_function(f"() => {K}.linien.getLayers().length === 0", timeout=ms(10000)); s = stand(); assert s["summe"] >= im_bild() and s["info"] == pg.evaluate("n => KartenPunkte.anzahlText(n)", im_bild()), s
     # 4. Selber Ort (Hausrunde dreimal): auch ganz nah eine Gruppe „3“, Antippen zeigt die Liste
     for zz in ("14", f"{K}.map.getMaxZoom()"):      # schon vor der höchsten Stufe: hineinzoomen würde nichts trennen, also gleich die Liste
         pg.evaluate(f"{K}.map.closePopup(); {K}.map.setView([47.7012, 12.0123], {zz}, {{ animate: false }})"); ruhig(); z1 = stand()["zoom"]
@@ -435,10 +513,10 @@ def karte_281(pg, shots=None):
     # 5. Jahresfilter wirkt auf die Punkte; „Alle Touren“ zeigt alle Startpunkte des Jahres
     pg.select_option("select[aria-label=Jahr]", "2023"); pg.click("#alletouren"); ruhig()
     n23 = pg.evaluate("Tours.list().then(l => l.filter(t => t.status !== 'planned' && !t.hidden && t.lat != null && new Date(t.start).getFullYear() === 2023).length)")
-    pg.wait_for_function(f"n => document.querySelector('#mapinfo').textContent === n + ' Touren'", arg=n23, timeout=10000)
+    pg.wait_for_function(f"n => document.querySelector('#mapinfo').textContent === n + ' Touren'", arg=n23, timeout=ms(10000))
     s = stand(); assert s["summe"] == n23 and s["zoom"] <= 3, (s, n23)
     pg.select_option("select[aria-label=Jahr]", ""); pg.click("#alletouren"); ruhig()      # „N Touren“ zählt nur, was im Ausschnitt liegt
-    pg.wait_for_function(f"n => document.querySelector('#mapinfo').textContent === n + ' Touren'", arg=n_alle, timeout=10000)
+    pg.wait_for_function(f"n => document.querySelector('#mapinfo').textContent === n + ' Touren'", arg=n_alle, timeout=ms(10000))
     # Fotos zeigen wie bisher (schaltet um, Punkte bleiben)
     pg.locator(".maptools .chip", has_text="Fotos zeigen").click(); pg.wait_for_selector(".maptools .chip.on"); assert stand()["summe"] == n_alle
     pg.locator(".maptools .chip", has_text="Fotos zeigen").click(); pg.wait_for_selector(".maptools .chip:not(.on)")
@@ -448,7 +526,7 @@ def karte_281(pg, shots=None):
     ab = int(pg.evaluate("document.querySelector('.map.full').dataset.linienAb"))
     sp = pg.evaluate("Tours.list().then(l => KartenPunkte.spanneKm(l.filter(t => t.status !== 'planned' && !t.hidden && t.lat != null)))")
     s = stand(); assert s["summe"] >= im_bild() and s["info"] == pg.evaluate("n => KartenPunkte.anzahlText(n)", im_bild()), s
-    if sp <= 1000: pg.wait_for_function(f"() => {K}.linien.getLayers().length > 0", timeout=10000); assert ab <= 9 and s["zoom"] >= ab, (ab, s)
+    if sp <= 1000: pg.wait_for_function(f"() => {K}.linien.getLayers().length > 0", timeout=ms(10000)); assert ab <= 9 and s["zoom"] >= ab, (ab, s)
     else: assert ab == 9, (ab, sp)      # im großen Testlauf liegen auch andere Testtouren weit verstreut
     print("Karte 2.8.1: Welt, Gruppen, Gran Canaria, Jahresfilter, Liste am selben Ort – in Ordnung")
 
@@ -457,7 +535,7 @@ def panorama_280(pg):
     Rückfall ohne Aufnahmezeit, Vollbild mit sehr breitem Bild (auf Höhe quer schiebbar / ganz), Kennzeichen in Details und Raster."""
     import io
     from PIL import Image
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     t0 = 1700000000000
     pg.evaluate("window.__rec.state = 'idle'; window.__rec.unsent = false; window.__pano = null; window.__panoOk = true; window.__pickPh = null; Set_.set('panoHinweisAus', false)")
     go(pg, "#/rec", ".bigstart"); pg.click(".bigstart"); pg.wait_for_selector(".bigtime")
@@ -516,7 +594,7 @@ def panorama_280(pg):
     pg.evaluate("window.dispatchEvent(new Event('mtresume'))"); pg.wait_for_timeout(400); assert pg.locator(".sheet").count() == 0, "nach Nein keine Frage mehr"
     # 5. Verfall: Start vor 13 Stunden → keine Frage, still gelöscht
     pg.evaluate("window.__pano = { ts: Date.now() - 13 * 3600000, lat: 47.5, lon: 11.2 }; window.dispatchEvent(new Event('mtresume'))")
-    pg.wait_for_function("!window.__pano", timeout=5000); pg.wait_for_timeout(300); assert pg.locator(".sheet").count() == 0
+    pg.wait_for_function("!window.__pano", timeout=ms(5000)); pg.wait_for_timeout(300); assert pg.locator(".sheet").count() == 0
     # 6. nach Prozessende (App neu gestartet): Prüfung beim Start; Schließen mit ✕ = später
     pg.evaluate("window.__pano = { ts: Date.now() - 3 * 3600000 }; void Pano.check()"); pg.wait_for_selector(".sheet[aria-label='Panorama übernehmen?']")
     pg.click(".sheet[aria-label='Panorama übernehmen?'] .sheet-h button"); pg.wait_for_selector(".sheet", state="detached")
@@ -539,15 +617,15 @@ def panorama_280(pg):
     fit = pg.evaluate("getComputedStyle(document.querySelector(\".pt[aria-label='Panorama öffnen'] img\")).objectFit")
     assert fit == "cover", fit
     pg.evaluate("async () => Lightbox.open([await DB.get('photos', 'normtest0001'), await DB.get('photos', 'panotest0001')], 1)")
-    pg.wait_for_function("() => { const i = document.querySelector('.lb-img'); return i && i.complete && i.naturalWidth === 6000; }", timeout=20000)
+    pg.wait_for_function("() => { const i = document.querySelector('.lb-img'); return i && i.complete && i.naturalWidth === 6000; }", timeout=ms(20000))
     pg.wait_for_selector("#lb-pano:not([hidden])"); assert "Ganz anzeigen" in pg.inner_text("#lb-pano")
     m = pg.evaluate("""() => { const i = document.querySelector('img.lb-img'), p = document.querySelector('#lb-pan'), r = i.getBoundingClientRect();
       return { h: r.height, w: r.width, sw: p.scrollWidth, cw: p.clientWidth, sl: p.scrollLeft, fit: document.querySelector('.lb').classList.contains('panofit'), vh: innerHeight, vw: innerWidth }; }""")
     assert m["fit"] and m["h"] >= m["vh"] * 0.9 and m["w"] > m["vw"] * 5 and m["sw"] > m["cw"] + 1000, m
     assert abs(m["w"] / m["h"] - 5) < 0.2, ("Seitenverhältnis bleibt", m)
-    pg.wait_for_function("document.querySelector('#lb-pan').scrollLeft > 200", timeout=5000)      # beginnt in der Mitte
+    pg.wait_for_function("document.querySelector('#lb-pan').scrollLeft > 200", timeout=ms(5000))      # beginnt in der Mitte
     pg.evaluate("document.querySelector('#lb-pan').scrollLeft = 0"); assert pg.evaluate("document.querySelector('#lb-pan').scrollLeft") == 0
-    pg.mouse.move(195, 400); pg.mouse.wheel(1500, 0); pg.wait_for_function("document.querySelector('#lb-pan').scrollLeft > 100", timeout=5000)      # quer schieben
+    pg.mouse.move(195, 400); pg.mouse.wheel(1500, 0); pg.wait_for_function("document.querySelector('#lb-pan').scrollLeft > 100", timeout=ms(5000))      # quer schieben
     tb = pg.evaluate("() => { const r = document.querySelector('#lb-pano').getBoundingClientRect(); return [r.left, r.right, r.height, innerWidth]; }")
     assert tb[0] > 40 and tb[1] <= tb[3] and tb[2] >= 44, ("Umschalter passt in die Kopfzeile", tb)
     # „Ganz anzeigen“: ganzes Bild auf Breite; zurück „Auf Höhe“
@@ -560,7 +638,7 @@ def panorama_280(pg):
     pg.click(".lb [aria-label=Details]"); pg.wait_for_selector("#lb-panotag"); assert "Panorama" in pg.inner_text("#lb-panotag") and "6000 × 1200" in pg.inner_text("#lb-panotag")
     zu(pg)
     # normales Foto: kein Umschalter, normale Darstellung
-    pg.click(".lb-nav.l"); pg.wait_for_function("() => { const i = document.querySelector('.lb-img'); return i && i.complete && i.naturalWidth === 800; }", timeout=20000)
+    pg.click(".lb-nav.l"); pg.wait_for_function("() => { const i = document.querySelector('.lb-img'); return i && i.complete && i.naturalWidth === 800; }", timeout=ms(20000))
     assert pg.evaluate("document.querySelector('#lb-pano').hidden && !document.querySelector('.lb').classList.contains('panofit')")
     m3 = pg.evaluate("() => { const r = document.querySelector('img.lb-img').getBoundingClientRect(); return { w: r.width, vw: innerWidth }; }")
     assert m3["w"] <= m3["vw"] + 1, m3
@@ -622,7 +700,7 @@ MD_MOCK = """() => {
 def rettung_2120(pg):
     """2.12.0 A: unterbrochene Aufzeichnung (Hülle meldet interrupted) – Hinweis auf Start und im Aufnahme-Reiter, Fortsetzen (bis 12 h),
     Dienst kommt doch zurück, Als Tour speichern, Verwerfen mit Rückfrage; Akku-Hinweis in den Einstellungen."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     t0 = 1763790000000
     unterbrochen = """([alt, kann]) => { const now = Date.now(); Object.assign(window.__rec, { state: 'recording', interrupted: true, can_resume: kann, start: now - alt - 3600000,
       last_ts: now - alt, count: 1234, dist_m: 12345, active_s: 3600, lat: 47.5, lon: 11.2, fix_age_s: -1, unsent: false }); }"""
@@ -648,12 +726,12 @@ def rettung_2120(pg):
         assert pg.evaluate("window.__resumed") == 1 and "Lücke ist markiert" in toast_text(pg, "Lücke")
         # 3. Im Aufnahme-Reiter: läuft der Dienst nicht mehr, wechselt die Anzeige zum Hinweis; kommt er zurück (Neustart durch Android), wieder normal
         pg.evaluate(unterbrochen, [3 * 3600000, True])
-        pg.wait_for_selector("#recrescue", timeout=10000)
+        pg.wait_for_selector("#recrescue", timeout=ms(10000))
         assert pg.inner_text("header.top h1") == "Aufzeichnung unterbrochen" and "vor 3 Stunden" in pg.inner_text("#rr-sub")
         assert "Akku" in pg.inner_text("#rr-why") and "eingeschränkt" in pg.inner_text("#rec-akku"), pg.inner_text("#rec-akku")
         pg.click("#rec-akku"); assert pg.evaluate("window.__akkuAuf") == 1, "Akku-Einstellungen öffnen"
         pg.evaluate("() => { window.__rec.interrupted = false; window.__rec.fix_age_s = 1; }")
-        pg.wait_for_selector(".bigtime", timeout=10000)
+        pg.wait_for_selector(".bigtime", timeout=ms(10000))
         # 4. Älter als 12 Stunden: kein Fortsetzen, ehrlicher Satz
         pg.evaluate(unterbrochen, [13 * 3600000, False])
         go(pg, "#/start", "#recrescue")
@@ -671,7 +749,7 @@ def rettung_2120(pg):
         pg.evaluate(unterbrochen, [40 * 60000, True])
         pg.evaluate("g => { window.__gpx = g }", gpx(t0, n=30, lat=46.6, name=""))
         go(pg, "#/rec", "#recrescue"); leise(); pg.click("#rr-save")
-        pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=8000); tid = pg.evaluate("location.hash.split('/')[2]")
+        pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=ms(8000)); tid = pg.evaluate("location.hash.split('/')[2]")
         assert "Tour gespeichert" in toast_text(pg, "gespeichert") and pg.evaluate("__rec.state") == "idle"
         assert pg.evaluate("sessionStorage.getItem('recAutoSave')") is None
         # 7. Einstellungen: Abschnitt Aufzeichnung mit ehrlichem Satz, Stand und Knopf
@@ -689,7 +767,7 @@ def rettung_2120(pg):
 def fotoort_2120(pg):
     """2.12.0 B: Orte aus der Tour ergänzen – Hinweis an der Tour, Vorschau am Beispielfoto, Uhrzeit-Verschiebung, Toleranz (gespeichert),
     außerhalb gelistet, Übernahme erst nach Bestätigung, Rückgängig (ein Schritt), Kennzeichnung in den Details, Menüeintrag, Platz bei 360 px."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     t0 = 1560000000000      # eigene Tour weit weg von den übrigen Testdaten (Juni 2019), damit keine fremden Fotos mitspielen
     ids = ["fo1aaaaaaa", "fo2aaaaaaa", "fo3aaaaaaa", "fo4aaaaaaa"]
     sh = ".sheet[aria-label='Orte aus der Tour ergänzen']"
@@ -787,7 +865,7 @@ VJOB_MOCK = """() => {
 def video_2120(pg):
     """2.12.0 C: Video zuschneiden (Schlüsselbild ehrlich angezeigt, Zeitfelder und Regler, Vorschaubilder, neues Video oder Original ersetzen mit Rückfrage,
     Fortschritt, Abbrechen, Fehler, belegt) und vorhandene Videos in die Galerie kopieren (Zählung, Rückfrage, Fortschritt, Ergebnis, Android unter 10)."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     pg.evaluate(VJOB_MOCK)
     vid, neu_id = "e1b2c3d4e5f6a7b8c9dv", "f1b2c3d4e5f6a7b8c9dv"
     t0 = 1700000300000
@@ -811,7 +889,7 @@ def video_2120(pg):
         assert "Ende bei 0:07,3 · neue Dauer 0:05,3" in pg.inner_text("#vt-info") and pg.input_value("#vt-et") == "0:07,3"
         assert not pg.is_disabled("#vt-go") and pg.inner_text("#vt-go") == "Zuschneiden als neues Video" and pg.inner_text("#vt-warn") == ""
         # Vorschaubilder: am wirklichen Schnitt (Schlüsselbild) und genau am Ende
-        pg.wait_for_function("() => (document.querySelector('#vt-fa').getAttribute('src') || '').endsWith('_2000.jpg')", timeout=5000)
+        pg.wait_for_function("() => (document.querySelector('#vt-fa').getAttribute('src') || '').endsWith('_2000.jpg')", timeout=ms(5000))
         fr = calls("videoFrame"); assert any(c["ms"] == 2000 and not c["exact"] for c in fr) and any(c["ms"] == 7250 and c["exact"] for c in fr), fr
         # unlesbare Zeit: Hinweis, Feld zurück; zu kurz: Hinweis
         leise(); pg.fill("#vt-et", "abc"); pg.dispatch_event("#vt-et", "change")
@@ -879,7 +957,7 @@ def video_2120(pg):
 def sicherung_2100(pg):
     """2.10.0: Sicherung der Fotos und Videos (Ordner wählen, Sichern mit Fortschritt und Abbrechen, Wiederherstellen aus mehreren ZIPs),
     eine Erinnerungszeile für Touren und Medien (erscheint, verschwindet, „Später“), Einstellungen (Schwelle, automatisch in Ordner) gespeichert."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     MB = 1048576; DAY = 86400000
     pg.evaluate(MD_MOCK)
     calls = lambda m: pg.evaluate("m => __md.calls.filter(c => c[0] === m).map(c => c[1])", m)
@@ -902,8 +980,8 @@ def sicherung_2100(pg):
         pg.wait_for_selector("#md-txt")
         assert calls("mediaBackup") == [{"tree": "content://com.android.externalstorage.documents/tree/primary%3ASicherung"}], calls("mediaBackup")
         pg.evaluate("__md.job.done = __md.job.total / 4")
-        pg.wait_for_function("() => document.querySelector('#md-txt').textContent === 'Teil 1 von 2 · 3,0 MB von 12 MB · 25 %'", timeout=10000)
-        pg.wait_for_function("() => document.querySelector('#md-prog i').style.width === '25%'", timeout=10000)
+        pg.wait_for_function("() => document.querySelector('#md-txt').textContent === 'Teil 1 von 2 · 3,0 MB von 12 MB · 25 %'", timeout=ms(10000))
+        pg.wait_for_function("() => document.querySelector('#md-prog i').style.width === '25%'", timeout=ms(10000))
         leise(); pg.click("#md-stop")
         assert "Abgebrochen. Es wurde nichts gespeichert." in toast_text(pg, "Abgebrochen")
         pg.wait_for_selector("#md-txt", state="detached")
@@ -917,7 +995,7 @@ def sicherung_2100(pg):
         pg.evaluate("() => { __md.status = Object.assign(__md.status, { neu: 0, neuBytes: 0, teile: 0, last: Date.now() }); __md.job = { running: false, kind: 'backup', result: { files: 5, bytes: 12 * 1048576, parts: 2, folder: 'Sicherung' } }; }")
         assert "Gesichert: 5 Dateien (12 MB) in 2 Teilen in „Sicherung“" in toast_text(pg, "Gesichert:")
         heute = pg.evaluate("new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })")
-        pg.wait_for_function("h => document.querySelector('#md-last').textContent === 'Zuletzt gesichert: ' + h", arg=heute, timeout=10000)
+        pg.wait_for_function("h => document.querySelector('#md-last').textContent === 'Zuletzt gesichert: ' + h", arg=heute, timeout=ms(10000))
         assert "Keine neuen Dateien seit der letzten Medien-Sicherung" in pg.inner_text("#md-stand") and pg.inner_text("#md-ordner") == "Ordner: Sicherung"
         leise(); pg.click("#md-save")
         assert "Alles gesichert" in toast_text(pg, "Alles gesichert"), "nichts Neues: keine Rückfrage"
@@ -932,7 +1010,7 @@ def sicherung_2100(pg):
         pg.wait_for_selector(".sheet[aria-label='Fotos und Videos wiederherstellen'] #md-txt")
         assert calls("mediaRestore") == [{"uris": ["content://x/document/a", "content://x/document/b"]}], calls("mediaRestore")
         pg.evaluate("__md.job.done = 50")
-        pg.wait_for_function("() => document.querySelector('#md-txt').textContent === 'Datei 1 von 2 · 50 %'", timeout=10000)
+        pg.wait_for_function("() => document.querySelector('#md-txt').textContent === 'Datei 1 von 2 · 50 %'", timeout=ms(10000))
         pg.evaluate("() => { __md.job = { running: false, kind: 'restore', result: { restored: 3, existing: 1, rejected: 0, thumbs: 2 } }; }")
         assert "3 Dateien wiederhergestellt · 1 schon vorhanden · 2 Vorschaubilder neu erstellt" in toast_text(pg, "wiederhergestellt")
         pg.wait_for_selector("#md-txt", state="detached")
@@ -948,7 +1026,7 @@ def sicherung_2100(pg):
         pg.evaluate("DB.del('kv', 'autoBackupDay')")
         assert not pg.is_checked("#bk-auto input")
         leise(); pg.click("#bk-auto")
-        pg.wait_for_function("() => __md.auto.length === 1", timeout=20000)
+        pg.wait_for_function("() => __md.auto.length === 1", timeout=ms(20000))
         a = pg.evaluate("__md.auto[0]")
         assert a["name"] == "Tourentagebuch-Auto-" + pg.evaluate("SicherungCalc.tagKey(Date.now())") + ".mtl" and a["keep"] == 5, {k: v for k, v in a.items() if k != "b64"}
         assert pg.evaluate("b => Backup.parse(Uint8Array.from(atob(b), c => c.charCodeAt(0))).app", a["b64"]) == "tourentagebuch"
@@ -1150,9 +1228,9 @@ def karte_2400(pg):
         assert "00:01:01" in pg.inner_text("#rfull-txt") or "1:01" in pg.inner_text("#rfull-txt"), pg.inner_text("#rfull-txt")
         # Pause und Weiter über die Leiste (mit Rückfrage), Aufzeichnung läuft unverändert
         pg.click("#rfull-pause"); pg.wait_for_selector(".sheet[aria-label='Aufzeichnung pausieren?']"); pg.click(".sheet[aria-label='Aufzeichnung pausieren?'] button.pri")
-        pg.wait_for_function("__rec.state === 'paused'", timeout=5000); pg.wait_for_function("document.querySelector('#rfull-pause').innerText === 'Weiter'")
+        pg.wait_for_function("__rec.state === 'paused'", timeout=ms(5000)); pg.wait_for_function("document.querySelector('#rfull-pause').innerText === 'Weiter'")
         assert "Pause" in pg.inner_text(".rec-state") or True
-        pg.click("#rfull-pause"); pg.wait_for_function("__rec.state === 'recording'", timeout=5000); pg.wait_for_function("document.querySelector('#rfull-pause').innerText === 'Pause'")
+        pg.click("#rfull-pause"); pg.wait_for_function("__rec.state === 'recording'", timeout=ms(5000)); pg.wait_for_function("document.querySelector('#rfull-pause').innerText === 'Pause'")
         # quer
         pg.set_viewport_size({"width": 800, "height": 390}); pg.wait_for_timeout(600)
         g = geom(); assert g["mw"] == 800 and g["lw"] == 800 and g["mh"] > 200 and g["lh"] == round(g["mh"]) and g["bb"] <= 390.5 and g["tiles"] > 0, ("quer", g)
@@ -1180,7 +1258,7 @@ def karte_2400(pg):
 def offline_2110(pg):
     """2.11.0: Offline-Karten – Schätzung (Kacheln, MB, Grenze), Detailstufen, Ausschnitt um eine Tour, Bestätigung, Start/Fortschritt/Abbruch,
     Liste mit Aktualisieren und Löschen, Einstellungen gespeichert, Hinweis in der Aufnahme ohne Netz, Wanderkarte ohne Netz, Karte im PDF aus Offline-Kacheln."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     pg.evaluate(OFF_MOCK)
     calls = lambda m: pg.evaluate("m => __off.calls.filter(c => c[0] === m).map(c => c[1])", m)
     sh = ".sheet[aria-label='Offline-Karte laden?']"
@@ -1201,24 +1279,24 @@ def offline_2110(pg):
 
         # 2. Schätzung für den sichtbaren Ausschnitt, Detailstufen (gespeichert), Grenze → Knopf aus
         erwartet = "() => { const m = document.querySelector('#off-map').__karte, b = m.getBounds(); return OfflineCalc.umfang('topo', OfflineCalc.zaehleRechteck({ s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() }, 10, OfflineCalc.zmaxVon(Set_.get('offlineStufe')))); }"
-        pg.wait_for_function("e => document.querySelector('#off-est').textContent === (new Function('return ' + e))()()", arg=erwartet, timeout=10000)
+        pg.wait_for_function("e => document.querySelector('#off-est').textContent === (new Function('return ' + e))()()", arg=erwartet, timeout=ms(10000))
         assert est().startswith("≈ ") and " Kacheln, ≈ " in est() and est().endswith("MB") and not pg.is_disabled("#off-start"), est()
         n_normal = int(est().split()[1].replace(".", ""))
         pg.click("#off-stufe button:has-text('Grob (bis 13)')"); pg.wait_for_function("() => DB.kvGet('settings', {}).then(s => s.offlineStufe === 'grob')")
         assert int(est().split()[1].replace(".", "")) < n_normal, est()
         pg.click("#off-stufe button:has-text('Fein (bis 16)')"); pg.wait_for_function("() => Set_.get('offlineStufe') === 'fein'")
         pg.evaluate("document.querySelector('#off-map').__karte.setZoom(10, { animate: false })")
-        pg.wait_for_function("() => document.querySelector('#off-est').textContent.includes('Zu groß')", timeout=10000)
+        pg.wait_for_function("() => document.querySelector('#off-est').textContent.includes('Zu groß')", timeout=ms(10000))
         assert pg.is_disabled("#off-start") and "höchstens 2.000 Kacheln" in est() and pg.locator("#off-est.warn").count() == 1, est()
         pg.click("#off-stufe button:has-text('Normal (bis 15)')"); pg.evaluate("document.querySelector('#off-map').__karte.setView([47.45, 11.08], 13, { animate: false })")
-        pg.wait_for_function("() => !document.querySelector('#off-start').disabled", timeout=10000)
+        pg.wait_for_function("() => !document.querySelector('#off-start').disabled", timeout=ms(10000))
 
         # 3. Ausschnitt um eine Tour: Strecke mit 2 km Rand, Name der Tour, Bestätigung mit Umfang, Start, Fortschritt, Abbrechen
         pg.click("#off-art button:has-text('Um eine Tour')"); pg.wait_for_selector("#off-tourbox:not([hidden])")
         assert "Bitte eine Tour wählen" in est() and pg.is_disabled("#off-start")
         tid = pg.evaluate("Tours.list().then(l => l.find(t => t.name === 'Hüttenrunde').id)")
         pg.select_option("#off-tour", tid)
-        pg.wait_for_function("() => document.querySelector('#off-est').textContent.startsWith('≈')", timeout=10000)
+        pg.wait_for_function("() => document.querySelector('#off-est').textContent.startsWith('≈')", timeout=ms(10000))
         nk = pg.evaluate("async id => { const p = Geo.simplify(await Tours.points(id), 20).map(q => [+q.lat.toFixed(6), +q.lon.toFixed(6)]); return OfflineCalc.korridor(p, 2000, 10, 15).anzahl; }", tid)
         assert est() == pg.evaluate("n => OfflineCalc.umfang('topo', n)", nk) and pg.input_value("#off-name") == "Hüttenrunde", (est(), nk)
         pg.click("#off-start"); pg.wait_for_selector(sh)
@@ -1227,8 +1305,8 @@ def offline_2110(pg):
         st = calls("tilesStart")[-1]
         assert st["src"] == "topo" and st["kind"] == "route" and st["zmax"] == 15 and st["rand"] == 2000 and st["wifiOnly"] is True and st["name"] == "Hüttenrunde" and len(st["pts"]) >= 2, {k: v for k, v in st.items() if k != "pts"}
         pg.evaluate("n => { __off.job.done = Math.round(n / 4); }", nk)
-        pg.wait_for_function("t => document.querySelector('#off-txt').textContent === t", arg=pg.evaluate("n => OfflineCalc.tausend(Math.round(n / 4)) + ' von ' + OfflineCalc.tausend(n) + ' Kacheln'", nk), timeout=10000)
-        pg.wait_for_function("() => parseInt(document.querySelector('#off-prog i').style.width) >= 24", timeout=10000)
+        pg.wait_for_function("t => document.querySelector('#off-txt').textContent === t", arg=pg.evaluate("n => OfflineCalc.tausend(Math.round(n / 4)) + ' von ' + OfflineCalc.tausend(n) + ' Kacheln'", nk), timeout=ms(10000))
+        pg.wait_for_function("() => parseInt(document.querySelector('#off-prog i').style.width) >= 24", timeout=ms(10000))
         leise(); pg.click("#off-stop")
         assert "Abgebrochen. Bereits geladene Kacheln bleiben" in toast_text(pg, "Abgebrochen"); pg.wait_for_selector("#off-txt", state="detached")
         assert len(calls("tilesCancel")) == 1
@@ -1285,7 +1363,7 @@ def offline_2110(pg):
         assert "opentopomap" in pg.evaluate("MapKit.layer()._url"), "ohne Netz die Wanderkarte"
         pg.evaluate("() => { Offline.gebiete = []; }")
         go(pg, "#/rec", ".bigstart"); pg.click(".bigstart"); pg.wait_for_selector(".bigtime")
-        pg.wait_for_selector("#rec-offline:not([hidden])", timeout=10000)
+        pg.wait_for_selector("#rec-offline:not([hidden])", timeout=ms(10000))
         assert pg.inner_text("#rec-offline") == "Keine Karte offline – Aufzeichnung läuft trotzdem"
         pg.evaluate("() => { Offline.gebiete = [{ id: 'b', src: 'topo', have: 5, cover: OfflineCalc.abdeckung(OfflineCalc.rechteck({ s: 47.49, w: 11.19, n: 47.51, e: 11.21 }, 12, 12)) }]; }")
         go(pg, "#/rec", ".bigtime"); pg.wait_for_timeout(1500); assert pg.locator("#rec-offline").is_hidden(), "Offline-Karte deckt den Ort ab"
@@ -1627,7 +1705,7 @@ def meine_touren(pg):
     # Blatt: unverschlüsselte Adresse außerhalb des eigenen Netzes → deutlicher Hinweis und Rückfrage; im eigenen Netz nur der Hinweis
     go = lambda: (pg.evaluate("location.hash = '#/import'"), pg.wait_for_selector("#imp-mt"), pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"), pg.wait_for_selector(".sheet", state="detached"), pg.click("#imp-mt"))
     toast = lambda rx, t=20000: (pg.wait_for_function("rx => { const t = document.querySelector('#toast'); return !!t && t.classList.contains('on') && new RegExp(rx).test(t.textContent); }", arg=rx, timeout=t), pg.inner_text("#toast"))[1]
-    leise = lambda: pg.wait_for_function("() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }", timeout=30000)      # alte Meldung abwarten, sonst passt der Text der vorigen
+    leise = lambda: pg.wait_for_function("() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }", timeout=ms(30000))      # alte Meldung abwarten, sonst passt der Text der vorigen
     go(); pg.wait_for_selector("#mt-url"); assert pg.locator("#mt-http").is_hidden() and pg.locator("#mt-zahlen input").is_checked()
     pg.fill("#mt-url", "http://192.168.1.20:8080"); assert "Im eigenen Netz" in pg.inner_text("#mt-http")
     pg.fill("#mt-url", "http://touren.example.org"); assert "Achtung" in pg.inner_text("#mt-http") and "unverschlüsselt" in pg.inner_text("#mt-http")
@@ -1668,7 +1746,7 @@ def meine_touren(pg):
     assert pg.locator("#rate .star.on").count() == 5 and "5 von 5 · aus Meine Touren" in pg.inner_text("#ratecap"), pg.inner_text("#ratecap")
     # Verbundenes Blatt, Wiederholung: nichts doppelt, keine Strecke wird noch einmal geladen (außer dem Versuch für die Tour ohne Strecke)
     go(); pg.wait_for_selector("#mt-state"); assert pg.inner_text("#mt-state") == "✓ Verbunden mit mt.test als Tagebuch (nur ansehen)", pg.inner_text("#mt-state")
-    n1 = pg.evaluate("Tours.list().then(l => l.length)"); pg.evaluate("window.__mt.log = []"); pg.wait_for_function("() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }", timeout=30000); (leise(), pg.click("#mt-go")); tx = toast("schon vorhanden"); assert tx == "16 übersprungen, schon vorhanden · 1 ohne Strecke auf dem Server" + nur, tx
+    n1 = pg.evaluate("Tours.list().then(l => l.length)"); pg.evaluate("window.__mt.log = []"); pg.wait_for_function("() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }", timeout=ms(30000)); (leise(), pg.click("#mt-go")); tx = toast("schon vorhanden"); assert tx == "16 übersprungen, schon vorhanden · 1 ohne Strecke auf dem Server" + nur, tx
     assert pg.evaluate("window.__mt.log") == ["GET /api/tours", "GET /api/tours/987654322/gpx"] and pg.evaluate("Tours.list().then(l => l.length)") == n1
     sync = "async (z) => Import.MT.importAll(await DB.kvGet('mt'), { zahlen: z }, null)"
     # Rangfolge der Zahlen: nach einer Korrektur der Spur von Hand gilt die eigene Rechnung – bis zum nächsten Abgleich
@@ -1881,7 +1959,7 @@ def kein_null_und_plural_2271(pg):
     muster = re.compile(r"(?<![\w„“-])(null|undefined)(?![\w“-])|(?<![\w,.])1 (Touren|Fotos|Videos|Alben|Reisen|Orte|Tage|Etappen|Dateien|Gruppen|Ziele|Wochen)\b")
     for ro in routen:
         pg.evaluate("z => { location.hash = z }", ro); pg.wait_for_timeout(350)
-        try: pg.wait_for_selector("#view > *", timeout=4000)
+        try: pg.wait_for_selector("#view > *", timeout=ms(4000))
         except Exception: pass
         t = pg.evaluate("document.querySelector('#view').textContent + ' ' + [...document.querySelectorAll('#view [aria-label],#view [title]')].map(e => (e.getAttribute('aria-label') || '') + ' ' + (e.title || '')).join(' ')")
         for m in muster.finditer(t): bad.append(f"{ro}: „{t[max(0, m.start() - 25):m.end() + 15]}“")
@@ -1936,7 +2014,8 @@ def neue_layout(pg, ids):
 
 LEISE = "() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }"      # alte Meldung abwarten, sonst passt der Text der vorigen (Lehre aus 2.1.0)
 
-def toast_text(pg, rx, t=20000):
+def toast_text(pg, rx, t=None):
+    t = ms(20000) if t is None else t
     try: pg.wait_for_function("rx => { const t = document.querySelector('#toast'); return !!t && t.classList.contains('on') && new RegExp(rx).test(t.textContent); }", arg=rx, timeout=t)
     except Exception as e: raise AssertionError("Meldung " + repr(rx) + " blieb aus; zuletzt: " + repr(pg.evaluate("(document.querySelector('#toast') || {}).textContent"))) from e
     return pg.inner_text("#toast")
@@ -1957,11 +2036,11 @@ def nach_start(pg):
     """Der Start der App ist ganz durch: erste Seite gezeichnet UND die Start-Aufgaben nach 600 ms gelaufen (app.js boot: checkUnsaved springt bei laufender Aufzeichnung zur Aufnahme).
     Wer nach dem Neuladen eine Aufzeichnung vortäuscht und die Seite wechselt, wird sonst unter Last von dieser verspäteten Prüfung zurück nach #/rec geschickt.
     Der Zeitgeber der Seite wird NACH dem der App gesetzt und läuft später ab: kommt er an, ist die App-Aufgabe sicher gelaufen (auch wenn die Seite durch Last verzögert wird)."""
-    pg.wait_for_selector("#tabs a"); pg.wait_for_function("() => typeof Nav !== 'undefined' && !Nav._busy && !!document.querySelector('#view').children.length", timeout=30000)
+    pg.wait_for_selector("#tabs a"); pg.wait_for_function("() => typeof Nav !== 'undefined' && !Nav._busy && !!document.querySelector('#view').children.length", timeout=ms(30000))
     pg.evaluate("() => new Promise(r => setTimeout(r, 700))")
 
 
-def warte_text(pg, sel, regex, timeout=15000):
+def warte_text(pg, sel, regex, timeout=ms(15000)):
     """Wartet, bis der sichtbare Text von `sel` auf die Regex (JS-Syntax) passt, und gibt ihn zurück. Für Texte, die die Seite erst nach einer asynchronen Abfrage setzt (z. B. #lastsync nach DB.kvGet):
     wer gleich nach dem Auftauchen des Elements liest, sieht unter Last noch den Platzhalter. Geschützte Leerzeichen zählen als Leerzeichen."""
     pg.wait_for_function("([s, r]) => new RegExp(r).test(((document.querySelector(s) || {}).innerText || '').replace(/\u00a0/g, ' '))", arg=[sel, regex], timeout=timeout)
@@ -2008,7 +2087,7 @@ def fu_namen(pg):
 def go(pg, h, sel):
     if h == "#/fuehrer": pg.evaluate("t => localStorage.setItem('fu_tab', t)", FU_TAB[0])
     pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); pg.wait_for_selector(sel)
-    pg.wait_for_function("() => typeof Nav === 'undefined' || !Nav._busy", timeout=30000)      # Seite ist fertig gezeichnet (nicht nur das erste passende Element da), dann erst die kurze Beruhigung
+    pg.wait_for_function("() => typeof Nav === 'undefined' || !Nav._busy", timeout=ms(30000))      # Seite ist fertig gezeichnet (nicht nur das erste passende Element da), dann erst die kurze Beruhigung
     pg.wait_for_timeout(200)
 
 def halten(pg, sel, ms):
@@ -2032,7 +2111,7 @@ def aufnahme_270(pg):
     go(pg, "#/rec", ".bigstart"); pg.click(".bigstart"); pg.wait_for_selector(".bigtime")
     # Abstieg neben dem Aufstieg (Werte der Hülle: up_m / down_m)
     pg.evaluate("Object.assign(window.__rec, { up_m: 412, down_m: 287, alt_m: 1650 })")
-    pg.wait_for_function("document.querySelector('.rec .kpis.big') && document.querySelector('.rec .kpis.big').innerText.includes('287')", timeout=5000)
+    pg.wait_for_function("document.querySelector('.rec .kpis.big') && document.querySelector('.rec .kpis.big').innerText.includes('287')", timeout=ms(5000))
     k = [x.replace("\n", " ").strip() for x in pg.locator(".rec .kpis.big .kpi").all_inner_texts()]
     assert any("↑" in x and "412" in x and "Aufstieg" in x for x in k) and any("↓" in x and "287" in x and "Abstieg" in x for x in k), k
     tops = pg.evaluate("[...document.querySelectorAll('.rec .kpis.big .kpi')].map(e => Math.round(e.getBoundingClientRect().top))")
@@ -2042,21 +2121,21 @@ def aufnahme_270(pg):
     for _ in range(5): pg.locator("#rpause").click(delay=40)
     pg.wait_for_timeout(500); assert pg.evaluate("__rec.state") == "recording", "Antippen darf nicht pausieren"
     bb = pg.locator("#rpause").bounding_box(); pg.mouse.move(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2); pg.mouse.down()
-    pg.wait_for_function("+getComputedStyle(document.querySelector('#rpause')).getPropertyValue('--hold') > 0.05", timeout=3000)      # Balken füllt sich sichtbar
-    pg.wait_for_function("__rec.state === 'paused'", timeout=5000); pg.mouse.up()
+    pg.wait_for_function("+getComputedStyle(document.querySelector('#rpause')).getPropertyValue('--hold') > 0.05", timeout=ms(3000))      # Balken füllt sich sichtbar
+    pg.wait_for_function("__rec.state === 'paused'", timeout=ms(5000)); pg.mouse.up()
     assert pg.evaluate("window.__haptic || 0") >= 1, "beim Pausieren kurz ruckeln"
     pg.wait_for_function("document.querySelector('#rpause').innerText.includes('Weiter')")
-    pg.locator("#rpause").click(); pg.wait_for_function("__rec.state === 'recording'", timeout=5000)
+    pg.locator("#rpause").click(); pg.wait_for_function("__rec.state === 'recording'", timeout=ms(5000))
     pg.wait_for_function("document.querySelector('#rpause').innerText.includes('Pause')")
     # Losgelassen vor der Zeit: nichts
     halten(pg, "#rpause", 150); pg.wait_for_timeout(700); assert pg.evaluate("__rec.state") == "recording", "zu kurz gehalten"
     # Tastatur: Enter öffnet eine Rückfrage
     pg.focus("#rpause"); pg.keyboard.press("Enter"); pg.wait_for_selector(".sheet[aria-label='Aufzeichnung pausieren?']")
-    pg.get_by_role("button", name="Pausieren", exact=True).click(); pg.wait_for_function("__rec.state === 'paused'", timeout=5000)
+    pg.get_by_role("button", name="Pausieren", exact=True).click(); pg.wait_for_function("__rec.state === 'paused'", timeout=ms(5000))
     pg.wait_for_selector(".sheet", state="detached"); pg.wait_for_function("document.querySelector('#rpause').innerText.includes('Weiter')")
-    pg.focus("#rpause"); pg.keyboard.press("Enter"); pg.wait_for_function("__rec.state === 'recording'", timeout=5000)
+    pg.focus("#rpause"); pg.keyboard.press("Enter"); pg.wait_for_function("__rec.state === 'recording'", timeout=ms(5000))
     # Schieben: zu kurz → federt zurück, nichts passiert
-    schieben(pg, 0.4); pg.wait_for_function("document.querySelector('#rstopknob').style.transform === 'translateX(0px)'", timeout=3000)
+    schieben(pg, 0.4); pg.wait_for_function("document.querySelector('#rstopknob').style.transform === 'translateX(0px)'", timeout=ms(3000))
     pg.wait_for_timeout(300); assert pg.evaluate("__rec.state") == "recording", "zu kurzes Schieben"
     # Antippen des Griffs (ohne Schieben) beendet nicht
     pg.locator("#rstopknob").click(); pg.wait_for_timeout(400); assert pg.evaluate("__rec.state") == "recording" and pg.locator(".sheet").count() == 0
@@ -2066,7 +2145,7 @@ def aufnahme_270(pg):
     pg.evaluate("g => { window.__gpx = g }", gpx(t0, n=30, lat=46.7, name=""))
     pg.focus("#rstopknob"); pg.keyboard.press("Enter"); pg.wait_for_selector(".sheet[aria-label='Aufzeichnung beenden?']")
     pg.get_by_role("button", name="Beenden", exact=True).click()
-    pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=8000); rec1 = pg.evaluate("location.hash.split('/')[2]")
+    pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=ms(8000)); rec1 = pg.evaluate("location.hash.split('/')[2]")
     assert "Abstieg" in pg.inner_text(".tourp .facts"), "Abstieg auf der Tourseite"
 
     # Gemerkte Route: wählen, App neu starten (die Hülle hat die Route verloren), Aufnahme öffnen → Route wieder da und auf der Karte
@@ -2096,12 +2175,12 @@ def aufnahme_270(pg):
     pg.evaluate("() => [...document.querySelectorAll('.banner button')].find(b => /Mit Ansagen starten/.test(b.textContent)).click()")      # 2.24.2: ein Klick im Seitenkontext (die Seite baut sich hier unter Last mehrmals neu auf; Playwrights Klick lief ins Leere)
     pg.wait_for_function("location.hash === '#/rec'"); pg.wait_for_selector("#rroute:not([hidden])"); assert "Nachgehen R" in pg.inner_text("#rroute")
     pg.evaluate("g => { window.__gpx = g }", gpx(t0 + 86400000 * 3, n=30, lat=46.8, name=""))
-    schieben(pg, 1.0); pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=8000); rec2 = pg.evaluate("location.hash.split('/')[2]")
+    schieben(pg, 1.0); pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=ms(8000)); rec2 = pg.evaluate("location.hash.split('/')[2]")
     assert pg.evaluate("RecRoute.native()") is None, "die Hülle hat die Route beim Beenden gelöscht (wie Navi.clear)"
     go(pg, "#/rec", ".bigstart"); pg.wait_for_selector("#rec-route[data-route='1']"); assert "Nachgehen R" in pg.inner_text("#rec-route"), "Route für die nächste Aufzeichnung wieder da"
     # Mit dieser Route aufgezeichnet und gespeichert: danach gilt sie als erledigt
     pg.click(".bigstart"); pg.wait_for_selector(".bigtime"); pg.evaluate("g => { window.__gpx = g }", gpx(t0 + 86400000 * 4, n=30, lat=46.9, name=""))
-    schieben(pg, 1.0); pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=8000); rec3 = pg.evaluate("location.hash.split('/')[2]")
+    schieben(pg, 1.0); pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=ms(8000)); rec3 = pg.evaluate("location.hash.split('/')[2]")
     assert pg.evaluate("DB.kvGet('recRoute', null)") is None, "nach der Tour mit der Route ist die Auswahl erledigt"
     # Gewählte Tour inzwischen gelöscht: deutlicher Hinweis statt stillem Verschwinden
     pg.evaluate("id => DB.kvSet('recRoute', { kind: 'tour', id, name: 'Nachgehen R', ts: Date.now() })", plan); pg.evaluate("id => Tours.remove(id, { stein: false })", plan)
@@ -2296,7 +2375,7 @@ def senden(pg):
     vorher = pg.evaluate("Tours.list().then(l => l.map(t => t.id))")
     pg.evaluate(MT_FAKE, fx)
     toast = lambda rx, t=20000: (pg.wait_for_function("rx => { const t = document.querySelector('#toast'); return !!t && t.classList.contains('on') && new RegExp(rx).test(t.textContent); }", arg=rx, timeout=t), pg.inner_text("#toast"))[1]
-    leise = lambda: pg.wait_for_function("() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }", timeout=30000)
+    leise = lambda: pg.wait_for_function("() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }", timeout=ms(30000))
     zu = lambda: (pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"), pg.wait_for_function("() => !document.querySelector('.sheet-back')"))
     posts = lambda: pg.evaluate("window.__mt.log.filter(x => x.startsWith('POST '))")
     konto = lambda rolle, tok: pg.evaluate("async ([r, k]) => { await DB.kvSet('mt', { base: 'https://mt.test', name: 'Tagebuch', role: r, token: k, since: Date.now() }); window.__mt.sessions.add(k); window.__mt.log.length = 0; }", [rolle, tok])
@@ -2398,7 +2477,7 @@ def blaetter_setup(pg):
 def blaetter_zustaende(pg, d):
     """Öffnet nacheinander die neuen Blätter (PDF und Senden) und gibt jeweils eine Bezeichnung zurück; danach sind sie wieder zu. Der Aufrufer prüft, was er will (Layout, Kontrast)."""
     zu = lambda: (pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"), pg.wait_for_function("() => !document.querySelector('.sheet-back')"))
-    toene = lambda: pg.wait_for_function("() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }", timeout=30000)
+    toene = lambda: pg.wait_for_function("() => { const t = document.querySelector('#toast'); return !t || !t.classList.contains('on'); }", timeout=ms(30000))
     konto = lambda r, k: pg.evaluate("async ([r, k]) => { await DB.kvSet('mt', { base: 'https://mt.test', name: 'Tagebuch', role: r, token: k, since: Date.now() }); window.__mt.sessions.add(k); }", [r, k])
     route = lambda h: (pg.evaluate("h => { if (location.hash === h) return Nav.render(); location.hash = h; }", h), pg.wait_for_selector(".tourp h1" if "tour" in h else ".view, #view"), pg.wait_for_timeout(300))
     konto("user", "SITZUNG-SCHREIBER-BEISPIEL")
@@ -2415,7 +2494,7 @@ def blaetter_zustaende(pg, d):
     pg.wait_for_selector("#send-ergebnis-t"); yield "Senden, Ergebnis"; zu()
     route("#/import"); pg.click("#imp-mt"); pg.wait_for_selector("#mt-senden"); yield "Meine Touren, verbunden (Schreibkonto)"; zu()
     konto("viewer", "SITZUNG-BETRACHTER-BEISPIEL"); pg.click("#imp-mt"); pg.wait_for_selector("#mt-viewer"); yield "Meine Touren, verbunden (nur ansehen)"; zu()
-    pg.evaluate("async id => { PdfUI.tour(await DB.get('tours', id)); }", d["tour"]); pg.wait_for_selector("#pdf-fertig", timeout=60000); yield "PDF, fertig (Speichern und Teilen)"; zu()
+    pg.evaluate("async id => { PdfUI.tour(await DB.get('tours', id)); }", d["tour"]); pg.wait_for_selector("#pdf-fertig", timeout=ms(60000)); yield "PDF, fertig (Speichern und Teilen)"; zu()
     pg.evaluate("() => { PhotoSources.progress('Jahresrückblick 2023 als PDF', upd => new Promise(r => { upd(7, 30, 'Seite 2 von 5'); window.__pe = r; }), { cancel: () => {}, note: 'Bitte die App geöffnet lassen.' }); }")
     pg.wait_for_selector("#prog-stop"); yield "PDF, Fortschritt mit Abbrechen"; pg.evaluate("window.__pe()"); zu()
     pg.evaluate("DB.kvSet('mt', null)")
@@ -2516,7 +2595,7 @@ def alles(pg):
     pg.evaluate("async () => { await DB.kvSet('abgleich', { t: Date.now() - 2 * 3600000, neu: 1, fehler: 0, versuch: Date.now() - 2 * 3600000 }); }"); assert pg.evaluate("Import.Alles.auto()") is None, "vor weniger als 24 h"
     pg.evaluate("async () => { await DB.kvSet('abgleich', { t: Date.now() - 30 * 3600000, neu: 1, fehler: 0, versuch: Date.now() - 600000 }); }"); assert pg.evaluate("Import.Alles.auto()") is None, "Versuch vor 10 Minuten"
     pg.evaluate("async () => { await DB.kvSet('abgleich', { t: Date.now() - 30 * 3600000, neu: 1, fehler: 0, versuch: Date.now() - 30 * 3600000 }); }")
-    go(pg, "#/start", "#startsync"); pg.wait_for_function(LEISE, timeout=30000)
+    go(pg, "#/start", "#startsync"); pg.wait_for_function(LEISE, timeout=ms(30000))
     pg.evaluate("autoAbgleich()"); toast = toast_text(pg, "Touren geholt", 20000)
     assert ohne_dup(toast) == "Touren geholt: 3 neue Touren", toast
     assert pg.locator("#sum, #prog-stop, .sheet").count() == 0, "still: kein Blatt"
@@ -2613,7 +2692,7 @@ def jahr(pg):
     pg.unroute("**/thumb/**")
     # 5. Teilen über den Weg der App (Zwischenspeicher + Teilen-Menü), Bild 1080 × 1350
     pg.evaluate("""() => { window.__sh = []; if (!window.__call0) window.__call0 = Native.call; Native.call = (m, a) => { window.__sh.push([m, a]); return window.__call0.call(Native, m, a); }; }""")
-    pg.click("#jahr-teilen"); pg.wait_for_function("window.__sh.some(x => x[0] === 'shareCache')", timeout=30000)
+    pg.click("#jahr-teilen"); pg.wait_for_function("window.__sh.some(x => x[0] === 'shareCache')", timeout=ms(30000))
     pg.wait_for_function("() => !document.querySelector('#jahr-teilen').disabled")
     sh = pg.evaluate("window.__sh"); ap = [a for m, a in sh if m == "appendCache"]; sc = [a for m, a in sh if m == "shareCache"][0]
     assert ap and ap[0]["reset"] is True and all(a["name"] == "Tourentagebuch-Jahr-2019.jpg" for a in ap) and sc["name"] == "Tourentagebuch-Jahr-2019.jpg" and sc["mime"] == "image/jpeg", (sc, len(ap))
@@ -2624,7 +2703,7 @@ def jahr(pg):
     # Im Browser (ohne Hülle) wird das Bild heruntergeladen
     pg.evaluate("() => { window.__mt0 = window.MTApp; window.MTApp = undefined; }")
     pg.wait_for_function(LEISE)
-    with pg.expect_download(timeout=30000) as dl: pg.click("#jahr-teilen")
+    with pg.expect_download(timeout=ms(30000)) as dl: pg.click("#jahr-teilen")
     assert dl.value.suggested_filename == "Tourentagebuch-Jahr-2019.jpg"
     toast_text(pg, "Bild gespeichert")
     pg.evaluate("() => { window.MTApp = window.__mt0; Native.call = window.__call0; }")
@@ -2775,16 +2854,16 @@ def fuehrer(pg):
     if shots: os.makedirs(shots, exist_ok=True)
     def shot(name):
         if not shots: return
-        pg.wait_for_function(LEISE, timeout=30000)      # alte Meldung abwarten, damit sie nicht im Bild steht
+        pg.wait_for_function(LEISE, timeout=ms(30000))      # alte Meldung abwarten, damit sie nicht im Bild steht
         if name == "6-start": pg.evaluate("document.querySelector('#fuehrer-home').scrollIntoView({ block: 'center' })")
         for sch in ("light", "dark"):
             pg.emulate_media(color_scheme=sch); pg.wait_for_timeout(250)
             pg.screenshot(path=os.path.join(shots, f"{name}-{'hell' if sch == 'light' else 'dunkel'}.png"))
         pg.emulate_media(color_scheme="light"); pg.wait_for_timeout(150)
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     vorher = pg.evaluate("Tours.list().then(l => l.map(t => t.id))")
     pg.evaluate("async () => { for (const k of ['guides', 'guideMatch']) await DB.del('kv', k); }")
-    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
 
     # --- 1. Leerzustand; Zugang über Mehr ---
     go(pg, "#/mehr", "#m-fuehrer"); assert "Wanderführer" in pg.inner_text("#m-fuehrer") and pg.locator("#m-fuehrer").get_attribute("href") == "#/fuehrer"
@@ -2890,7 +2969,7 @@ def fuehrer(pg):
 
     # --- 9. Karte der Buchtour, „Als Planung übernehmen“ ---
     pg.locator(f".fu-book[data-id='{bid}'] button.fu-t.open").first.click(); pg.wait_for_selector("#fu-plan"); pg.wait_for_selector("#fu-map .leaflet-container, #fu-map.leaflet-container")
-    pg.wait_for_function("""() => { const c = document.querySelector('#fu-map canvas'); if (!c || !c.width) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) return true; return false; }""", timeout=8000)      # die Strecke ist auf die Karte gezeichnet
+    pg.wait_for_function("""() => { const c = document.querySelector('#fu-map canvas'); if (!c || !c.width) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) return true; return false; }""", timeout=ms(8000))      # die Strecke ist auf die Karte gezeichnet
     tx = pg.inner_text(".sheet"); assert "Aus dem Buch: Rother Wanderführer Fantasia Süd" in tx and "Strecke" in tx and "Aufstieg" in tx, tx
     shot("7-karte"); zu(pg)
     bad += sheet_check(pg, "Buchtour, Karte", lambda: pg.locator(f".fu-book[data-id='{bid}'] button.fu-t.open").first.click())
@@ -3132,7 +3211,7 @@ def pdf(pg, aus=None):
     tid = pg.evaluate(PDF_ROUTE_JS, ["Hüttenrunde am Wank mit Blick auf den See und das Wettersteingebirge", "", 0, 4])
     go(pg, "#/tour/" + tid, "#tw-teilen"); pg.click("#tw-teilen"); pg.wait_for_selector(".sheet-back.on")
     assert pg.get_by_text("Als PDF exportieren", exact=True).count() == 1, "Menüpunkt „Als PDF exportieren“"
-    pg.get_by_text("Als PDF exportieren", exact=True).click(); pg.wait_for_selector("#pdf-fertig", timeout=60000)
+    pg.get_by_text("Als PDF exportieren", exact=True).click(); pg.wait_for_selector("#pdf-fertig", timeout=ms(60000))
     assert "Download/Tourentagebuch/Tour_Huettenrunde_am_Wank_mit_Blick_auf_den_See_und_das_Wetterst" in pg.inner_text("#pdf-ort") and pg.inner_text("#pdf-ort").endswith(".pdf")
     sv = pg.evaluate("window.__saved"); assert sv["mime"] == "application/pdf" and sv["name"].endswith(".pdf") and sv["path"] == sv["name"], sv
     d1 = pdf_bytes(pg, sv["name"]); r1, b1 = pdf_pruefen(d1, 1, "Tour ohne Fotos", 1); zeigen(d1, "tour-1-seite.pdf")
@@ -3144,7 +3223,7 @@ def pdf(pg, aus=None):
     # ---- Tour mit Notiz und elf Fotos: zwei Seiten, neun Fotos
     pg.evaluate("async ([id, n]) => { const t = await DB.get('tours', id); t.note = n; await Tours.save(t); for (let k = 0; k < 11; k++) await DB.put('photos', { id: 'pdfph' + k, name: 'p' + k + '.jpg', ts: t.start + 120000 + k * 90000, w: 480, h: 360, src: 'galerie', tour: id }); }", [tid, PDF_LANG])
     zaehl["thumb"] = 0
-    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid); pg.wait_for_selector("#pdf-fertig", timeout=60000)
+    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid); pg.wait_for_selector("#pdf-fertig", timeout=ms(60000))
     sv = pg.evaluate("window.__saved"); d2 = pdf_bytes(pg, sv["name"]); r2, b2 = pdf_pruefen(d2, 2, "Tour mit Fotos", 1); zeigen(d2, "tour-2-seiten.pdf")
     assert pg.evaluate("window.__fotoCalls") == 9 and zaehl["thumb"] == 9, (pg.evaluate("window.__fotoCalls"), zaehl)      # höchstens neun Fotos, gleichmäßig verteilt
     assert pdf_anteil(b2[1], (90, 700, 1150, 1650)) > 0.5, "Fotoraster füllt die zweite Seite: %.2f" % pdf_anteil(b2[1], (90, 700, 1150, 1650))
@@ -3152,21 +3231,21 @@ def pdf(pg, aus=None):
     zu(pg); print("Tour-PDF mit 9 Fotos und Notiz: 2 Seiten,", len(d2) // 1024, "KB")
     # ---- Tour mit Notiz, ohne Fotos: eine Seite (Notiz passt); mit sehr langer Notiz: zwei Seiten, auf Seite 2 gekürzt
     pg.evaluate("async id => { for (let k = 0; k < 11; k++) await DB.del('photos', 'pdfph' + k); const t = await DB.get('tours', id); t.note = 'Kurz und schön.'; await Tours.save(t); }", tid)
-    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid); pg.wait_for_selector("#pdf-fertig", timeout=60000); d3 = pdf_bytes(pg, pg.evaluate("window.__saved.name")); pdf_pruefen(d3, 1, "Tour mit kurzer Notiz", 1); zu(pg)
+    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid); pg.wait_for_selector("#pdf-fertig", timeout=ms(60000)); d3 = pdf_bytes(pg, pg.evaluate("window.__saved.name")); pdf_pruefen(d3, 1, "Tour mit kurzer Notiz", 1); zu(pg)
     pg.evaluate("async ([id, n]) => { const t = await DB.get('tours', id); t.note = n.repeat(8); await Tours.save(t); }", [tid, PDF_LANG])
-    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid); pg.wait_for_selector("#pdf-fertig", timeout=60000); d4 = pdf_bytes(pg, pg.evaluate("window.__saved.name")); r4, b4 = pdf_pruefen(d4, 2, "Tour mit sehr langer Notiz", 1); zeigen(d4, "tour-lange-notiz.pdf"); zu(pg)
+    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid); pg.wait_for_selector("#pdf-fertig", timeout=ms(60000)); d4 = pdf_bytes(pg, pg.evaluate("window.__saved.name")); r4, b4 = pdf_pruefen(d4, 2, "Tour mit sehr langer Notiz", 1); zeigen(d4, "tour-lange-notiz.pdf"); zu(pg)
     # ---- Tour ohne Höhen und ohne Zeit: keine Fehler, Profil entfällt
     tid2 = pg.evaluate("""async () => { const pts = Array.from({ length: 40 }, (_, i) => ({ lat: 47.0 + i * 0.0006, lon: 11.0 + 0.002 * Math.sin(i / 5), ele: null, t: null }));
       return (await Tours.add({ name: 'Ohne Höhen und Zeit', sport: 'other', pts, src: 'file' })).tour.id; }""")
-    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid2); pg.wait_for_selector("#pdf-fertig", timeout=60000); d5 = pdf_bytes(pg, pg.evaluate("window.__saved.name")); pdf_pruefen(d5, 1, "Tour ohne Höhen", 1); zeigen(d5, "tour-ohne-hoehen.pdf"); zu(pg)
+    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid2); pg.wait_for_selector("#pdf-fertig", timeout=ms(60000)); d5 = pdf_bytes(pg, pg.evaluate("window.__saved.name")); pdf_pruefen(d5, 1, "Tour ohne Höhen", 1); zeigen(d5, "tour-ohne-hoehen.pdf"); zu(pg)
     # ---- Teilen aus dem Ergebnisblatt: gleiche Datei noch einmal an die Hülle, mit dem Typ application/pdf
     pg.evaluate("() => { window.__shared = null; const c1 = window.MTApp.call; window.MTApp.call = (id, m, a) => { if (m === 'shareCache') window.__shared = JSON.parse(a); return c1.call(window.MTApp, id, m, a); }; }")
-    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid2); pg.wait_for_selector("#pdf-teilen", timeout=60000); pg.click("#pdf-teilen")
-    pg.wait_for_function("window.__shared", timeout=10000); sh = pg.evaluate("window.__shared"); assert sh["mime"] == "application/pdf" and sh["name"].endswith(".pdf") and "Ohne_Hoehen_und_Zeit" in sh["name"], sh
+    pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid2); pg.wait_for_selector("#pdf-teilen", timeout=ms(60000)); pg.click("#pdf-teilen")
+    pg.wait_for_function("window.__shared", timeout=ms(10000)); sh = pg.evaluate("window.__shared"); assert sh["mime"] == "application/pdf" and sh["name"].endswith(".pdf") and "Ohne_Hoehen_und_Zeit" in sh["name"], sh
     assert pg.evaluate("window.__cache[__shared.name].length") >= 1; pg.wait_for_selector(".sheet", state="detached")
     # ---- Im Browser (ohne Hülle): Download statt Speichern
     pg.evaluate("window.__mtapp = window.MTApp; window.MTApp = undefined")
-    with pg.expect_download(timeout=60000) as dl: pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid2)
+    with pg.expect_download(timeout=ms(60000)) as dl: pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", tid2)
     d6 = open(dl.value.path(), "rb").read(); pdf_pruefen(d6, 1, "Download", 1); assert dl.value.suggested_filename == "Tour_Ohne_Hoehen_und_Zeit.pdf", dl.value.suggested_filename
     assert "PDF exportiert" in toast_text(pg, "PDF exportiert"); pg.evaluate("window.MTApp = window.__mtapp")
     # ---- Jahr: 100 Touren, ohne und mit Fotos; die Oberfläche bleibt bedienbar
@@ -3174,14 +3253,14 @@ def pdf(pg, aus=None):
     go(pg, "#/jahr/2015", "#jahr-pdf"); assert pg.locator("#jahr-pdf").inner_text() == "Als PDF exportieren" and "Als Bild teilen" in pg.inner_text("#jahr-teilen")
     assert not pg.locator("#jahr-pdf-fotos input").is_checked()
     pg.evaluate("window.__ticks = []; let l = performance.now(); window.__iv = setInterval(() => { const n = performance.now(); window.__ticks.push(n - l); l = n; }, 10)")
-    pg.click("#jahr-pdf"); pg.wait_for_selector("#pdf-fertig", timeout=120000)
+    pg.click("#jahr-pdf"); pg.wait_for_selector("#pdf-fertig", timeout=ms(120000))
     tk = pg.evaluate("clearInterval(window.__iv) || window.__ticks"); luecke = max(tk)
     sv = pg.evaluate("window.__saved"); dj = pdf_bytes(pg, sv["name"]); assert sv["name"] == "Tourentagebuch_Jahr_2015.pdf", sv
     rj, bj = pdf_pruefen(dj, len(pdf_seiten_erwartet(100)) , "Jahr ohne Fotos"); zeigen(dj, "jahr-100-touren.pdf"); zu(pg)
     print("Jahres-PDF 100 Touren ohne Fotos:", len(rj.pages), "Seiten,", len(dj) // 1024, "KB; größte Pause der Oberfläche", round(luecke), "ms bei", len(tk), "Takten")
     assert len(tk) >= 10 and luecke < 1500, ("Oberfläche blockiert", luecke, len(tk))
     pg.click("#jahr-pdf-fotos input"); assert pg.locator("#jahr-pdf-fotos input").is_checked()
-    pg.evaluate("window.__fotoCalls = 0"); pg.click("#jahr-pdf"); pg.wait_for_selector("#pdf-fertig", timeout=180000)
+    pg.evaluate("window.__fotoCalls = 0"); pg.click("#jahr-pdf"); pg.wait_for_selector("#pdf-fertig", timeout=ms(180000))
     dj2 = pdf_bytes(pg, pg.evaluate("window.__saved.name")); rj2, bj2 = pdf_pruefen(dj2, len(pdf_seiten_erwartet(100, True)), "Jahr mit Fotos"); zeigen(dj2, "jahr-100-touren-mit-fotos.pdf"); zu(pg)
     assert pg.evaluate("window.__fotoCalls") == 34, pg.evaluate("window.__fotoCalls")      # jede dritte Tour hat ein Foto (0, 3, …, 99)
     assert len(dj2) > len(dj), (len(dj), len(dj2))
@@ -3195,7 +3274,7 @@ def pdf(pg, aus=None):
     # Abbrechen im selben Takt wie die Seitenanzeige (kein Hin und Her zum Test, das auf schneller CI zu spät käme)
     pg.evaluate("""() => new Promise((ok, no) => { const t0 = Date.now(), iv = setInterval(() => { const s = document.querySelector('.sheet'), b = document.querySelector('#prog-stop');
       if (s && b && /Seite 2 von/.test(s.innerText)) { clearInterval(iv); b.click(); ok(); } else if (Date.now() - t0 > 60000) { clearInterval(iv); no('Seite 2 nie gesehen'); } }, 5); })""")
-    pg.wait_for_selector(".sheet", state="detached", timeout=30000)
+    pg.wait_for_selector(".sheet", state="detached", timeout=ms(30000))
     assert "Abgebrochen" in toast_text(pg, "Abgebrochen") and pg.evaluate("window.__saved") is None and pg.evaluate("Object.keys(window.__cache).length") == 0, "Abbruch speichert nichts"
     assert pg.evaluate("PdfUI.busy") is False and pg.locator("#jahr-pdf").is_enabled()
     pg.unroute("**/thumb/pdf*"); pg.route("**/thumb/pdf*", thumb)
@@ -3240,8 +3319,8 @@ def pdf_karte(pg, aus=None):
     tid = pg.evaluate(PDF_ROUTE_JS, ["Kartenrunde am Wank", "", 0, 0])
     def neu(): st["urls"].clear(); pg.evaluate("window.__kl.n = 0; window.__kl.max = 0; window.__kl.aktiv = 0; window.__saved = null")
     def tour_pdf(t=None):
-        pg.wait_for_function(LEISE, timeout=15000)
-        pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", t or tid); pg.wait_for_selector("#pdf-fertig", timeout=60000)
+        pg.wait_for_function(LEISE, timeout=ms(15000))
+        pg.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", t or tid); pg.wait_for_selector("#pdf-fertig", timeout=ms(60000))
         d = pdf_bytes(pg, pg.evaluate("window.__saved.name")); hw = pg.locator("#pdf-hinweis").count(); txt = pg.inner_text("#pdf-fertig"); zu(pg)
         return d, hw, txt
     def anteil(im, f):
@@ -3279,12 +3358,12 @@ def pdf_karte(pg, aus=None):
     neu(); pg.evaluate("window.__klHaengen = true; PdfUI.KARTE.ms = 400"); t0 = time.time()
     d, hw, txt = tour_pdf(); pdf_pruefen(d, 1, "Zeitüberschreitung", 0); assert hw == 1 and time.time() - t0 < 20, (hw, time.time() - t0)
     # ---- Abbrechen während die Kacheln laden: greift sofort (nicht erst nach 8 s), nichts wird gespeichert
-    neu(); pg.evaluate("PdfUI.KARTE.ms = 8000"); pg.wait_for_function(LEISE, timeout=15000)
+    neu(); pg.evaluate("PdfUI.KARTE.ms = 8000"); pg.wait_for_function(LEISE, timeout=ms(15000))
     pg.evaluate("t => { DB.get('tours', t).then(x => PdfUI.tour(x)); }", tid)
-    pg.wait_for_function("(document.querySelector('.sheet') || {}).innerText && /Karte laden/.test(document.querySelector('.sheet').innerText)", timeout=30000)
-    t0 = time.time(); pg.click("#prog-stop"); pg.wait_for_selector(".sheet", state="detached", timeout=6000)
+    pg.wait_for_function("(document.querySelector('.sheet') || {}).innerText && /Karte laden/.test(document.querySelector('.sheet').innerText)", timeout=ms(30000))
+    t0 = time.time(); pg.click("#prog-stop"); pg.wait_for_selector(".sheet", state="detached", timeout=ms(6000))
     assert "Abgebrochen" in toast_text(pg, "Abgebrochen") and pg.evaluate("window.__saved") is None and time.time() - t0 < 6, "Abbruch beim Kartenladen"
-    pg.wait_for_function("PdfUI.busy === false", timeout=5000); pg.evaluate("window.__klHaengen = false")
+    pg.wait_for_function("PdfUI.busy === false", timeout=ms(5000)); pg.evaluate("window.__klHaengen = false")
     # ---- Schalter in den Einstellungen (Vorgabe an); aus → Skizze, kein Netz
     go(pg, "#/settings/karte", "#pdf-karte"); assert pg.locator("#pdf-karte input").is_checked() and "braucht Internet" in pg.inner_text("#pdf-karte")
     pg.click("#pdf-karte"); pg.wait_for_function("Set_.get('pdfKarte') === false"); assert pg.evaluate("DB.kvGet('settings', {}).then(s => s.pdfKarte)") is False
@@ -3346,7 +3425,7 @@ def teilen_2130(pg):
     """2.13.0 A: Tour als Bild teilen – Menüeintrag, Vorschau, Hochformat/Quadrat, Fotos ein/aus (Titelfoto-Regel), Karte mit Quellenangabe,
     ohne Kacheln Spur auf ruhigem Grund (kein Fehler), Teilen über den Zwischenspeicher, In Galerie speichern (Android 10+), Platz bei 360 px."""
     import base64
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     t0 = 1561000000000
     tid = None
     ids = ["tbf1aaaaaa", "tbf2aaaaaa", "tbf3aaaaaa", "tbf4aaaaaa", "tbf5aaaav"]
@@ -3368,7 +3447,7 @@ def teilen_2130(pg):
         go(pg, "#/tour/" + tid, "#tw-teilen")
         pg.click("#tw-teilen"); pg.wait_for_selector("#tb-menu"); pg.click("#tb-menu")
         pg.wait_for_selector(".sheet[aria-label='Als Bild teilen'] #tb-bild[src]")
-        pg.wait_for_function("() => document.querySelector('#tb-vor').getAttribute('aria-busy') === 'false'", timeout=60000)
+        pg.wait_for_function("() => document.querySelector('#tb-vor').getAttribute('aria-busy') === 'false'", timeout=ms(60000))
         assert pg.inner_text("#tb-info") == "Hochformat · 1080 × 1350 Pixel · 3 Fotos", pg.inner_text("#tb-info")
         assert pg.is_checked("#tb-fotos input") and pg.locator("#tb-galerie").count() == 1, "Fotos an (Vorgabe), Galerie-Knopf ab Android 10"
         dims = pg.evaluate("() => { const i = document.querySelector('#tb-bild'); return [i.naturalWidth, i.naturalHeight]; }"); assert dims == [1080, 1350], dims
@@ -3376,12 +3455,12 @@ def teilen_2130(pg):
         # 2. Platz bei 360 px und 130 % Schrift
         bad = sheet_check_open(pg, "Als Bild teilen")
         # 3. Fotos aus → ohne Fotos; Quadrat → 1080 × 1080
-        pg.click("#tb-fotos"); pg.wait_for_function("() => document.querySelector('#tb-info').textContent === 'Hochformat · 1080 × 1350 Pixel'", timeout=60000)
-        pg.click("#tb .seg button:has-text('Quadrat')"); pg.wait_for_function("() => document.querySelector('#tb-info').textContent === 'Quadrat · 1080 × 1080 Pixel'", timeout=60000)
-        pg.wait_for_function("() => document.querySelector('#tb-bild').naturalHeight === 1080", timeout=30000)
-        pg.click("#tb-fotos"); pg.wait_for_function("() => /3 Fotos$/.test(document.querySelector('#tb-info').textContent)", timeout=60000)
+        pg.click("#tb-fotos"); pg.wait_for_function("() => document.querySelector('#tb-info').textContent === 'Hochformat · 1080 × 1350 Pixel'", timeout=ms(60000))
+        pg.click("#tb .seg button:has-text('Quadrat')"); pg.wait_for_function("() => document.querySelector('#tb-info').textContent === 'Quadrat · 1080 × 1080 Pixel'", timeout=ms(60000))
+        pg.wait_for_function("() => document.querySelector('#tb-bild').naturalHeight === 1080", timeout=ms(30000))
+        pg.click("#tb-fotos"); pg.wait_for_function("() => /3 Fotos$/.test(document.querySelector('#tb-info').textContent)", timeout=ms(60000))
         # 4. Teilen: Zwischenspeicher (JPEG 1080 × 1080) + Teilen-Menü
-        pg.click("#tb-teilen"); pg.wait_for_function("__tb.calls.some(c => c[0] === 'shareCache')", timeout=30000)
+        pg.click("#tb-teilen"); pg.wait_for_function("__tb.calls.some(c => c[0] === 'shareCache')", timeout=ms(30000))
         sc = [o for m, o in pg.evaluate("__tb.calls") if m == "shareCache"][0]
         assert sc["name"].startswith("Tourentagebuch-Tour_ueber_den_langen_Grat") and sc["name"].endswith("-quadrat.jpg") and sc["mime"] == "image/jpeg" and sc["title"].endswith(" teilen"), sc
         raw = b"".join(base64.b64decode(x) for x in pg.evaluate("n => __tb.cache[n]", sc["name"]))
@@ -3407,7 +3486,7 @@ def teilen_2130(pg):
         # 7. ohne Fotos: Hinweis statt Schalter; vor Android 10: kein Galerie-Knopf
         pg.evaluate("async ids => { for (const id of ids) await DB.del('photos', id); __tb.galerie = false; }", ids)
         pg.evaluate("tid => DB.get('tours', tid).then(t => TourBild.dialog(t))", tid)
-        pg.wait_for_selector("#tb-keine"); pg.wait_for_function("() => document.querySelector('#tb-vor').getAttribute('aria-busy') === 'false'", timeout=60000)
+        pg.wait_for_selector("#tb-keine"); pg.wait_for_function("() => document.querySelector('#tb-vor').getAttribute('aria-busy') === 'false'", timeout=ms(60000))
         assert pg.locator("#tb-fotos").count() == 0 and pg.locator("#tb-galerie").count() == 0 and pg.inner_text("#tb-info") == "Hochformat · 1080 × 1350 Pixel"
         zu(pg)
         return bad
@@ -3504,7 +3583,7 @@ def fuehrer_2130(pg):
     """2.13.0 C: Wanderführer als Datei – exportieren (Titelbilder nur auf Wunsch, Auskunft „gewandert“), importieren (Zusammenfassung, Unterschiede,
     nichts überschrieben, neue Bücher und Buchtouren, Titelbild nur wo keines ist), kaputte Datei, Platz bei 360 px."""
     import json as _json
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     cover = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
     try:
         pg.evaluate("""async cover => { const lin = (la, lo) => Array.from({ length: 12 }, (_, i) => ({ lat: la + i * 0.001, lon: lo + i * 0.0012, ele: 500 + i * 10 }));
@@ -3577,7 +3656,7 @@ def fuehrer_2380(pg):
     """2.38.0: Karte gewandert/offen je Buch: Zähler, Legende, „n ohne Position“, Tippen auf Punkte, 390 px, hell und dunkel."""
     bad = []
     pg.evaluate("async () => { for (const k of ['guides', 'guideMatch']) await DB.del('kv', k); }")
-    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
     try:
         pg.evaluate("""async lin => { const L = eval(lin), m = i => { const p = L(i); return { id: 't' + i, ord: i, title: 'Kartentour ' + String(i).padStart(2, '0'), km: 4 + i, up: 100, la: i === 4 ? undefined : p[0].lat, lo: i === 4 ? undefined : p[0].lon, bb: Fuehrer.umrandung(p), n: p.length, f: '' }; };
           await DB.kvSet('guidepts:fkbuch001', Object.fromEntries([0, 1, 2, 3, 4].map(i => ['t' + i, Fuehrer.packe(L(i))])));
@@ -3591,7 +3670,7 @@ def fuehrer_2380(pg):
         assert card.locator(".fu-kmap").count() == 0, "Karte nur auf Wunsch"
         btn = card.locator("[data-a=map]"); assert btn.get_attribute("aria-expanded") == "false" and btn.inner_text() == "Buchtouren auf der Karte"
         btn.click(); pg.wait_for_selector(".fu-kmap .fu-bmap.leaflet-container")
-        pg.wait_for_function("(document.querySelector('.fu-bmap') || {})._karte && document.querySelector('.fu-bmap')._karte.marker.length === 4", timeout=15000); pg.wait_for_timeout(500)
+        pg.wait_for_function("(document.querySelector('.fu-bmap') || {})._karte && document.querySelector('.fu-bmap')._karte.marker.length === 4", timeout=ms(15000)); pg.wait_for_timeout(500)
         k = card.locator(".fu-kmap")
         assert k.locator(".fu-kz").inner_text() == "2 von 5 gewandert", k.locator(".fu-kz").inner_text()
         assert [x.strip() for x in k.locator(".fu-leg li").all_inner_texts()] == ["gewandert", "offen"]
@@ -3608,7 +3687,7 @@ def fuehrer_2380(pg):
         bad += ["Karte je Buch: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (390, 100)))]
         # Tippen auf einen offenen Punkt: Buchtour (Blatt mit „Als Planung übernehmen“); auf einen gewanderten: die Tour
         go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); 
-        pg.wait_for_function("(document.querySelector('.fu-bmap') || {})._karte && document.querySelector('.fu-bmap')._karte.marker.length === 4", timeout=15000)
+        pg.wait_for_function("(document.querySelector('.fu-bmap') || {})._karte && document.querySelector('.fu-bmap')._karte.marker.length === 4", timeout=ms(15000))
         pg.evaluate("document.querySelector('.fu-bmap')._karte.marker.find(x => !x.gewandert).mk.fire('click')")
         pg.wait_for_selector("#fu-plan"); assert "Kartentour" in pg.inner_text(".sheet"), "offener Punkt öffnet die Buchtour"
         pg.keyboard.press("Escape"); pg.evaluate("document.querySelector('.sheet-back') && document.querySelector('.sheet-back').click()"); pg.wait_for_timeout(300)
@@ -3629,7 +3708,7 @@ def fuehrer_2380(pg):
 def fuehrer_2370(pg):
     """2.37.0: Import-Vorschau „Mögliche Doppelte“ (Wanderführer): je Buch Überspringen (Vorgabe) / Zusammenführen / Trotzdem neu anlegen, Zähler „n übersprungen, n zusammengeführt, n neu“,
     Bedienung bei 390 px (kein Querrollen, Tippflächen, Tastatur, Fokus-Falle), nichts geht verloren."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     bad = []
     pg.evaluate("async () => { for (const k of ['guides', 'guideMatch']) await DB.del('kv', k); }")
     try:
@@ -3680,8 +3759,8 @@ def fuehrer_2370(pg):
 def fuehrer_2300(pg):
     """2.30.0: Bücher inhaltlich zuordnen (Import mit abweichendem Buchnamen: „passt zu“, Auswahl bei 50–80 %, zweimal importieren = nichts Neues) und doppelte Bücher
     zusammenführen (Hinweis, Vorschau, Rückfrage, „gewandert“ bleibt, Titelbild und Ordner, Rückgängig, manuell über das Menü des Buchs)."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
-    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
+    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
     cover = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
     bad = []; tids = []
     pg.evaluate("async () => { for (const k of ['guides', 'guideMatch']) await DB.del('kv', k); }")
@@ -3822,7 +3901,7 @@ DP_MOCK = """() => {
 def doppelt_2140(pg):
     """2.14.0: doppelte Fotos – Fotoleiste nach dem Löschen richtig neu gezeichnet; Import überspringt Bekanntes (Schalter);
     Suche (je Tour) zeigt Gruppen mit Vorauswahl, Auswahl änderbar; Löschen mit Übernahme von Notiz, Kommentar und Titelfoto; Videos; Platz bei 360–430 px."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     t0 = 1580000000000      # eigene Tour im Januar 2020, weit weg von den übrigen Testdaten
     bilder = {"dpa": dp_jpg((40, 120, 90), 1), "dpb": dp_jpg((40, 120, 90), 1), "dpd": dp_jpg((40, 120, 90), 1), "dpc": dp_jpg((200, 80, 40), 2),
               "dpe": dp_jpg((200, 80, 40), 2, 120, 90, 70), "dpv": dp_jpg((90, 90, 200), 3)}
@@ -3848,7 +3927,7 @@ def doppelt_2140(pg):
         pg.wait_for_selector(".sheet[aria-label='Foto löschen?']"); pg.click(".sheet[aria-label='Foto löschen?'] button.pri")
         pg.wait_for_function("() => DB.get('photos', 'dpa1111111').then(p => !p)")
         pg.evaluate("window.__lightbox && window.__lightbox.close()")
-        pg.wait_for_function("() => document.querySelectorAll('#tphotos .strip .th').length === 2", timeout=5000)
+        pg.wait_for_function("() => document.querySelectorAll('#tphotos .strip .th').length === 2", timeout=ms(5000))
         srcs = pg.eval_on_selector_all("#tphotos .strip .th img", "l => l.map(i => i.getAttribute('src'))")
         assert srcs == ["/thumb/dpb2222222.jpg", "/thumb/dpc3333333.jpg"], srcs
         pg.locator("#tphotos .strip .th").nth(1).click(); pg.wait_for_selector(".lb")
@@ -3886,7 +3965,7 @@ def doppelt_2140(pg):
           const bg = await DB.kvGet('tilebg', {}); bg[tid] = { kind: 'photo', ph: 'dpb2222222' }; await DB.kvSet('tilebg', bg); }""", [t0, tid])
         go(pg, "#/tour/" + tid, "#tphotos .strip .th")
         pg.click("#tw-bearbeiten"); pg.wait_for_selector("#fd-menu"); pg.click("#fd-menu")
-        pg.wait_for_function("() => document.querySelectorAll('.fd-g').length > 0 && !Nav._busy", timeout=30000)
+        pg.wait_for_function("() => document.querySelectorAll('.fd-g').length > 0 && !Nav._busy", timeout=ms(30000))
         assert pg.evaluate("location.hash") == "#/fotodoppelt/" + tid
         assert pg.locator(".fd-g").count() == 3, pg.inner_text("#view")
         assert pg.inner_text("#fd-sum") == "3 Gruppen mit 6 Fotos. Zum Löschen gewählt: 3 Fotos in 3 Gruppen · 3 MB frei.", pg.inner_text("#fd-sum")
@@ -3922,7 +4001,7 @@ def doppelt_2140(pg):
         assert r["weg"] == [True, True] and r["note"] == "Gipfelblick" and r["lat"] == 47.615 and r["vids"] == [True, True], r
         assert "p1:5000:b0b0b0b0b0b0b0b0" in r["fpx"] and "p1:4096:dddddddddddddddd" not in (r["fpx"] or []), r
         assert r["com"] == ["Schöne Sicht"] and not r["comAlt"] and r["bg"] == "dpd4444444" and r["del"] == ["dpb2222222", "dpe5555555"], r
-        pg.wait_for_function("() => !Nav._busy && document.querySelectorAll('.fd-g').length === 1", timeout=30000); assert pg.locator(".fd-g").count() == 1 and pg.inner_text("#fd-sum").startswith("1 Gruppe mit 2 Fotos"), pg.inner_text("#view")
+        pg.wait_for_function("() => !Nav._busy && document.querySelectorAll('.fd-g').length === 1", timeout=ms(30000)); assert pg.locator(".fd-g").count() == 1 and pg.inner_text("#fd-sum").startswith("1 Gruppe mit 2 Fotos"), pg.inner_text("#view")
         # Platz bei 360–430 px und 130 % Schrift
         bad += layout_check(pg, ["#/fotodoppelt/" + tid])
         # 5. Tourseite danach: Leiste zeigt genau die verbliebenen Fotos in Zeitfolge
@@ -3976,7 +4055,7 @@ def erststart_2150(pg):
         go(pg, r, "#view > *"); pg.wait_for_function("() => !Nav._busy"); pg.wait_for_timeout(300)
         assert mt_spuren(pg) == [], (r, mt_spuren(pg))
         if r == "#/settings/zusammenarbeit": assert not pg.is_checked("#set-mt input") and pg.locator("#set-mt-box").count() == 1
-    go(pg, "#/start", "#mt-frage"); pg.wait_for_function(LEISE, timeout=30000)
+    go(pg, "#/start", "#mt-frage"); pg.wait_for_function(LEISE, timeout=ms(30000))
     pg.click("#mt-frage-nein"); assert "ganz für sich" in toast_text(pg, "für sich")
     pg.wait_for_selector("#mt-frage", state="detached")
     assert pg.evaluate("[Set_.get('mtAktiv'), Set_.get('mtWahl'), MT.aktiv()]") == [False, "nein", False]
@@ -4003,7 +4082,7 @@ def mt_schalter_2150(pg):
     """2.15.0: Schalter „Mit Meine Touren zusammenarbeiten“. (a) Bei Aus auf jeder Ansicht kein Text und kein Knopf von Meine Touren (Ausnahmen: die Einstellung, die
     Quellenangabe einer Tour aus Meine Touren); (b) kein Netzaufruf an die Meine-Touren-Adresse, auch nicht beim automatischen Senden, Nachholen und Abgleich beim Öffnen;
     (c) Bestandsnutzer-Entscheidung; (d) Umschalten im Betrieb (Zahlen, Knöpfe, ohne Neustart); (e) Wanderführer aus Meine Touren holen (gestubbte Antwort im Serverformat)."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     bad = []
     vor = pg.evaluate("""async () => { const r = {}; for (const k of ['mt', 'zepp', 'komoot', 'mtOffen', 'abgleich']) r[k] = await DB.kvGet(k, null);
       r.set = { mtAuto: Set_.get('mtAuto'), autoAbgleich: Set_.get('autoAbgleich') }; return r; }""")
@@ -4030,7 +4109,7 @@ def mt_schalter_2150(pg):
     assert pg.is_checked("#set-mt input") and "Ohne diese Option bleibt Mein Tourentagebuch ganz für sich." in pg.inner_text("#set-mt-box")
     pg.click("#set-mt"); assert "ganz für sich" in toast_text(pg, "für sich")
     pg.wait_for_function("() => !MT.aktiv() && Set_.get('mtWahl') === 'nein'")
-    pg.wait_for_function("id => DB.get('tours', id).then(t => t.up !== 999 && t.dist !== 12345)", arg=ids["A"], timeout=30000)
+    pg.wait_for_function("id => DB.get('tours', id).then(t => t.up !== 999 && t.dist !== 12345)", arg=ids["A"], timeout=ms(30000))
     a1 = tour("A"); assert a1["zMt"] == 1 and a1["upMt"] == 999 and a1["distMt"] == 12345 and a1["starsMt"] == 4 and a1.get("upSrc") != "mt", a1      # Werte bleiben gespeichert
     assert pg.evaluate("DB.kvGet('mt', null).then(a => a && a.token)") == "SITZUNG-2150", "die Sitzung bleibt"
     assert not pg.is_checked("#set-mt input")
@@ -4102,7 +4181,7 @@ def mt_schalter_2150(pg):
     leise()
 
     # (d) An: alles wieder da, Zahlen aus Meine Touren wieder maßgeblich – ohne Neustart
-    pg.wait_for_function("id => DB.get('tours', id).then(t => t.up === 999 && t.dist === 12345)", arg=ids["A"], timeout=30000)
+    pg.wait_for_function("id => DB.get('tours', id).then(t => t.up === 999 && t.dist === 12345)", arg=ids["A"], timeout=ms(30000))
     go(pg, "#/tour/" + ids["A"], "#mtinfo"); assert "aus Meine Touren" in pg.inner_text("#ratecap") and pg.locator("#mtsent").count() == 1
     go(pg, "#/tour/" + ids["C"], "#rate"); pg.click("#tw-teilen"); pg.wait_for_selector("#mt-senden-tour"); zu(pg)
     go(pg, "#/tour/" + ids["B"], "#rate"); pg.click("#tw-teilen"); pg.wait_for_selector("#mt-abgleich-tour"); assert pg.locator("#kp-menu").count() == 1; zu(pg)      # 2.18.0
@@ -4276,7 +4355,7 @@ def abgleich_2180(pg):
     Duplikaten, Senden mit ref/taken/Ort, gelöschte nur mit „trotzdem senden“ (force); Videos nur mit Haken und Rückfrage, nur im WLAN; Betrachter: nur Holen;
     Sammel-Abgleich über die Übersicht (stand); Senden mit Pins und Notiz in der GPX (Schalter); Layout des Blatts. Stubs werden zurückgesetzt."""
     import xml.etree.ElementTree as ET
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     bad = []
     vor = pg.evaluate("async () => ({ mt: await DB.kvGet('mt', null), wlan: Set_.get('mtWlan'), mitNotiz: Set_.get('mtMitNotiz') })")
     T = 1782892800
@@ -4328,7 +4407,7 @@ def abgleich_2180(pg):
         pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Abgleich Tour dunkel"); pg.emulate_media(color_scheme="light")
         pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']")
         txt = pg.inner_text(".sheet[aria-label='Jetzt abgleichen?']"); assert "3 Fotos holen" in txt and "2 Fotos senden" in txt and "Video" not in txt, txt
-        pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000))
         erg = pg.inner_text("#ab-ergebnis-t")
         assert erg.startswith("Notizen zusammengeführt · 2 Fotos geholt · 1 schon vorhanden · 1 Foto gesendet · 1 waren dort schon"), erg
         assert pg.locator("#ab-konflikt").count() == 1
@@ -4364,7 +4443,7 @@ def abgleich_2180(pg):
         menue("X"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go"); pg.click("#ab-force")
         assert "0 neue Fotos dort · 1 neu hier" in pg.inner_text("#ab-f-zahl"), pg.inner_text("#ab-f-zahl")
         pg.click("#ab-videos"); pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Auch Videos übertragen?']"); pg.click(".sheet[aria-label='Auch Videos übertragen?'] .btn.pri")
-        pg.wait_for_selector("#ab-ergebnis-t", timeout=30000); erg = pg.inner_text("#ab-ergebnis-t")
+        pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000)); erg = pg.inner_text("#ab-ergebnis-t")
         assert "1 Foto gesendet" in erg and "2 Videos übertragen" in erg, erg
         snd = calls("mtFotoSenden"); assert len(snd) == 1 and snd[0]["fields"]["force"] == "1" and snd[0]["id"] == "a4aaaaaaaaaaaaaaaaaa", snd
         vs = calls("mtVideoStart"); assert [v["mode"] for v in vs] == ["holen", "senden"] and all(v["wifiOnly"] is True for v in vs), vs
@@ -4378,7 +4457,7 @@ def abgleich_2180(pg):
         menue("Y"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
         assert "darf nur ansehen" in pg.inner_text("#ab-viewer") and pg.locator("#ab-sheet .seg button:has-text('Senden')").count() == 0 and pg.locator("#ab-sheet .seg button:has-text('Beides')").count() == 0
         assert pg.inner_text("#ab-n-lage") == "Notiz nur hier" and pg.inner_text("#ab-f-zahl").startswith("1 neues Foto dort"), pg.inner_text("#ab-f-zahl")
-        pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000))
         assert "1 Foto geholt" in pg.inner_text("#ab-ergebnis-t") and calls("mtFotoSenden") == [] and pg.evaluate("window.__ab.notizPosts") == [], pg.inner_text("#ab-ergebnis-t")
         assert tour("Y")["note"] == "Nur hier notiert"
         pg.click("#ab-fertig"); pg.wait_for_selector(".sheet", state="detached")
@@ -4387,11 +4466,11 @@ def abgleich_2180(pg):
         # --- 4. Sammel-Abgleich (Touren importieren → Meine Touren): Übersicht, nur Touren mit Neuem; Tour Z unverändert wird nicht gelesen ---
         pg.evaluate("async id => { const t = await DB.get('tours', id); t.mtStand = 's9--'; await Tours.save(t); window.__ab.log.length = 0; window.__ab.calls.length = 0; }", ids["Z"])
         go(pg, "#/import", "#imp-mt"); pg.click("#imp-mt"); pg.wait_for_selector("#mt-abgleich-alle"); pg.click("#mt-abgleich-alle")
-        pg.wait_for_selector("#ab-a-go", timeout=30000)
+        pg.wait_for_selector("#ab-a-go", timeout=ms(30000))
         log = pg.evaluate("window.__ab.log"); assert log[0].startswith("GET /api/tagebuch/uebersicht?ids=") and "GET /api/tours/g2182/tagebuch" not in log and "GET /api/tours/g2181/tagebuch" in log, log
         assert pg.inner_text("#ab-a-zahl") == "1 Tour hat Neues." and "Abgleich Zweite" in pg.inner_text("#ab-a-liste") and "Notiz nur hier" in pg.inner_text("#ab-a-liste"), pg.inner_text("#ab-alle")
         bad += sheet_check_open(pg, "Sammel-Abgleich")
-        pg.click("#ab-a-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        pg.click("#ab-a-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000))
         assert pg.inner_text("#ab-ergebnis-t").startswith("Notiz übernommen"), pg.inner_text("#ab-ergebnis-t")
         assert pg.evaluate("window.__ab.tours.g2181.notiz.text") == "Nur hier notiert" and tour("Y")["mtNotizBasis"] == 1000
         pg.click("#ab-fertig"); pg.wait_for_selector("#mt-abgleich-alle"); zu(pg); leise()      # danach wieder das Blatt „Meine Touren“
@@ -4434,21 +4513,21 @@ def abgleich_2180(pg):
         bad += sheet_check_open(pg, "Abgleich läuft (Akku-Hinweis)")
         pg.click("#ab-akku-opt"); pg.click("#ab-akku-app"); assert pg.evaluate("window.__akku") == {"opt": 1, "app": 1}
         st = pg.evaluate("Native.json('mtAbgleichStart', { jobId: 'x', tasks: [{ art: 'stand' }] })"); assert st["started"] is False, "zweiter Auftrag während einer läuft"
-        pg.wait_for_function("() => !window.__ab.job.running && window.__ab.job.ende === 'fertig'", timeout=30000)      # die Hülle ist fertig, die Oberfläche hat noch nichts abgeholt
+        pg.wait_for_function("() => !window.__ab.job.running && window.__ab.job.ende === 'fertig'", timeout=ms(30000))      # die Hülle ist fertig, die Oberfläche hat noch nichts abgeholt
         assert foto("h840aaaaaaaa") is None and len(calls("mtFotoHolen")) == 3, "noch nicht übernommen"
         pg.evaluate("window.__ab.schlaf = false")      # Bildschirm wieder an
-        pg.wait_for_selector("#ab-ergebnis-t", timeout=30000); erg = pg.inner_text("#ab-ergebnis-t"); assert erg.startswith("3 Fotos geholt"), erg
+        pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000)); erg = pg.inner_text("#ab-ergebnis-t"); assert erg.startswith("3 Fotos geholt"), erg
         assert all(foto(f"h{i}aaaaaaaa")["mtPid"] == i and foto(f"h{i}aaaaaaaa")["tour"] == ids["X"] for i in (840, 841, 842))
         assert any(c[0] == "mtAbgleichVerwerfen" for c in pg.evaluate("window.__ab.calls")) and pg.evaluate("window.__ab.job.plan") is None and pg.evaluate("DB.kvGet('mtAbgleichLauf', null)") is None
         pg.click("#ab-fertig"); pg.wait_for_selector(".sheet", state="detached"); leise()
         # vom System beendet nach einem Schritt → fortsetzen; nur die offenen Schritte laufen, das erste Foto wird nicht noch einmal geholt
         pg.evaluate("() => { const g = window.__ab.tours.g2180; g.fotos.push(g.fotos_spaeter.shift(), g.fotos_spaeter.shift()); window.__ab.calls.length = 0; window.__ab.langsam = 5; window.__ab.killNach = 1; MTApp.batteryUnrestricted = () => true; }")
         menue("X"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go"); pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri")
-        pg.wait_for_selector("#ab-weiter-ja", timeout=30000); t = pg.inner_text("#ab-weiter-t"); assert "1 von 3 Schritten" in t and "unterbrochen" in t, t
+        pg.wait_for_selector("#ab-weiter-ja", timeout=ms(30000)); t = pg.inner_text("#ab-weiter-t"); assert "1 von 3 Schritten" in t and "unterbrochen" in t, t
         assert pg.locator("#ab-weiter #ab-akku").count() == 0, "Akku frei: kein Hinweis"
         bad += sheet_check_open(pg, "Abgleich fortsetzen")
         assert foto("h843aaaaaaaa")["mtPid"] == 843 and foto("h844aaaaaaaa") is None, "erstes Ergebnis schon übernommen"
-        pg.click("#ab-weiter-ja"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000); erg = pg.inner_text("#ab-ergebnis-t")
+        pg.click("#ab-weiter-ja"); pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000)); erg = pg.inner_text("#ab-ergebnis-t")
         assert erg.startswith("2 Fotos geholt"), erg
         hol = [c["pid"] for c in calls("mtFotoHolen")]; assert hol == [843, 844], hol
         fo = calls("mtAbgleichFortsetzen"); assert len(fo) == 1 and fo[0]["cookie"] == "kh_session=SITZUNG-2180", fo
@@ -4459,9 +4538,9 @@ def abgleich_2180(pg):
           const t = await DB.get('tours', id), neu = g.fotos.filter(f => f.id === 845 || f.id === 846);
           const tasks = MedienCalc.auftrag([{ t, id: 'g2180', notiz: 'nichts', a: { holen: neu, senden: [], videosHolen: [], videosSenden: [] }, r: { videos: [] } }], 'https://mt.test');
           await Native.json('mtAbgleichStart', { jobId: 'ab-test-offen', cookie: 'kh_session=SITZUNG-2180', wifiOnly: true, tasks }); }""", ids["X"])
-        pg.wait_for_function("() => !window.__ab.job.running", timeout=30000)
+        pg.wait_for_function("() => !window.__ab.job.running", timeout=ms(30000))
         assert foto("h845aaaaaaaa") is None
-        pg.evaluate("() => { MedienAbgleich.pruefeOffen(); }"); pg.wait_for_selector("#ab-weiter-nein", timeout=30000)      # wie beim Öffnen der App (wartet nicht auf die Antwort)
+        pg.evaluate("() => { MedienAbgleich.pruefeOffen(); }"); pg.wait_for_selector("#ab-weiter-nein", timeout=ms(30000))      # wie beim Öffnen der App (wartet nicht auf die Antwort)
         assert foto("h845aaaaaaaa")["mtPid"] == 845 and "1 von 3 Schritten" in pg.inner_text("#ab-weiter-t"), pg.inner_text("#ab-weiter-t")
         pg.click("#ab-weiter-nein"); pg.wait_for_selector("#ab-ergebnis-t"); erg = pg.inner_text("#ab-ergebnis-t")
         assert erg.startswith("1 Foto geholt") and "abgebrochen" in erg, erg
@@ -4471,7 +4550,7 @@ def abgleich_2180(pg):
         # Abbrechen: der Auftrag endet mit „abgebrochen“ und wird nicht zum Fortsetzen angeboten
         pg.evaluate("() => { window.__ab.tours.g2180.fotos.push({ id: 847, taken_ts: 1782892800 + 4000 + 7 * 60, lat: null, lng: null, size: 1, v: 'n847', video: false, fp: null, sha1: null, ref: null, name: null }); window.__ab.langsam = 30000; window.__ab.calls.length = 0; }")
         menue("X"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go"); pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri")
-        pg.wait_for_selector("#ab-p-stop"); pg.click("#ab-p-stop"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        pg.wait_for_selector("#ab-p-stop"); pg.click("#ab-p-stop"); pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000))
         assert "abgebrochen" in pg.inner_text("#ab-ergebnis-t") and calls("mtFotoHolen") == [] and pg.locator("#ab-weiter").count() == 0, pg.inner_text("#ab-ergebnis-t")
         pg.click("#ab-fertig"); pg.wait_for_selector(".sheet", state="detached"); leise()
         pg.evaluate("() => { window.__ab.langsam = 5; MTApp.openBatterySettings = window.__ab7.bat; if (window.__ab7.frei) MTApp.batteryUnrestricted = window.__ab7.frei; else delete MTApp.batteryUnrestricted; if (window.__ab7.det) MTApp.openAppDetails = window.__ab7.det; else delete MTApp.openAppDetails; }")
@@ -4497,7 +4576,7 @@ def abgleich_2420(pg):
     A: Zuordnung (Kennung, Fotonummer mtPid), Vorschau, nur Holen/Senden/Beides, Konflikt untereinander ohne Verlust, Löschen nur bei gleicher Basis, zu lang bleibt, alter Server
     (ohne „kommentare“) tut nichts, Betrachter holt nur, zweiter Lauf „nichts zu tun“. B: Rückfrage beim ersten Mal, still danach, Protokoll, Schalter in den Einstellungen,
     aus = kein Netzaufruf, kein WLAN = nichts, höchstens alle 6 Stunden; Layout hell/dunkel. Stubs werden zurückgesetzt."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     bad = []
     vor = pg.evaluate("async () => ({ mt: await DB.kvGet('mt', null), wlan: Set_.get('mtWlan'), auto: Set_.get('mtFotoAuto'), ok: Set_.get('mtFotoAutoOk'), mtauto: await DB.kvGet('mtFotoAuto', null), log: await DB.kvGet('mtAbgleichLog', null) })")
     T = 1782892800
@@ -4533,7 +4612,7 @@ def abgleich_2420(pg):
         pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Abgleich mit Kommentaren dunkel"); pg.emulate_media(color_scheme="light")
         pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']")
         txt = pg.inner_text(".sheet[aria-label='Jetzt abgleichen?']"); assert "1 Foto senden" in txt and "6 Kommentare abgleichen" in txt, txt
-        pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000))
         erg = pg.inner_text("#ab-ergebnis-t")
         assert erg == "1 Foto gesendet · 2 Kommentare geholt · 2 gesendet · 1 zusammengeführt · 2 gelöscht · 1 zu lang (über 500 Zeichen) – unverändert", erg
         assert pg.locator("#ab-konflikt-k").count() == 1 and "untereinander" in pg.inner_text("#ab-konflikt-k"), "Hinweis zum Konflikt"
@@ -4573,14 +4652,14 @@ def abgleich_2420(pg):
         pg.evaluate("async () => { window.__ab.darf = false; const a = await DB.kvGet('mt', null); a.role = 'viewer'; await DB.kvSet('mt', a); }")
         menue("K"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
         assert pg.inner_text("#ab-f-komm").startswith("Kommentare zu Fotos: 1 Kommentar hier ändern."), pg.inner_text("#ab-f-komm")
-        pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000))
         assert pg.inner_text("#ab-ergebnis-t") == "1 Kommentar gelöscht · 1 zu lang (über 500 Zeichen) – unverändert" and n("k6aaaaaaaaaaaaaaaaaa") == "" and srvk("k2420", 901) == "Blick zum Gipfel" and pg.evaluate("window.__ab.kommPosts") == [], pg.inner_text("#ab-ergebnis-t")
         pg.click("#ab-fertig"); pg.wait_for_selector(".sheet", state="detached")
         pg.evaluate("async () => { window.__ab.darf = true; const a = await DB.kvGet('mt', null); a.role = 'user'; await DB.kvSet('mt', a); }"); leise()
         # nur Kommentare (kein Foto, keine Notiz): geht ohne Auftrag der Hülle
         pg.evaluate("window.__ab.calls.length = 0")
         menue("K"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go")
-        pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=30000)
+        pg.click("#ab-go"); pg.wait_for_selector(".sheet[aria-label='Jetzt abgleichen?']"); pg.click(".sheet[aria-label='Jetzt abgleichen?'] .btn.pri"); pg.wait_for_selector("#ab-ergebnis-t", timeout=ms(30000))
         assert pg.inner_text("#ab-ergebnis-t") == "1 Kommentar gesendet · 1 zu lang (über 500 Zeichen) – unverändert" or "1 Kommentar gesendet" in pg.inner_text("#ab-ergebnis-t"), pg.inner_text("#ab-ergebnis-t")
         assert srvk("k2420", 901) == "Blick zum Gipfel, nachmittags" and not any(c[0] == "mtAbgleichStart" for c in pg.evaluate("window.__ab.calls")), "kein Auftrag in der Hülle"
         pg.click("#ab-fertig"); pg.wait_for_selector(".sheet", state="detached"); leise()
@@ -4595,12 +4674,12 @@ def abgleich_2420(pg):
         pg.evaluate("async () => { await Set_.set('mtFotoAuto', true); window.__ab.wifi = false; }")      # kein WLAN: nichts, und der Versuch zählt nicht
         assert pg.evaluate("MedienAbgleich.auto()") is None and pg.evaluate("window.__netlog") == [] and pg.evaluate("DB.kvGet('mtFotoAuto', null)") is None
         pg.evaluate("window.__ab.wifi = true")
-        pg.evaluate("() => { MedienAbgleich.auto(); }"); pg.wait_for_selector(".sheet[aria-label='Fotos und Kommentare abgleichen?']", timeout=30000)
+        pg.evaluate("() => { MedienAbgleich.auto(); }"); pg.wait_for_selector(".sheet[aria-label='Fotos und Kommentare abgleichen?']", timeout=ms(30000))
         fr = pg.inner_text("#ab-auto-frage"); assert "2 Fotos holen" in fr and "1 Foto senden" in fr and "nur im WLAN" in fr and "nie Videos" in fr, fr
         bad += sheet_check_open(pg, "Rückfrage automatisch")
         pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Rückfrage automatisch dunkel"); pg.emulate_media(color_scheme="light")
         assert pg.evaluate("window.__ab.calls.filter(c => c[0] === 'mtAbgleichStart').length") == 0, "vor der Antwort nichts übertragen"
-        pg.click("#ab-auto-ja"); pg.wait_for_function("() => document.querySelector('#toast') && /Fotos und Kommentare abgeglichen/.test(document.querySelector('#toast').textContent)", timeout=30000)
+        pg.click("#ab-auto-ja"); pg.wait_for_function("() => document.querySelector('#toast') && /Fotos und Kommentare abgeglichen/.test(document.querySelector('#toast').textContent)", timeout=ms(30000))
         tt = pg.inner_text("#toast"); assert tt == "Fotos und Kommentare abgeglichen: 2 Fotos geholt · 1 Foto gesendet · 1 Kommentar geholt · 1 gesendet", tt
         assert pg.evaluate("Set_.get('mtFotoAutoOk')") is True and pg.evaluate("DB.kvGet('mtFotoAuto', null).then(s => s && s.t > 0)")
         assert foto("h951aaaaaaaa")["note"] == "Auto-Kommentar" and pg.evaluate("window.__ab.tours.k2421.fotos.find(f => f.ref === 'k9aaaaaaaaaaaaaaaaaa').kommentar") == "Von hier", "Kommentare beider Seiten"
@@ -4614,7 +4693,7 @@ def abgleich_2420(pg):
         assert pg.evaluate("DB.kvGet('mtFotoAuto', null).then(s => Date.now() - s.t < 60000)"), pg.evaluate("DB.kvGet('mtFotoAuto', null)")
         # „Nicht automatisch“ schaltet den Schalter aus
         pg.evaluate("""async () => { await DB.del('kv', 'mtFotoAuto'); await Set_.set('mtFotoAutoOk', false); window.__ab.tours.k2421.fotos.push({ id: 960, taken_ts: 1782892800 + 999, lat: null, lng: null, size: 1, v: 'n', video: false, fp: null, sha1: null, ref: null, name: null, kommentar: '' }); }""")
-        pg.evaluate("() => { MedienAbgleich.auto(); }"); pg.wait_for_selector("#ab-auto-nein", timeout=30000); pg.click("#ab-auto-nein")
+        pg.evaluate("() => { MedienAbgleich.auto(); }"); pg.wait_for_selector("#ab-auto-nein", timeout=ms(30000)); pg.click("#ab-auto-nein")
         assert "ausgeschaltet" in toast_text(pg, "ausgeschaltet") and pg.evaluate("Set_.get('mtFotoAuto')") is False and not foto("h960aaaaaaaa")
         # --- 5. Einstellungen: Schalter, Erklärung, Protokoll; 390 px hell und dunkel ---
         go(pg, "#/settings/zusammenarbeit", "#set-mt-foto"); leise()
@@ -4660,7 +4739,7 @@ def komootpaket_2180(pg):
     import base64, io as _io, zipfile
     import xml.etree.ElementTree as ET
     from PIL import Image as _Im
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     bad = []
     bilder = {"kp1aaaaaaaaaaaaaaaaa": kp_jpg(3000, 2000, (40, 120, 200)), "kp2aaaaaaaaaaaaaaaaa": kp_jpg(1200, 1600, (200, 160, 40)), "kp3aaaaaaaaaaaaaaaaa": kp_jpg(2400, 1800, (90, 200, 90))}
     def foto_route(r):
@@ -4700,7 +4779,7 @@ def komootpaket_2180(pg):
         for sel in ("#kp-ort", "#kp-go", "#kp-abbr"):      # weiter unten: nach dem Rollen gut erreichbar (44 px)
             pg.evaluate("s => document.querySelector(s).scrollIntoView({ block: 'center' })", sel); pg.wait_for_timeout(80)
             assert pg.evaluate("""s => { const el = document.querySelector(s), r = el.getBoundingClientRect(); return r.height >= 44 && [[0, 0], [0, -21], [0, 21]].every(([dx, dy]) => { const e = document.elementFromPoint(r.left + r.width / 2 + dx, r.top + r.height / 2 + dy); return e && (e === el || el.contains(e)); }); }""", sel), sel
-        pg.click("#kp-go"); pg.wait_for_selector("#kp-fertig", timeout=60000)
+        pg.click("#kp-go"); pg.wait_for_selector("#kp-fertig", timeout=ms(60000))
         assert "Download/Tourentagebuch/Komoot-Paket" in pg.inner_text("#kp-ort-t") and "2 Fotos" in pg.inner_text("#kp-fertig") and "2 Pins" in pg.inner_text("#kp-fertig"), pg.inner_text("#kp-fertig")
         bad += sheet_check_open(pg, "Komoot-Paket exportiert")
         z = zip_lesen(); names = sorted(z.namelist())
@@ -4722,7 +4801,7 @@ def komootpaket_2180(pg):
         leise()
         # Ort im Foto behalten, ohne Notiz, ein Foto
         pg.evaluate("window.__saved = null"); menue(); pg.click("#kp-menu"); pg.wait_for_selector("#kp-go")
-        pg.click("#kp-fotos .kp-f[data-id=kp3aaaaaaaaaaaaaaaaa]"); pg.click("#kp-ort"); pg.click("#kp-notiz"); pg.click("#kp-go"); pg.wait_for_selector("#kp-fertig", timeout=60000)
+        pg.click("#kp-fotos .kp-f[data-id=kp3aaaaaaaaaaaaaaaaa]"); pg.click("#kp-ort"); pg.click("#kp-notiz"); pg.click("#kp-go"); pg.wait_for_selector("#kp-fertig", timeout=ms(60000))
         z = zip_lesen(); names = sorted(z.namelist()); assert "notiz.txt" not in names and len([n for n in names if n.startswith("fotos/")]) == 1, names
         im = _Im.open(_io.BytesIO(z.read([n for n in names if n.startswith("fotos/")][0]))); g = im.getexif().get_ifd(0x8825)
         assert g and g[1] == "N" and abs(g[2][0] + g[2][1] / 60 + g[2][2] / 3600 - 47.41) < 1e-4 and im.size == (2000, 1500), (dict(g), im.size)
@@ -4730,7 +4809,7 @@ def komootpaket_2180(pg):
         assert "Aufnahmeort in den Fotos: enthalten" in z.read("README.txt").decode("utf-8")
         zu(pg)
         # ohne Fotos: Paket trotzdem (nur GPX, README, Manifest)
-        pg.evaluate("window.__saved = null"); menue(); pg.click("#kp-menu"); pg.wait_for_selector("#kp-go"); pg.click("#kp-go"); pg.wait_for_selector("#kp-fertig", timeout=60000)
+        pg.evaluate("window.__saved = null"); menue(); pg.click("#kp-menu"); pg.wait_for_selector("#kp-go"); pg.click("#kp-go"); pg.wait_for_selector("#kp-fertig", timeout=ms(60000))
         assert not any(n.startswith("fotos/") for n in zip_lesen().namelist()) and "ohne Fotos" in pg.inner_text("#kp-fertig")
         zu(pg); leise()
     finally:
@@ -4746,7 +4825,7 @@ def personen_2281(pg):
     geprüft (nicht: aktueller Stand), das Ergebnis samt Stand (fv) bleibt am Foto; (b) Hinweis nur bei Person; (c) Korrektur von Hand je Kachel
     („Keine Person“ / „Person markieren“), gilt in „Alle ohne Personen wählen“, wählt das Foto nicht an oder ab, bleibt nach erneutem Öffnen und wird nie
     von der Erkennung überschrieben; (d) Diagnose „Gesichtserkennung testen“ in den Einstellungen mit Kreisen und Zahlen; (e) Blatt bei 360 px, hell und dunkel."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     bad = []
     bild = kp_jpg(800, 600, (90, 160, 90), gps=False)
     pg.route("**/photo/pe*", lambda r: r.fulfill(status=200, body=bild, content_type="image/jpeg"))
@@ -4775,7 +4854,7 @@ def personen_2281(pg):
     foto = lambda i: pg.evaluate("id => DB.get('photos', id)", ids[i])
     try:
         menue(); pg.click("#kp-menu"); pg.wait_for_selector("#kp-go")
-        pg.wait_for_function("() => document.querySelectorAll('#kp-fotos .kp-g').length === 2", timeout=20000)      # die Prüfung läuft im Hintergrund und zeichnet neu
+        pg.wait_for_function("() => document.querySelectorAll('#kp-fotos .kp-g').length === 2", timeout=ms(20000))      # die Prüfung läuft im Hintergrund und zeichnet neu
         calls = pg.evaluate("window.__pf.calls"); assert set(c[1] for c in calls) == set(ids[:2]) and all(c[0] == "photoFaces" for c in calls), calls      # nur die beiden ohne aktuellen Stand
         assert [foto(i).get("faces") for i in range(4)] == [1, 0, 2, 0] and [foto(i).get("fv") for i in range(4)] == [3, 3, 3, 3], [foto(i) for i in range(4)]
         assert pg.locator(kachel(0) + " .kp-g").inner_text() == "Gesicht erkannt – Rechte der Personen beachten" and pg.locator(kachel(2) + " .kp-g").count() == 1
@@ -4834,7 +4913,7 @@ def flug_2160(pg):
     (gestubbtes devicePixelRatio 3 → 1 / 1,5 / 2,5); (c) Anpassung mit gestubbten Bildzeiten: über die echten Bilder eine Stufe herunter mit
     leiser Meldung, danach Hysterese; die gespeicherte Wahl bleibt; (d) Kopfzeile und gelbe Linie gedrosselt; (e) lange Spur: Linie ausgedünnt;
     (f) keine readPixels-Bremse durch Marker; (g) Kamera als reine Funktion der Zeit (stelleZeit). Stubs werden zurückgesetzt."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     vor = pg.evaluate("Set_.get('flugStufe')")
     # (a) Einstellungen: Auswahl da, Vorgabe in der App „Flüssig“, Wahl gespeichert
     pg.evaluate("Set_.set('flugStufe', '')")
@@ -4852,11 +4931,11 @@ def flug_2160(pg):
       return r.tour.id; }""")
     pg.evaluate(FLUG_DPR3); pg.evaluate(FLUG_RP); pg.evaluate("Flug.bildzeit = () => 0")      # echte (Software-)Bildzeiten neutralisieren
     pg.evaluate("id => { location.hash = '#/flug/' + id }", tid)
-    pg.wait_for_function("() => Flug.aktiv && window.__flug && (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=60000)
+    pg.wait_for_function("() => Flug.aktiv && window.__flug && (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=ms(60000))
     # (b) pixelRatio: Schön 2,5 bei Gerät 3; Wechsel im Flug wirkt sofort und wird gespeichert
     assert pg.evaluate("[Flug.aktiv.stufe(), window.__flug.getPixelRatio()]") == ["schoen", 2.5], pg.evaluate("[Flug.aktiv.stufe(), window.__flug.getPixelRatio()]")
     for s_, pr in (("fluessig", 1), ("normal", 1.5), ("schoen", 2.5)):
-        pg.select_option("#fst", s_); pg.wait_for_function("([s, pr]) => Flug.aktiv.stufe() === s && window.__flug.getPixelRatio() === pr && Set_.get('flugStufe') === s", arg=[s_, pr], timeout=10000)
+        pg.select_option("#fst", s_); pg.wait_for_function("([s, pr]) => Flug.aktiv.stufe() === s && window.__flug.getPixelRatio() === pr && Set_.get('flugStufe') === s", arg=[s_, pr], timeout=ms(10000))
     assert pg.evaluate("!!window.__flug.getLayer('schatten') && window.__flug.getLayoutProperty('schatten', 'visibility') !== 'none'"), "Schön: Geländeschatten"
     # (e) Linie ausgedünnt (Stufe beim Öffnen: Schön, Toleranz 1,5 m) und Fotos als Kartenebene (keine HTML-Marker)
     z = pg.evaluate("Flug.aktiv.zahlen()")
@@ -4872,7 +4951,7 @@ def flug_2160(pg):
     rp = pg.evaluate("window.__rp"); assert rp <= 3, "readPixels im Flug: %s" % rp
     # (c) Anpassung über die echten Bilder: gestubbte Bildzeit 55 ms → eine Stufe tiefer, leise Meldung, gespeicherte Wahl bleibt
     leise(); pg.evaluate("Flug.bildzeit = () => 55")
-    pg.wait_for_function("() => Flug.aktiv.stufe() === 'normal'", timeout=180000)
+    pg.wait_for_function("() => Flug.aktiv.stufe() === 'normal'", timeout=ms(180000))
     assert "3D-Strecke vereinfacht" in toast_text(pg, "vereinfacht")
     pg.evaluate("Flug.bildzeit = () => 0")
     assert pg.evaluate("[window.__flug.getPixelRatio(), Set_.get('flugStufe')]") == [1.5, "schoen"]
@@ -4897,7 +4976,7 @@ def flug_2160(pg):
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.flight .fctl > *')].every(e => e.getBoundingClientRect().right <= innerWidth + 1)"), (w, fs)
     pg.evaluate("document.getElementById('fs-test').textContent = ''"); pg.set_viewport_size({"width": 390, "height": 800})
     # Stubs zurücksetzen
-    pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight') && !Flug.aktiv", timeout=20000)
+    pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight') && !Flug.aktiv", timeout=ms(20000))
     pg.evaluate(FLUG_DPR_ZURUECK); pg.evaluate("Flug.bildzeit = null")
     pg.evaluate(FLUG_RP_ZURUECK)
     pg.evaluate("s => Set_.set('flugStufe', s || '')", vor)
@@ -4962,7 +5041,7 @@ def flugvideo_2170(pg):
     Android: Start, Bildübergabe als JPEG, Fortschritt (Dienst), Ergebnis, Abspielen/Teilen; (e) Kachel-Zeitlimit → mit Lücken weiter; (f) Abbruch
     räumt auf (beide Wege). Stubs werden zurückgesetzt."""
     import base64, struct, subprocess, shutil, tempfile
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     vor = pg.evaluate("JSON.stringify(Set_.get('flugVideo') || {})")
     g0 = pg.evaluate("JSON.stringify(FlugVideo.GRENZEN)")
     import io as _io
@@ -4978,7 +5057,7 @@ def flugvideo_2170(pg):
       return r.tour.id; }""")
     pg.evaluate(FV_MOCK)
     pg.evaluate("id => { location.hash = '#/flug/' + id }", tid)
-    pg.wait_for_function("() => Flug.aktiv && window.__flug && (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=60000)
+    pg.wait_for_function("() => Flug.aktiv && window.__flug && (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=ms(60000))
     # Bedienleiste: „Video erzeugen“ ist der Hauptweg, die Echtzeit-Aufnahme heißt „Schnellaufnahme“
     assert "Video erzeugen" in pg.inner_text("#fvid") and "Schnellaufnahme" in pg.inner_text("#frec")
     for w, fs in ((360, 130), (390, 100)):
@@ -5118,10 +5197,10 @@ def flugvideo_2170(pg):
     pg.evaluate("__fv.calls = []; __fv.frames = []; __fv.langsam = 30")
     pg.evaluate("""(w) => { (async () => { const ctx = Flug.aktiv.video(), f = await FlugVideo.faehig(); const weg = await FlugVideo.weg({ w: 640, h: 360, fps: 30, bitrate: 2e6, codec: 'avc', weg: 'android' }, f);
       window.__fvAb = await FlugVideo.erzeuge(ctx, Object.assign({}, w, { w: 640, h: 360, fps: 30, dauer: 10, n: 330, bitrate: 2e6, stufe: 'normal' }), weg); window.__fvAbFertig = true; })(); }""", WAHL)
-    pg.wait_for_function("() => __fv.frames.length >= 3", timeout=60000)
+    pg.wait_for_function("() => __fv.frames.length >= 3", timeout=ms(60000))
     assert "Bild" in pg.inner_text("#fv-stand")
     leise(); pg.click("#fv-stop")
-    pg.wait_for_function("() => window.__fvAbFertig === true && !FlugVideo.laeuft", timeout=60000)
+    pg.wait_for_function("() => window.__fvAbFertig === true && !FlugVideo.laeuft", timeout=ms(60000))
     assert "Abgebrochen" in toast_text(pg, "Abgebrochen")
     assert pg.evaluate("window.__fvAb") is None and pg.locator("#fv-fertig").count() == 0
     assert pg.evaluate("__fv.calls.some(c => c[0] === 'flugVideoCancel') && !__fv.calls.some(c => c[0] === 'flugVideoFinish') && __fv.nativ === null")
@@ -5132,9 +5211,9 @@ def flugvideo_2170(pg):
         pg.evaluate("__fv.info.avc = null; __fv.calls = []; __fv.langsam = 2; window.__fvAbFertig = false")
         pg.evaluate("""(w) => { (async () => { const ctx = Flug.aktiv.video(), f = await FlugVideo.faehig(); const weg = await FlugVideo.weg({ w: 320, h: 240, fps: 30, bitrate: 1e6, codec: 'avc', weg: 'auto' }, f);
           window.__fvAb = await FlugVideo.erzeuge(ctx, Object.assign({}, w, { w: 320, h: 240, fps: 30, dauer: 10, n: 330, bitrate: 1e6, stufe: 'normal' }), weg); window.__fvAbFertig = true; })(); }""", WAHL)
-        pg.wait_for_function("() => /Bild [3-9]/.test(document.querySelector('#fv-stand')?.textContent || '')", timeout=60000)
+        pg.wait_for_function("() => /Bild [3-9]/.test(document.querySelector('#fv-stand')?.textContent || '')", timeout=ms(60000))
         leise(); pg.click("#fv-stop")
-        pg.wait_for_function("() => window.__fvAbFertig === true && !FlugVideo.laeuft", timeout=60000)
+        pg.wait_for_function("() => window.__fvAbFertig === true && !FlugVideo.laeuft", timeout=ms(60000))
         tmp = pg.evaluate("(__fv.calls.find(c => c[0] === 'flugVideoCancel') || [0, {}])[1].tmp")
         assert tmp and tmp.startswith("flugvideo-") and pg.evaluate("Object.keys(__fv.dateien).length") == 0, (tmp, pg.evaluate("Object.keys(__fv.dateien)"))
         assert "Abgebrochen" in toast_text(pg, "Abgebrochen")
@@ -5143,7 +5222,7 @@ def flugvideo_2170(pg):
     pg.click("#fp"); pg.wait_for_function("() => document.querySelector('#fp').innerText.includes('Pause')")
     # Stubs zurücksetzen
     leise()
-    pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight') && !Flug.aktiv", timeout=20000)
+    pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight') && !Flug.aktiv", timeout=ms(20000))
     pg.evaluate(FV_ZURUECK); pg.evaluate("FlugVideo.test = null; window.__fvAb = null; window.__fvAbFertig = null")
     pg.evaluate("g => { FlugVideo.GRENZEN = JSON.parse(g); }", g0)
     pg.evaluate("v => Set_.set('flugVideo', JSON.parse(v))", vor)
@@ -5160,7 +5239,7 @@ NOTIZ_MASS = """sel => { const ta = document.querySelector(sel), r = ta.getBound
 def notizhoehe_2160(pg):
     """2.16.0: Notizfelder wachsen mit dem Inhalt (Tourseite und Planungsnotiz): 40 Zeilen komplett sichtbar, Wachsen beim Tippen, Schrumpfen beim
     Löschen, 360–430 px und 130 % Schrift, hell und dunkel; kein Ziehgriff. Die Notiz bleibt nach dem Neuladen vollständig sichtbar."""
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
     lang = "\n".join("Zeile %d: Aufstieg über den Steig, oben Einkehr, Rückweg über die Alm." % (i + 1) for i in range(40))
     tid = pg.evaluate("""async (txt) => { const t = (await Tours.list()).find(x => x.status !== 'planned' && !x.hidden); const alt = t.note; t.note = txt; await Tours.save(t); return [t.id, alt || '']; }""", lang)
     sel = "textarea[aria-label=Notiz]"
@@ -5191,7 +5270,7 @@ def notizhoehe_2160(pg):
     m = pg.evaluate(NOTIZ_MASS, sel); voll(m, "gelöscht")
     assert m["h"] < 5 * m["lh"] + 40, ("geschrumpft", m)
     pg.evaluate("document.activeElement.blur()")
-    pg.wait_for_function("id => DB.get('tours', id).then(t => t.note === 'Kurz.')", arg=tid[0], timeout=10000)
+    pg.wait_for_function("id => DB.get('tours', id).then(t => t.note === 'Kurz.')", arg=tid[0], timeout=ms(10000))
     # wieder lang, Seite neu aufbauen: vollständig
     pg.evaluate("async ([id, txt]) => { const t = await DB.get('tours', id); t.note = txt; await Tours.save(t); }", [tid[0], lang])
     pg.evaluate("Nav.render()"); pg.wait_for_function("() => !Nav._busy"); auf(); pg.wait_for_timeout(200)
@@ -5718,7 +5797,7 @@ def wellen_2240_mittel(pg):
     # M2: Planung – ungesicherte Punkte: Rückfrage beim Zurückgehen (Pfeil und Android-Zurücktaste), „Abbrechen“ bleibt, „Verwerfen“ verlässt
     go(pg, "#/plan", ".pmap"); pg.wait_for_function("() => !Nav._busy")
     box = pg.locator(".pmap").bounding_box()
-    pg.mouse.click(box["x"] + 120, box["y"] + 120); pg.wait_for_selector(".pmap .mk", timeout=10000); pg.mouse.click(box["x"] + 200, box["y"] + 160); pg.wait_for_function("() => document.querySelectorAll('.pmap .mk').length === 2")
+    pg.mouse.click(box["x"] + 120, box["y"] + 120); pg.wait_for_selector(".pmap .mk", timeout=ms(10000)); pg.mouse.click(box["x"] + 200, box["y"] + 160); pg.wait_for_function("() => document.querySelectorAll('.pmap .mk').length === 2")
     pg.click("header.top button[aria-label=Zurück]"); pg.wait_for_selector(".sheet-back.on")
     assert "Planung verwerfen?" in pg.inner_text(".sheet") and pg.locator(".sheet .btn.danger").inner_text() == "Verwerfen"
     pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached"); pg.wait_for_timeout(300)
@@ -5760,7 +5839,7 @@ def wellen_2240_klein(pg):
     # M9: Planung nennt die geschätzte Zeit Gehzeit bzw. Fahrzeit
     go(pg, "#/plan", ".pmap"); pg.wait_for_function("() => !Nav._busy")
     box = pg.locator(".pmap").bounding_box()
-    pg.mouse.click(box["x"] + 120, box["y"] + 120); pg.wait_for_selector(".pmap .mk", timeout=10000); pg.mouse.click(box["x"] + 200, box["y"] + 160); pg.wait_for_function("() => document.querySelectorAll('.pmap .mk').length === 2")
+    pg.mouse.click(box["x"] + 120, box["y"] + 120); pg.wait_for_selector(".pmap .mk", timeout=ms(10000)); pg.mouse.click(box["x"] + 200, box["y"] + 160); pg.wait_for_function("() => document.querySelectorAll('.pmap .mk').length === 2")
     pg.wait_for_function("() => document.querySelector('.pinfo').innerText.includes('Gehzeit')"); t = pg.inner_text(".pinfo"); assert "Geschätzte Gehzeit" in t and "Dauer, geschätzt" not in t, t
     wahl(pg, "plsport", "bike"); pg.wait_for_function("() => document.querySelector('.pinfo').innerText.includes('Fahrzeit')")
     pg.evaluate("Nav.sperre = null; location.hash = '#/start'"); pg.wait_for_function("() => !Nav._busy")
@@ -5943,7 +6022,8 @@ def namen_2260(pg):
     bad = []
     vor = pg.evaluate("async () => ({ g: await DB.kvGet('guides', null), m: await DB.kvGet('guideMatch', null) })")
     pg.evaluate("async () => { await DB.kvSet('guides', []); await DB.del('kv', 'guideMatch'); }")
-    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))      # eine Meldung der vorigen Aktion ist weg, bevor die nächste geprüft wird (sonst erfüllt der alte Text die Prüfung)
     K = [fu_kurve(36.5 + 0.06 * k, -5.4, 160, 6000 + k * 900, amp=0.1, ph=k * 0.7, seed=70 + k) for k in range(3)]
     titel = ["Namen 1 · Sierra Fantasia", "Namen 2 · Tal der Erfindung", "Namen 3 · Pass Beispiel"]
     fu_pick(pg, [])
@@ -5961,7 +6041,7 @@ def namen_2260(pg):
     assert fu_namen(pg)[1].startswith("Name aus Wanderführer übernehmen")
     bad += ["Wanderführer mit Namenshinweis: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
     # Vorschau: nichts vorgewählt, Alle/Keine, Abbrechen ändert nichts
-    pg.click("#fu-nm-open"); pg.wait_for_selector(".sheet[aria-label='Tournamen angleichen']")
+    leise(); pg.click("#fu-nm-open"); pg.wait_for_selector(".sheet[aria-label='Tournamen angleichen']")
     assert pg.locator(".fu-nrow").count() == 2 and pg.locator(".fu-nrow input:checked").count() == 0 and pg.inner_text("#fu-nm-sum") == "0 von 2 ausgewählt" and pg.locator("#fu-nm-go").is_disabled()
     tx = pg.inner_text(".fu-nlist"); assert "Alt: Meine Runde" in tx and "Neu: " + titel[0] in tx and "Alt: Dritte Runde" in tx and "Neu: " + titel[2] in tx and titel[1] not in tx, tx
     assert pg.evaluate("() => document.querySelector('#view').inert === true || [...document.body.children].some(e => e.inert)"), "Fokusfalle: Seite dahinter inert"
@@ -5974,7 +6054,7 @@ def namen_2260(pg):
     assert [nm(i)[0] for i in range(3)] == ["Meine Runde", titel[1], "Dritte Runde"], "Abbrechen ändert nichts"
     # Einzelauswahl + Enter, Meldung mit Rückgängig
     pg.click("#fu-nm-open"); pg.wait_for_selector(".fu-nrow"); pg.locator(".fu-nrow").first.locator("input").check(); assert pg.inner_text("#fu-nm-sum") == "1 von 2 ausgewählt"
-    leise = lambda: pg.wait_for_function(LEISE, timeout=30000); leise()
+    leise()
     pg.locator(".fu-nrow").first.locator("input").press("Enter"); pg.wait_for_selector(".sheet", state="detached")
     assert toast_text(pg, "Name gespeichert").startswith("Name gespeichert") and pg.locator("#toast-a").inner_text() == "Rückgängig"
     assert pg.locator("#toast-a").bounding_box()["height"] >= 47.5
@@ -5983,7 +6063,7 @@ def namen_2260(pg):
     pg.click("#toast-a"); toast_text(pg, "^Name wiederhergestellt$")
     assert [nm(i) for i in range(3)] == [["Meine Runde", None, None], [titel[1], None, None], ["Dritte Runde", None, None]], "Rückgängig: alles wie vorher, Merkfelder weg"
     # alle: zwei Touren
-    pg.wait_for_selector("#fu-nm-open"); pg.click("#fu-nm-open"); pg.wait_for_selector(".fu-nrow"); pg.click("#fu-nm-alle"); leise(); pg.click("#fu-nm-go"); pg.wait_for_selector(".sheet", state="detached")
+    pg.wait_for_selector("#fu-nm-open"); leise(); pg.click("#fu-nm-open"); pg.wait_for_selector(".fu-nrow"); pg.click("#fu-nm-alle"); leise(); pg.click("#fu-nm-go"); pg.wait_for_selector(".sheet", state="detached")
     assert toast_text(pg, "umbenannt").startswith("2 Touren umbenannt")
     assert nm(0) == [titel[0], "Meine Runde", titel[0]] and nm(1)[0] == titel[1] and nm(1)[1] is None and nm(2) == [titel[2], "Dritte Runde", titel[2]]
     pg.wait_for_selector("#fu-nm-zt"); assert pg.locator("#fu-nm-text").count() == 0 and pg.inner_text("#fu-nm-zt").replace(" ", " ") == "2 Touren tragen einen Namen aus dem Wanderführer."
@@ -5996,12 +6076,15 @@ def namen_2260(pg):
     bk = pg.evaluate("async () => JSON.parse(JSON.stringify(await Backup.collect()))")
     assert [(t["nameAlt"], t["nameBuch"]) for t in bk["tours"] if t["id"] == ids["t0"]] == [("Meine Runde", titel[0])]
     pg.evaluate("async id => { const t = await DB.get('tours', id); delete t.nameAlt; delete t.nameBuch; t.name = 'x'; await DB.put('tours', t); Tours.invalidate(); }", ids["t0"])
-    pg.evaluate("async b => { await Backup.apply(b); }", bk); pg.wait_for_timeout(300)
+    pg.evaluate("async b => { await Backup.apply(b); }", bk); leise()      # statt fester 300 ms: die Meldung des Einspielens abwarten (sie darf keine spätere Prüfung erfüllen), dann auf den Zustand warten
+    for _ in range(100):
+        if nm(0) == [titel[0], "Meine Runde", titel[0]]: break
+        pg.wait_for_timeout(100)
     assert nm(0) == [titel[0], "Meine Runde", titel[0]], "nach dem Einspielen sind Name und alter Name da"
     # Tourseite: Wiederherstellen, dann „Name aus Wanderführer übernehmen …“ einzeln
     go(pg, "#/tour/" + ids["t0"], "#tw-bearbeiten"); pg.wait_for_selector("#imbuch")
     pg.click("#tw-bearbeiten"); pg.wait_for_selector("#fu-menu-undo"); assert pg.locator("#fu-menu-name").count() == 0 and "Meine Runde" in pg.inner_text("#fu-menu-undo")
-    pg.click("#fu-menu-undo"); toast_text(pg, "^Name wiederhergestellt$"); pg.wait_for_selector("h1:has-text('Meine Runde')")
+    leise(); pg.click("#fu-menu-undo"); toast_text(pg, "^Name wiederhergestellt$"); pg.wait_for_selector("h1:has-text('Meine Runde')")
     assert nm(0) == ["Meine Runde", None, None]
     pg.click("#tw-bearbeiten"); pg.wait_for_selector("#fu-menu-name"); assert pg.locator("#fu-menu-undo").count() == 0
     pg.click("#fu-menu-name"); pg.wait_for_selector(".sheet[aria-label='Name aus Wanderführer übernehmen']")
@@ -6017,7 +6100,7 @@ def namen_2260(pg):
     go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_selector("#fu-nm-undo"); assert pg.inner_text("#fu-nm-zt").replace(" ", " ") == "1 Tour trägt einen Namen aus dem Wanderführer."
     pg.click("#fu-nm-undo"); pg.wait_for_selector(".sheet[aria-label='Alte Namen wiederherstellen?']")
     assert pg.evaluate("() => { const b = [...document.querySelectorAll('.sheet .row.end .btn')].map(x => x.textContent.trim()); return b[0] === 'Abbrechen' && b[1] === 'Wiederherstellen'; }")
-    pg.click(".sheet .btn.pri"); toast_text(pg, "^Name wiederhergestellt$")
+    leise(); pg.click(".sheet .btn.pri"); toast_text(pg, "^Name wiederhergestellt$")
     assert [nm(i)[0] for i in range(3)] == ["Von Hand", titel[1], "Dritte Runde"] and pg.locator("#fu-nm-zt").count() == 0, ([nm(i)[0] for i in range(3)], titel, pg.locator("#fu-nm-zt").count())
     # Bücher löschen: kein Namenshinweis ohne Buch; aufräumen
     pg.evaluate("async ([bid, ids, v]) => { await Buecher.entferne(bid); for (const i of ids) await Tours.remove(i, { stein: false }); if (v.g == null) await DB.del('kv', 'guides'); else await DB.kvSet('guides', v.g); if (v.m == null) await DB.del('kv', 'guideMatch'); else await DB.kvSet('guideMatch', v.m); Tours.invalidate(); }", [bid, list(ids.values()), vor])
@@ -6031,7 +6114,7 @@ def gekuerzt_2340(pg):
     bad = []
     vor = pg.evaluate("async () => ({ g: await DB.kvGet('guides', null), m: await DB.kvGet('guideMatch', null) })")
     pg.evaluate("async () => { await DB.kvSet('guides', []); await DB.del('kv', 'guideMatch'); }")
-    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    sync_fertig = lambda: pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
     K = [fu_kurve(37.2 + 0.06 * k, -5.9, 160, 6000 + k * 900, amp=0.1, ph=k * 0.7, seed=90 + k) for k in range(3)]
     titel = ["Gekürzt 1 · Sierra Teilstück", "Gekürzt 2 · Tal der Fülle", "Gekürzt 3 · Pass Ganz"]
     fu_pick(pg, [])
@@ -6067,7 +6150,7 @@ def gekuerzt_2340(pg):
     # Rückgängig: alter Name zurück
     pg.evaluate("async id => { const t = await DB.get('tours', id); t.name = 'Teilrunde'; await DB.put('tours', t); Tours.invalidate(); }", ids["t0"])
     go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_selector("#fu-nm-open"); pg.click("#fu-nm-open"); pg.wait_for_selector(".fu-nrow"); pg.locator(".fu-nrow input").first.check()
-    pg.wait_for_function(LEISE, timeout=30000); pg.click("#fu-nm-go"); pg.wait_for_selector(".sheet", state="detached"); toast_text(pg, "^Name gespeichert")
+    pg.wait_for_function(LEISE, timeout=ms(30000)); pg.click("#fu-nm-go"); pg.wait_for_selector(".sheet", state="detached"); toast_text(pg, "^Name gespeichert")
     assert nm(0) == [titel[0] + " (gekürzt)", "Teilrunde", titel[0] + " (gekürzt)"]
     pg.click("#toast-a"); toast_text(pg, "^Name wiederhergestellt$")
     assert nm(0) == ["Teilrunde", None, None], "Rückgängig stellt den alten Namen her"
@@ -6159,7 +6242,7 @@ def strecken_2290(pg):
     assert len(ids) == 5, ids
     pg.evaluate("async ids => { const d = { 'Seeumrundung A': 3600, 'Seeumrundung B': 4500, 'Seeumrundung C': 3000 }; for (const k of Object.keys(d)) { const t = await DB.get('tours', ids[k]); t.dur = d[k]; await DB.put('tours', t); } Tours.invalidate(); }", ids)
     # Tourseite einer gemachten Tour: ruhiger Hinweis, Tipp öffnet die Liste
-    go(pg, "#/tour/" + ids["Seeumrundung B"], "#mal-box"); pg.wait_for_selector("#mal", timeout=30000)
+    go(pg, "#/tour/" + ids["Seeumrundung B"], "#mal-box"); pg.wait_for_selector("#mal", timeout=ms(30000))
     assert pg.inner_text("#mal").strip() == "Diese Strecke hast du 3-mal gemacht", pg.inner_text("#mal")
     assert pg.evaluate("document.querySelector('#mal').getBoundingClientRect().height") >= 47.5
     bad += ["Tourseite Mehrfach: " + m for m in pg.evaluate(LAYOUT_JS)]
@@ -6182,7 +6265,7 @@ def strecken_2290(pg):
         assert pg.locator("#mal").count() == 0, k + ": kein Hinweis"
     # Tourenliste: Kennzeichen „3×“, Chip „Mehrfach gelaufen“ (erscheint nach der Rechnung), Filter, Sortierung
     pg.evaluate("Object.assign(TourUI.filter, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' })")
-    go(pg, "#/", "a.tour"); pg.wait_for_selector("#f-mehrfach", timeout=30000); pg.wait_for_selector("a.tour .mal")
+    go(pg, "#/", "a.tour"); pg.wait_for_selector("#f-mehrfach", timeout=ms(30000)); pg.wait_for_selector("a.tour .mal")
     z = pg.locator("a.tour", has_text="Seeumrundung B"); assert z.locator(".mal").count() == 1 and z.locator(".mal").inner_text().strip() == "3×", z.inner_text()
     assert z.locator(".mal").get_attribute("aria-label") == "3-mal gemacht"
     assert pg.locator("a.tour", has_text="Einmalige Runde").locator(".mal").count() == 0 and pg.locator("a.tour", has_text="Nur ein Stück").locator(".mal").count() == 0
@@ -6209,7 +6292,7 @@ def strecken_2290(pg):
     pg.click("#filterbtn"); pg.wait_for_selector(".sheet #filtersort"); pg.click(".sheet .btn:has-text('Zurücksetzen')"); pg.click("#filterok"); pg.wait_for_selector(".sheet", state="detached")
     assert pg.evaluate("TourUI.filter.sort") == "" and not pg.locator("h3.month:has-text('3-mal gemacht')").count()
     # Statistik → Bestwerte: Lieblingsstrecken
-    go(pg, "#/stats/rekorde", "#lieblinge"); pg.select_option("#st-year", "all"); pg.wait_for_selector("#lieblinge"); pg.wait_for_selector("#lieblinge-liste, #lieblinge-leer", timeout=30000)      # Standard ist das neueste Jahr; die Touren liegen in 2025
+    go(pg, "#/stats/rekorde", "#lieblinge"); pg.select_option("#st-year", "all"); pg.wait_for_selector("#lieblinge"); pg.wait_for_selector("#lieblinge-liste, #lieblinge-leer", timeout=ms(30000))      # Standard ist das neueste Jahr; die Touren liegen in 2025
     assert pg.locator("#lieblinge-liste").count() == 1, pg.inner_text("#lieblinge")
     zl = pg.locator("#lieblinge .lieb", has_text="Seeumrundung C"); assert zl.count() == 1, pg.inner_text("#lieblinge")
     tx = zl.inner_text(); assert "3-mal gemacht" in tx and "gesamt" in tx and "Erstes Mal" in tx and "Letztes Mal" in tx and "Kürzeste Dauer 50 Min." in tx and "3×" in tx, tx
@@ -6264,7 +6347,7 @@ def strecken_2290(pg):
         pg.evaluate("async kalt => { Tours._str = null; Tours._strLauf = null; if (kalt) await DB.kvSet('streckenGruppen', null); }", kalt)
         go(pg, "#/mehr", "#view"); pg.wait_for_function("() => !Nav._busy")
         pg.evaluate("() => { window.__t0 = performance.now(); location.hash = '#/'; }"); pg.wait_for_selector("a.tour")
-        t_liste = pg.evaluate("() => performance.now() - window.__t0"); pg.wait_for_selector("a.tour .mal", timeout=60000); t_mal = pg.evaluate("() => performance.now() - window.__t0")
+        t_liste = pg.evaluate("() => performance.now() - window.__t0"); pg.wait_for_selector("a.tour .mal", timeout=ms(60000)); t_mal = pg.evaluate("() => performance.now() - window.__t0")
         print(f"2.29.0: Tourenliste mit {r['n']}+ Touren ({'kalt, ohne gespeicherten Stand' if kalt else 'warm, Stand aus der Datenbank'}): Zeilen nach {t_liste:.0f} ms, Kennzeichen nach {t_mal:.0f} ms")
         assert t_liste < 3000, t_liste
     assert pg.locator("a.tour").count() <= 101 and pg.locator("#f-mehrfach").count() == 1
@@ -6303,7 +6386,7 @@ def buendeln_2310(pg):
     pg.evaluate("() => { window.__orig = Tours.streckenGruppen; Tours.streckenGruppen = () => new Promise(r => { window.__rel = async () => r(await window.__orig.call(Tours)); }); }")
     go(pg, "#/", "a.tour"); pg.wait_for_function("() => document.querySelectorAll('a.tour').length >= 5")
     assert pg.locator(".bundle").count() == 0 and pg.locator("a.tour", has_text="Wispertrail").count() == 4, "vor der Rechnung: normale Zeilen"
-    pg.evaluate("() => window.__rel()"); pg.wait_for_selector(".bundle", timeout=30000)
+    pg.evaluate("() => window.__rel()"); pg.wait_for_selector(".bundle", timeout=ms(30000))
     pg.evaluate("() => { Tours.streckenGruppen = window.__orig; }")
     assert pg.locator("a.tour", has_text="Wispertrail").count() == 0, "nach der Rechnung: nur noch das Bündel"
 
@@ -6651,10 +6734,10 @@ def loeschen_import_2241(pg):
     # ---------- 5. Dateien über den Import (Auswahlfenster), Abschlussmeldung, Liste, früher gelöscht ----------
     pg.evaluate("t => { window.__pick = [{ name: 'import.gpx', url: t }]; }", b64_gpx(t0 + 7 * 86400000, lat=44.1, lon=7.5, name="Import Probe"))
     go(pg, "#/import", "#all-go, #imp-aufraeumen"); datei = lambda: pg.get_by_text("Dateien (GPX, FIT, TCX, ZIP)").first.click()
-    pg.wait_for_function(LEISE, timeout=30000); datei(); assert "1 Tour importiert" in toast_text(pg, "importiert")
-    pg.wait_for_function(LEISE, timeout=30000); datei(); assert ohne_dup(toast_text(pg, "übersprungen")) == "1 übersprungen, schon vorhanden"
+    pg.wait_for_function(LEISE, timeout=ms(30000)); datei(); assert "1 Tour importiert" in toast_text(pg, "importiert")
+    pg.wait_for_function(LEISE, timeout=ms(30000)); datei(); assert ohne_dup(toast_text(pg, "übersprungen")) == "1 übersprungen, schon vorhanden"
     assert anzahl() == pg.evaluate("Tours.list().then(l => l.length)") and pg.evaluate("Tours.list().then(l => l.filter(t => /Import Probe/.test(t.name)).length)") == 1, "zweimal dieselbe Datei: eine Tour"
-    pg.wait_for_function(LEISE, timeout=30000)
+    pg.wait_for_function(LEISE, timeout=ms(30000))
     # Liste „Beim Import übersprungen“ unter Aufräumen
     go(pg, "#/aufraeumen", "#au-skip"); t = pg.inner_text("#au-skip"); assert "Beim Import übersprungen" in t and "zuletzt" in t and "schon vorhanden oder früher gelöscht" in t, t
     pg.click("#au-skip"); pg.wait_for_selector(".sheet[aria-label='Beim Import übersprungen']"); pg.wait_for_selector("#skip-list .li")
@@ -6667,7 +6750,7 @@ def loeschen_import_2241(pg):
     pg.wait_for_selector(".sheet[aria-label='Gelöschte Tour importieren?']"); assert "„Import Probe“" in pg.inner_text(".sheet[aria-label='Gelöschte Tour importieren?']")
     pg.click(".sheet .btn:has-text('Abbrechen')"); pg.wait_for_selector(".sheet", state="detached")
     assert pg.evaluate("Tours.list().then(l => l.filter(t => /Import Probe/.test(t.name)).length)") == 0
-    pg.wait_for_function(LEISE, timeout=30000); datei(); pg.wait_for_selector(".sheet[aria-label='Gelöschte Tour importieren?']"); pg.click(".sheet .btn.pri:has-text('Importieren')")
+    pg.wait_for_function(LEISE, timeout=ms(30000)); datei(); pg.wait_for_selector(".sheet[aria-label='Gelöschte Tour importieren?']"); pg.click(".sheet .btn.pri:has-text('Importieren')")
     assert "1 gelöschte Tour importiert" in toast_text(pg, "gelöschte Tour importiert")
     assert pg.evaluate("Tours.list().then(l => l.filter(t => /Import Probe/.test(t.name)).length)") == 1
     # ---------- 6. Meine Touren zweimal, Zepp, Strava ----------
@@ -6909,8 +6992,8 @@ def fuehrer_ordner_2460(pg):
     p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
     p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
     p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
-    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
-    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    leise = lambda: p.wait_for_function(LEISE, timeout=ms(30000))
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); sync_fertig(); p.wait_for_timeout(150)
     sheet_ok = lambda: p.wait_for_selector(".sheet input[type=text]")
@@ -6964,7 +7047,7 @@ def fuehrer_ordner_2460(pg):
         assert kopf.get_attribute("aria-expanded") == "true" and kopf.get_attribute("aria-controls") == "fu-oc-1" and p.locator("#fu-oc-1").is_visible(), "Standard: aufgeklappt"
         kopf.tap(); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Alpen'] .fu-ot\").getAttribute('aria-expanded') === 'false'")
         assert p.locator("#fu-oc-1").is_hidden() and p.locator("#fu-oc-1 .fu-book").count() == 2, "zu: Bücher bleiben im Dokument, sind aber verborgen"
-        pfeil = lambda gedreht: p.wait_for_function("g => { const t = getComputedStyle(document.querySelector('.fu-pfeil')).transform, ruhig = t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)'; return g ? !ruhig && !document.getAnimations().length : ruhig; }", arg=gedreht, timeout=5000)
+        pfeil = lambda gedreht: p.wait_for_function("g => { const t = getComputedStyle(document.querySelector('.fu-pfeil')).transform, ruhig = t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)'; return g ? !ruhig && !document.getAnimations().length : ruhig; }", arg=gedreht, timeout=ms(5000))
         pfeil(False)      # zu: Pfeil › (nicht gedreht)
         p.wait_for_function("() => DB.kvGet('guideFolderZu', []).then(l => l.includes('alpen'))"); assert zu_kv() == ["alpen"]
         kopf.focus(); p.keyboard.press("Enter"); p.wait_for_function("() => document.querySelector(\".fu-ordner[data-ordner='Alpen'] .fu-ot\").getAttribute('aria-expanded') === 'true'")
@@ -7047,7 +7130,7 @@ def fuehrer_ordner_2460(pg):
         for sch in ("light", "dark"):
             p.emulate_media(color_scheme=sch); p.wait_for_timeout(120)
             bad += [f"Wanderführer mit Ordnern, {'hell' if sch == 'light' else 'dunkel'}: " + m for m in layout_check(p, ["#/fuehrer"])]
-            p.set_viewport_size({"width": 390, "height": 844}); p.evaluate("location.hash = '#/fuehrer'"); p.wait_for_selector(".fu-ordner"); p.wait_for_function(LEISE, timeout=30000)
+            p.set_viewport_size({"width": 390, "height": 844}); p.evaluate("location.hash = '#/fuehrer'"); p.wait_for_selector(".fu-ordner"); p.wait_for_function(LEISE, timeout=ms(30000))
             p.evaluate("document.querySelector('#view').scrollTop = 0"); p.wait_for_timeout(200)
             p.screenshot(path=f"/tmp/shot_fuehrer_ordner_{sch}.png")
         p.emulate_media(color_scheme="light"); p.set_viewport_size({"width": 390, "height": 844}); geh("#/fuehrer", ".fu-ordner")
@@ -7178,7 +7261,7 @@ def cast_2360(pg):
             p.evaluate("document.getElementById('sh-cast').click()"); p.wait_for_function("document.getElementById('sh-cast').title === 'Streamen beenden (Wohnzimmer)'")
             def pruefe(was, erwartet_neu):
                 try:      # unter Last kommen die Sendungen verzögert an: bis zu 8 s auf die erwartete Anzahl warten, statt fest 100 ms
-                    p.wait_for_function("n => MTCast._log.filter(x => x[0] === 'senden').length >= n", arg=erwartet_neu, timeout=8000)
+                    p.wait_for_function("n => MTCast._log.filter(x => x[0] === 'senden').length >= n", arg=erwartet_neu, timeout=ms(8000))
                 except Exception:
                     pass
                 lg = p.evaluate("MTCast._log")
@@ -7346,12 +7429,12 @@ def oberflaeche_2430(pg):
         geh(p, "#/start", "#updatenote"); assert einer() == [1, "updatenote", "update", True], einer()
         folge = [("#upd-banner-later", "backupnote", "backup"), ("#bk-later", "dupnote", "doppelt"), ("#dup-banner-later", "calcnote", "calcnote"), ("#calc-ok", "mt-frage", "mtfrage")]
         for knopf, kasten, hid in folge:
-            p.wait_for_function(LEISE, timeout=30000)
+            p.wait_for_function(LEISE, timeout=ms(30000))
             p.click(knopf); p.wait_for_selector("#" + kasten)      # rückt nach, ohne dass die Seite neu aufgebaut wird
             assert einer() == [1, kasten, hid, True], (knopf, einer())
             if kasten in ("backupnote", "mt-frage"): bad += in_beiden(p, ["#/start"], "T5 Start mit Hinweis " + hid, breiten=((360, 100), (360, 130)))
             if kasten in ("backupnote", "mt-frage"): p.wait_for_selector("#" + kasten)
-        p.wait_for_function(LEISE, timeout=30000); p.click("#mt-frage-nein"); p.wait_for_function("() => !Nav._busy && !document.querySelector('#view .home .banner')"); p.wait_for_selector("#hero")
+        p.wait_for_function(LEISE, timeout=ms(30000)); p.click("#mt-frage-nein"); p.wait_for_function("() => !Nav._busy && !document.querySelector('#view .home .banner')"); p.wait_for_selector("#hero")
         assert einer()[0] == 0 and p.locator("#home-hinweis").count() == 0, einer()
         # weggetippte Hinweise bleiben weg (neu aufgebaut), ein neuer wichtiger kommt wieder nach vorn
         geh(p, "#/start", "#hero"); assert einer()[0] == 0, einer()
@@ -7394,7 +7477,7 @@ def oberflaeche_2430(pg):
         p.evaluate(OB_HUELLE)
         def tippe(w, rid, marke):
             p.evaluate("window.__tw = []"); weg(w); p.click(".sheet #" + rid)
-            p.wait_for_function("m => window.__tw.includes(m)", arg=marke, timeout=8000)
+            p.wait_for_function("m => window.__tw.includes(m)", arg=marke, timeout=ms(8000))
             p.wait_for_selector(".sheet .twblatt", state="detached"); blatt_zu(p)      # das Blatt des Wegs schließt sich von selbst
         a = ids["a"]
         for w, rid, marke in [("ansehen", "tw-flug", "go:/flug/" + a), ("ansehen", "tw-story", "go:/story/" + a), ("bearbeiten", "fu-menu-undo", "namezurueck"), ("bearbeiten", "tw-tags", "tags"),
@@ -7431,7 +7514,7 @@ def oberflaeche_2430(pg):
         hoehe(); assert quellen() == ["Aus dem Geländemodell", "Aus der Uhr (Zepp)", "Originalhöhen wiederherstellen"] and "erneut holen" in p.inner_text("#ele-uhr"), quellen()
         p.evaluate("window.__tw = []"); p.click("#ele-orig"); p.wait_for_function("() => window.__tw.includes('orig')"); toast_text(p, "Originalhöhen wiederhergestellt"); p.wait_for_function("() => !Nav._busy")
         p.evaluate("async id => { const t = await DB.get('tours', id); delete t.elevSrc; await Tours.save(t); return Nav.render(); }", a); p.wait_for_selector("#twege")
-        p.wait_for_function(LEISE, timeout=30000); hoehe(); p.evaluate("window.__tw = []"); p.click("#ele-dem"); p.wait_for_function("() => window.__tw.includes('dem')"); toast_text(p, "Höhe korrigiert: Aufstieg"); p.wait_for_function("() => !Nav._busy")
+        p.wait_for_function(LEISE, timeout=ms(30000)); hoehe(); p.evaluate("window.__tw = []"); p.click("#ele-dem"); p.wait_for_function("() => window.__tw.includes('dem')"); toast_text(p, "Höhe korrigiert: Aufstieg"); p.wait_for_function("() => !Nav._busy")
         p.evaluate("async id => { const t = await DB.get('tours', id); delete t.elevFix; t.name = 'Hüttenrunde am Wank'; await Tours.save(t); await DB.kvSet('zepp', null); return Nav.render(); }", a); p.wait_for_selector("#twege")
         # Tour löschen …: Rückfrage, Abbrechen löscht nichts
         weg("bearbeiten"); p.click("#tour-del"); p.wait_for_selector(".sheet[aria-label='Tour „Hüttenrunde am Wank“ löschen?']"); p.wait_for_selector(".sheet .twblatt", state="detached")
@@ -7496,25 +7579,25 @@ def oberflaeche_2430(pg):
         assert p.inner_text("#tnote-kopf").strip() == "Notiz" and p.locator("#tnote-save").is_visible()
         lang = "Herrlicher Herbsttag, oben am Gipfel ein Nebelmeer über dem ganzen Tal. Einkehr in der Hütte."
         p.keyboard.type(lang); p.keyboard.press("Enter"); p.keyboard.type("Zweite Zeile")
-        p.wait_for_function(LEISE, timeout=30000); p.click("#tnote-kopf"); assert toast_text(p, "Notiz") == "Notiz gespeichert"      # nochmal antippen: speichert und klappt zu
+        p.wait_for_function(LEISE, timeout=ms(30000)); p.click("#tnote-kopf"); assert toast_text(p, "Notiz") == "Notiz gespeichert"      # nochmal antippen: speichert und klappt zu
         p.wait_for_function("document.querySelector('#tnote-feld').hidden"); assert p.get_attribute("#tnote-kopf", "aria-expanded") == "false"
         assert p.evaluate("id => DB.get('tours', id).then(t => t.note)", a) == lang + "\nZweite Zeile"
         z = p.evaluate("""() => { const k = document.querySelector('#tnote-kopf'), t = k.querySelector('.tnote-t'); return { text: t.textContent, h: k.getBoundingClientRect().height, gekuerzt: t.scrollWidth > t.clientWidth, ws: getComputedStyle(t).whiteSpace, to: getComputedStyle(t).textOverflow, label: k.getAttribute('aria-label') }; }""")
         assert z["text"] == lang + " Zweite Zeile" and z["h"] <= 56 and z["gekuerzt"] and z["ws"] == "nowrap" and z["to"] == "ellipsis" and z["label"].startswith("Notiz ändern: Herrlicher Herbsttag"), ("Anfang der Notiz, einzeilig gekürzt", z)
         # wieder auf: Text steht im Feld; „Speichern“ speichert und klappt zu; unverändert zuklappen meldet nichts
         p.click("#tnote-kopf"); p.wait_for_selector("#tnote"); assert p.input_value("#tnote") == lang + "\nZweite Zeile"
-        p.wait_for_function(LEISE, timeout=30000); p.click("#tnote-kopf"); p.wait_for_function("document.querySelector('#tnote-feld').hidden"); p.wait_for_timeout(400)
+        p.wait_for_function(LEISE, timeout=ms(30000)); p.click("#tnote-kopf"); p.wait_for_function("document.querySelector('#tnote-feld').hidden"); p.wait_for_timeout(400)
         assert p.evaluate(LEISE), "unverändert: keine Meldung"
         p.click("#tnote-kopf"); p.fill("#tnote", "Kurz und gut."); p.click("#tnote-save"); assert toast_text(p, "Notiz") == "Notiz gespeichert"; p.wait_for_function("document.querySelector('#tnote-feld').hidden")
         assert p.evaluate("id => DB.get('tours', id).then(t => t.note)", a) == "Kurz und gut." and p.inner_text("#tnote-kopf").strip() == "Kurz und gut."
         # Verlassen der Seite speichert (ohne Knopf), die Notiz steht beim Zurückkommen in der Zeile
         p.click("#tnote-kopf"); p.fill("#tnote", "Beim Weggehen gespeichert."); p.evaluate("location.hash = '#/'"); p.wait_for_selector("a.tour")
-        p.wait_for_function("id => DB.get('tours', id).then(t => t.note === 'Beim Weggehen gespeichert.')", arg=a, timeout=8000)
+        p.wait_for_function("id => DB.get('tours', id).then(t => t.note === 'Beim Weggehen gespeichert.')", arg=a, timeout=ms(8000))
         geh(p, "#/tour/" + a, "#tnote-kopf"); assert p.inner_text("#tnote-kopf").strip() == "Beim Weggehen gespeichert." and p.evaluate("document.querySelector('#tnote-feld').hidden")
         # App in den Hintergrund: nichts Getipptes geht verloren
         p.click("#tnote-kopf"); p.fill("#tnote", "Im Hintergrund gesichert.")
         p.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }")
-        p.wait_for_function("id => DB.get('tours', id).then(t => t.note === 'Im Hintergrund gesichert.')", arg=a, timeout=8000)
+        p.wait_for_function("id => DB.get('tours', id).then(t => t.note === 'Im Hintergrund gesichert.')", arg=a, timeout=ms(8000))
         # leeren: wieder „Notiz hinzufügen“
         p.fill("#tnote", ""); p.click("#tnote-save"); p.wait_for_function("document.querySelector('#tnote-kopf').innerText.trim() === 'Notiz hinzufügen'"); assert p.evaluate("id => DB.get('tours', id).then(t => t.note)", a) == ""
         # die Suche in der Tourenliste findet die Notiz weiterhin (Feld note unverändert)
@@ -7793,7 +7876,7 @@ def warum_2441(pg):
             p.evaluate(add, [g, n])
         ids = p.evaluate("Tours.list().then(l => Object.fromEntries(l.filter(t => t.name.startsWith('Warum')).map(t => [t.name, t.id])))"); assert len(ids) == 6, ids
         p.evaluate("async id => { const t = await DB.get('tours', id); t.hidden = true; await Tours.save(t); }", ids["Warum ausgeblendet"])
-        geh("#/tour/" + ids["Warum A"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000)
+        geh("#/tour/" + ids["Warum A"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=ms(30000))
         tx = p.inner_text("#mal-warum").strip(); print("2.44.1: Diagnosezeile:", tx)
         assert tx.startswith("Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: "), tx
         assert "Warum ohne Zeit" in tx and "zählt nicht: ohne Zeiten" in tx, tx
@@ -7803,18 +7886,18 @@ def warum_2441(pg):
         assert p.locator("#mal").count() == 0, "kein Hinweis „n-mal gemacht“"
         bad += ["Diagnosezeile: " + m for m in p.evaluate(LAYOUT_JS)]
         # die Tour, die 750 m weiter hinten beginnt (Teilstück, 88 %): Grund ist die Deckung (Start/Ziel der kürzeren Tour liegen auf der längeren, seit 2.44.2)
-        geh("#/tour/" + ids["Warum Start fern"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000)
+        geh("#/tour/" + ids["Warum Start fern"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=ms(30000))
         tx2 = p.inner_text("#mal-warum").strip(); print("2.44.1: Diagnosezeile (Start fern):", tx2)
         assert _re.search(r"zählt nicht: .*nur \d+ % deckungsgleich", tx2) and not _re.search(r"Start \d+ m entfernt", tx2), tx2      # 2.44.2: Start auf der längeren Tour (750 m weiter) ist kein Grund mehr; es fehlen 12 % der Strecke
         # die zeitlose Tour selbst
-        geh("#/tour/" + ids["Warum ohne Zeit"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000)
+        geh("#/tour/" + ids["Warum ohne Zeit"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=ms(30000))
         tx3 = p.inner_text("#mal-warum").strip(); assert tx3.startswith("Diese Tour zählt nicht mit: ohne Zeiten."), tx3
         # ferne Einzeltour: keine Zeile
         geh("#/tour/" + ids["Warum Einzeln"], ".tourp .kpis.big"); p.wait_for_function("() => !Nav._busy"); p.wait_for_timeout(1200)
         assert p.locator("#mal-warum").count() == 0 and p.locator("#mal").count() == 0
         # Meine Touren kennt einen früheren Lauf, der im Tagebuch fehlt
         p.evaluate("async id => { await Set_.set('mtAktiv', true); await DB.kvSet('mt', { base: 'http://mt.test', name: 'V', token: 'x' }); const t = await DB.get('tours', id); t.srcId = 'mt:m1'; await Tours.save(t); }", ids["Warum A"])
-        geh("#/tour/" + ids["Warum A"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=30000); p.wait_for_function("() => document.querySelector('#mal-warum').innerText.includes('Meine Touren gibt es')", timeout=15000)
+        geh("#/tour/" + ids["Warum A"], ".tourp .kpis.big"); p.wait_for_selector("#mal-warum", timeout=ms(30000)); p.wait_for_function("() => document.querySelector('#mal-warum').innerText.includes('Meine Touren gibt es')", timeout=ms(15000))
         tx4 = p.inner_text("#mal-warum"); assert "noch einen Lauf, die hier fehlen" in tx4 and "2018" in tx4, tx4
         # zählt die Tour mehrfach, steht nur der Hinweis
         p.evaluate(add, [gpx(t0 + 30 * TAG, n=100, name="Warum Wieder"), "wg"])
@@ -7880,7 +7963,7 @@ def strecken_2442(pg):
         assert zl["Locker ohne Datum"] == (False, True, False), zl      # Start = Anlegezeit: kein Datum, zählt nicht
         assert zl["Locker MT"] == (False, False, True) and zl["Locker MT doppelt"] == (False, False, True) and zl["Locker Uhr"][2] and zl["Locker Anfahrt"][2], zl
         # Tour mit Zeiten: Anfahrt (200 bis 400 m) und die zwei Meine-Touren-Läufe (ein Kalendertag = ein Lauf) → 3 Läufe; Parallelweg und Tour ohne Datum zählen nicht
-        geh("#/tour/" + ids["Locker Uhr"], ".tourp .kpis.big"); p.wait_for_selector("#mal", timeout=30000)
+        geh("#/tour/" + ids["Locker Uhr"], ".tourp .kpis.big"); p.wait_for_selector("#mal", timeout=ms(30000))
         tx = p.inner_text("#mal").strip(); print("2.44.2: ", tx)
         assert tx == "Diese Strecke hast du 3-mal gemacht", tx
         bad += ["Hinweis mehrfach (locker): " + m for m in p.evaluate(LAYOUT_JS)]
@@ -7900,7 +7983,7 @@ def strecken_2442(pg):
         tl = p.evaluate("Tours.list().then(l => l.filter(t => t.name === 'Locker MT').map(t => Strecken.selbstGrund(t)))"); assert tl == [""], tl
         # Tourenliste: Mehrfach gelaufen zeigt die drei zählenden Strecken-Touren (zwei Meine-Touren-Zeilen, Uhr, Anfahrt) – Kennzeichen „3×“
         p.evaluate("Set_.set('tourBuendeln', false)"); p.evaluate("Object.assign(TourUI.filter, { q: '', sport: '', fav: false, planned: false, mehrfach: false, year: '', region: '', stars: '', sort: '' })")
-        geh("#/", "a.tour"); p.wait_for_selector("a.tour .mal", timeout=30000)
+        geh("#/", "a.tour"); p.wait_for_selector("a.tour .mal", timeout=ms(30000))
         n3 = p.locator("a.tour .mal", has_text="3×").count(); assert n3 == 4, n3
         bad += ["Tourenliste (locker): " + m for m in p.evaluate(LAYOUT_JS)]
     finally:
@@ -8017,8 +8100,8 @@ def fuehrer_beschr_2470(pg):
     p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
     p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
     p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
-    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
-    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    leise = lambda: p.wait_for_function(LEISE, timeout=ms(30000))
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); sync_fertig()
@@ -8096,14 +8179,14 @@ def fuehrer_beschr_2470(pg):
         oeffne_blatt("gb000001", "t0"); bearbeiten()
         assert p.locator("#fu-bs-keinbild").count() == 1 and p.locator("#fu-bs-bz").inner_text() == "0 von 6"
         waehle([(bild_url("#246", "image/png", 1800, 1200), "image/png"), (bild_url("#a42", "image/jpeg", 1000, 700), "image/jpeg"), (bild_url("#4a2", "image/png", 300, 200), "image/png")])
-        leise(); p.click("#fu-bs-bild"); p.wait_for_function("() => document.querySelectorAll('#fu-bs-bilder .fu-bz').length === 3", timeout=60000); toast_text(p, "^3 Bilder gespeichert$")
+        leise(); p.click("#fu-bs-bild"); p.wait_for_function("() => document.querySelectorAll('#fu-bs-bilder .fu-bz').length === 3", timeout=ms(60000)); toast_text(p, "^3 Bilder gespeichert$")
         im = kv("guideimg:gb000001")["t0"]; assert len(im) == 3 and all(u.startswith("data:image/jpeg;base64,") and len(u) <= 120000 for u in im), [len(u) for u in im]
         mass = p.evaluate("""async l => Promise.all(l.map(u => new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.src = u; })))""", im)
         assert max(max(m) for m in mass) <= 600 and mass[0][0] == 600 and mass[2] == [300, 200], ("verkleinert auf höchstens 600 px, kleine Bilder werden nicht vergrößert", mass)
         assert p.locator("#fu-bs-bilder .fu-bz").first.inner_text().strip().startswith("Titelbild") and "Bild 2" in p.locator("#fu-bs-bilder .fu-bz").nth(1).inner_text() and p.locator("#fu-bs-bz").inner_text() == "3 von 6"
         assert p.locator("#fu-bs-bilder .fu-bz").first.locator("[data-a=hoch]").is_disabled() and p.locator("#fu-bs-bilder .fu-bz").last.locator("[data-a=runter]").is_disabled(), "erstes Bild nicht nach vorn, letztes nicht nach hinten"
         vorher = list(im)
-        neu_gezeichnet = lambda: p.wait_for_function("() => document.querySelector('#fu-bs-text') !== window.__ta0", timeout=30000)      # das Blatt zeichnet sich nach dem Speichern neu (das Feld ist dann ein neues Element); erst danach ins Feld schreiben, sonst geht der Text mit der späten Neuzeichnung verloren
+        neu_gezeichnet = lambda: p.wait_for_function("() => document.querySelector('#fu-bs-text') !== window.__ta0", timeout=ms(30000))      # das Blatt zeichnet sich nach dem Speichern neu (das Feld ist dann ein neues Element); erst danach ins Feld schreiben, sonst geht der Text mit der späten Neuzeichnung verloren
         p.evaluate("window.__ta0 = document.querySelector('#fu-bs-text')"); p.locator("#fu-bs-bilder .fu-bz").nth(1).locator("[data-a=hoch]").click(); p.wait_for_function("(u) => DB.kvGet('guideimg:gb000001', null).then(o => o.t0[0] === u)", arg=vorher[1]); neu_gezeichnet()
         assert kv("guideimg:gb000001")["t0"] == [vorher[1], vorher[0], vorher[2]], "Pfeil verschiebt: das zweite Bild ist jetzt das Titelbild"
         p.evaluate("window.__ta0 = document.querySelector('#fu-bs-text')"); p.locator("#fu-bs-bilder .fu-bz").nth(0).locator("[data-a=runter]").click(); p.wait_for_function("(u) => DB.kvGet('guideimg:gb000001', null).then(o => o.t0[0] === u)", arg=vorher[0]); neu_gezeichnet()
@@ -8316,8 +8399,8 @@ def fuehrer_eigen_2480(pg):
     p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="{}", content_type="application/json", headers=cors))
     p.route("**/photo/egf*", lambda r: r.fulfill(status=200, body=jpg_von(r), content_type="image/jpeg", headers=cors))
     p.route("**/thumb/egf*", lambda r: r.fulfill(status=200, body=jpg_von(r), content_type="image/jpeg", headers=cors))
-    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
-    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    leise = lambda: p.wait_for_function(LEISE, timeout=ms(30000))
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); sync_fertig()
@@ -8496,8 +8579,8 @@ def fuehrer_meine_2490(pg):
     p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
     p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
     p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="{}", content_type="application/json", headers=cors))
-    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
-    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    leise = lambda: p.wait_for_function(LEISE, timeout=ms(30000))
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel)
@@ -8748,7 +8831,7 @@ def pdf_2500(p, A, E, tid, geh, sync_fertig, ruhig, shot):
     geh("#/fuehrer", ".fu-book")
     ln = lambda s: s.replace(" ", " ")
     def pdf_von(t_id, name):
-        p.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", t_id); p.wait_for_selector("#pdf-fertig", timeout=60000)
+        p.evaluate("t => DB.get('tours', t).then(x => PdfUI.tour(x))", t_id); p.wait_for_selector("#pdf-fertig", timeout=ms(60000))
         d = pdf_bytes(p, p.evaluate("window.__saved.name")); zu(p); return d
     # 1. Tour „Alpha gelaufen“ folgt Alpha 01: Seite 1 wie bisher, dahinter die Beschreibung
     bd = p.evaluate(FU_PDF_DATEN_JS, tid); assert bd and bd["hatBild"] and bd["n"] >= 3, bd and bd["n"]
@@ -8816,8 +8899,8 @@ def fuehrer_vorschlag_2500(pg):
     p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
     p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
     p.route("**/nominatim.openstreetmap.org/**", nominatim)
-    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
-    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    leise = lambda: p.wait_for_function(LEISE, timeout=ms(30000))
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel)
@@ -8928,7 +9011,7 @@ def fuehrer_vorschlag_2500(pg):
         assert p.evaluate("JSON.parse(localStorage.getItem('fuvs_ort')).n") == "Bozen, Südtirol" and all(float(x.replace(".", "").replace(",", ".").split(" ")[0]) < 60 for x in p.locator("#fu-vs-list .fu-vd").all_inner_texts()), "Standort gilt, ohne gespeichert zu werden"
         schliessen(); vs_oeffnen(); assert ort() == "Bozen, Südtirol", "Mein Standort wird nicht gemerkt"
         p.click("#fu-vs-aendern"); p.click("#fu-vs-heim"); p.wait_for_function("() => document.querySelector('#fu-vs-ort').innerText === 'Testort'"); assert p.evaluate("JSON.parse(localStorage.getItem('fuvs_ort')).n") == "Bozen, Südtirol"
-        ctx.clear_permissions(); p.click("#fu-vs-aendern"); p.click("#fu-vs-geo"); p.wait_for_function("() => /Standort ist nicht (erlaubt|verfügbar)/.test(document.querySelector('#fu-vs-res').innerText)", timeout=30000)
+        ctx.clear_permissions(); p.click("#fu-vs-aendern"); p.click("#fu-vs-geo"); p.wait_for_function("() => /Standort ist nicht (erlaubt|verfügbar)/.test(document.querySelector('#fu-vs-res').innerText)", timeout=ms(30000))
         assert ort() == "Testort", "bei fehlendem Standort bleibt der Ort"; p.click("#fu-vs-aendern")
         # 8. Ohne Ausgangsort zählt die Entfernung nicht (Hinweis, keine Entfernung in den Zeilen)
         schliessen(); p.evaluate("async () => { localStorage.removeItem('fuvs_ort'); await Set_.set('homeLat', ''); await Set_.set('homeLon', ''); }"); vs_oeffnen()
@@ -8975,8 +9058,8 @@ def fuehrer_seite_2520(pg):
     p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
     p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
     p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json", headers=cors))
-    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
-    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+    leise = lambda: p.wait_for_function(LEISE, timeout=ms(30000))
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
         p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel)
@@ -9168,9 +9251,9 @@ def gleitschirm_2510(pg):
     p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers=cors))
     p.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json", headers=cors))
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-    leise = lambda: p.wait_for_function(LEISE, timeout=30000)
+    leise = lambda: p.wait_for_function(LEISE, timeout=ms(30000))
     def geh(h, sel):
-        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(sel)
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=ms(30000)); p.wait_for_selector(sel)
     def layout(label, widths=((360, 100), (390, 100), (430, 100), (360, 130))):
         out = []
         for w, fs in widths:
@@ -9221,10 +9304,10 @@ def gleitschirm_2510(pg):
         p.click("#tw-ansehen"); p.wait_for_selector(".sheet-back.on"); tt = p.locator(".sheet .li-t b").all_inner_texts()
         assert "3D-Strecke über die Tour" in tt and not any("3D-Flug" in x for x in tt), tt; p.evaluate("window.mtBack()"); p.wait_for_selector(".sheet", state="detached")
         # (b) Seite öffnen: Knopf; WebGL und Höhenkacheln
-        p.click("#gsego"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => !Nav._busy", timeout=30000)
+        p.click("#gsego"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => !Nav._busy", timeout=ms(30000))
         assert p.get_attribute("header.top h1", "data-x") is None and p.inner_text("header.top h1").strip() == "Flug" and p.evaluate("location.hash") == "#/tour/" + ids["flug"] + "/flug"
         webgl = p.evaluate("FlugAnsicht.webgl()")
-        p.wait_for_function("() => ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=180000)
+        p.wait_for_function("() => ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=ms(180000))
         assert ansicht() == ("gelaende" if webgl else "einfach"), (webgl, ansicht(), p.inner_text("#gsmsg"))
         figs = [x.strip().replace("\n", " | ") for x in p.locator("#gsfigs .kpi, #gsfigs2 .kpi").all_inner_texts()]
         assert len(figs) == 6 and figs[1].startswith("2.040") and "Max. Höhe" in figs[1] and "Thermiken" in figs[5] and figs[5].startswith("2"), figs
@@ -9245,12 +9328,12 @@ def gleitschirm_2510(pg):
         # Höhenprofil: Zeitzeiger folgt der Zeit; Antippen und Ziehen springt; Variofarben
         assert p.locator("#gsps .gsl1").count() >= 1 and p.locator("#gsps .gsl2").count() + p.locator("#gsps .gsl0").count() >= 1 and p.locator("#gsps .gsthr").count() == 2
         p.locator("#gsprof").scroll_into_view_if_needed(); bb = p.locator("#gsprof").bounding_box(); p.mouse.click(bb["x"] + bb["width"] * 0.5, bb["y"] + bb["height"] * 0.5)
-        p.wait_for_function("() => Math.abs(+document.querySelector('#gsseek').value - 500) <= 15", timeout=20000)
+        p.wait_for_function("() => Math.abs(+document.querySelector('#gsseek').value - 500) <= 15", timeout=ms(20000))
         assert abs(float(p.get_attribute("#gscur", "x1")) - 500) <= 15, p.get_attribute("#gscur", "x1")
         # Thermik: Sprung zum Zeitpunkt
         th = p.evaluate("[...document.querySelectorAll('.gsth')].map(b => +b.dataset.t)"); assert th[0] < th[1], th
-        p.locator(".gsth").nth(1).click(); p.wait_for_function("t => Math.abs(+document.querySelector('#gsstage').dataset.t - t) <= 1500", arg=th[1], timeout=20000)
-        p.locator(".gsth").nth(0).click(); p.wait_for_function("t => Math.abs(+document.querySelector('#gsstage').dataset.t - t) <= 1500", arg=th[0], timeout=20000)
+        p.locator(".gsth").nth(1).click(); p.wait_for_function("t => Math.abs(+document.querySelector('#gsstage').dataset.t - t) <= 1500", arg=th[1], timeout=ms(20000))
+        p.locator(".gsth").nth(0).click(); p.wait_for_function("t => Math.abs(+document.querySelector('#gsstage').dataset.t - t) <= 1500", arg=th[0], timeout=ms(20000))
         assert "beste" not in p.inner_text("#gsthl"), "bei zwei Thermiken keine Rangfolge"
         # Streckenwertung und Wind (eingeklappt, Schätzung)
         assert not p.evaluate("document.querySelector('#gswert').open"); p.click("#gswert summary")
@@ -9262,17 +9345,17 @@ def gleitschirm_2510(pg):
         assert [p.get_attribute("#gsspd-" + str(f), "aria-pressed") for f in (15, 60, 240)] == ["false"] * 3
         p.click("#gsspd-240"); assert p.inner_text("#gsspdv").strip() == "240×" and p.get_attribute("#gsspd-240", "aria-pressed") == "true" and p.eval_on_selector("#gsspd", "e => e.value") == "89"
         p.click("#gsspd-15"); assert p.eval_on_selector("#gsspd", "e => e.value") == "44" and p.evaluate("GS_STAGE.speed") == 15
-        p.click("#gsspd-60"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsTempo === 60", timeout=60000)
+        p.click("#gsspd-60"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsTempo === 60", timeout=ms(60000))
         # Wiedergabe: Abspielen läuft, Zeit wächst, Pause hält an; Tempo 480× bringt das Ende
         p.evaluate("GS_STAGE.setT(+document.querySelector('.gsth').dataset.t)"); t_a = zeit()
-        p.click("#gsplay"); assert p.get_attribute("#gsplay", "aria-label") == "Pause"; p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t + 2000", arg=t_a, timeout=60000)
+        p.click("#gsplay"); assert p.get_attribute("#gsplay", "aria-label") == "Pause"; p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t + 2000", arg=t_a, timeout=ms(60000))
         p.click("#gsplay"); assert p.get_attribute("#gsplay", "aria-label") == "Abspielen"
         # Kamera: nur im Gelände; Pilotensicht mit eigenem Hinweis; gemerkt
         if webgl:
-            p.select_option("#gscam", "pilot"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'pilot'", timeout=60000)
-            assert "Pilotensicht" in p.inner_text("#gshint") and "Ansicht zurücksetzen" in p.inner_text("#gshint"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsKamera === 'pilot'", timeout=60000)
-            t_b = zeit(); p.evaluate("GS_STAGE.setT(+document.querySelector('.gsth').dataset.t + 5000)"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t !== t", arg=t_b, timeout=60000)
-            shot("flug-pilot"); p.select_option("#gscam", "chase"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'chase'", timeout=60000); p.select_option("#gscam", "orbit")
+            p.select_option("#gscam", "pilot"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'pilot'", timeout=ms(60000))
+            assert "Pilotensicht" in p.inner_text("#gshint") and "Ansicht zurücksetzen" in p.inner_text("#gshint"); p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsKamera === 'pilot'", timeout=ms(60000))
+            t_b = zeit(); p.evaluate("GS_STAGE.setT(+document.querySelector('.gsth').dataset.t + 5000)"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t !== t", arg=t_b, timeout=ms(60000))
+            shot("flug-pilot"); p.select_option("#gscam", "chase"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.kamera === 'chase'", timeout=ms(60000)); p.select_option("#gscam", "orbit")
         # Vollbild: Knopf, Zurück-Taste der App beendet es zuerst
         p.click("#gsfs"); assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull') && document.documentElement.classList.contains('gsfs')") and p.get_attribute("#gsfs", "aria-label") == "Vollbild beenden"
         shot("flug-vollbild"); assert p.evaluate("window.mtBack()") is True and not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')") and p.evaluate("location.hash").endswith("/flug"), "Zurück beendet zuerst das Vollbild"
@@ -9280,7 +9363,7 @@ def gleitschirm_2510(pg):
         if webgl:
             def modus_ist(m): return p.evaluate("GS_STAGE.getMode()") == m
             def kam(m):
-                p.select_option("#gscam", m); p.wait_for_function("m => GS_STAGE.getMode() === m && document.querySelector('#gsstage').dataset.kamera === m", arg=m, timeout=60000)
+                p.select_option("#gscam", m); p.wait_for_function("m => GS_STAGE.getMode() === m && document.querySelector('#gsstage').dataset.kamera === m", arg=m, timeout=ms(60000))
             def shot2(n):      # hell und dunkel (nur zum Ansehen: TD_SHOTS=<Ordner>)
                 if os.environ.get("TD_SHOTS"):
                     if not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')"): p.evaluate("document.querySelector('#gsstage').scrollIntoView({ block: 'center' })")
@@ -9288,9 +9371,9 @@ def gleitschirm_2510(pg):
                         p.emulate_media(color_scheme=sch); ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], f"{n}-{'hell' if sch == 'light' else 'dunkel'}.png"))
                     p.emulate_media(color_scheme="light"); ruhig()
             def warte_bild(): p.evaluate("() => new Promise(r => { GS_STAGE.now(); requestAnimationFrame(() => requestAnimationFrame(r)); })")
-            p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
+            p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=ms(180000))
             # (i) Umgebung: deutlich größeres, gröberes Netz mit Loch im Innennetz, im Hintergrund nachgeladen
-            try: p.wait_for_function("() => GS_STAGE.hasSurround === true || GS_STAGE.surroundError", timeout=120000)
+            try: p.wait_for_function("() => GS_STAGE.hasSurround === true || GS_STAGE.surroundError", timeout=ms(120000))
             except Exception: raise AssertionError("Umgebung lädt nicht: " + str(p.evaluate("({l: GsKacheln.laeuft, w: GsKacheln.wartend.length, z: GsKacheln.zaehler, s: GS_STAGE.meshInfo()})")) + str(zahl))
             assert p.evaluate("GS_STAGE.hasSurround") is True, p.evaluate("GS_STAGE.surroundError")
             mi = p.evaluate("GS_STAGE.meshInfo()"); assert mi["inner"] and mi["outer"], mi
@@ -9301,8 +9384,8 @@ def gleitschirm_2510(pg):
             assert [x.strip() for x in p.locator("#gscam option").all_inner_texts()] == ["Umkreisen", "Verfolger", "Pilotensicht", "Kino"], p.locator("#gscam option").all_inner_texts()
             p.evaluate("GS_STAGE.setT(GS_STAGE.minT + 330000)"); warte_bild(); shot2("flug3d-umkreisen")
             for m in ("chase", "pilot", "cine", "orbit"):
-                kam(m); p.wait_for_function("async m => (await DB.kvGet('settings', {})).gsKamera === m", arg=m, timeout=60000)
-            kam("cine"); p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
+                kam(m); p.wait_for_function("async m => (await DB.kvGet('settings', {})).gsKamera === m", arg=m, timeout=ms(60000))
+            kam("cine"); p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=ms(180000))
             assert p.eval_on_selector("#gscam", "e => e.value") == "cine" and modus_ist("cine"), "gemerkte Kamera Kino"; assert "Kino" in p.inner_text("#gshint") and "Tipp" in p.inner_text("#gshint")
             # Höher/Flach: nur beim Umkreisen
             assert p.is_disabled("#gshoch") and p.is_disabled("#gsflach"); kam("orbit"); assert not p.is_disabled("#gshoch")
@@ -9317,19 +9400,19 @@ def gleitschirm_2510(pg):
             gut = p.evaluate("""() => { const out = []; for (let k = 0; k < 44; k++) { const t = GS_STAGE.minT + k * 10000; GS_STAGE.setT(t); const a = GS_STAGE.state().agl; if (a > 30 && a < 250) out.push(t); } return out; }""")
             assert len(gut) >= 3 and gut[-1] - gut[0] > 100000, ("Zeitpunkte mit Höhe über Grund 30 bis 250 m", gut)
             p.evaluate("t => GS_STAGE.setT(t)", gut[0]); kam("chase"); warte_bild()
-            p.wait_for_function("() => GS_STAGE.detail().every(d => d.on)", timeout=120000)
+            p.wait_for_function("() => GS_STAGE.detail().every(d => d.on)", timeout=ms(120000))
             det = p.evaluate("GS_STAGE.detail()"); assert [d["z"] for d in det] == [17, 18] and all(d["key"].startswith("map") for d in det), det
             assert zahl["z"].get("osm17", 0) >= 16 and zahl["z"].get("osm18", 0) >= 16, zahl
             warte_bild(); shot2("flug3d-verfolger")
-            p.evaluate("t => GS_STAGE.setT(t)", gut[-1]); warte_bild(); p.wait_for_function("k => GS_STAGE.detail().every(d => d.on && d.key !== k)", arg=det[0]["key"], timeout=120000)      # weit weg: neues Bild
-            modus["sat"] = "leer"; p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=120000)
-            p.evaluate("t => GS_STAGE.setT(t)", gut[0]); warte_bild(); p.wait_for_function("() => GS_STAGE.detail().some(d => d.bad.startsWith('sat'))", timeout=120000)
+            p.evaluate("t => GS_STAGE.setT(t)", gut[-1]); warte_bild(); p.wait_for_function("k => GS_STAGE.detail().every(d => d.on && d.key !== k)", arg=det[0]["key"], timeout=ms(120000))      # weit weg: neues Bild
+            modus["sat"] = "leer"; p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=ms(120000))
+            p.evaluate("t => GS_STAGE.setT(t)", gut[0]); warte_bild(); p.wait_for_function("() => GS_STAGE.detail().some(d => d.bad.startsWith('sat'))", timeout=ms(120000))
             assert not any(d["on"] for d in p.evaluate("GS_STAGE.detail()")), "leere Satellitenkacheln werden nicht als scharfes Bild genommen"
-            p.select_option("#gsstyle", "map"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('OpenStreetMap')", timeout=120000)
+            p.select_option("#gsstyle", "map"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('OpenStreetMap')", timeout=ms(120000))
             p.evaluate("async () => { await caches.delete('gelaende-v1'); GsKacheln.pool.clear(); }"); modus["sat"] = "bild"
-            p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=120000); p.evaluate("t => GS_STAGE.setT(t)", gut[1]); warte_bild()
-            p.wait_for_function("() => GS_STAGE.detail().some(d => d.on && d.key.startsWith('sat'))", timeout=120000); assert zahl["z"].get("sat17", 0) >= 16, zahl
-            p.select_option("#gsstyle", "map"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('OpenStreetMap')", timeout=120000)
+            p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=ms(120000)); p.evaluate("t => GS_STAGE.setT(t)", gut[1]); warte_bild()
+            p.wait_for_function("() => GS_STAGE.detail().some(d => d.on && d.key.startsWith('sat'))", timeout=ms(120000)); assert zahl["z"].get("sat17", 0) >= 16, zahl
+            p.select_option("#gsstyle", "map"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('OpenStreetMap')", timeout=ms(120000))
             assert p.evaluate("GsKacheln.pool.size") <= 161, "Kacheln im Arbeitsspeicher begrenzt"
             # Nebel und Himmel wie in Flugbuch (außer Umkreisen mit eigenem Nebel nach Entfernung)
             cm = p.evaluate("GS_STAGE.getCam()"); assert cm["fog"] == 0.00003 and cm["far"] == 120000 and cm["needDet"] is True, cm
@@ -9364,10 +9447,10 @@ def gleitschirm_2510(pg):
             # (vi) Vollbild: Knopf, Brücke der Hülle mit on=true/false (Attrappe), Bedienung über dem Bild, ein/aus per Tipp und nach 4 s, Zurück-Taste zuerst
             kam("orbit"); p.evaluate("""() => { window.__fsCalls = []; const c0 = window.MTApp.call.bind(window.MTApp); window.MTApp.call = (id, m, a) => { if (m === 'fullscreen') { window.__fsCalls.push(JSON.parse(a).on); return setTimeout(() => window.__mtcb(id, true, 'true'), 0); } return c0(id, m, a); }; }""")
             assert p.get_attribute("#gsfs", "aria-label") == "Vollbild" and not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')")
-            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 1", timeout=60000); assert p.evaluate("window.__fsCalls") == [True], "Brücke fullscreen(on=true)"
+            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 1", timeout=ms(60000)); assert p.evaluate("window.__fsCalls") == [True], "Brücke fullscreen(on=true)"
             assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')") and p.get_attribute("#gsfs", "aria-label") == "Vollbild beenden" and p.get_attribute("#gsstage", "data-vollbild") == "true"
             p.evaluate("window.GS_AUSBLEND_MS = 600000; GS_VOLL.poke()")  # Test-Haken: die Bedienung blendet sich nicht von selbst aus (außer im Ausblende-Test)
-            p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return Math.abs(w.width - b.width) <= 1 && Math.abs(w.height - b.height) <= 1 && b.width > 0; }", timeout=60000)
+            p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return Math.abs(w.width - b.width) <= 1 && Math.abs(w.height - b.height) <= 1 && b.width > 0; }", timeout=ms(60000))
             r0 = p.evaluate("(() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return [b.x, b.y, b.width, b.height, innerWidth, innerHeight, w.width, w.height]; })()")
             assert r0[:4] == [0, 0, r0[4], r0[5]] and abs(r0[6] - r0[4]) <= 1 and abs(r0[7] - r0[5]) <= 1, ("Bild füllt den Schirm, Zeichenfläche passt", r0)
             c0 = p.evaluate("(() => { const b = document.querySelector('#gsctl').getBoundingClientRect(); return [b.top, b.bottom, innerHeight, getComputedStyle(document.querySelector('#gsctl')).position]; })()")
@@ -9385,35 +9468,35 @@ def gleitschirm_2510(pg):
             # Tippflächen mindestens 44 px, Bedienung benutzbar: Wiedergabe, Tempo, Kamera, Zeitleiste
             kleine = p.evaluate("""() => [...document.querySelectorAll('#gsctl button, #gsctl select, #gsctl input, #gstools button:not([hidden])')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || (e.tagName === 'BUTTON' && r.width < 43.5)); }).map(e => e.id + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height))""")
             assert not kleine, ("Tippflächen im Vollbild unter 44 px", kleine)
-            p.click("#gsplay"); t_v = zeit(); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t + 1500", arg=t_v, timeout=60000); p.click("#gsplay")
+            p.click("#gsplay"); t_v = zeit(); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t + 1500", arg=t_v, timeout=ms(60000)); p.click("#gsplay")
             p.click("#gsspd-240"); assert p.evaluate("GS_STAGE.speed") == 240; p.click("#gsspd-60"); kam("cine"); kam("orbit"); p.evaluate("GS_STAGE.setT(GS_STAGE.minT + 30000)")
-            p.evaluate("() => { const r = document.querySelector('#gsseek'); r.value = '500'; r.dispatchEvent(new Event('input', { bubbles: true })); }"); p.wait_for_function("() => Math.abs(+document.querySelector('#gsseek').value - 500) <= 15", timeout=60000)
+            p.evaluate("() => { const r = document.querySelector('#gsseek'); r.value = '500'; r.dispatchEvent(new Event('input', { bubbles: true })); }"); p.wait_for_function("() => Math.abs(+document.querySelector('#gsseek').value - 500) <= 15", timeout=ms(60000))
             # nach einigen Sekunden blendet sich die Bedienung aus; Tipp aufs Bild blendet sie ein und wieder aus
-            p.evaluate("window.GS_AUSBLEND_MS = 1500; GS_VOLL.poke()"); p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=60000); p.evaluate("window.GS_AUSBLEND_MS = 600000")
+            p.evaluate("window.GS_AUSBLEND_MS = 1500; GS_VOLL.poke()"); p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=ms(60000)); p.evaluate("window.GS_AUSBLEND_MS = 600000")
             assert p.evaluate("getComputedStyle(document.querySelector('#gsctl')).pointerEvents") == "none"
             bb = p.locator("#gsov").bounding_box(); p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')"), "Tipp blendet die Bedienung ein"
-            p.wait_for_function("() => getComputedStyle(document.querySelector('#gsctl')).opacity === '1'", timeout=60000)
+            p.wait_for_function("() => getComputedStyle(document.querySelector('#gsctl')).opacity === '1'", timeout=ms(60000))
             p.wait_for_timeout(500); p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')"), "zweiter Tipp blendet sie aus"
             p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); p.wait_for_timeout(450); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')")
             # Kino im Vollbild: der Tipp gehört dem Bild (nächste Einstellung), die Bedienung wird nur eingeblendet
-            kam("cine"); n2 = p.evaluate("GS_STAGE.camera.shotCount()"); p.evaluate("window.GS_AUSBLEND_MS = 1500; GS_VOLL.poke()"); p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=60000); p.evaluate("window.GS_AUSBLEND_MS = 600000")
+            kam("cine"); n2 = p.evaluate("GS_STAGE.camera.shotCount()"); p.evaluate("window.GS_AUSBLEND_MS = 1500; GS_VOLL.poke()"); p.wait_for_function("() => document.querySelector('#gs3d').classList.contains('gsoff')", timeout=ms(60000)); p.evaluate("window.GS_AUSBLEND_MS = 600000")
             p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); warte_bild(); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')") and p.evaluate("GS_STAGE.camera.shotCount()") == n2 + 1
             p.mouse.click(bb["x"] + 40, bb["y"] + bb["height"] * 0.4); p.wait_for_timeout(400); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsoff')"), "im Kino blendet der Tipp die Bedienung nicht aus"
             kam("orbit")
             # Drehen des Handys: Zeichenfläche wird neu berechnet
-            p.set_viewport_size({"width": 844, "height": 390}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=60000)
+            p.set_viewport_size({"width": 844, "height": 390}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=ms(60000))
             assert not p.evaluate("document.documentElement.scrollWidth > innerWidth + 1"); shot("flug3d-vollbild-quer")
-            p.set_viewport_size({"width": 390, "height": 844}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=60000)
+            p.set_viewport_size({"width": 390, "height": 844}); p.wait_for_function("() => { const w = document.querySelector('#gsgl'); return Math.abs(w.width - innerWidth) <= 1 && Math.abs(w.height - innerHeight) <= 1; }", timeout=ms(60000))
             # Zurück-Taste (onBack-Kette) verlässt zuerst das Vollbild, die Seite bleibt
-            assert p.evaluate("window.mtBack()") is True; p.wait_for_function("() => window.__fsCalls.length === 2", timeout=60000); assert p.evaluate("window.__fsCalls") == [True, False], "Brücke fullscreen(on=false)"
+            assert p.evaluate("window.mtBack()") is True; p.wait_for_function("() => window.__fsCalls.length === 2", timeout=ms(60000)); assert p.evaluate("window.__fsCalls") == [True, False], "Brücke fullscreen(on=false)"
             assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull') || document.documentElement.classList.contains('gsfs')") and p.evaluate("location.hash").endswith("/flug") and p.evaluate("window.__gsVoll || null") is None
-            p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return b.width > 300 && Math.abs(w.width - b.width) <= 1 && b.height < 700; }", timeout=60000)
+            p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), w = document.querySelector('#gsgl'); return b.width > 300 && Math.abs(w.width - b.width) <= 1 && b.height < 700; }", timeout=ms(60000))
             # Esc beendet es ebenfalls; Verlassen der Seite im Vollbild löst es und ruft die Brücke mit on=false
-            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 3", timeout=60000); p.focus("#gsstage"); p.keyboard.press("Escape"); p.wait_for_function("() => window.__fsCalls.length === 4", timeout=60000); assert p.evaluate("window.__fsCalls") == [True, False, True, False]
-            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 5", timeout=60000); p.evaluate("Nav.back()"); p.wait_for_selector("#gsein"); p.wait_for_function("() => window.__fsCalls.length === 6", timeout=60000)
+            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 3", timeout=ms(60000)); p.focus("#gsstage"); p.keyboard.press("Escape"); p.wait_for_function("() => window.__fsCalls.length === 4", timeout=ms(60000)); assert p.evaluate("window.__fsCalls") == [True, False, True, False]
+            p.click("#gsfs"); p.wait_for_function("() => window.__fsCalls.length === 5", timeout=ms(60000)); p.evaluate("Nav.back()"); p.wait_for_selector("#gsein"); p.wait_for_function("() => window.__fsCalls.length === 6", timeout=ms(60000))
             assert p.evaluate("window.__fsCalls")[-2:] == [True, False] and not p.evaluate("document.documentElement.classList.contains('gsfs')") and p.evaluate("window.GS_VOLL || null") is None
             # Ersatz im Browser (ohne Hülle): fixierte Ebene und Fullscreen-API; die Hülle wird nicht gerufen
-            p.click("#gsego"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
+            p.click("#gsego"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=ms(180000))
             p.evaluate("""() => { window.__api = []; window.__app0 = window.MTApp; window.__fsCalls = []; const r0 = Element.prototype.requestFullscreen; Element.prototype.requestFullscreen = function () { window.__api.push(this.id); return Promise.reject(new Error('nicht erlaubt')); }; window.MTApp = undefined; }""")
             p.click("#gsfs"); assert p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')") and p.evaluate("window.__api") == ["gs3d"] and p.evaluate("window.__fsCalls") == [], "ohne Hülle: Fullscreen-API versucht, fixierte Ebene gilt trotzdem"
             p.evaluate("window.mtBack()"); assert not p.evaluate("document.querySelector('#gs3d').classList.contains('gsfull')"); p.evaluate("() => { window.MTApp = window.__app0; }")
@@ -9422,25 +9505,25 @@ def gleitschirm_2510(pg):
         # (d) Verlassen räumt auf; zweiter Besuch holt die Höhenkacheln aus dem Speicher (nichts aus dem Netz)
         n_dem = zahl["dem"]; p.evaluate("Nav.back()"); p.wait_for_selector("#gsein"); assert p.evaluate("GS_STAGE") is None and not p.evaluate("document.documentElement.classList.contains('gsfs')")
         p.click("#gsego"); p.wait_for_selector("#gsstage")
-        p.wait_for_function("() => ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=180000)
+        p.wait_for_function("() => ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=ms(180000))
         assert ansicht() == ("gelaende" if webgl else "einfach") and zahl["dem"] == n_dem, ("zweiter Besuch lädt keine Höhenkacheln nach", zahl, n_dem)
         # Satellit: Satellitenkacheln erst auf Wunsch
         if webgl:
-            s_vor = zahl["sat"]; p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=60000)
-            assert zahl["sat"] >= 1, zahl; p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsStil === 'sat'", timeout=60000); p.select_option("#gsstyle", "map")
+            s_vor = zahl["sat"]; p.select_option("#gsstyle", "sat"); p.wait_for_function("() => document.querySelector('#gsattr').textContent.includes('Esri')", timeout=ms(60000))
+            assert zahl["sat"] >= 1, zahl; p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsStil === 'sat'", timeout=ms(60000)); p.select_option("#gsstyle", "map")
         # (e) Rückfall: Höhenserver antwortet mit Fehler (Speicher leer) → einfache Ansicht mit ehrlicher Meldung, Wiederholen klappt
         if webgl:
             p.evaluate("MapKit.clearCache()"); modus["dem"] = "fehler"; p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage")
-            p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=180000)
+            p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=ms(180000))
             assert "Höhendaten sind nicht erreichbar" in p.inner_text("#gsmsg") and p.is_visible("#gsretry") and p.is_hidden("#gscamw") and p.is_visible("#gsov") and p.is_hidden("#gsgl")
             assert "Umkreisen, Verfolger, Pilotensicht und Kino brauchen das Gelände" in p.inner_text("#gshint"), p.inner_text("#gshint")
             assert p.evaluate("(() => { const c = document.querySelector('#gsov'); return c.width > 50 && c.height > 50; })()"), "kein leerer Bildschirm"
-            p.click("#gsplay"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t", arg=zeit(), timeout=60000); p.click("#gsplay")
+            p.click("#gsplay"); p.wait_for_function("t => +document.querySelector('#gsstage').dataset.t > t", arg=zeit(), timeout=ms(60000)); p.click("#gsplay")
             shot("flug-einfach"); bad += layout("Flug-Seite einfach", widths=((360, 100), (360, 130))); bad += dunkel("Flug-Seite einfach")
-            modus["dem"] = "ok"; p.click("#gsretry"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=180000)
+            modus["dem"] = "ok"; p.click("#gsretry"); p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=ms(180000))
             assert p.is_hidden("#gsmsg") and p.evaluate("GS_STAGE.kind") == "terrain", "Wiederholen holt das Gelände"
             # ohne WebGL: einfache Ansicht mit Meldung
-            p.evaluate("FlugAnsicht.webgl = () => false"); p.evaluate("Nav.render()"); p.wait_for_function("() => document.querySelector('#gsstage') && document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=60000)
+            p.evaluate("FlugAnsicht.webgl = () => false"); p.evaluate("Nav.render()"); p.wait_for_function("() => document.querySelector('#gsstage') && document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=ms(60000))
             assert "kein WebGL" in p.inner_text("#gsmsg") and p.is_hidden("#gsretry") and p.is_visible("#gsov"), p.inner_text("#gsmsg")
         # (f) Touren ohne Gleitschirm, ohne Zeit, ohne Höhe: ruhige Seite mit Grund, Weg zurück
         for k, titel, text in (("wandern", "Kein Gleitschirmflug", "Sportart Gleitschirm"), ("ohneZeit", "Keine Flugdaten", "keine Zeitangaben"), ("ohneHoehe", "Keine Flugdaten", "keine Höhenangaben")):
@@ -9452,7 +9535,7 @@ def gleitschirm_2510(pg):
         for k, soll in (("standard", None), ("eigen", "Mein Lieblingsweg")):
             geh("#/tour/" + ids[k], "#tw-bearbeiten"); name0 = p.inner_text(".tourp > h1").strip()
             p.click("#tw-bearbeiten"); p.click("#tw-sport"); p.wait_for_selector("#tsp-wahl"); p.click("#tsp-mehr"); p.click("#tsp-akt-paraglide"); p.click("#tsp-save")
-            p.wait_for_function("n => document.querySelector('.tourp > h1') && document.querySelector('.tourp > h1').innerText.trim() !== '' && !document.querySelector('.sheet-back.on')", arg=name0, timeout=20000)
+            p.wait_for_function("n => document.querySelector('.tourp > h1') && document.querySelector('.tourp > h1').innerText.trim() !== '' && !document.querySelector('.sheet-back.on')", arg=name0, timeout=ms(20000))
             neu = p.inner_text(".tourp > h1").strip()
             if soll is None:
                 assert name0.startswith("Wandern") and neu == name0.replace("Wandern", "Gleitschirmflug", 1), (name0, neu)      # 2.51.1: das Namenswort ist „Gleitschirmflug“ (wie in Meine Touren)
@@ -9488,7 +9571,7 @@ def gleitschirm_2510(pg):
         if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])
         raise
     finally:
-        ctx.close()
+        schliesse_3d(ctx, pg)
     assert not fehler, "\n".join(fehler)
     return bad
 
@@ -9596,7 +9679,7 @@ def _ski_start(pg, shots=None, punkte=None, dem=None):
     p.route("**/overpass-api.de/**", overpass); p.route("**/overpass.kumi.systems/**", overpass); p.route("**/overpass.private.coffee/**", overpass); p.route("**/lz4.overpass-api.de/**", overpass)
     ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     def geh(h, sel):
-        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=30000); p.wait_for_selector(sel)
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy", timeout=ms(30000)); p.wait_for_selector(sel)
     p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
     p.evaluate("async () => { try { localStorage.clear(); } catch (e) { /* egal */ } await Set_.set('tileMerken', true); await Set_.set('gsTempo', 60); await Set_.set('gsKamera', 'orbit'); await Set_.set('skiLook', 'schnee'); await Set_.set('skiFarbe', 'tempo'); await MapKit.clearCache(); }")
     tid = p.evaluate("""async muster => { const SH = 400 * 86400000; const pts = muster.map(q => Object.assign({}, q, { t: q.t - SH }));
@@ -9640,10 +9723,10 @@ def ski_2560(pg):
     try:
         if shots: os.makedirs(shots, exist_ok=True)
         geh("#/tour/" + tid + "/ski", "#skifigs")
-        p.wait_for_function("() => document.querySelector('#gsstage') && ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=240000)
+        p.wait_for_function("() => document.querySelector('#gsstage') && ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=ms(240000))
         assert p.get_attribute("#gsstage", "data-ansicht") == "gelaende", p.inner_text("#gsmsg")
-        p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && (g.hasSurround === true || !!g.surroundError); }", timeout=int(os.environ.get("TD_WARTE", "240000")))
-        p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && g.trackPoints > 20; }", timeout=60000); ruhig(); ruhig()
+        p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && (g.hasSurround === true || !!g.surroundError); }", timeout=ms(int(os.environ.get("TD_WARTE", "240000"))))
+        p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && g.trackPoints > 20; }", timeout=ms(60000)); ruhig(); ruhig()
         # (a) Aufbau
         figs = p.locator("#skifigs .kpi, #skifigs2 .kpi"); assert figs.count() == 6, figs.count()
         txt = [figs.nth(i).inner_text().replace("\n", " ") for i in range(6)]
@@ -9702,16 +9785,18 @@ def ski_2560(pg):
         b = p.locator("#gsov").bounding_box()
         if os.environ.get("TD_DEBUG"): print("TIPP", ziel, b, p.evaluate("z => GS_STAGE.pick(z[0], z[1])", ziel), p.evaluate("() => [innerHeight, document.querySelector('#view').scrollTop]"))
         tipp(b["x"] + ziel[0], b["y"] + ziel[1])
-        p.wait_for_function("() => SkiAnsicht.S.sel === 2", timeout=60000); assert p.get_attribute("#skiab-3", "aria-pressed") == "true"
+        p.wait_for_function("() => SkiAnsicht.S.sel === 2", timeout=ms(60000)); assert p.get_attribute("#skiab-3", "aria-pressed") == "true"
         # Doppeltipp setzt zurück
         b = p.locator("#gsstage").bounding_box(); p.mouse.dblclick(b["x"] + b["width"] * 0.5, b["y"] + b["height"] * 0.55); fertig()
-        p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=60000); fertig()
+        try: p.wait_for_function("v0 => { const v = GS_STAGE.getView(); return Math.abs(v.zoom - v0.zoom) < 0.02 && Math.abs(v.x - v0.x) < 1; }", arg=v0, timeout=ms(60000))      # die Kamera fährt zeitgesteuert zurück: auf die Ankunft warten, nicht auf zwei Bilder (langsame Runner)
+        except Exception: pass      # die Prüfung unten meldet den Zustand mit beiden Ansichten
+        p.wait_for_function("() => !GS_STAGE.isFlying()", timeout=ms(60000)); fertig()
         v2 = p.evaluate("() => GS_STAGE.getView()"); assert abs(v2["zoom"] - v0["zoom"]) < 0.02 and abs(v2["x"] - v0["x"]) < 1, (v0, v2)
         # Vollbild
-        p.locator("#gs3d").scroll_into_view_if_needed(); p.click("#gsfs"); p.wait_for_function("() => document.getElementById('gs3d').classList.contains('gsfull')", timeout=60000)
-        p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), g = document.querySelector('#gsgl'); return Math.abs(g.width - b.width) <= 1 && Math.abs(g.height - b.height) <= 1 && b.width >= innerWidth - 1; }", timeout=60000)
+        p.locator("#gs3d").scroll_into_view_if_needed(); p.click("#gsfs"); p.wait_for_function("() => document.getElementById('gs3d').classList.contains('gsfull')", timeout=ms(60000))
+        p.wait_for_function("() => { const b = document.querySelector('#gsstage').getBoundingClientRect(), g = document.querySelector('#gsgl'); return Math.abs(g.width - b.width) <= 1 && Math.abs(g.height - b.height) <= 1 && b.width >= innerWidth - 1; }", timeout=ms(60000))
         ruhig(); ruhig(); shot("ueb-vollbild", "page", dark=False)
-        p.click("#gsfs"); p.wait_for_function("() => !document.getElementById('gs3d').classList.contains('gsfull')", timeout=60000)
+        p.click("#gsfs"); p.wait_for_function("() => !document.getElementById('gs3d').classList.contains('gsfull')", timeout=ms(60000))
         # Echter Track (nur mit TD_ISCHGL): Steilste unter 70 %
         if os.environ.get("TD_ISCHGL"):
             steil = p.evaluate("() => SkiAnsicht.S.A.summary.steilste.gefMaxPct"); assert steil < 70, steil
@@ -9738,7 +9823,7 @@ def ski_2560(pg):
         assert not kleine, ("Tippflächen unter 40 px", kleine)
         # (f) ohne WebGL: einfache Ansicht mit Marken, Wählen und Färben
         p.evaluate("FlugAnsicht.webgl = () => false"); p.evaluate("Nav.render()")
-        p.wait_for_function("() => document.querySelector('#gsstage') && document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=60000); ruhig()
+        p.wait_for_function("() => document.querySelector('#gsstage') && document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=ms(60000)); ruhig()
         assert "WebGL" in p.inner_text("#gsmsg") and p.locator("#skiabl .skiab").count() == 18
         assert sorted(x["nr"] for x in p.evaluate("() => SkiAnsicht.S.marken") if x["art"] == "start")[:3] == [1, 2, 3]
         p.click("#skiab-2"); assert p.locator("#skikarte").is_visible()
@@ -9751,11 +9836,7 @@ def ski_2560(pg):
     finally:
         global _SKI_DEM
         _SKI_DEM = None
-        try:
-            for q in ctx.pages: q.goto("about:blank")      # 3D-Schleife beenden, bevor der Kontext schließt
-        except Exception: pass
-        ctx.close()
-        pg.wait_for_timeout(30000)      # der Grafikprozess (SwiftShader) räumt nach diesem schweren Block noch auf; in der CI dauert das länger
+        schliesse_3d(ctx, pg)      # Szene zerstören, about:blank, Kontext zu, dann auf den Leerlauf des Grafikprozesses (SwiftShader) warten statt fest zu schlafen
     assert not fehler, "\n".join(fehler)
     return bad
 
@@ -10064,13 +10145,13 @@ def xss_2521(pg):
     assert len(ids) == 2, ids
     assert pg.evaluate("async id => (await Tours.list()).find(t => t.id === id).name", ids[0]) == boes
     pg.evaluate("Flug.title = 'XSS'; location.hash = '#/flug/set:' + %s" % json.dumps(",".join(ids)))
-    pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=60000)
+    pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=ms(60000))
     pg.wait_for_timeout(600)
     assert boes in pg.inner_text(".fhud"), pg.inner_text(".fhud")
     assert pg.locator(".fhud img").count() == 0 and pg.evaluate("window.__xss") is None, "Name wurde als HTML ausgeführt"
     pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight')")
     # Karte: Popup der Tour und Marker
-    pg.evaluate("location.hash = '#/map'"); pg.wait_for_function("document.querySelector('.map') && document.querySelector('.map').__karte", timeout=8000); pg.wait_for_timeout(500)
+    pg.evaluate("location.hash = '#/map'"); pg.wait_for_function("document.querySelector('.map') && document.querySelector('.map').__karte", timeout=ms(8000)); pg.wait_for_timeout(500)
     pg.evaluate("Nav.render()"); pg.wait_for_timeout(500)
     assert pg.evaluate("window.__xss") is None and pg.locator(".leaflet-container img[src='x']").count() == 0
     pg.evaluate("location.hash = '#/'")
@@ -10106,7 +10187,7 @@ def csp_2521(pg):
       return r.tour.id; }""")
     def zeige(h, sel, warte=600):
         pg.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h)
-        pg.wait_for_function("() => !Nav._busy"); pg.wait_for_selector(sel, timeout=30000); pg.wait_for_timeout(warte)
+        pg.wait_for_function("() => !Nav._busy"); pg.wait_for_selector(sel, timeout=ms(30000)); pg.wait_for_timeout(warte)
     for h, sel in [("#/start", "#tabs a"), ("#/", "#tabs a"), ("#/map", ".map"), ("#/tour/" + tid, ".tmap"), ("#/story/" + tid, "#view"), ("#/stats", "#view"), ("#/stats/rekorde", "#view"), ("#/stats/kalender", "#view"),
                    ("#/jahr", "#view"), ("#/reisen", "#view"), ("#/photos", "#view"), ("#/fuehrer", "#view"), ("#/import", "#view"), ("#/plan", ".map"), ("#/geplant", "#view"), ("#/rec", "#view"),
                    ("#/settings", "#set-uebersicht"), ("#/settings/karte", "#view"), ("#/mehr", "#m-settings"), ("#/offline", "#view"), ("#/aufraeumen", "#view"), ("#/sources", "#view")]:
@@ -10116,7 +10197,7 @@ def csp_2521(pg):
     zeige("#/tour/" + tid, "#tshow"); pg.click("#tshow"); pg.wait_for_selector(".sh .sh-cap"); pg.wait_for_timeout(500); pg.keyboard.press("Escape"); pg.wait_for_selector(".sh", state="detached")
     # Reiseflug (MapLibre, Blob-Worker, WebGL)
     pg.evaluate("id => { location.hash = '#/flug/' + id }", tid)
-    pg.wait_for_selector(".flight .fm canvas", timeout=30000); pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=60000); pg.wait_for_timeout(800)
+    pg.wait_for_selector(".flight .fm canvas", timeout=ms(30000)); pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=ms(60000)); pg.wait_for_timeout(800)
     assert pg.evaluate("window.__csp") == [], f"CSP-Verstoß im Flug: {pg.evaluate('window.__csp')}"
     pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight')")
     pg.evaluate("async id => { await Tours.remove(id, { stein: false }); await DB.del('photos', 'csp25210000'); await DB.del('photos', 'csp25210001'); await DB.del('photos', 'csp25210002'); Tours.invalidate(); }", tid)
@@ -10143,7 +10224,9 @@ def main():
         assert "Willkommen" in pg.inner_text("#view"), "Leerzustand fehlt"
         erststart_2150(pg)      # 2.15.0: Frage beim Erststart; danach „Mit Meine Touren zusammenarbeiten“ an (Testhelfer MT_AN)
         if os.environ.get("TD_NUR"):      # nur zum Entwickeln: einen einzelnen Block allein laufen lassen (TD_NUR=ski_2560)
-            bad = globals()[os.environ["TD_NUR"]](pg); b.close(); assert not errs, "\n".join(errs); assert not bad, "\n".join(sorted(set(bad))); print("OK (nur " + os.environ["TD_NUR"] + ")"); return
+            bad = []
+            for nur in [x.strip() for x in os.environ["TD_NUR"].split(",") if x.strip()]: bad += globals()[nur](pg) or []      # 2.56.1: auch mehrere Blöcke (TD_NUR=csp_2521,xss_2521), die Testauswahl (tools/testauswahl.py) nutzt das
+            b.close(); assert not errs, "\n".join(errs); assert not bad, "\n".join(sorted(set(bad))); print("OK (nur " + os.environ["TD_NUR"] + ")"); return
         # Touren einlesen (wie beim Datei-Import)
         t0 = 1700000000000
         res = pg.evaluate("""async ([a,b,dup]) => { const enc=s=>new TextEncoder().encode(s); const r1=await Import.fromData('a.gpx',enc(a),'file'); const r2=await Import.fromData('b.gpx',enc(b),'file'); const r3=await Import.fromData('a2.gpx',enc(dup),'file'); return [r1,r2,r3]; }""",
@@ -10183,9 +10266,9 @@ def main():
         # Erzählung: Zeitleiste, Fotostandorte, Kommentare
         pg.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps([{"display_name": "Hamburg, Deutschland", "lat": "53.55", "lon": "10.0"}] if "/search" in r.request.url else {"address": {"village": "Testdorf"}})))
         tid = pg.evaluate("DB.all('tours').then(a => a.find(t => t.name === 'Hüttenrunde').id)")
-        pg.evaluate(f"location.hash='#/story/{tid}'"); pg.wait_for_selector(".stl .stev", timeout=5000)
+        pg.evaluate(f"location.hash='#/story/{tid}'"); pg.wait_for_selector(".stl .stev", timeout=ms(5000))
         txt = pg.inner_text(".stl"); assert "Start" in txt and "Ziel" in txt and "Foto" in txt, txt
-        pg.wait_for_function("document.querySelector('.stl .splc') && document.querySelector('.stl .splc').textContent.includes('Testdorf')", timeout=8000)
+        pg.wait_for_function("document.querySelector('.stl .splc') && document.querySelector('.stl .splc').textContent.includes('Testdorf')", timeout=ms(8000))
         assert pg.locator(".tmap .pmk").count() >= 1, "Fotostandort fehlt auf der Karte"
         pg.locator(".stl .sph").first.click(); pg.wait_for_selector("#kom-text")      # 2.41.0: ein Kommentar je Foto (Feld note), Speichern / Löschen mit Rückfrage
         pg.fill("#kom-text", "Schöner Blick"); pg.click("#kom-save"); pg.wait_for_selector(".sheet", state="detached")
@@ -10198,7 +10281,7 @@ def main():
         pg.get_by_role("button", name="Hamburg, Deutschland").click()   # das 📍 wird zum Symbol, bleibt aber nicht im Namen
         pg.wait_for_function("DB.kvGet && Set_.get('homeName') === 'Hamburg, Deutschland' && Set_.get('homeLat') === '53.55000'")
         for path, key in [("#/map", ".leaflet-container"), ("#/photos", ".pgrid"), ("#/stats", ".kpis"), ("#/import", ".list"), ("#/settings", "#set-uebersicht"), ("#/settings/sicherung", "h3"), ("#/sources", ".list"), ("#/plan", ".pmap"), ("#/rec", ".bigstart"), ("#/mehr", "#m-settings")]:
-            pg.evaluate(f"location.hash='{path}'"); pg.wait_for_selector(key, timeout=5000); pg.wait_for_timeout(250)
+            pg.evaluate(f"location.hash='{path}'"); pg.wait_for_selector(key, timeout=ms(5000)); pg.wait_for_timeout(250)
         pg.evaluate("location.hash='#/stats'"); pg.wait_for_selector(".kpis"); assert "3" in pg.inner_text(".kpis")
         pg.screenshot(path="/tmp/shot_stats.png")
         # Planer: drei Punkte, Speichern
@@ -10231,7 +10314,7 @@ def main():
         assert pg.evaluate("__rec.state") == "recording", "zu kurzes Schieben darf nicht beenden"
         pg.evaluate("g => { window.__gpx = g }", gpx(t0 + 86400000 * 200, n=30, lat=46.5, name=""))
         schieben(pg, 1.0)
-        pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=8000)
+        pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=ms(8000))
         pg.wait_for_selector("#pins"); assert "Schöne Aussicht" in pg.inner_text("#pins")
         tid = pg.evaluate("location.hash.split('/')[2]")
         # Aufzeichnung aus einer Planung gestartet („Speichern & starten“): die Tour ist mit der Planung verknüpft und zeigt Plan und Ergebnis
@@ -10243,7 +10326,7 @@ def main():
         pg.evaluate("g => { window.__baks=[{file:'rec_20260101_100000.gpx',size:2048,ts:1767261600000}]; window.__bakgpx=g }", gpx(t0 + 86400000 * 200, n=30, lat=46.5, name=""))
         pg.evaluate("location.hash='#/rec'"); pg.wait_for_selector("#baks"); pg.wait_for_selector("#rec-route"); pg.click("#baks"); pg.locator(".sheet .li").first.click()
         pg.get_by_role("button", name="Wiederherstellen", exact=True).click()
-        pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=6000)
+        pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=ms(6000))
         # Planen ist von Start und Touren aus erreichbar (Touren: über „＋“)
         pg.evaluate("location.hash='#/'"); pg.wait_for_selector("#touradd"); pg.click("#touradd"); pg.wait_for_selector("#newplan")
         assert pg.locator("#newimport").count() == 1 and pg.locator("#newrec").count() == 1
@@ -10317,10 +10400,10 @@ def main():
         assert pg.locator(".cd.l1, .cd.l2, .cd.l3, .cd.l4").count() >= 1
         pg.locator("button.cd").first.click(); pg.wait_for_selector(".sheet .li"); pg.evaluate("(sheet.stack || []).slice().forEach(x => x.close())"); pg.wait_for_selector(".sheet", state="detached")
         pg.get_by_role("tab", name="Auswertung", exact=True).click(); pg.wait_for_selector("text=Statistik nach Sportart")
-        pg.get_by_role("button", name="Berechnen").click(); pg.wait_for_selector("text=Größte Entdeckungen", timeout=15000)
+        pg.get_by_role("button", name="Berechnen").click(); pg.wait_for_selector("text=Größte Entdeckungen", timeout=ms(15000))
         nl = pg.evaluate("Tours.list().then(a => a.filter(t => t.nlCells != null).map(t => [t.nlNew, t.nlCells]))")
         assert len(nl) >= 3 and nl[0][1] > 0 and any(x[0] == 100 for x in nl), nl
-        pg.get_by_role("button", name="Wetter holen").click(); pg.wait_for_selector("text=Touren mit Wetterdaten", timeout=15000)
+        pg.get_by_role("button", name="Wetter holen").click(); pg.wait_for_selector("text=Touren mit Wetterdaten", timeout=ms(15000))
         assert "an Regentagen" in pg.inner_text("#view") and "Kälteste Tour" in pg.inner_text("#view")
         pg.get_by_role("tab", name="Übersicht", exact=True).click(); pg.wait_for_selector("#st-sec-ziele #goaladd")      # 2.44.0: „Ziele“ ist ein Abschnitt der Übersicht
 
@@ -10599,7 +10682,7 @@ def main():
         }""")
         assert fx["up"] > 400, fx
         pg.evaluate("location.hash = '#/tour/' + %s" % json.dumps(fx["id"])); pg.wait_for_selector("#fixbanner")
-        pg.evaluate("document.querySelectorAll('.sheet-back').forEach(e => e.remove())"); pg.click("#fixbanner"); pg.wait_for_function("() => /Aufstieg [^ ]+ m? ?→|Nicht möglich/.test(document.body.innerText)", timeout=15000)
+        pg.evaluate("document.querySelectorAll('.sheet-back').forEach(e => e.remove())"); pg.click("#fixbanner"); pg.wait_for_function("() => /Aufstieg [^ ]+ m? ?→|Nicht möglich/.test(document.body.innerText)", timeout=ms(15000))
         t2 = pg.evaluate("async (id) => (await Tours.list()).find(t => t.id === id)", fx["id"])
         assert t2["elevFix"] == 1 and t2["up"] < 5 and abs(t2["maxAlt"] - 1244) < 2, t2
         back = pg.evaluate("async (id) => { const t = (await Tours.list()).find(t => t.id === id); return Fix.restoreEle(t); }", fx["id"])
@@ -10645,7 +10728,7 @@ def main():
           const base = Date.UTC(2026, 5, 3, 8);
           for (const d of [0, 1, 5, 6, 10]) await Tours.add({ name: d < 2 ? 'Réunion Tag ' + (d + 1) : 'Réunion ' + d, sport: 'hike', pts: Array.from({ length: 12 }, (_, k) => ({ lat: -21.1 + d * 0.01 + k * 0.0006, lon: 55.5 + k * 0.0005, ele: 900 + k * 6, t: base + d * 86400000 + k * 60000 })), src: 'file' });
         }""")
-        pg.evaluate("location.hash='#/reisen'"); pg.wait_for_selector("text=La Réunion Frühjahr 2026", timeout=15000)
+        pg.evaluate("location.hash='#/reisen'"); pg.wait_for_selector("text=La Réunion Frühjahr 2026", timeout=ms(15000))
         assert "5 Touren an 5 Tagen" in pg.inner_text("#view"), pg.inner_text("#view")
         assert nom_urls and all(re.fullmatch(r"-?\d+\.\d{1,3}", m) for u in nom_urls for m in re.findall(r"[?&](?:lat|lon)=([^&]*)", u)), nom_urls      # 2.52.1
         pg.wait_for_selector("text=Mehrtagestouren"); assert "2 Etappen" in pg.inner_text("#view"), pg.inner_text("#view")
@@ -10658,11 +10741,11 @@ def main():
           const pl = [[28.10, -17.20], [28.11, -17.21], [28.09, -17.19], [27.95, -15.60], [27.96, -15.61]];
           for (let d = 0; d < 5; d++) await Tours.add({ name: 'Insel ' + d, sport: 'hike', pts: mk(pl[d][0], pl[d][1], d), src: 'file' });
         }""")
-        pg.evaluate("location.hash='#/reisen'"); pg.wait_for_selector("text=La Gomera und Gran Canaria Herbst 2026", timeout=15000)
+        pg.evaluate("location.hash='#/reisen'"); pg.wait_for_selector("text=La Gomera und Gran Canaria Herbst 2026", timeout=ms(15000))
         # Reise ausblenden / wieder einblenden / Zeitraum ändern
         pg.locator("a.li", has_text="La Gomera und Gran Canaria").first.click(); pg.wait_for_selector("text=Ausblenden")
         pg.get_by_role("button", name="Zeitraum ändern").click(); pg.wait_for_selector("text=Zeitraum der Reise")
-        pg.locator("input[type=date]").nth(1).fill("2026-10-07"); pg.get_by_role("button", name="Speichern", exact=True).click(); pg.wait_for_selector(".kpi:has-text('Touren') b .n:text-is('3')", timeout=8000)
+        pg.locator("input[type=date]").nth(1).fill("2026-10-07"); pg.get_by_role("button", name="Speichern", exact=True).click(); pg.wait_for_selector(".kpi:has-text('Touren') b .n:text-is('3')", timeout=ms(8000))
         pg.get_by_role("button", name="Ausblenden").click(); pg.wait_for_selector("text=Ausgeblendete Reisen (1)")
         assert "La Gomera und Gran Canaria" not in pg.inner_text("#view").split("Ausgeblendete")[0], pg.inner_text("#view")
         pg.locator("details summary", has_text="Ausgeblendete").click(); pg.locator("a.li", has_text="La Gomera").first.click(); pg.get_by_role("button", name="Wieder einblenden").click(); pg.wait_for_selector("text=La Gomera und Gran Canaria")
@@ -10709,12 +10792,12 @@ def main():
         hrefs = pg.evaluate("[...document.querySelectorAll('#view a.li')].map(a => a.getAttribute('href'))")
         assert hrefs == ["#/geplant", "#/map", "#/offline", "#/fuehrer", "#/reisen", "#/stats", "#/import", "#/sources", "#/aufraeumen", "#/settings"], hrefs      # 2.44.0: Planen, Statistik (mit Jahresrückblick) und Aufräumen je einmal
         # Reisen liegt unter „Mehr“; die Leiste bleibt dort sichtbar und „Mehr“ markiert, auf Arbeitsseiten verschwindet sie
-        pg.click("#m-reisen"); pg.wait_for_selector("text=Mehrtagestouren"); pg.wait_for_function("document.querySelector(\"#tabs a[data-p='/mehr']\").classList.contains('on') && !document.querySelector('#tabs').classList.contains('hide')", timeout=10000)
+        pg.click("#m-reisen"); pg.wait_for_selector("text=Mehrtagestouren"); pg.wait_for_function("document.querySelector(\"#tabs a[data-p='/mehr']\").classList.contains('on') && !document.querySelector('#tabs').classList.contains('hide')", timeout=ms(10000))
         anyid = pg.evaluate("Tours.list().then(l => l[0].id)")
         for path, tab, hidden in [("/start", "/start", False), ("/", "/", False), ("/map", "/", False), ("/rec", "/rec", False), ("/photos", "/photos", False), ("/mehr", "/mehr", False), ("/stats", "/mehr", False),
                                   ("/tour/" + anyid, "/", True), ("/plan", "/mehr", True), ("/import", "/mehr", True), ("/settings", "/mehr", True), ("/sources", "/mehr", True)]:
             pg.evaluate("p => { location.hash = '#' + p }", path)
-            pg.wait_for_function("([p, t, h]) => Nav.cur === '/' + (p.split('/')[1] || '') && !Nav._busy && [...document.querySelectorAll('#tabs a.on')].map(a => a.dataset.p).join() === t && document.querySelector('#tabs').classList.contains('hide') === h", arg=[path, tab, hidden], timeout=10000)
+            pg.wait_for_function("([p, t, h]) => Nav.cur === '/' + (p.split('/')[1] || '') && !Nav._busy && [...document.querySelectorAll('#tabs a.on')].map(a => a.dataset.p).join() === t && document.querySelector('#tabs').classList.contains('hide') === h", arg=[path, tab, hidden], timeout=ms(10000))
         # Zurück-Taste des Handys: von einer Unterseite zurück, von einem Reiter zur Startseite, auf der Startseite verlässt sie die App
         pg.evaluate("location.hash = '#/mehr'"); pg.wait_for_selector("#m-settings"); pg.click("#m-settings"); pg.wait_for_selector("#set-uebersicht")
         pg.click("#set-r-persoenlich"); pg.wait_for_selector("input[placeholder^='Ort oder Adresse']")      # 2.22.0: eine Ebene tiefer – die Zurücktaste führt genau eine Ebene zurück
@@ -10732,7 +10815,7 @@ def main():
         pg.evaluate("location.hash = '#/photos'"); pg.wait_for_selector("button[aria-label='Fotos hinzufügen']"); pg.click("button[aria-label='Fotos hinzufügen']")
         pg.get_by_text("Vom Rechner im WLAN").click(); pg.wait_for_selector("#recvurl"); assert "192.168.0.5:8765/abc12/" in pg.inner_text("#recvurl")
         pg.evaluate("window.__upl = [{ id: 'rcaaaaaaaa', name: 'r.jpg', ts: 1700000000000, w: 10, h: 10, src: 'rechner' }]")
-        pg.wait_for_selector("text=1 Foto empfangen", timeout=10000)
+        pg.wait_for_selector("text=1 Foto empfangen", timeout=ms(10000))
         pg.keyboard.press("Escape"); pg.evaluate("document.querySelectorAll('.sheet-back').forEach(e => e.remove())")
         assert pg.evaluate("async () => !!(await DB.get('photos', 'rcaaaaaaaa'))")
         # Streckenfarbe und Diashow
@@ -10748,22 +10831,22 @@ def main():
 
         # 3D-Flug: Ansicht öffnet, Karte entsteht, Kopfzeile zeigt Strecke/Höhe, Ende zeigt „Nochmal“
         fl = pg.evaluate("async () => { const l = await Tours.list(); location.hash = '#/flug/' + l[0].id; return l[0].id; }")
-        pg.wait_for_selector(".flight .fm canvas", timeout=20000)
-        pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=30000)
-        pg.wait_for_selector(".flight.idle", timeout=15000)      # Bedienelemente blenden sich aus …
-        pg.dispatch_event(".flight .fm", "pointerdown"); pg.wait_for_selector(".flight:not(.idle)", timeout=10000)      # … und kommen per Tipp zurück
+        pg.wait_for_selector(".flight .fm canvas", timeout=ms(20000))
+        pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('↑')", timeout=ms(30000))
+        pg.wait_for_selector(".flight.idle", timeout=ms(15000))      # Bedienelemente blenden sich aus …
+        pg.dispatch_event(".flight .fm", "pointerdown"); pg.wait_for_selector(".flight:not(.idle)", timeout=ms(10000))      # … und kommen per Tipp zurück
         pg.select_option("#fv", "8"); pg.fill("#fs", "990") if False else pg.evaluate("document.querySelector('#fs').value = 1000; document.querySelector('#fs').dispatchEvent(new Event('input'))")
-        pg.wait_for_function("() => document.querySelector('#fp').innerText.includes('Nochmal')", timeout=20000)
+        pg.wait_for_function("() => document.querySelector('#fp').innerText.includes('Nochmal')", timeout=ms(20000))
         pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight')")
 
         # Reiseflug über mehrere Touren (zwei Inseln) mit Video-Aufnahme
         ids = pg.evaluate("async () => (await Tours.list()).filter(t => /^Insel/.test(t.name)).map(t => t.id).join(',')")
         pg.evaluate("window.__saved = null; Flug.title = 'Inselreise'; location.hash = '#/flug/set:' + %s" % json.dumps(ids))
-        pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('Insel')", timeout=30000)
-        pg.select_option("#fv", "8"); pg.evaluate("document.querySelector('#frec').click()"); pg.wait_for_function("() => window.__flugRec && window.__flugRec()", timeout=90000)
+        pg.wait_for_function("() => (document.querySelector('.fhud')?.innerText || '').includes('Insel')", timeout=ms(30000))
+        pg.select_option("#fv", "8"); pg.evaluate("document.querySelector('#frec').click()"); pg.wait_for_function("() => window.__flugRec && window.__flugRec()", timeout=ms(90000))
         pg.wait_for_timeout(2000)
         pg.evaluate("document.querySelector('#fs').value = 1000; document.querySelector('#fs').dispatchEvent(new Event('input'))")
-        pg.wait_for_function("() => window.__saved && /^flug-/.test(window.__saved.path || '')", timeout=30000)
+        pg.wait_for_function("() => window.__saved && /^flug-/.test(window.__saved.path || '')", timeout=ms(30000))
         assert pg.evaluate("window.__saved.name") == "Inselreise.webm" or pg.evaluate("window.__saved.name").endswith((".webm", ".mp4")), pg.evaluate("window.__saved")
         pg.evaluate("location.hash = '#/'"); pg.wait_for_function("() => !document.querySelector('.flight')")
         flug_2160(pg)
@@ -10892,7 +10975,7 @@ def main():
         # 2.24.2: Karte öffnen und sofort wegnavigieren (Zoom-/Schiebe-Animation, Timer, Ereignisse nach dem Abbau) – kein Seitenfehler
         n_err = len(errs)
         pg.set_viewport_size({"width": 390, "height": 800}); pg.wait_for_timeout(300)
-        pg.evaluate("location.hash = '#/map'"); pg.wait_for_function("document.querySelector('.map') && document.querySelector('.map').__karte", timeout=8000)
+        pg.evaluate("location.hash = '#/map'"); pg.wait_for_function("document.querySelector('.map') && document.querySelector('.map').__karte", timeout=ms(8000))
         # (a) deterministisch: Karte abbauen, danach feuern alte Ereignisse und Timer – abgemeldet und geschützt
         r = pg.evaluate("""async () => {
           const el = document.querySelector('.map'), m = el.__karte.map, out = {};

@@ -1,0 +1,13 @@
+# Tests (Mein Tourentagebuch)
+
+* **Node:** `node tests/test_parse.js`, `test_calc.js`, `test_gleitschirm.js`, `test_ski.js`, `test_begriffe.js`; **Java-Prüfungen** in `tests/android` (siehe `.github/workflows/android.yml`) – billig, laufen immer.
+* **Browser:** `python tests/test_cast_2360.py`, `python tests/test_web.py` (ein langes Skript, ca. 35 min; einzelne Blöcke: `TD_NUR=ski_2560` oder mehrere `TD_NUR=ski_2560,gleitschirm_2510`, nur Blöcke, die ohne Vorarbeit anderer Blöcke laufen), `python tests/audit_kontrast.py --fail`.
+* **Wartezeiten:** `ms(n)` in `test_web.py` skaliert alle Obergrenzen (`TD_WAIT_FACTOR`, in der CI 2, lokal 1); keine nackten Zahlen in `timeout=`. 3D-Blöcke beenden ihren Kontext mit `schliesse_3d(ctx, pg)` (Szene zerstören, `about:blank`, schließen, auf den Leerlauf des GPU-Prozesses warten) statt fest zu schlafen. Bei einem Hänger schreibt `faulthandler` alle 20 min die Stacks ins Protokoll.
+
+## Testauswahl: nur die passenden Tests, der volle Lauf monatlich
+
+* **Standard** (Push, „Veröffentlichen“): `tools/testauswahl.py` vergleicht mit dem Vorgänger-Commit bzw. dem letzten Release-Tag und wählt die Browser-Prüfungen nach `tests/testkarte.json`: Grundsatz-Satz (Cast, Kontrast) + Regeln (Ski-Dateien → Block `ski_2560`, Gleitschirm/3D → `gleitschirm_2510` + `ski_2560`, sonstige App-Skripte → ganze `test_web.py`, Doku → nur der Grundsatz-Satz). Das Protokoll nennt geänderte Dateien, Regeln, Tests, Rückfall und das Datum des letzten vollen Laufs.
+* **Rückfall auf voll:** Datei ohne Zuordnung, Kerndatei (`index.html`, `app.css`, `app.js`, `db.js`, `store.js`, `util.js`, `ui.js`, Manifest, Gradle außer Versionszeilen, Workflows, `testauswahl.py`/`testkarte.json`, `ski_fixture.js`), mehr als 40 Dateien, letzter voller Erfolg älter als 31 Tage oder unbekannt.
+* **Voller Lauf:** monatlich (am 1., 03:17 UTC), auf Abruf (Actions → Android-App → Run workflow mit `voll`, oder „Veröffentlichen“ mit `voll`) und als Rückfall. Nach einem vollen Erfolg auf `main` setzt der Workflow den Git-Tag `voll-ok-JJJJ-MM-TT`.
+* **Lokal:** `python tools/testauswahl.py --basis v2.56.0 --zeige` (Trockenlauf), `--dateien a b`, `--voll`; Test der Auswahl: `python tests/test_testauswahl.py`.
+* **Pflege:** neue Tests/Blöcke in `tests/testkarte.json` eintragen; fehlt eine Zuordnung, läuft sicherheitshalber alles.

@@ -1,0 +1,32 @@
+{
+  "_hinweis": "Zuordnung Änderung -> Tests für tools/testauswahl.py (Beschreibung: tests/README, Abschnitt Testauswahl). Ziele: tests/test_web.py (ganze Browser-Prüfung), tests/test_web.py::<Block> (nur dieser Block der Browser-Prüfung, TD_NUR=<Block>), tests/test_cast_2360.py, tests/audit_kontrast.py. Einzelne Blöcke laufen nur, wenn sie ohne die Vorarbeit der anderen Blöcke funktionieren (geprüft: ski_2560, gleitschirm_2510, namen_2260); csp_2521 und xss_2521 gehören zur ganzen Prüfung. Die Node- und Java-Prüfungen (Parser, Rechnung, Begriffe, Java-Checks) sind billig und laufen immer. Was hier und automatisch nicht zugeordnet werden kann, löst den vollen Lauf aus.",
+  "max_alter_tage": 31,
+  "max_dateien": 40,
+  "max_verweise": 80,
+  "test_muster": ["tests/test_*.py", "tests/test_*.js", "tests/audit_kontrast.py", "tests/android/*"],
+  "test_glob": ["tests/test_*.py", "tests/test_*.js"],
+  "grundsatz": ["tests/test_cast_2360.py", "tests/audit_kontrast.py"],
+  "kern": [
+    "android/app/src/main/assets/www/index.html", "android/app/src/main/assets/www/app.css", "android/app/src/main/assets/www/js/app.js", "android/app/src/main/assets/www/js/db.js",
+    "android/app/src/main/assets/www/js/store.js", "android/app/src/main/assets/www/js/util.js", "android/app/src/main/assets/www/js/ui.js", "android/app/src/main/assets/www/js/icons.js",
+    "android/app/src/main/AndroidManifest.xml", "android/app/build.gradle", "android/build.gradle", "android/settings.gradle", "android/gradle.properties", "android/app/proguard*",
+    ".github/*", ".github/*/*", "tools/testauswahl.py", "tests/testkarte.json", "tests/ski_fixture.js"
+  ],
+  "version_zeilen": ["versionName", "versionCode", "VERSION\\s*=", "Version\\s+\\d+\\.\\d+\\.\\d+"],
+  "ignorieren": ["docs/*", "*.md", "LICENSE", "COMMERCIAL.md", "tests/data/*", "tests/*.png", "tests/android/*"],
+  "regeln": [
+    {"muster": "android/app/src/main/assets/www/js/*ski*", "tests": ["tests/test_ski.js", "tests/test_web.py::ski_2560"], "stopp": true},
+    {"muster": "tests/ski_fixture.js", "tests": ["tests/test_ski.js", "tests/test_web.py::ski_2560"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/*gleitschirm*", "tests": ["tests/test_gleitschirm.js", "tests/test_web.py::gleitschirm_2510", "tests/test_web.py::ski_2560"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/glider.js", "tests": ["tests/test_gleitschirm.js", "tests/test_web.py::gleitschirm_2510", "tests/test_web.py::ski_2560"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/calc-flug.js", "tests": ["tests/test_gleitschirm.js", "tests/test_web.py::gleitschirm_2510"], "stopp": true},
+    {"muster": "android/app/src/main/java/de/tourentagebuch/app/Serve.java", "tests": ["tests/test_web.py"], "stopp": true},
+    {"muster": "android/app/src/main/java/*", "tests": ["tests/test_cast_2360.py"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/vendor/*", "tests": ["tests/test_web.py"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/*.js", "tests": ["tests/test_web.py"]},
+    {"muster": "tests/test_web.py", "tests": ["tests/test_web.py"], "stopp": true},
+    {"muster": "tests/test_cast_2360.py", "tests": ["tests/test_cast_2360.py"], "stopp": true},
+    {"muster": "tests/audit_kontrast.py", "tests": ["tests/audit_kontrast.py"], "stopp": true},
+    {"muster": "tests/test_*.js", "tests": ["tests/test_*.js"], "stopp": true}
+  ]
+}
