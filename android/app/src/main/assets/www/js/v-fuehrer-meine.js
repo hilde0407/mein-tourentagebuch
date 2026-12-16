@@ -113,7 +113,7 @@ Object.assign(Buecher, {
     const s = sheet('Einkehr und Rast', h('div', { id: 'fu-ek' }, h('p', { class: 'muted small', id: 'fu-ek-hinweis' }, 'Öffnungszeiten prüfen, Angaben aus dem Buch.'),
       items.length ? h('div', { class: 'fu-ebar' }, suche, wahl) : null, items.length ? cnt : null,
       items.length ? list : h('p', { class: 'muted fu-enone', id: 'fu-enone' }, 'In den Beschreibungen steht noch keine Einkehr. Sie erscheint hier, sobald eine Beschreibung einen Abschnitt „Einkehr …“ hat.'),
-      h('div', { class: 'row end' }, h('button', { class: 'btn pri', id: 'fu-ek-x', onclick: () => s.close() }, 'Schließen'))));
+      h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'fu-ek-x', onclick: () => s.close() }, 'Schließen'))));
     if (items.length) zeichne();
     return s;
   },

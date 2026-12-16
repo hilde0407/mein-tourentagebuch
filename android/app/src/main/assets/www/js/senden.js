@@ -111,7 +111,7 @@ const Senden = {
       h('p', { id: 'send-grund-t' }, g.grund),
       h('div', { class: 'row end wrap' },
         g.code === 'betrachter' || g.code === 'verbindung' ? h('a', { class: 'btn', id: 'send-zu-mt', href: '#/import', onclick: () => s.close() }, 'Zu „Touren importieren“') : null,
-        h('button', { class: 'btn pri', id: 'send-ok', onclick: () => s.close() }, 'Fertig'))));
+        h('button', { class: 'btn', id: 'send-ok', onclick: () => s.close() }, 'Schließen'))));
   },
   /** Gemeinsame Vorabprüfung der Verbindung: gibt das Konto zurück oder null (dann wurde schon erklärt). */
   async konto(t) {
@@ -195,7 +195,7 @@ const Senden = {
     if (err) { toastFehler('Senden', err, 9000); if (after) after(); return null; }
     const s = sheet(r.stopped ? 'Senden abgebrochen' : 'Gesendet', h('div', { id: 'send-ergebnis' }, h('p', { id: 'send-ergebnis-t' }, SendenCalc.zusammen(r)),
       r.fehler.length > 1 ? UI.list(r.fehler.slice(0, 8).map(f => UI.row({ title: f.name, sub: f.text }))) : null,
-      h('div', { class: 'row end' }, h('button', { class: 'btn pri', id: 'send-fertig', onclick: () => s.close() }, 'Fertig'))), { onclose: () => { if (after) after(); } });
+      h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'send-fertig', onclick: () => s.close() }, 'Schließen'))), { onclose: () => { if (after) after(); } });
     return r;
   },
 

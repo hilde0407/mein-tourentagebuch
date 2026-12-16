@@ -120,6 +120,6 @@ const KomootPaket = {
           try { await PdfUI.zwischenspeichern(r.bytes, cache); await Native.call('shareCache', { name: cache, mime: 'application/zip', title: 'Komoot-Paket teilen' }); s.close(); }
           catch (err) { toastFehler('Teilen', err, 6000); b.disabled = false; }
         } }, 'Teilen …'),
-        h('button', { class: 'btn pri', id: 'kp-ok', onclick: () => s.close() }, 'Fertig'))));
+        h('button', { class: 'btn', id: 'kp-ok', onclick: () => s.close() }, 'Schließen'))));
   },
 };

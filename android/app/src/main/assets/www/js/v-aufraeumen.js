@@ -25,7 +25,7 @@ Views['/aufraeumen'] = async root => {
       l.length ? liste : h('p', { class: 'muted', id: 'skip-leer' }, 'Beim Import wurde noch nichts übersprungen.'),
       h('div', { class: 'row end' },
         l.length ? h('button', { class: 'btn', id: 'skip-clear', onclick: async () => { if (await confirmBox('Liste leeren?', 'Die Liste der beim Import übersprungenen Touren wird geleert. Die Touren selbst bleiben unberührt.', 'Leeren')) { await ImportLog.leeren(); s.close(); skipSub([]); toast('Liste geleert'); } } }, 'Liste leeren') : null,
-        h('button', { class: 'btn pri', onclick: () => s.close() }, 'Fertig'))));
+        h('button', { class: 'btn', onclick: () => s.close() }, 'Schließen'))));
   }
 
   zeilen.push(dupRow, UI.row({ icon: 'photo', title: 'Doppelte Fotos prüfen', sub: 'Gleiche Fotos und Videos finden und aufräumen', href: '#/fotodoppelt', id: 'au-fotodup' }), skipRow);

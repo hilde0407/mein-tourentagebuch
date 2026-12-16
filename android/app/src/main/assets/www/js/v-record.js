@@ -89,10 +89,10 @@ const RecRescue = {
     if (Nav.cur === '/rec') Nav.render(); else Nav.go('/rec');
   },
   async verwerfen(st) {
-    if (!await confirmBox('Unterbrochene Aufzeichnung verwerfen?', 'Die Aufzeichnung wird gelöscht. Eine Sicherungskopie bleibt unter „Gesicherte Aufzeichnungen“ (die letzten zehn).', 'Verwerfen')) return;
+    if (!await confirmBox('Unterbrochene Aufzeichnung verwerfen?', 'Die Aufzeichnung wird gelöscht. Eine Rettungskopie bleibt unter „Letzte Aufzeichnungen“ (die letzten zehn).', 'Verwerfen')) return;
     await RecRoute.done(st.start);
     MTApp.discardRecording();
-    toast('Aufzeichnung verworfen – die Sicherungskopie bleibt', 4000);
+    toast('Aufzeichnung verworfen – die Rettungskopie bleibt', 4000);
     Nav.render();
   },
 };
@@ -313,7 +313,7 @@ Views['/rec'] = async root => {
       routeWarn, zeilen,
       UI.section('Außerdem', UI.list([
         UI.row({ icon: 'route', title: 'Planen', sub: 'Route zeichnen und mit Ansagen nachgehen, geplante Touren ordnen', href: '#/geplant', id: 'go-geplant' }),      // 2.44.0: ein Eintrag statt zwei
-        UI.row({ icon: 'save', title: 'Gesicherte Aufzeichnungen', sub: 'Die letzten zehn Aufzeichnungen zurückholen', onclick: backups, id: 'baks' }),
+        UI.row({ icon: 'save', title: 'Letzte Aufzeichnungen', sub: 'Rettungskopien der letzten zehn, zurückholen', onclick: backups, id: 'baks' }),
         UI.row({ icon: 'battery', title: 'Akku-Einstellungen', sub: RecRescue.akkuZeile(), onclick: () => MTApp.openBatterySettings(), id: 'rec-akku' })]))));
   }
 
@@ -323,7 +323,7 @@ Views['/rec'] = async root => {
     try { list = JSON.parse(MTApp.backups() || '[]'); } catch (e) { /* leer */ }
     const body = h('div', { class: 'list menu' });
     let sh = null;
-    if (!list.length) body.append(h('p', { class: 'muted' }, 'Keine Sicherungen vorhanden. Beendete Aufzeichnungen werden automatisch gesichert (die letzten 10).'));
+    if (!list.length) body.append(h('p', { class: 'muted' }, 'Keine Rettungskopien vorhanden. Beendete Aufzeichnungen legt die App automatisch als Kopie ab (die letzten 10).'));
     list.forEach(b => body.append(h('button', { class: 'li', onclick: async () => {
       if (!await confirmBox('Als Tour wiederherstellen?', 'Die Aufzeichnung vom ' + F.date(b.ts) + ' (' + F.time(b.ts) + ' Uhr) wird als neue Tour gespeichert. Passende Fotos werden wieder zugeordnet.', 'Wiederherstellen')) return;
       if (sh) sh.close();
@@ -337,7 +337,7 @@ Views['/rec'] = async root => {
         Nav.go('/tour/' + r.tour.id);
       } catch (e) { toastFehler('Wiederherstellen', e, 6000); }
     } }, h('span', { class: 'li-i', html: Ico.svg('save', 22) }), h('span', { class: 'li-t' }, h('b', null, F.date(b.ts) + ' · ' + F.time(b.ts) + ' Uhr'), h('small', null, F.size(b.size))))));
-    sh = sheet('Gesicherte Aufzeichnungen', body);
+    sh = sheet('Letzte Aufzeichnungen', body);
   }
 
   /** Pin: Ort mit Kommentar (optional mit Foto) – wird mit der Tour gespeichert. */
@@ -529,7 +529,7 @@ Views['/rec'] = async root => {
   function unsaved(st) {
     box.append(h('div', { class: 'pad' }, UI.empty({ icon: 'save', title: 'Aufzeichnung noch nicht gespeichert', text: 'Eine beendete Aufzeichnung liegt noch auf dem Handy. Speichere sie als Tour oder verwirf sie.', actions: [
       h('button', { class: 'btn pri', onclick: () => saveFinished() }, 'Als Tour speichern'),
-      h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Aufzeichnung verwerfen?', 'Sie wird gelöscht (eine Sicherungskopie bleibt auf dem Handy).', 'Verwerfen')) { await RecRoute.done(st.start); MTApp.discardRecording(); Nav.render(); } } }, 'Verwerfen')] })));
+      h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Aufzeichnung verwerfen?', 'Sie wird gelöscht (eine Rettungskopie bleibt auf dem Handy).', 'Verwerfen')) { await RecRoute.done(st.start); MTApp.discardRecording(); Nav.render(); } } }, 'Verwerfen')] })));
   }
 
   /** 2.12.0: unterbrochen – Hinweis mit Fortsetzen / Speichern / Verwerfen; kommt der Dienst doch noch (Neustart durch Android), geht es normal weiter. */

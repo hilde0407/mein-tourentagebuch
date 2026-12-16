@@ -183,7 +183,7 @@ Object.assign(Buecher, {
     const s = sheet(titel, h('div', { class: 'fu-gross', id: 'fu-gross', onkeydown: e => { if (bilder.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { k += e.key === 'ArrowLeft' ? -1 : 1; zeige(); } } },
       h('div', { class: 'fu-gbox' }, img), n,
       h('div', { class: 'row end wrap' }, bilder.length > 1 ? [h('button', { class: 'btn', id: 'fu-gross-p', onclick: () => { k--; zeige(); } }, 'Vorheriges Bild'), h('button', { class: 'btn', id: 'fu-gross-n2', onclick: () => { k++; zeige(); } }, 'Nächstes Bild')] : null,
-        h('button', { class: 'btn pri', id: 'fu-gross-x', onclick: () => s.close() }, 'Schließen'))));
+        h('button', { class: 'btn', id: 'fu-gross-x', onclick: () => s.close() }, 'Schließen'))));
     zeige(); return s;
   },
   /** Bilder wählen und speichern (verkleinert; das Original wird nie gespeichert). Gibt die neue Liste zurück (oder null). */

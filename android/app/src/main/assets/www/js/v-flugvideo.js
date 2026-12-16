@@ -198,7 +198,7 @@ FlugVideo.dialog = async (ctx, fIn) => {
     opt('fv-format', 'Format', V.VIDEO.FORMATE, alt.format),
     opt('fv-dauer', 'Länge des Videos', V.VIDEO.DAUERN.map(([s, l]) => [s, l + (s === ctx.dauer && !/wie die 3D-Strecke/.test(l) ? ' (wie die 3D-Strecke)' : '')]), alt.dauer),
     opt('fv-fps', 'Bilder je Sekunde', [[30, '30 (empfohlen)'], [60, '60 (doppelte Rechenzeit)']], alt.fps),
-    opt('fv-stufe', 'Darstellung der Karte', [['schoen', 'Schön (empfohlen)'], ['normal', 'Normal'], ['fluessig', 'Flüssig']], alt.stufe),
+    opt('fv-stufe', 'Qualität der Karte', [['schoen', 'Schön (empfohlen)'], ['normal', 'Normal'], ['fluessig', 'Flüssig']], alt.stufe),
     h('div', { class: 'fv-sw' }, h('b', { class: 'small' }, 'Einblendungen'),
       sw('fv-titel', 'Titel', alt.titel), sw('fv-datum', 'Datum', alt.datum), sw('fv-zahlen', 'Strecke und Aufstieg', alt.kennzahlen),
       sw('fv-profil', 'Höhenprofil mit Marke', alt.profil), sw('fv-fotos', 'Fotos beim Vorbeiflug', alt.fotos),

@@ -746,7 +746,7 @@ def rettung_2120(pg):
         assert pg.locator("#rr-weiter").count() == 0 and "nur bis 12 Stunden" in pg.inner_text("#rr-sub"), pg.inner_text("#rr-sub")
         # 5. Verwerfen: erst Rückfrage (Abbrechen lässt alles), dann verwerfen
         leise(); pg.click("#rr-drop"); pg.wait_for_selector(".sheet[aria-label='Unterbrochene Aufzeichnung verwerfen?']")
-        assert "Sicherungskopie" in pg.inner_text(".sheet[aria-label='Unterbrochene Aufzeichnung verwerfen?']")
+        assert "Rettungskopie" in pg.inner_text(".sheet[aria-label='Unterbrochene Aufzeichnung verwerfen?']")
         pg.get_by_role("button", name="Abbrechen", exact=True).click(); pg.wait_for_selector(".sheet", state="detached")
         assert pg.evaluate("__rec.state") == "recording" and pg.is_visible("#recrescue")
         pg.click("#rr-drop"); pg.wait_for_selector(".sheet[aria-label='Unterbrochene Aufzeichnung verwerfen?']")

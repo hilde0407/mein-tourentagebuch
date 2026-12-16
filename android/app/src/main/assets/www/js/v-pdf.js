@@ -482,7 +482,7 @@ const PdfUI = {
           try { await PdfUI.zwischenspeichern(bytes, name); await Native.call('shareCache', { name, mime: 'application/pdf', title: title + ' teilen' }); s.close(); }
           catch (err) { toastFehler('Teilen', err, 6000); b.disabled = false; }
         } }, 'Teilen …'),
-        h('button', { class: 'btn pri', id: 'pdf-ok', onclick: () => s.close() }, 'Fertig'))));
+        h('button', { class: 'btn', id: 'pdf-ok', onclick: () => s.close() }, 'Schließen'))));
   },
 
   /** Tourseite → „Als PDF exportieren“. */

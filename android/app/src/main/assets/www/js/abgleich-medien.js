@@ -381,7 +381,7 @@ const MedienAbgleich = {
       res.konflikt ? h('p', { class: 'muted small', id: 'ab-konflikt' }, 'Die Notiz war an beiden Stellen geändert. Beide Fassungen sind erhalten – getrennt durch eine Zeile mit Datum.') : null,
       res.kommentare && res.kommentare.zusammen ? h('p', { class: 'muted small', id: 'ab-konflikt-k' }, 'Bei ' + anz(res.kommentare.zusammen, 'Kommentar', 'Kommentaren') + ' war der Text an beiden Stellen geändert. Beide Fassungen stehen jetzt untereinander an beiden Stellen.') : null,
       res.kommentare && res.kommentare.alt ? h('p', { class: 'muted small', id: 'ab-komm-alt' }, 'Kommentare zu Fotos wurden nicht abgeglichen: Dafür braucht es Meine Touren ab Version 3.94.0.') : null,
-      h('div', { class: 'row end' }, h('button', { class: 'btn pri', id: 'ab-fertig', onclick: () => s.close() }, 'Fertig'))), { onclose: () => { if (after) after(); } });
+      h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'ab-fertig', onclick: () => s.close() }, 'Schließen'))), { onclose: () => { if (after) after(); } });
     return res;
   },
   /** „Abgleich fortsetzen?“ – Fortsetzen, nicht fortsetzen (Plan verwerfen) oder Blatt schließen (später: beim nächsten Öffnen wieder fragen). */

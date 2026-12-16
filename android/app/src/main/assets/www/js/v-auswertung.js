@@ -270,7 +270,7 @@ const Ausw = {
     const draw = () => {
       el.innerHTML = '';
       const have = Ausw.wxRows(ctx.all), todo = ctx.all.filter(t => t.wxT == null && t.start && t.lat != null && !t.wxFail);
-      const btn = h('button', { class: 'btn' + (have.length ? '' : ' pri'), onclick: async () => {
+      const btn = h('button', { class: 'btn', onclick: async () => {      // 2.62.0: nicht gelb – „Berechnen“ (Neuland) ist auf dieser Seite die eine Hauptaktion
         btn.disabled = true; const batch = todo.slice(0, 150);
         try { const r = await Ausw.wetterLaden(batch, (i, n) => { btn.textContent = 'Lade ' + i + '/' + n + ' …'; }); toast(anz(r.ok, 'Tour', 'Touren') + ' mit Wetter' + (r.fail ? ' · ' + r.fail + ' ohne Daten' : '')); } catch (e) { toastFehler('Wetter holen', e, 6000); }
         const all2 = (await Tours.list()).filter(t => t.status !== 'planned' && !t.hidden); ctx.all.splice(0, ctx.all.length, ...all2); draw(); } }, todo.length ? (have.length ? 'Weitere holen (' + Math.min(150, todo.length) + ' von ' + todo.length + ')' : 'Wetter holen') : 'Alles geholt');

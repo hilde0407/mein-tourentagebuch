@@ -135,11 +135,11 @@ Views['/flug'] = async (root, [id]) => {
   let style = 'osm'; try { style = Set_.get('style3d') || (Set_.get('tiles') === 'topo' ? 'topo' : 'osm'); } catch (e) { /* egal */ }
   const ctl = h('div', { class: 'fctl' }, pp, slider,
     sel('fv', 'Tempo', [[0.5, '0,5×'], [1, '1×'], [2, '2×'], [4, '4×'], [8, '8×']], 1),
-    sel('fc', 'Kamera', [['follow', 'Kamera folgt'], ['free', 'Kamera frei']], 'follow'),
+    sel('fc', 'Blick', [['follow', 'Blick folgt'], ['free', 'Blick frei']], 'follow'),
     sel('fz', 'Flughöhe', [[16, 'nah'], [14.8, 'mittel'], [13.4, 'weit']], 14.8),
     sel('fpi', 'Neigung', [['auto', 'automatisch'], [55, 'flach'], [68, 'schräg'], [78, 'sehr schräg']], 'auto'),
     sel('fb', 'Karte', [['osm', 'Straßenkarte'], ['topo', 'Topografisch'], ['sat', 'Satellit']], style),
-    sel('fst', 'Darstellung', FlugCalc.WAHL.map(([v, l]) => [v, 'Darstellung: ' + l.replace(/ \(.*\)$/, '')]), st),
+    sel('fst', 'Qualität', FlugCalc.WAHL.map(([v, l]) => [v, 'Qualität: ' + l.replace(/ \(.*\)$/, '')]), st),
     vidB, sel('fq', 'Qualität der Schnellaufnahme', [[1280, 'Schnell: Standard'], [1600, 'Schnell: Hoch'], [1920, 'Schnell: Sehr hoch']], 1600), recB);
   root.append(h('div', { class: 'flight', id: 'fl' }, mapEl, h('div', { class: 'fbar' }, h('button', { class: 'ico', 'aria-label': 'Zurück', onclick: () => Nav.back() }, '←'), h('b', { class: 'ft' }, t.name)), hud, ph, ctl, msg));
   const $v = k => root.querySelector('#' + k).value;

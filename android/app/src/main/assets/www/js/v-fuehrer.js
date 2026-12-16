@@ -694,7 +694,7 @@ const Buecher = {
       h('p', { class: 'fu-kz', id: 'fu-akz' }, fertig + ' von ' + gesamt + ' gewandert · ' + (buecher.length === 1 ? '1 Buch' : buecher.length + ' Bücher')), Buecher.kartenLegende(),
       punkte.length ? mapEl : h('p', { class: 'muted small fu-kleer' }, 'Keine Buchtour mit Position.'),
       ohne ? h('p', { class: 'muted small fu-kohne' }, ohne + ' ohne Position') : null,
-      h('div', { class: 'row end' }, h('button', { class: 'btn pri', id: 'fu-akarte-x', onclick: () => s.close() }, 'Schließen'))), { onclose: () => { MapKit.abbauen(map); } });
+      h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'fu-akarte-x', onclick: () => s.close() }, 'Schließen'))), { onclose: () => { MapKit.abbauen(map); } });
     if (punkte.length) requestAnimationFrame(() => {
       if (!mapEl.isConnected) return;
       try {
@@ -1072,7 +1072,7 @@ Views['/fuehrer'] = async root => {
       h('div', { class: 'fu-nx-f' }, h('span', { class: 'fu-nx-z', id: 'fu-next-meta' }, meta), pl)));
     nextBox.hidden = false;
   }
-  const addRow = h('div', { class: 'fu-addrow' }, h('button', { class: 'btn pri', id: 'fu-add', 'aria-haspopup': 'dialog', html: Ico.svg('plus') + '<span>Buch</span>', onclick: () => Buecher.anlegen(null, reload) }));
+  const addRow = h('div', { class: 'fu-addrow' }, h('button', { class: 'btn', id: 'fu-add', 'aria-haspopup': 'dialog', html: Ico.svg('plus') + '<span>Buch</span>', onclick: () => Buecher.anlegen(null, reload) }));
   /** 2.52.0: Reiter Entdecken: vier große Zeilen – Vorschläge, Einkehr und Rast, Eigener Wanderführer, Alle Buchtouren auf der Karte; jede öffnet die bisherige Ansicht. */
   function entdecken() {
     const z = (icon, title, sub, id, fn, dialog) => { const r = UI.row({ icon, title, sub, id, onclick: fn, trail: h('span', { 'aria-hidden': 'true', html: Ico.svg('next', 20) }) }); if (dialog) r.setAttribute('aria-haspopup', 'dialog'); return r; };

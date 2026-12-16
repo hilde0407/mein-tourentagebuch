@@ -234,7 +234,7 @@ Object.assign(Buecher, {
   async eigenNeuBlatt(b, fertig) {
     const FE = FuehrerEigen, box = h('div', { id: 'fue-neu' }, h('p', { class: 'muted', role: 'status' }, 'Wird geladen …'));
     const s = sheet('Neue Touren der Auswahl hinzufügen?', h('div', null, h('p', { class: 'muted small', id: 'fue-neu-buch' }, '„' + b.name + '“'), box));
-    const schliesse = () => h('div', { class: 'row end fu-nbar' }, h('button', { class: 'btn pri', id: 'fue-neu-x', onclick: () => s.close() }, 'Schließen'));
+    const schliesse = () => h('div', { class: 'row end fu-nbar' }, h('button', { class: 'btn', id: 'fue-neu-x', onclick: () => s.close() }, 'Schließen'));
     const zeile = () => h('p', { class: 'muted small', id: 'fue-neu-ai' }, Buecher.eigenAuswahlText(b));
     let d;
     try { d = await Buecher.eigenNeu(b); } catch (e) { box.innerHTML = ''; box.append(h('p', { class: 'err', role: 'alert' }, 'Neue Touren suchen nicht möglich: ' + e.message), schliesse()); return s; }

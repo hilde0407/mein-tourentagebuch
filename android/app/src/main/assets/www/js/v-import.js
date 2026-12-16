@@ -28,7 +28,7 @@ const AllesUI = {
           const x = await Import.frageGeloeschte({ geloescht: gel }, async () => { let n = 0; for (const q of qs.filter(q => ids.has(q.id))) { try { n += ((await Import.Alles.eine(q, {}, () => {})) || {}).added || 0; } catch (e) { toastFehler(q.name, e); } } return { added: n }; });
           if (x) toast(x.added === 1 ? '1 gelöschte Tour importiert' : x.added + ' gelöschte Touren importiert', 5000);
         } }, 'Gelöschte importieren …') : null,
-        h('button', { class: 'btn pri', id: 'sum-ok', onclick: () => s.close() }, 'Fertig'))), { onclose: done });
+        h('button', { class: 'btn', id: 'sum-ok', onclick: () => s.close() }, 'Schließen'))), { onclose: done });
   },
 };
 
@@ -442,7 +442,7 @@ Views['/settings'] = async (root, args) => {
         hint('Beim Tour-PDF lädt die App dafür einen Kartenausschnitt von OpenStreetMap (nur zum Zeichnen, nichts wird gespeichert). Vorhandene Kacheln nimmt sie zuerst: eine Offline-Karte, die den ganzen Ausschnitt enthält, oder gemerkte Kacheln. Fehlt etwas ohne Internet, oder ist der Schalter aus, steht die Streckenskizze im PDF.')),
       // 2.16.0: Darstellung des 3D-Flugs
       karte('set-k-flug', 'set-flug-h', '3D-Strecke', 'Wie fein die 3D-Strecke gezeichnet wird.',
-        h('label', { class: 'fld' }, 'Darstellung', h('select', { id: 'set-flugstufe', onchange: async e => { await Set_.set('flugStufe', e.target.value); } },
+        h('label', { class: 'fld' }, 'Qualität', h('select', { id: 'set-flugstufe', onchange: async e => { await Set_.set('flugStufe', e.target.value); } },
           FlugCalc.WAHL.map(([v, l]) => h('option', { value: v, selected: FlugCalc.stufe(Set_.get('flugStufe'), Flug.handy()) === v }, l)))),
         hint('„Flüssig“ rechnet mit weniger Bildpunkten und einfacherem Gelände, damit die 3D-Strecke auch auf Handys ruhig läuft. „Schön“ zeichnet schärfer und mit Geländeschatten. Ruckelt die 3D-Strecke, schaltet die App von selbst eine Stufe herunter.')),
       karte('set-k-routing', 'set-routing-h', 'Routing', 'Server und Profil für „Wegen folgen“ in der Planung.',
