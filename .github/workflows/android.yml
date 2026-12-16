@@ -36,14 +36,14 @@ jobs:
     outputs:
       modus: ${{ steps.auswahl.outputs.modus }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0          # Vergleich mit dem letzten Release-Tag und den voll-ok-Tags
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "20"
       - name: Tests (Parser, Begriffe, Aufzeichnungslogik, Wiederherstellung, Wegansagen, Video-Umwandlung, Foto-Größen, Medien-Sicherung, Offline-Karten, Video-Export, Fotos/Videos mit Meine Touren, Abgleich-Auftrag, Cast-Regeln)
@@ -93,7 +93,7 @@ jobs:
           java -cp /tmp/jc de.tourentagebuch.app.BrueckenWaechterCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/RandRegeln.java tests/android/RandRegelnCheck.java
           java -cp /tmp/jc de.tourentagebuch.app.RandRegelnCheck
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       # Testauswahl (tools/testauswahl.py, tests/testkarte.json, tests/README): nur die zur Änderung passenden Browser-Prüfungen; voller Lauf monatlich, auf Abruf (Eingabe „voll“) und als sicherer Rückfall.
@@ -149,7 +149,7 @@ jobs:
           else
             echo "sdkmanager nicht gefunden – das Android-Gradle-Plugin lädt fehlende SDK-Teile beim Bau selbst"
           fi
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.11.1"
       - name: Signierschlüssel bereitstellen (nur Veröffentlichungen)
@@ -188,7 +188,7 @@ jobs:
             echo "Zertifikat Schlüssel: $SOLL"; echo "Zertifikat APK:       $IST"
             [ -n "$SOLL" ] && [ "$SOLL" = "$IST" ] || { echo "::error::Das Zertifikat der APK passt nicht zum Signierschlüssel."; exit 1; }
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Tourentagebuch-apk
           path: Tourentagebuch.apk
@@ -202,7 +202,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Tourentagebuch-apk
       - name: APK an die Veröffentlichung anhängen
