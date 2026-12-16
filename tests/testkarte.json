@@ -1,5 +1,5 @@
 {
-  "_hinweis": "Zuordnung Änderung -> Tests für tools/testauswahl.py (Beschreibung: tests/README, Abschnitt Testauswahl). Ziele: tests/test_web.py (ganze Browser-Prüfung), tests/test_web.py::<Block> (nur dieser Block der Browser-Prüfung, TD_NUR=<Block>), tests/test_cast_2360.py, tests/audit_kontrast.py. Einzelne Blöcke laufen nur, wenn sie ohne die Vorarbeit der anderen Blöcke funktionieren (geprüft: ski_2560, gleitschirm_2510, namen_2260); csp_2521 und xss_2521 gehören zur ganzen Prüfung. Die Node- und Java-Prüfungen (Parser, Rechnung, Begriffe, Java-Checks) sind billig und laufen immer. Was hier und automatisch nicht zugeordnet werden kann, löst den vollen Lauf aus.",
+  "_hinweis": "Zuordnung Änderung -> Tests für tools/testauswahl.py (Beschreibung: tests/README, Abschnitt Testauswahl). Ziele: tests/test_web.py (ganze Browser-Prüfung), tests/test_web.py::<Block> (nur dieser Block der Browser-Prüfung, TD_NUR=<Block>), tests/test_cast_2360.py, tests/audit_kontrast.py. Einzelne Blöcke laufen nur, wenn sie ohne die Vorarbeit der anderen Blöcke funktionieren (geprüft: ski_2560, gleitschirm_2510, namen_2260, skitag_2580); csp_2521 und xss_2521 gehören zur ganzen Prüfung. Die Node- und Java-Prüfungen (Parser, Rechnung, Begriffe, Java-Checks) sind billig und laufen immer. Was hier und automatisch nicht zugeordnet werden kann, löst den vollen Lauf aus.",
   "max_alter_tage": 31,
   "max_dateien": 40,
   "max_verweise": 80,
@@ -15,6 +15,8 @@
   "version_zeilen": ["versionName", "versionCode", "VERSION\\s*=", "Version\\s+\\d+\\.\\d+\\.\\d+"],
   "ignorieren": ["docs/*", "*.md", "LICENSE", "COMMERCIAL.md", "tests/data/*", "tests/*.png", "tests/android/*"],
   "regeln": [
+    {"muster": "android/app/src/main/assets/www/js/*skitag*", "tests": ["tests/test_skitag.js", "tests/test_web.py::skitag_2580"], "stopp": true},
+    {"muster": "tests/test_skitag.js", "tests": ["tests/test_skitag.js"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*ski*", "tests": ["tests/test_ski.js", "tests/test_web.py::ski_2560"], "stopp": true},
     {"muster": "tests/ski_fixture.js", "tests": ["tests/test_ski.js", "tests/test_web.py::ski_2560"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*gleitschirm*", "tests": ["tests/test_gleitschirm.js", "tests/test_web.py::gleitschirm_2510", "tests/test_web.py::ski_2560"], "stopp": true},

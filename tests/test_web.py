@@ -10216,6 +10216,152 @@ def csp_2521(pg):
     assert pg.evaluate("window.__csp") == []
 
 
+def skitag_2580(pg):
+    """2.58.0: Startseite, Karte „Letzter Skitag“ (js/v-skitag.js, Rechnung js/calc-skitag.js), nur mit erfundenen Daten und ohne Netz (jede Anfrage nach außen wird abgewiesen und gezählt).
+    Geprüft: (a) erscheint nicht ohne Skitour, bei zu altem Skitag (über 12 Monate), bei anderer Sportart; (b) zeigt die jüngste Skitour mit Titel, Datum, vier Kennzahlen (Abfahrten, Abstieg,
+    Höchste Geschwindigkeit, Dauer) und der Zeitverteilung (vier Teile, Leiste und Legende); (c) Antippen öffnet die Ski-Seite der Tour; (d) Ergebnis wird zwischengehalten und bei Änderung der Tour neu
+    gerechnet; (e) Tourname als Text (kein Markup); (f) Aufzeichnung ohne Skidaten: Karte fehlt; (g) Schalter unter Einstellungen → Startseite; (h) Layout 360 bis 430 px und 130 % Schrift, hell und dunkel,
+    Schriftgröße, Kontrast, Tippfläche, kein Querrollen; (i) CSP, kein Netz. Mit TD_SHOTS=<Ordner> entstehen Bilder. Allein laufen lassen: TD_NUR=skitag_2580. Gibt Layoutfehler zurück."""
+    import json as _json, subprocess as _sp, time as _time
+    shots = os.environ.get("TD_SHOTS"); bad = []; fehler = []; extern = []
+    wurzel = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    js = "const F=require('./tests/ski_fixture.js');console.log(JSON.stringify(F.musterTag({start:Date.UTC(2026,0,17,9)}).punkte()))"
+    muster = _json.loads(_sp.run(["node", "-e", js], cwd=wurzel, capture_output=True, text=True, check=True).stdout)
+    basis = pg.url.split("#")[0]; browser = pg.context.browser
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    def sperre(r):
+        extern.append(r.request.url); r.abort()
+    p.route(re.compile(r"^https?://(?!127\.0\.0\.1)"), sperre)      # nichts darf ins Netz: weder Pistennamen noch Karten noch Höhenkacheln
+    ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    def start():
+        p.evaluate("() => { Tours.invalidate(); if (location.hash === '#/start') Nav.render(); else location.hash = '#/start'; }"); p.wait_for_function("() => !Nav._busy", timeout=ms(30000)); p.wait_for_selector("#hero", timeout=ms(30000)); ruhig()
+    def shot(name, sel="#skitag"):
+        if not shots: return
+        os.makedirs(shots, exist_ok=True)
+        for sch in ("light", "dark"):
+            p.emulate_media(color_scheme=sch); ruhig(); p.evaluate("s => document.querySelector(s).scrollIntoView({block: 'center'})", sel); ruhig()
+            p.screenshot(path=os.path.join(shots, f"{name}-{'hell' if sch == 'light' else 'dunkel'}.png"))
+        p.emulate_media(color_scheme="light"); ruhig()
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+        p.evaluate("async () => { try { localStorage.clear(); } catch (e) { /* egal */ } await Set_.set('homeShow', {}); }")
+        tage = lambda n: int(_time.time() * 1000) - int(n * 86400000)
+        def ski_tour(name, vor_tagen, pts=None, sport="skialpin"):
+            return p.evaluate("""async ([name, ziel, pts, sport]) => { const d = ziel - pts[0].t; const q = pts.map(x => Object.assign({}, x, { t: x.t + d }));
+              const r = await Tours.add({ name, sport, pts: q, src: 'file', force: true }); Tours.invalidate(); return r.tour.id; }""", [name, tage(vor_tagen), pts or muster, sport])
+        wandern = [{"lat": 47.0 + i * 1e-4, "lon": 11.0 + i * 1e-4, "ele": 800 + i * 2, "t": 1700000000000 + i * 30000, "newSeg": False, "skip": False} for i in range(80)]
+        flach = [dict(q, ele=1500.0) for q in muster]
+        # (a) ohne Skitour, mit zu altem Skitag, mit anderer Sportart
+        ski_tour("Eine Wanderung", 2, wandern, "hike"); start()
+        assert p.locator("#skitag").count() == 0 and p.locator("#skitag-karte").count() == 0, "ohne Skitour keine Karte"
+        assert p.evaluate("() => Home.blocks.some(b => b.id === 'skitag')") and "Letzter Skitag" not in p.inner_text("#view")
+        alt = ski_tour("Skitag Vorjahr", 400); start()
+        assert p.locator("#skitag").count() == 0, "über 12 Monate alt: nicht sichtbar"
+        assert p.evaluate("async () => (await DB.kvGet('skitag', null))") is None, "Gewählt wird nur ein Skitag der letzten 12 Monate: nichts gerechnet, nichts gemerkt"
+        ski_tour("Skitour Aufstieg", 1, wandern, "skitour"); start()
+        assert p.locator("#skitag").count() == 0, "Skitour (nicht Ski alpin) zählt nicht"
+        # (b) ein Skitag vor 20 Tagen, einer vor 3 Tagen mit Markup im Namen: die Karte zeigt den jüngsten
+        mitte = ski_tour("Skitag Mitte", 20)
+        neu = ski_tour("Skitag <img src=x onerror=window.__xss=1> & „Neu“", 3); start()
+        p.wait_for_selector("#skitag-karte"); ruhig()
+        assert p.inner_text("#skitag h3") == "Letzter Skitag"
+        assert p.get_attribute("#skitag-karte", "href") == "#/tour/" + neu + "/ski", "Antippen öffnet die Ski-Seite der jüngsten Skitour"
+        assert p.inner_text("#skitag-karte .skt-t b") == "Skitag <img src=x onerror=window.__xss=1> & „Neu“" and p.locator("#skitag-karte img").count() == 0 and p.evaluate("window.__xss") is None, "Tourname nur als Text"
+        erw = p.evaluate("""async id => { const t = await DB.get('tours', id), pts = await Tours.points(id, { original: true }), p0 = SkiRechnung.ausPunkte(pts), A = SkiRechnung.analyze(p0.fixes), S = A.summary, f = A.fixes;
+          return { datum: F.date(t.start), n: S.abfahrtAnzahl, abstieg: F.m(S.abstiegM), v: Math.round(S.vMaxKmh), dauer: F.dur((f[A.endeIdx].t - f[A.startIdx].t) / 1000), zeit: S.zeit }; }""", neu)
+        assert p.inner_text("#skitag-karte .skt-t small") == erw["datum"], p.inner_text("#skitag-karte .skt-t small")
+        figs = [x.replace("\n", " ") for x in p.locator("#skitag-figs .kpi").all_inner_texts()]
+        assert len(figs) == 4 and p.locator("#skitag-figs .kpi small").all_inner_texts() == ["Abfahrten", "Abstieg", "Höchste Geschwindigkeit", "Dauer"], figs
+        werte = [re.sub(r"\s+", " ", x).strip() for x in p.locator("#skitag-figs .kpi b").all_inner_texts()]
+        assert werte[0] == str(erw["n"]) == "3" and werte[1] == erw["abstieg"].replace("\u00a0", " ") and werte[2] == "%d km/h" % erw["v"] and werte[3] == erw["dauer"].replace("\u00a0", " "), (werte, erw)
+        legende = p.locator("#skitag .sktleg li"); namen = [legende.nth(i).locator(".sktn").inner_text() for i in range(legende.count())]
+        assert namen == ["Auf der Piste", "Im Lift", "Warten am Lift", "Übrige Zeit"], namen
+        z = erw["zeit"]; teile = {"Auf der Piste": z["piste"], "Im Lift": z["lift"], "Warten am Lift": z["warten"], "Übrige Zeit": z["gesamt"] - z["piste"] - z["lift"] - z["warten"]}
+        dauern = [x.replace("\u00a0", " ") for x in p.evaluate("(zs) => zs.map(s => F.dur(s))", list(teile.values()))]
+        assert [legende.nth(i).locator(".sktv").inner_text() for i in range(4)] == dauern, "Werte der Legende"
+        fl = p.evaluate("() => [...document.querySelectorAll('#skitag .sktbar .skiz')].map(e => parseFloat(e.style.flex))"); gs = sum(fl)
+        assert len(fl) == 4 and all(abs(f / gs - v / z["gesamt"]) < 0.002 for f, v in zip(fl, teile.values())), (fl, teile)
+        assert "Zeitverteilung" in p.get_attribute("#skitag .sktbar", "aria-label") and p.get_attribute("#skitag .sktbar", "role") == "img"
+        assert p.evaluate("() => document.querySelector('#skitag-karte').compareDocumentPosition(document.querySelector('#recent') || document.body) & Node.DOCUMENT_POSITION_FOLLOWING") or p.locator("#recent").count() == 0, "vor „Letzte Touren“"
+        shot("skitag")
+        # (c) Antippen
+        p.click("#skitag-karte"); p.wait_for_function("(id) => location.hash === '#/tour/' + id + '/ski'", arg=neu, timeout=ms(30000))
+        p.evaluate("() => { location.hash = '#/start'; }"); p.wait_for_selector("#skitag-karte")
+        # (d) Zwischenspeicher: beim zweiten Aufbau keine Rechnung; nach Änderung der Tour neu
+        mem = p.evaluate("async () => await DB.kvGet('skitag', null)")
+        assert mem and mem["k"].startswith("1|" + neu + "|") and mem["d"]["abfahrten"] == 3 and mem["d"]["zeit"]["gesamt"] > 0, mem
+        p.evaluate("() => { window.__rechnungen = 0; const a = SkiRechnung.analyze; SkiRechnung.analyze = function () { window.__rechnungen++; return a.apply(this, arguments); }; }")
+        start(); p.wait_for_selector("#skitag-karte")
+        assert p.evaluate("window.__rechnungen") == 0 and p.inner_text("#skitag-figs .kpi b") .strip() == "3", "aus dem Zwischenspeicher, ohne neue Rechnung"
+        p.evaluate("async id => { const t = await DB.get('tours', id); t.dur = (t.dur || 0) + 60; await DB.put('tours', t); Tours.invalidate(); }", neu)
+        start(); p.wait_for_selector("#skitag-karte")
+        assert p.evaluate("window.__rechnungen") == 1, "geänderte Tour: einmal neu gerechnet"
+        start(); assert p.evaluate("window.__rechnungen") == 1, "danach wieder aus dem Zwischenspeicher"
+        # nach „Sportart ändern“ der jüngsten Tour gilt die nächste Skitour
+        p.evaluate("async id => { const t = await DB.get('tours', id); t.sport = 'hike'; await DB.put('tours', t); Tours.invalidate(); }", neu)
+        start(); p.wait_for_selector("#skitag-karte")
+        assert p.get_attribute("#skitag-karte", "href") == "#/tour/" + mitte + "/ski" and p.inner_text("#skitag-karte .skt-t b") == "Skitag Mitte"
+        # (f) jüngste Skitour ohne Skidaten (flach): Karte fehlt, Ergebnis „kein Skitag“ wird gemerkt
+        flachid = ski_tour("Skitag flach", 1, flach); start()
+        assert p.locator("#skitag").count() == 0, "keine Skidaten: keine Karte"
+        assert p.evaluate("async () => { const m = await DB.kvGet('skitag', null); return m && m.d === null && m.k.includes('|' + %s + '|'); }" % _json.dumps(flachid)) is True
+        p.evaluate("() => { window.__rechnungen = 0; }"); start(); assert p.evaluate("window.__rechnungen") == 0, "auch „kein Skitag“ wird nicht jedes Mal neu gerechnet"
+        p.evaluate("async id => { await Tours.remove(id, { stein: false }); Tours.invalidate(); }", flachid)
+        # alles über 12 Monate: Karte fehlt; Grenze genau 12 Monate zählt noch
+        p.evaluate("async id => { const t = await DB.get('tours', id); t.start = Date.now() - 366 * 86400000; await DB.put('tours', t); Tours.invalidate(); }", mitte)
+        start(); assert p.locator("#skitag").count() == 0, "13 Monate alt: nicht sichtbar"
+        p.evaluate("async id => { const t = await DB.get('tours', id); const d = new Date(); d.setMonth(d.getMonth() - 12); d.setDate(d.getDate() + 1); t.start = d.getTime(); await DB.put('tours', t); Tours.invalidate(); }", mitte)
+        start(); p.wait_for_selector("#skitag-karte")
+        # (g) Schalter unter Einstellungen → Startseite
+        p.evaluate("() => { location.hash = '#/settings/persoenlich'; }"); p.wait_for_selector("#homeset")
+        assert p.locator("#hs-skitag").count() == 1 and "Letzter Skitag" in p.inner_text("#hs-skitag") and p.is_checked("#hs-skitag input"), "Schalter, Vorgabe an"
+        p.click("#hs-skitag"); p.wait_for_function("() => (Set_.get('homeShow') || {}).skitag === false")
+        start(); assert p.locator("#skitag").count() == 0, "ausgeschaltet: nicht sichtbar"
+        p.evaluate("async () => { await Set_.set('homeShow', {}); }"); start(); p.wait_for_selector("#skitag-karte")
+        # (h) Layout: Breiten, Schriftgrößen, hell und dunkel
+        for wd, fs in ((360, 100), (390, 100), (430, 100), (360, 130), (390, 130)):
+            p.set_viewport_size({"width": wd, "height": 844})
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            for sch in ("light", "dark"):
+                p.emulate_media(color_scheme=sch); ruhig(); p.evaluate("() => document.querySelector('#skitag').scrollIntoView({block: 'center'})"); ruhig()
+                bad += [f"Skitag-Karte {wd} px, {fs} %, {sch}: " + m_ for m_ in p.evaluate(LAYOUT_JS)]
+                m = p.evaluate("""() => { const k = document.querySelector('#skitag-karte'), r = k.getBoundingClientRect(), out = [];
+                  if (k.scrollWidth > k.clientWidth + 1) out.push('Karte läuft über: ' + k.scrollWidth + ' > ' + k.clientWidth);
+                  if (r.height < 48 || r.width < 48) out.push('Tippfläche ' + Math.round(r.width) + '×' + Math.round(r.height));
+                  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+                  k.querySelectorAll('*').forEach(e => { if (e.matches('.u, .pre') || ![...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim())) return; const px = parseFloat(getComputedStyle(e).fontSize); if (px < 0.84 * rem - 0.5) out.push('Schrift zu klein: ' + px + ' px ' + e.className); });
+                  k.querySelectorAll('.kpi small, .sktn, .skt-t b, .skt-t small, .kpi b').forEach(e => { if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible') out.push('abgeschnitten: ' + e.textContent); const q = e.getBoundingClientRect(); if (q.right > innerWidth + 1 || q.left < -1) out.push('außerhalb: ' + e.textContent); });
+                  const parse = c => { const m = c.match(/rgba?\\(([^)]+)\\)/); const v = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
+                  const lum = c => { const f = x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); };
+                  let bg = null; for (let e = k; e && !bg; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c.a >= 1) bg = c; } bg = bg || { r: 255, g: 255, b: 255 };
+                  k.querySelectorAll('*').forEach(e => { if (!e.matches('.skt-t b, .skt-t small, .kpi b, .kpi small, .sktn, .sktv') || ![...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim())) return;
+                    const c = parse(getComputedStyle(e).color), a = lum(c), b = lum(bg), ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05); if (ratio < 4.5) out.push('Kontrast ' + ratio.toFixed(2) + ': ' + e.textContent); });
+                  return out; }""")
+                bad += [f"Skitag-Karte {wd} px, {fs} %, {sch}: " + m_ for m_ in m]
+                assert p.evaluate("() => document.documentElement.scrollWidth <= innerWidth + 1"), ("Querrollen", wd, fs, sch)
+            if fs == 100 and wd == 360: shot("skitag-360")
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); p.emulate_media(color_scheme="light")
+        # (i) CSP und Netz
+        assert p.evaluate("window.__csp") == [], "CSP-Verstöße: %s" % p.evaluate("window.__csp")
+        fremd = [u for u in extern if not u.startswith("https://tile.openstreetmap.org/")]      # die Kartenkacheln gehören dem Aufmacher der Startseite (vorhanden seit 2.0), nicht der Karte „Letzter Skitag“
+        assert fremd == [], "Anfragen nach außen (Pistennamen, Höhenkacheln …): %s" % fremd
+        # Sicherung enthält den Zwischenspeicher nicht
+        assert p.evaluate("() => Backup.SKIP.includes('skitag')")
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2000], fehler, extern)
+        raise
+    finally:
+        try: ctx.close()
+        except Exception: pass
+    assert not fehler, "\n".join(fehler)
+    print("Skitag 2.58.0: Auswahl, Kennzahlen, Zeitverteilung, Zwischenspeicher, Schalter, Layout ok")
+    return bad
+
+
 def sicherheit_2572(pg):
     """2.57.2 (Sicherheitsprüfung 2026-12, TD-01 bis TD-05): (a) Quelltext-Prüfungen – keine Inline-Skripte/-Handler, kein eval, strenge CSP, Pfadprüfungen mit Trennzeichen,
     /cache/ nur mit freigegebenen Unterordnern, keine file:-Adressen im Manifest, kein readFileB64; (b) im Browser: hostile GPX-Dateien (NaN, Unendlich, Bereich, 80 000 offene <trkpt) werden schnell und ohne Vergiftung verarbeitet,
@@ -11040,6 +11186,7 @@ def main():
         bad += fuehrer_seite_2520(pg)      # 2.52.0: Wanderführer-Seite aufgeräumt (Reiter, Als Nächstes, schlanke Bücher, Menü ⋮, Entdecken)
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
         bad += gleitschirm_2510(pg)      # 2.51.0: Flug-Ansicht der Gleitschirmflüge (Karte, Seite, 3D-Flug mit Gelände, Rückfall, Tempo, Pilotensicht, Namen)
+        bad += skitag_2580(pg)      # 2.58.0: Startseite, Karte „Letzter Skitag“ (Auswahl, Kennzahlen, Zeitverteilung, Zwischenspeicher, Schalter, Layout; ohne Netz)
         bad += sicherheit_2572(pg)      # 2.57.2: Sicherheitsprüfung (Quelltext, hostile Dateien)
         bad += check_2570(pg)      # 2.57.0: Gerätecheck (nur im Entwicklermodus)
         bad += wander_2570(pg)      # 2.57.0: Tagesübersicht für Wandern und Rad (wie Meine Touren 3.112.0)
