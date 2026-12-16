@@ -2,6 +2,14 @@
 import http.server, json, os, re, socketserver, threading, sys, time, faulthandler
 from playwright.sync_api import sync_playwright
 
+# Zeit (nur Tests): eine Zeitzone für Python und Chromium. Die Tests mischen Python-Zeit (datetime(...).timestamp(), date.today()) mit der Zeit im Browser (new Date(); Testtouren „vor n Tagen“ ab
+# Math.floor(Date.now() / 86400000), also ab dem UTC-Tag); stimmen die Zonen nicht überein, sehen beide um Mitternacht verschiedene Tage. Die CI läuft in UTC, ein Entwicklerrechner meist nicht – darum überall UTC erzwingen (Chromium erbt TZ).
+# Die Node-Tests setzen ihre Zone selbst (Europe/Berlin). Laufstart-Jahr einmal festhalten: ein Lauf über Silvester darf `JAHR_VOR` nicht verschieben.
+os.environ["TZ"] = "UTC"
+if hasattr(time, "tzset"): time.tzset()
+import datetime as _dt0
+JAHR_VOR = _dt0.date.today().year - 1          # „Vorjahr“ der Testtouren (unabhängig vom heutigen Monat), beim Start festgehalten
+
 # 2.56.1 (nur Tests): zentrale Skalierung aller Wartezeiten. TD_WAIT_FACTOR=2.5 setzt sie von Hand; in der CI (Umgebungsvariable CI, auf GitHub immer gesetzt) gilt 2, sonst 1.
 # Die Runner haben 2 Kerne; WebGL läuft dort über SwiftShader (Software) und braucht ein Mehrfaches der Zeit eines Entwicklerrechners. Wartezeiten sind Obergrenzen (Playwright kehrt zurück, sobald
 # der Zustand erreicht ist): ein größerer Faktor macht einen gesunden Lauf nicht langsamer. Feste Schlafzeiten (`wait_for_timeout`) bleiben unskaliert.
@@ -7401,7 +7409,7 @@ def oberflaeche_2430(pg):
         geh(p, "#/start", ".welcome")
         assert p.locator(".welcome .sign").count() == 1 and "Aufzeichnung starten" in p.inner_text(".welcome .sign") and p.get_attribute(".welcome .sign", "href") == "#/rec", "Leerzustand: großer gelber Knopf"
         assert p.locator("#view .banner").count() == 1 and p.locator("#mt-frage").count() == 1, "Leerzustand: nur die Frage zu Meine Touren"
-        ids = touren(p, datetime.date.today().year - 1)      # Vorjahr: unabhängig vom heutigen Monat (Dezember und Januar prüft T4 mit gestellter Uhr)
+        ids = touren(p, JAHR_VOR)      # Vorjahr: unabhängig vom heutigen Monat (Dezember und Januar prüft T4 mit gestellter Uhr)
         # alle sechs Hinweise sind gleichzeitig fällig
         p.evaluate("""async () => {
           MTApp.version = () => '2.42.0'; await Set_.set('updateCheck', true); await DB.kvSet('updateSpaeter', '');
@@ -7541,7 +7549,7 @@ def oberflaeche_2430(pg):
     # ---------------- T7: Bewertung kompakt, Notiz als schmale Zeile ----------------
     ctx, p = neu()
     try:
-        ids = touren(p, datetime.date.today().year - 1); a = ids["a"]
+        ids = touren(p, JAHR_VOR); a = ids["a"]
         p.evaluate("async () => { await Set_.set('mtWahl', 'nein'); await DB.kvSet('backupSnooze', Date.now() + 7 * 86400000); }")
         geh(p, "#/tour/" + a, "#rate .star")
         g = p.evaluate("""() => { const q = s => document.querySelector(s), r = s => q(s).getBoundingClientRect(), st = [...document.querySelectorAll('#rate .star')].map(e => e.getBoundingClientRect());
@@ -7619,7 +7627,7 @@ def oberflaeche_2430(pg):
     # ---------------- T8: Aufzeichnen vor dem Start ----------------
     ctx, p = neu()
     try:
-        ids = touren(p, datetime.date.today().year - 1)
+        ids = touren(p, JAHR_VOR)
         p.evaluate(OFF_MOCK)
         p.evaluate("async () => { await Set_.set('mtWahl', 'nein'); await Set_.set('homeLat', 47.4); await Set_.set('homeLon', 11.2); __off.areas = []; __off.bytes = 0; Offline.gebiete = null; }")
         geh(p, "#/rec", ".bigstart"); p.wait_for_selector("#rec-karte")
@@ -7750,7 +7758,7 @@ def menue_2440(pg):
         return out
     try:
         p.goto(basis); p.wait_for_selector("#tabs a")
-        jahr = datetime.date.today().year - 1; t0 = int(datetime.datetime(jahr, 9, 12, 8, 0).timestamp() * 1000); TAG = 86400000
+        jahr = JAHR_VOR; t0 = int(datetime.datetime(jahr, 9, 12, 8, 0).timestamp() * 1000); TAG = 86400000
         p.evaluate("""async ([a, b]) => { const enc = s => new TextEncoder().encode(s);
           for (const [n, g] of [['a.gpx', a], ['b.gpx', b]]) { const r = await Import.fromData(n, enc(g), 'file'); if (r.added !== 1) throw new Error('Import ' + n + ': ' + JSON.stringify(r)); }
           const mk = i => Array.from({ length: 30 }, (_, k) => ({ lat: 47.30 + i * 0.1 + k * 0.0006, lon: 11.40 + k * 0.0005, ele: 900 + k * 4 }));
