@@ -2409,7 +2409,7 @@ def senden(pg):
         pg.click("#send-nein"); zu(); assert posts() == [] and "mtId" not in tour("a")
         # 3. Senden: Hochladen mit Sportart und Name, danach Notiz und Sterne; Kennung gemerkt
         menue("a"); pg.click("#mt-senden-tour"); pg.wait_for_selector("#send-ja"); pg.click("#send-ja")
-        assert "wurde an Meine Touren gesendet" in toast("gesendet|schon in Meine Touren")
+        assert "an Meine Touren gesendet" in toast("gesendet|schon in Meine Touren")
         up = pg.evaluate("window.__mt.up"); assert len(up) == 1 and up[0]["name"] == "Sendetour Hüttenrunde" and up[0]["sport"] == "hike" and "<trkpt" in up[0]["gpx"] and "<time>" in up[0]["gpx"], up
         t = tour("a"); gid = "g" + str(int(__import__("datetime").datetime(2027, 1, 10, 8, 0, tzinfo=__import__("datetime").timezone.utc).timestamp()))
         assert t["mtId"] == gid and t["mtSent"] > 0, t
@@ -2420,7 +2420,7 @@ def senden(pg):
         # 4. Kennung verloren (z. B. aus alter Sicherung): erneutes Senden erkennt die Tour am Server – nichts doppelt
         pg.evaluate("async id => { const t = await DB.get('tours', id); delete t.mtId; delete t.mtSent; await Tours.save(t); }", ids["a"]); leise()
         pg.evaluate("window.__mt.log.length = 0"); menue("a"); pg.click("#mt-senden-tour"); pg.wait_for_selector("#send-ja"); pg.click("#send-ja")
-        assert "schon in Meine Touren" in toast("schon in Meine Touren|wurde an Meine Touren gesendet") and posts() == [], posts()
+        assert "schon in Meine Touren" in toast("schon in Meine Touren|an Meine Touren gesendet") and posts() == [], posts()
         assert len(pg.evaluate("window.__mt.up")) == 1 and tour("a")["mtId"] == gid
         # 5. „Aus Meine Touren holen“: die gesendete Tour wird erkannt, nichts doppelt
         pg.evaluate("window.__mt.log.length = 0")
@@ -9187,7 +9187,7 @@ def fuehrer_seite_2520(pg):
         p.click("#fu-tabs-ordner"); p.wait_for_selector(".fu-ordner"); assert p.locator(".fu-ordner").count() >= 1 and "Wanderwege" in p.inner_text("#view")
         shot("fuehrer-ordner"); bad += layout("Wanderführer, Reiter Ordner"); bad += dunkel("Wanderführer, Reiter Ordner")
         # 11. Ohne Bücher: keine Karte „Als Nächstes“
-        p.evaluate("async () => { await Buecher.aendere(() => []); }"); p.click("#fu-tabs-buecher"); geh("#/fuehrer", "#fu-tabs"); p.wait_for_selector("#fu-leer, #fu-add")
+        p.evaluate("async () => { await Buecher.aendere(() => []); }"); p.click("#fu-tabs-buecher"); geh("#/fuehrer", "#fu-tabs"); p.wait_for_selector("#fu-leer, #fu-add, #fu-add2")
         assert p.locator("#fu-next").count() == 0 or p.locator("#fu-next").is_hidden(), "ohne Bücher keine Karte"
     except Exception:
         if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])

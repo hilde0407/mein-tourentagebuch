@@ -1028,7 +1028,7 @@ html.gsfs,html.gsfs body{overflow:hidden}
 .skil2{opacity:.9}
 .gsprof path.skil[stroke="#111111"]{stroke:var(--skiblk)}
 .skilift .gsth{padding-left:4px}
-@media (max-width:480px){.skiein .btn{flex:1 1 auto}}
+@media (max-width:480px){.gsein .btn{flex:1 1 auto}}      /* 2.58.2: auch bei „Flug“ und „Tagesübersicht“, nicht nur bei „Ski“ */
 .gsprof{position:relative;height:176px;padding-bottom:22px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .gsprof svg{position:absolute;left:0;top:0;width:100%;height:calc(100% - 22px);display:block}
 .gsfl{fill:color-mix(in srgb,var(--acc) 18%,transparent);stroke:none}

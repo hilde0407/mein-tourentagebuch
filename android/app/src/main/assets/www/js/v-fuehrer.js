@@ -878,7 +878,7 @@ Views['/fuehrer'] = async root => {
     p.eintraege.forEach(e => np.set(e.tourId, e));
     if (n) {
       teile.push(h('p', { id: 'fu-nm-text' }, n + '\u00a0' + (n === 1 ? 'Tour heißt' : 'Touren heißen') + ' anders als ihre Buchtour.'));
-      acts.push(h('button', { class: 'btn pri sm', id: 'fu-nm-open', onclick: () => Buecher.namenBlatt(p.eintraege, { titel: 'Tournamen angleichen', nachher: reload }) }, 'Tournamen angleichen …'));
+      acts.push(h('button', { class: 'btn sm', id: 'fu-nm-open', onclick: () => Buecher.namenBlatt(p.eintraege, { titel: 'Tournamen angleichen', nachher: reload }) }, 'Tournamen angleichen …'));
     }
     if (nz) {
       teile.push(h('p', { id: 'fu-nm-zt' }, nz + '\u00a0' + (nz === 1 ? 'Tour trägt' : 'Touren tragen') + ' einen Namen aus dem Wanderführer.'));
@@ -896,7 +896,7 @@ Views['/fuehrer'] = async root => {
     dp.innerHTML = '';
     if (!r.anzahl) return;
     dp.append(UI.banner([h('p', { id: 'fu-dp-text' }, r.anzahl + '\u00a0' + (r.anzahl === 1 ? 'Buch scheint' : 'Bücher scheinen') + ' doppelt vorhanden.')],
-      [h('button', { class: 'btn pri sm', id: 'fu-dp-open', onclick: () => Buecher.zusammenBlatt(r.gruppen, { nachher: reload }) }, 'Bücher zusammenführen …')], { id: 'fu-dp-banner' }));
+      [h('button', { class: 'btn sm', id: 'fu-dp-open', onclick: () => Buecher.zusammenBlatt(r.gruppen, { nachher: reload }) }, 'Bücher zusammenführen …')], { id: 'fu-dp-banner' }));
   }
   /** 2.52.0: Zeile einer Buchtour: Status-Symbol, Name, Zahlen (und eigene Sterne) – rechts bei einer offenen Buchtour EINE Hauptaktion „Planen“, bei jeder das Menü ⋮ mit allen weiteren Aktionen
       (Beschreibung und Bilder, Bewertung und Notiz, Notiz zeigen, Strecke auf der Karte, Name aus Wanderführer übernehmen). Die Notiz selbst steht, wenn geöffnet, unter der Zeile. */
@@ -976,6 +976,7 @@ Views['/fuehrer'] = async root => {
   }
   function drawList() {
     kartenAb(); list.innerHTML = '';
+    addRow.hidden = !buecher.length;      // 2.58.2: ohne Buch steht „Buch anlegen“ schon im Leerzustand – nicht zweimal derselbe gelbe Knopf
     if (U.tab === 'entdecken') return;
     if (!buecher.length && U.tab !== 'ordner') { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
       actions: [h('button', { class: 'btn pri', id: 'fu-add2', onclick: () => Buecher.anlegen(null, reload) }, 'Buch anlegen'), h('button', { class: 'btn', id: 'fu-eigen2', 'aria-haspopup': 'dialog', onclick: () => Buecher.eigenAnlegen(reload) }, 'Eigenen Wanderführer anlegen …')] })); return; }

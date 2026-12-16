@@ -168,7 +168,7 @@ Views['/geraetecheck'] = async root => {
   const body = h('div', { class: 'pad gcbody', id: 'gcbody' });
   root.append(topbar('Gerätecheck', { back: true }), body);
   if (!GC.an()) {
-    body.append(UI.empty({ title: 'Nur im Entwicklermodus', text: 'Den Gerätecheck schaltest du unter Mehr › Einstellungen › Über die App › Entwicklermodus ein.', actions: [h('a', { class: 'btn', id: 'gc-zu', href: '#/settings/app' }, 'Zu den Einstellungen')] }));
+    body.append(UI.empty({ title: 'Nur im Entwicklermodus', text: 'Den Gerätecheck schaltest du unter Mehr → Einstellungen → Über die App → Entwicklermodus ein.', actions: [h('a', { class: 'btn', id: 'gc-zu', href: '#/settings/app' }, 'Zu den Einstellungen')] }));
     return;
   }
   const cv = h('canvas', { id: 'gccv', class: 'gccv', width: 320, height: 200, 'aria-hidden': 'true', hidden: true });
