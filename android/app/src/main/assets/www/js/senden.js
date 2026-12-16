@@ -143,7 +143,7 @@ const Senden = {
     } catch (e) { err = e; }
     finally { Senden._busy = false; }
     if (err) { toastFehler('Senden', err, 9000); if (err.relogin && Nav.cur === '/import') Nav.render(); return null; }
-    toast(r.status === 'gesendet' ? '„' + t.name + '“ wurde an Meine Touren gesendet.' + (r.warn ? ' ' + r.warn : '') : '„' + t.name + '“ war schon in Meine Touren – nichts doppelt angelegt.', 7000);
+    toast(r.status === 'gesendet' ? '„' + t.name + '“ an Meine Touren gesendet' + (r.warn ? ' · ' + r.warn : '') : '„' + t.name + '“ war schon in Meine Touren – nichts doppelt angelegt.', 7000);
     Tours.invalidate(); if (after) after();
     return r;
   },

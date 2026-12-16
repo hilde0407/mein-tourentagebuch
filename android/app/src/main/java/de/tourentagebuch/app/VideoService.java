@@ -230,7 +230,7 @@ public class VideoService extends Service {
         return START_NOT_STICKY;
     }
 
-    /** 2.59.0, Android 15+ (targetSdk 35): Zeitgrenze für dataSync-Vordergrunddienste (6 Stunden je 24 Stunden) erreicht. Der Dienst muss sich innerhalb weniger Sekunden
+    /** 2.61.0, Android 15+ (targetSdk 35): Zeitgrenze für dataSync-Vordergrunddienste (6 Stunden je 24 Stunden) erreicht. Der Dienst muss sich innerhalb weniger Sekunden
      *  beenden, sonst stürzt die App ab (RemoteServiceException). Die laufende Umwandlung läuft in der App weiter, solange sie geöffnet ist. (Ohne @Override, damit es auch gegen ältere Plattformen baut.) */
     public void onTimeout(int startId, int fgsType) {
         AppLog.log("Video-Dienst: Zeitgrenze für Hintergrunddienste erreicht, Dienst beendet");

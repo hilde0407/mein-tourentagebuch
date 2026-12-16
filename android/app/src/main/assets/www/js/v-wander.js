@@ -3,7 +3,7 @@
    Gilt für gemachte Touren mit Strecke außer Skitagen (eigene Ansicht „Ski“) und Gleitschirmflügen (eigene Ansicht „Flug“) und nur mit Zeit und Höhe in der Strecke. Die Tourseite bekommt bei solchen
    Touren die Einstiegskarte „Tagesübersicht“ (WanderAnsicht.eintrag, aufgerufen in js/v-tours.js, Knopf „Tagesübersicht ansehen ›“); die Unterseite liest die Strecke in voller Auflösung aus den
    Aufzeichnungsdaten (Tours.points mit Originalhöhen, nicht die gekürzte Anzeige-Strecke) und rechnet auf dem Gerät (js/calc-wander.js).
-   Aufbau von oben nach unten: Kennzahlen (Strecke, Aufstieg, Abstieg, Dauer, Bewegungszeit, Höchster Punkt, Geschwindigkeit Ø, Höchste Geschwindigkeit) · Tagesübersicht (3D-Gelände im Sommer- oder
+   Aufbau von oben nach unten: Kennzahlen (Etappen, Pausen, Höchste Geschwindigkeit) · Tagesübersicht (3D-Gelände im Sommer- oder
    Winterlook oder als Karte, die Spur als Linie mit Schatten, Färben nach Geschwindigkeit, Steigung, Höhe oder Tageszeit mit Legende, Etappen als Nummernmarken, Gipfel, Pausen; darunter die Wertekarte
    der gewählten Etappe mit Höhenprofil) · Etappen (Liste in der Reihenfolge der Tour, bei Mehrtagestouren je Tag, mit Balken; Antippen hebt hervor und die Kamera fliegt hin) · Höhenprofil · Tourbilanz.
    Die Bühne (3D, Zoom, Vollbild) nutzt die Bausteine der Flug-Seite (GsTerrain3D / GsView3D in js/v-gleitschirm-3d.js, Vollbild3D in js/v-vollbild.js); ohne WebGL gilt die einfache Ansicht.
@@ -500,15 +500,11 @@ const WanderAnsicht = {
   istTour: t => WanderRechnung.istTour(t),
   mitDaten: t => WanderRechnung.istTour(t) && !!t.timed && Number.isFinite(t.maxAlt) && Number.isFinite(t.minAlt),
 
-  /** Einstiegskarte auf der Tourseite: lädt keine Daten, zeigt nur den Weg zur Unterseite (und zur allgemeinen 3D-Strecke). Sonst null. */
-  eintrag(t) {
+  /** Eintrag der Tourseite und des Blatts „Ansehen“ (Zeile und Wörter: FlugAnsicht.sonder; die Zeile erscheint nur mit Zeit und Höhe in der Strecke). Sonst null. */
+  eintragDaten(t) {
     if (!WanderAnsicht.mitDaten(t)) return null;
-    const id = encodeURIComponent(String(t.id)), sp = (String(t.sport || '').split(/[,;|+]/)[0] || '').trim();
-    return h('section', { class: 'sec gsein waein', id: 'waein', 'aria-labelledby': 'waeh' },
-      h('span', { class: 'gseic', html: Ico.svg(sp, 26) || Ico.svg('route', 26) }),
-      h('div', { class: 'gseb' }, h('h3', { id: 'waeh' }, 'Tagesübersicht'), h('p', { class: 'muted small' }, 'Etappen, Pausen, Geschwindigkeit, Steigung und Gelände in 3D dieser Tour')),
-      h('a', { class: 'btn', id: 'wago', href: '#/tour/' + id + '/uebersicht' }, 'Tagesübersicht ansehen ›'),
-      h('a', { class: 'btn sm', id: 'wa3dl', href: '#/flug/' + id, title: 'Die Strecke im 3D-Gelände ansehen' }, '3D-Strecke'));
+    const sp = (String(t.sport || '').split(/[,;|+]/)[0] || '').trim();
+    return { titel: 'Tagesübersicht', text: 'Tagesübersicht ansehen', sub: 'Etappen, Pausen, Geschwindigkeit, Steigung und Gelände in 3D', ico: Ico.svg(sp, 20) ? sp : 'route', pfad: '/tour/' + encodeURIComponent(String(t.id)) + '/uebersicht', id: 'waein', go: 'wago', cls: 'waein' };
   },
 
   /** Die Seite #/tour/<id>/uebersicht. Gibt die Aufräumfunktion zurück (beendet 3D-Ansicht). */
@@ -543,9 +539,8 @@ function waBauen(body, t, A) {
   body.innerHTML = '';
   body.append(h('div', { class: 'gssub' }, h('b', null, t.name), h('span', { class: 'muted small' }, Sports.label(t.sport) + ' · ' + F.date(t.start))));
 
-  /* --- Kennzahlen (acht, in zwei Reihen) --- */
-  body.append(UI.figs([[waKm(S.streckeM / 1000), 'Strecke'], [F.m(S.aufM), 'Aufstieg'], [F.m(S.abM), 'Abstieg'], [F.dur(S.dauerS), 'Dauer']], { id: 'wafigs', cls: 'gsfigs wafigs' }),
-    UI.figs([[F.dur(S.bewegS), 'Bewegungszeit'], [F.m(S.hoechstM), 'Höchster Punkt'], [waKmh(S.vAvgKmh), 'Geschwindigkeit Ø'], [waKmh(S.vMaxKmh), 'Höchste Geschwindigkeit']], { id: 'wafigs2', cls: 'gsfigs wafigs' }));
+  /* --- Kennzahlen (drei; 2.60.0: nur, was die Tourseite nicht zeigt – alles andere steht dort und in der Tourbilanz) --- */
+  body.append(UI.figs([[waZ(S.etappenAnzahl, 0), 'Etappen'], [waZ(S.pausenAnzahl, 0), 'Pausen'], [waKmh(S.vMaxKmh), 'Höchste Geschwindigkeit']], { id: 'wafigs', cls: 'gsfigs wafigs' }));
 
   /* --- Tagesübersicht (Bühne, Färbung, Legende, Wertekarte) --- */
   const knopf = (id, label, sym) => `<button type="button" class="ico gsk" id="${id}" aria-label="${label}" title="${label}">${Ico.svg(sym, 24)}</button>`;
@@ -573,7 +568,7 @@ function waBauen(body, t, A) {
     liste += `<li><button type="button" class="gsth waet" id="waet-${e.nr}" data-i="${i}" aria-pressed="false" aria-label="Etappe ${e.nr}: hervorheben"><span class="gsthn">${e.nr}</span>
       <span class="gsthm"><b>${F.time(e.t0)}</b><span class="gsthv">${waKm(e.streckeM / 1000)} · ${waAuf(e.aufM)} · ${waAb(e.abM)}</span>${laengste === e && A.etappen.length > 2 ? '<span class="gsbest">längste</span>' : ''}${hoechste === e && A.etappen.length > 1 ? '<span class="gsbest">Höchster Punkt</span>' : ''}</span>
       <span class="watb"><span class="watbar" aria-hidden="true"><i data-f="${(e.streckeM / sMax).toFixed(3)}" data-c="${waBalkenFarbe(e, 'tempo', A)}"></i></span><span class="watv">${F.dur(e.dauerS)}</span></span>
-      <small class="gsths"><span>Geschwindigkeit Ø ${waKmh(e.vAvgKmh)}</span> · <span>Höhe ${F.m(e.hStart)} → ${F.m(e.hEnde)}</span>${ende ? ` · <span class="waende">${esc(ende)}</span>` : ''}</small></button></li>`;
+      <small class="gsths"><span>Ø Tempo ${waKmh(e.vAvgKmh)}</span> · <span>Höhe ${F.m(e.hStart)} → ${F.m(e.hEnde)}</span>${ende ? ` · <span class="waende">${esc(ende)}</span>` : ''}</small></button></li>`;
   });
   liste += '</ol>';
   body.append(UI.section('Etappen', h('div', { html: liste }), { id: 'wasec-et', sub: anz(S.etappenAnzahl, 'Etappe', 'Etappen') }));
@@ -596,7 +591,7 @@ function waBauen(body, t, A) {
     row('Abstieg', F.m(S.abM)) +
     row('Höchster Punkt', F.m(S.hoechstM)) +
     row('Tiefster Punkt', F.m(S.tiefstM)) +
-    row('Geschwindigkeit Ø', waKmh(S.vAvgKmh), '<span>in Bewegung</span>') +
+    row('Ø Tempo', waKmh(S.vAvgKmh), '<span>Strecke durch Bewegungszeit</span>') +
     row('Höchste Geschwindigkeit', waKmh(S.vMaxKmh)) +
     row('Aufzeichnung', `${waZ(fixes.length, 0)} <span>Messpunkte</span>`, S.mitGeschwindigkeit ? '<span>mit Geschwindigkeit der Uhr</span>' : '') +
     '</dl>';

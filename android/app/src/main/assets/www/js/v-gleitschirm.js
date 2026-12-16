@@ -23,13 +23,24 @@ const FlugAnsicht = {
   /** Gilt die Sonderansicht für diese Tour? (Rechnung: GsRechnung.istFlug) */
   istFlug: t => GsRechnung.istFlug(t),
 
-  /** Einstiegskarte auf der Tourseite (nur bei Gleitschirmflügen mit Zeit und Höhe): lädt keine Flugdaten, zeigt nur den Weg zur Unterseite. Sonst null. */
+  /** 2.60.0: Einstieg auf der Tourseite für Flug, Ski und Tagesübersicht – eine einheitliche schmale Zeile (Symbol, Text, Pfeil) wie „Notiz hinzufügen“.
+      o: { id (Abschnitt), go (Kennung der Zeile), icon (Symbolname oder Svg), text, href }. Nur feste Texte, keine Tourdaten. */
+  zeile(o) {
+    return h('div', { class: 'gsein ' + (o.cls || ''), id: o.id },
+      h('a', { class: 'gsein-z', id: o.go, href: o.href, 'aria-label': o.text },
+        h('span', { class: 'gseic', html: o.icon }), h('span', { class: 'gsein-t' }, o.text), h('span', { class: 'gsein-c', 'aria-hidden': 'true', html: Ico.svg('next', 18) })));
+  },
+  /** Der Eintrag zur Sonderansicht der Tour (Flug, Ski, Tagesübersicht) – für die Zeile und für das Blatt „Ansehen“; gleiche Wörter an beiden Stellen. Sonst null. */
+  sonder(t) {
+    const id = encodeURIComponent(String(t.id));
+    if (GsRechnung.mitDaten(t)) return { titel: 'Flug', text: 'Flug ansehen', sub: 'Flugdaten, Höhenprofil, Thermiken und 3D-Flug', ico: 'paraglide', pfad: '/tour/' + id + '/flug', id: 'gsein', go: 'gsego' };
+    const ski = SkiAnsicht.eintragDaten(t); if (ski) return ski;
+    return WanderAnsicht.eintragDaten(t);
+  },
+  /** Einstiegszeile auf der Tourseite (lädt keine Flugdaten, zeigt nur den Weg zur Unterseite). Sonst null. */
   eintrag(t) {
-    if (!GsRechnung.mitDaten(t)) return null;
-    return h('section', { class: 'sec gsein', id: 'gsein', 'aria-labelledby': 'gseh' },
-      h('span', { class: 'gseic', html: Ico.svg('paraglide', 26) }),
-      h('div', { class: 'gseb' }, h('h3', { id: 'gseh' }, 'Flug'), h('p', { class: 'muted small' }, 'Flugdaten, Höhenprofil, Thermiken und 3D-Flug dieses Gleitschirmflugs')),
-      h('a', { class: 'btn', id: 'gsego', href: '#/tour/' + encodeURIComponent(String(t.id)) + '/flug' }, 'Flug ansehen ›'));
+    const e = FlugAnsicht.sonder(t); if (!e) return null;
+    return FlugAnsicht.zeile({ id: e.id, go: e.go, cls: e.cls, icon: Ico.svg(e.ico, 20), text: e.text, href: '#' + e.pfad });
   },
 
   zahl: (v, d) => (+v).toLocaleString('de-DE', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }),
@@ -88,7 +99,7 @@ const FlugAnsicht = {
     body.append(h('div', { class: 'gssub' }, h('b', null, t.name), h('span', { class: 'muted small' }, Sports.label(t.sport) + ' · ' + F.date(t.start))));
 
     /* --- Kennzahlen --- */
-    body.append(UI.figs([[F.dur(s.durationS), 'Flugdauer'], [F.m(s.maxAlt), 'Max. Höhe'], ['↑ ' + F.m(s.totalClimb), 'Aufstieg']], { id: 'gsfigs', cls: 'gsfigs' }),
+    body.append(UI.figs([[F.dur(s.durationS), 'Flugdauer'], [F.m(s.maxAlt), 'Höchster Punkt'], ['↑ ' + F.m(s.totalClimb), 'Aufstieg']], { id: 'gsfigs', cls: 'gsfigs' }),
       UI.figs([[F.km(s.trackLengthM), 'Strecke'], [Z.vor(s.maxClimb) + ' m/s', 'Max. Steigen'], [String(s.thermalCount), 'Thermiken']], { id: 'gsfigs2', cls: 'gsfigs' }));
 
     /* --- 3D-Flug --- */

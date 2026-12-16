@@ -126,7 +126,7 @@ jobs:
           python -m playwright install --with-deps chromium || python -m playwright install chromium
           has() { [ "$MODUS" = "voll" ] || [[ " $TESTS " == *" $1 "* ]]; }
           has tests/test_cast_2360.py && python tests/test_cast_2360.py
-          has tests/test_sdk36_259.py && python tests/test_sdk36_259.py
+          has tests/test_sdk36_261.py && python tests/test_sdk36_261.py
           if has tests/test_web.py; then
             python tests/test_web.py
           else

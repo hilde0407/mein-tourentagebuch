@@ -445,7 +445,7 @@ Views['/tour'] = async (root, [id, unter]) => {
     t.status === 'planned' ? UI.banner('Geplante Tour', [h('a', { class: 'btn pri sm', href: '#/plan/' + t.id }, 'Im Planer öffnen'), h('button', { class: 'btn sm', onclick: () => startWith(t, pts) }, '● Mit Ansagen starten')]) : null,
     schonBox, malBox,
     (t.tags || []).length ? h('div', { class: 'chips wrap' }, t.tags.map(g => h('a', { class: 'chip', href: '#/album/' + encodeURIComponent(g) }, g))) : null,
-    main, more, FlugAnsicht.eintrag(t), SkiAnsicht.eintrag(t), WanderAnsicht.eintrag(t), mtInfo(), imBuch,
+    main, more, FlugAnsicht.eintrag(t), mtInfo(), imBuch,
     Notiz.el,      // 2.43.0: Notiz gleich unter den Zahlen (dort sucht man sie nach einer Tour zuerst), eingeklappt eine Zeile
     ranBy ? h('a', { class: 'banner', id: 'ranby', href: '#/tour/' + ranBy.id }, 'Gelaufen am ' + F.date(ranBy.start) + ': ' + ranBy.name) : null,
     ...helpPlan,
@@ -493,7 +493,9 @@ Views['/tour'] = async (root, [id, unter]) => {
     return s;
   }
   function wegAnsehen() {
+    const so = FlugAnsicht.sonder(t);      // 2.60.0: Flug, Ski oder Tagesübersicht zuerst; „3D-Strecke“ steht nur noch hier
     wegBlatt('Ansehen', (it, grp) => grp('', [
+      so ? it(so.ico, so.titel, () => Nav.go(so.pfad), so.sub, 'tw-' + so.id) : null,
       it('flight', '3D-Strecke über die Tour', () => Nav.go('/flug/' + id), null, 'tw-flug'),
       it('book', 'Erzählung', () => Nav.go('/story/' + id), null, 'tw-story'),
       it('compass', 'Als Route nachgehen (mit Ansagen)', () => startWith(t, pts), null, 'tw-route'),
@@ -506,8 +508,8 @@ Views['/tour'] = async (root, [id, unter]) => {
         it('bulb', 'Namensvorschläge …', suggestNames, null, 'tw-vorschlag'),
         buchTreffer.some(m => !NamenCalc.gleichName(NamenCalc.vorschlag(m.title, m.teil), t.name)) ? it('book', 'Name aus Wanderführer übernehmen …', () => Buecher.namenEinzeln(t, buchTreffer, () => Nav.render()), null, 'fu-menu-name') : null,
         NamenCalc.kannZurueck(t) ? it('undo', 'Alten Namen wiederherstellen', async () => { try { const n = await Buecher.namenZurueck([t.id]); toast(n ? 'Name wiederhergestellt' : 'Der Name wurde inzwischen geändert'); Nav.render(); } catch (e) { toastFehler('Wiederherstellen', e); } }, t.nameAlt ? '„' + t.nameAlt + '“' : null, 'fu-menu-undo') : null,
-        it('tag', 'Sportart ändern …', changeSport, null, 'tw-sport'),
-        it('bag', 'Schlagwörter & Alben …', () => Reisen.editTags(t, () => Nav.render()), null, 'tw-tags')]),
+        it('flag', 'Sportart ändern …', changeSport, null, 'tw-sport'),
+        it('tag', 'Schlagwörter & Alben …', () => Reisen.editTags(t, () => Nav.render()), null, 'tw-tags')]),
       grp('Fotos', [
         t.timed && t.status !== 'planned' ? it('pin', 'Orte der Fotos aus der Tour ergänzen …', fotoOrt, null, 'fotoort-menu') : null,
         photos.length > 1 ? it('photo', 'Doppelte Fotos prüfen', () => Nav.go('/fotodoppelt/' + id), null, 'fd-menu') : null,
@@ -526,8 +528,8 @@ Views['/tour'] = async (root, [id, unter]) => {
         it('link', 'Zusammenfassung teilen', () => { const txt = `${t.name}\n${F.date(t.start)} · ${F.km(t.dist)} · ↑ ${F.m(t.up)} · ${F.dur(t.dur)}`; if (window.MTApp) MTApp.shareText(txt); else navigator.clipboard && navigator.clipboard.writeText(txt); }, null, 'tw-text')]),
       grp('Exportieren', [
         it('file', 'Als PDF exportieren', () => PdfUI.tour(t), null, 'tw-pdf'),
-        it('share', 'Als GPX exportieren', exportGpx, null, 'tw-gpx'),
-        it('download', 'Komoot-Paket …', () => KomootPaket.dialog(t), null, 'kp-menu'),      // 2.18.0: Export zum Selbst-Hochladen – unabhängig von Meine Touren
+        it('file', 'Als GPX exportieren', exportGpx, null, 'tw-gpx'),
+        it('file', 'Komoot-Paket …', () => KomootPaket.dialog(t), null, 'kp-menu'),      // 2.18.0: Export zum Selbst-Hochladen – unabhängig von Meine Touren
         SendenCalc.sichtbar(t, mtAcc) ? it('server', 'An Meine Touren senden …', () => Senden.dialog(t, () => Nav.render()), null, 'mt-senden-tour') : null,
         MedienAbgleich.sichtbar(t, mtAcc) ? it('swap', 'Mit Meine Touren abgleichen …', () => MedienAbgleich.tour(t, () => Nav.render()), null, 'mt-abgleich-tour') : null])]);
   }

@@ -1,5 +1,5 @@
-"""2.59.0 – Android-Zielniveau 36: Gradle/Manifest/Workflow, Rand-zu-Rand-Rahmen, Zurück-Rückruf, Zeitgrenze der dataSync-Dienste (statisch)
-und die Rechenregeln (reines Java). Lauf: pytest oder `python tests/test_sdk36_259.py`."""
+"""2.61.0 – Android-Zielniveau 36: Gradle/Manifest/Workflow, Rand-zu-Rand-Rahmen, Zurück-Rückruf, Zeitgrenze der dataSync-Dienste (statisch)
+und die Rechenregeln (reines Java). Lauf: pytest oder `python tests/test_sdk36_261.py`."""
 import re
 import shutil
 import subprocess

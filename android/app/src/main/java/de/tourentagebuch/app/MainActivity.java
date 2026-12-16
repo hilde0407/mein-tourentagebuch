@@ -79,9 +79,9 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("app", MODE_PRIVATE);
         AppLog.init(this);
         web = new WebView(this);
-        raender = new Raender(this, web);      // 2.59.0: Rand-zu-Rand ab Android 15 (targetSdk 35/36): Leisten als Rand um die Seite, Optik wie vorher
+        raender = new Raender(this, web);      // 2.61.0: Rand-zu-Rand ab Android 15 (targetSdk 35/36): Leisten als Rand um die Seite, Optik wie vorher
         setContentView(raender.wurzel(), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        ZurueckHilfe.an(this);                 // 2.59.0: Zurück-Rückruf (ab targetSdk 36 wird onBackPressed nicht mehr aufgerufen)
+        ZurueckHilfe.an(this);                 // 2.61.0: Zurück-Rückruf (ab targetSdk 36 wird onBackPressed nicht mehr aufgerufen)
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -1105,7 +1105,7 @@ public class MainActivity extends Activity {
             int fl = android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
             w.getDecorView().setSystemUiVisibility(on ? fl : 0);
-            if (raender != null) raender.vollbild(on);      // 2.59.0: Rand-zu-Rand – im Vollbild zählt der Kamera-Ausschnitt nicht als Rand
+            if (raender != null) raender.vollbild(on);      // 2.61.0: Rand-zu-Rand – im Vollbild zählt der Kamera-Ausschnitt nicht als Rand
             if (on) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
             else w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
         } catch (Exception e) { AppLog.log("Vollbild: " + e); }

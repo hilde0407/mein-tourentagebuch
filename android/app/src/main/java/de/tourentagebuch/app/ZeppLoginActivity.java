@@ -50,7 +50,7 @@ public class ZeppLoginActivity extends Activity {
         root.addView(hint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(new Raender(this, root).wurzel());      // 2.59.0: Rand-zu-Rand ab Android 15
+        setContentView(new Raender(this, root).wurzel());      // 2.61.0: Rand-zu-Rand ab Android 15
         ZurueckHilfe.an(this);
         cancel.setOnClickListener(v -> finish());
         take.setOnClickListener(v -> {

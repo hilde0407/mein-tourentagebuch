@@ -75,7 +75,7 @@ Views['/import'] = async root => {
       card('bike', 'Bosch eBike Flow', 'Fahrten aus der Flow-App', bosch),
       card('compass', 'Garmin, Suunto, Polar, Wahoo, Coros …', 'Per Export, Teilen-Menü oder überwachtem Ordner', others),
       card('link', 'Link auf eine GPX-Datei', 'z. B. von Outdooractive, Wikiloc, RideWithGPS, Gipfelbuch', link)),
-    UI.list([UI.row({ icon: 'swap', title: 'Aufräumen', sub: 'Doppelte Touren und Fotos finden, Übersprungenes ansehen', href: '#/aufraeumen', id: 'imp-aufraeumen', trail: '›' })]));      // 2.44.0: das Aufräumen steht an einem Ort (Mehr → Aufräumen)
+    UI.list([UI.row({ icon: 'swap', title: 'Aufräumen', sub: 'Doppelte Touren und Fotos finden, Übersprungenes ansehen', href: '#/aufraeumen', id: 'imp-aufraeumen' })]));      // 2.44.0: das Aufräumen steht an einem Ort (Mehr → Aufräumen)
 
   /* „Meine Touren“ (eigener Server): verbinden, abgleichen, trennen. Gemerkt wird nur der Sitzungsschlüssel (kv „mt“), nie das Passwort. */
   async function mt() {
@@ -480,7 +480,7 @@ Views['/settings'] = async (root, args) => {
       karte('set-k-bk', 'bk-h', 'Touren und Einstellungen sichern', null,
         h('p', { class: 'muted small', id: 'lastbk' }, 'Letzte Sicherung: noch nie'),
         h('p', { class: 'muted small', id: 'bk-media' }, 'Die Foto- und Videodateien sind in dieser Sicherung nicht enthalten, nur ihre Einträge (Zeit, Ort, Tour). Die Dateien sicherst du getrennt unter „Fotos und Videos sichern“. Offline-Karten sind auch nicht enthalten – sie lassen sich jederzeit neu laden.'),
-        h('div', { class: 'row wrap' }, h('button', { class: 'btn pri', id: 'bk-save', onclick: async () => { try { await Backup.save(); showLast(); } catch (e) { toastFehler('Sicherung speichern', e, 7000); } } }, 'Sicherung speichern'), h('button', { class: 'btn', id: 'bk-restore', onclick: Backup.restore }, 'Sicherung einspielen')),
+        h('div', { class: 'row wrap' }, h('button', { class: 'btn pri', id: 'bk-save', onclick: async () => { try { await Backup.save(); showLast(); } catch (e) { toastFehler('Sicherung speichern', e, 7000); } } }, 'Sicherung speichern'), h('button', { class: 'btn', id: 'bk-restore', onclick: Backup.restore }, 'Sicherung wiederherstellen')),
         h('div', { class: 'fld' }, 'Erinnern, wenn die letzte Sicherung älter ist als', remind),
         hint('Touren und Fotos/Videos werden getrennt gezählt; die Startseite zeigt höchstens eine Zeile.'),
         UI.toggle('Automatisch in Ordner sichern', !!Set_.get('backupAuto'), async (on, e) => {
@@ -501,7 +501,7 @@ Views['/settings'] = async (root, args) => {
     bereich('app', 'set-g-app', 'Über die App', null, () => [
       karte('set-k-update', 'set-update-h', 'Updates', 'Beim Start fragt die App höchstens alle 12 Stunden bei github.com nach, ob es eine neue Version gibt. Übertragen wird nur diese Anfrage, keine Touren, Fotos oder Angaben zu dir. Heruntergeladen wird nichts von selbst; Android fragt vor der Installation selbst nach.',
         UI.toggle('Auf neue Version prüfen', Set_.get('updateCheck') !== false, v => Set_.set('updateCheck', !!v), { id: 'set-update' }),
-        h('h4', { id: 'upd-h' }, 'Jetzt auf neue Version prüfen'), Update.zeile()),
+        Update.zeile()),
       karte('set-k-ueber', 'set-ueber-h', 'Version und Lizenzen', 'Mein Tourentagebuch ' + (window.MTApp ? MTApp.version() : '(Browser)') + ' · Kartendaten © OpenStreetMap-Mitwirkende · Leaflet (BSD-2), fflate (MIT), OkHttp (Apache-2.0), smbj (Apache-2.0), Google ML Kit',
         window.MTApp ? h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onclick: () => { const s = sheet('Protokoll', h('pre', { class: 'log' }, MTApp.logText() || '(leer)')); void s; } }, 'Protokoll'),
           h('button', { class: 'btn sm', id: 'set-face-test', onclick: () => Personen.diagnose() }, 'Gesichtserkennung testen …')) : null),

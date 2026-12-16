@@ -3,7 +3,7 @@
    Gilt für Touren mit der Sportart Ski alpin (Schlüssel „skialpin“; steht eine Liste darin, zählt er, sobald „skialpin“ dabei ist), gemachte Touren. Die Tourseite bekommt nur die Einstiegskarte „Ski“
    (SkiAnsicht.eintrag, aufgerufen in js/v-tours.js, Knopf „Abfahrten ansehen ›“); die Unterseite liest die Strecke in voller Auflösung aus den Aufzeichnungsdaten (Tours.points mit Originalhöhen,
    nicht die gekürzte Anzeige-Strecke) und rechnet auf dem Gerät (js/calc-ski.js).
-   Aufbau von oben nach unten: Kennzahlen (Abfahrten, Abstieg, Strecke Abfahrten, Höchste Geschwindigkeit, Höchster Punkt, Dauer) · Tagesübersicht (3D-Gelände im Winterlook mit allen Abfahrten als Linien,
+   Aufbau von oben nach unten: Kennzahlen (Abfahrten, Abstieg, Höchste Geschwindigkeit) · Tagesübersicht (3D-Gelände im Winterlook mit allen Abfahrten als Linien,
    Färben nach Geschwindigkeit, Gefälle oder Tageszeit mit Legende, Start- und Zielnummern der Abfahrten und Lifte mit Nummer als Marken im Bild, darunter die Wertekarte der gewählten Abfahrt mit Höhenprofil) ·
    Abfahrten (Liste in der Reihenfolge des Tages mit Balken der höchsten Geschwindigkeit; Antippen hebt die Abfahrt hervor und die Kamera fliegt hin) · Karte (Leaflet, dieselben Farben) · Höhenprofil ·
    Tagesbilanz · Lifte. Die Bühne (3D, Zoom, Vollbild) nutzt die Bausteine der Flug-Seite (GsTerrain3D / GsView3D in js/v-gleitschirm-3d.js, Vollbild3D in js/v-vollbild.js); ohne WebGL gilt die einfache Ansicht.
@@ -43,15 +43,10 @@ const SkiAnsicht = {
   /** Gilt die Sonderansicht für diese Tour? (Rechnung: SkiRechnung.istSki) */
   istSki: t => SkiRechnung.istSki(t),
 
-  /** Einstiegskarte auf der Tourseite (nur bei Skitagen, Sportart Ski alpin): lädt keine Daten, zeigt nur den Weg zur Unterseite (und zur allgemeinen 3D-Strecke). Sonst null. */
-  eintrag(t) {
+  /** Eintrag der Tourseite und des Blatts „Ansehen“ (nur bei Skitagen, Sportart Ski alpin; Zeile und Wörter: FlugAnsicht.sonder). Sonst null. */
+  eintragDaten(t) {
     if (!SkiRechnung.istSki(t)) return null;
-    const id = encodeURIComponent(String(t.id));
-    return h('section', { class: 'sec gsein skiein', id: 'skiein', 'aria-labelledby': 'skieh' },
-      h('span', { class: 'gseic', html: Ico.svg('skialpin', 26) }),
-      h('div', { class: 'gseb' }, h('h3', { id: 'skieh' }, 'Ski'), h('p', { class: 'muted small' }, 'Abfahrten, Lifte, Geschwindigkeit, Gefälle und Tagesübersicht in 3D dieses Skitags')),
-      h('a', { class: 'btn', id: 'skigo', href: '#/tour/' + id + '/ski' }, 'Abfahrten ansehen ›'),
-      h('a', { class: 'btn sm', id: 'ski3dl', href: '#/flug/' + id, title: 'Die Strecke im 3D-Gelände ansehen' }, '3D-Strecke'));
+    return { titel: 'Ski', text: 'Ski: Abfahrten ansehen', sub: 'Abfahrten, Lifte, Geschwindigkeit, Gefälle und Tagesübersicht in 3D', ico: 'skialpin', pfad: '/tour/' + encodeURIComponent(String(t.id)) + '/ski', id: 'skiein', go: 'skigo', cls: 'skiein' };
   },
 
   /* ---------- Formate (Zahl und Einheit mit geschütztem Leerzeichen, Leitfaden Regel 10) ---------- */
@@ -111,7 +106,7 @@ const SkiAnsicht = {
       return `<li><button type="button" class="gsth skiab" id="skiab-${s.nr}" data-i="${s.nr - 1}" aria-pressed="false" aria-label="Abfahrt ${s.nr}${nm ? ` (${esc(nm)})` : ''}: hervorheben"><span class="gsthn">${s.nr}</span>
         <span class="gsthm"><b>${F.time(s.t0)}</b>${Z.nameHtml(s)}<span class="gsthv">${F.km(s.streckeM)} · ${F.m(s.verlustM)} Abstieg</span>${Z.stufeAb(s)}${best}</span>
         <span class="skitb"><span class="skitbar" aria-hidden="true"><i style="--f:${(s.vMaxKmh / vTop).toFixed(3)};--c:${R.FARBEN_TEMPO[R.stufeTempo(s.vMaxKmh)]}"></i></span><span class="skitv">${Z.kmh(s.vMaxKmh)}</span></span>
-        <small class="gsths"><span>Geschwindigkeit Ø ${Z.kmh(s.vAvgKmh)}</span> · <span>Gefälle Ø ${Z.gefaelle(s.gefMittelPct, s.gefMittelGrad)}</span> · <span>max. ${Z.gefaelle(s.gefMaxPct, s.gefMaxGrad)}</span>${s.luecke ? ' · <span class="skiluecke">enthält eine Lücke</span>' : ''}</small></button></li>`;
+        <small class="gsths"><span>Ø Tempo ${Z.kmh(s.vAvgKmh)}</span> · <span>Gefälle Ø ${Z.gefaelle(s.gefMittelPct, s.gefMittelGrad)}</span> · <span>max. ${Z.gefaelle(s.gefMaxPct, s.gefMaxGrad)}</span>${s.luecke ? ' · <span class="skiluecke">enthält eine Lücke</span>' : ''}</small></button></li>`;
     }).join('');
   },
   /** Zeilen der Liftliste (gleiche Lifte tragen dieselbe Nummer) */
@@ -155,9 +150,8 @@ const SkiAnsicht = {
     body.innerHTML = '';
     body.append(h('div', { class: 'gssub' }, h('b', null, t.name), h('span', { class: 'muted small' }, Sports.label(t.sport) + ' · ' + F.date(t.start))));
 
-    /* --- Kennzahlen (sechs) --- */
-    body.append(UI.figs([[Z.zahl(S.abfahrtAnzahl, 0), 'Abfahrten'], [F.m(S.abstiegM), 'Abstieg'], [F.km(S.pistenM), 'Strecke Abfahrten']], { id: 'skifigs', cls: 'gsfigs skifigs' }),
-      UI.figs([[Z.kmh(S.vMaxKmh), 'Höchste Geschwindigkeit'], [F.m(S.hoechstM), 'Höchster Punkt'], [F.dur(Math.max(0, (t1 - t0) / 1000)), 'Dauer']], { id: 'skifigs2', cls: 'gsfigs skifigs' }));
+    /* --- Kennzahlen (drei; 2.60.0: nur, was die Tourseite nicht zeigt – Strecke Abfahrten, Höchster Punkt und Dauer stehen in der Tagesbilanz) --- */
+    body.append(UI.figs([[Z.zahl(S.abfahrtAnzahl, 0), 'Abfahrten'], [F.m(S.abstiegM), 'Abstieg'], [Z.kmh(S.vMaxKmh), 'Höchste Geschwindigkeit']], { id: 'skifigs', cls: 'gsfigs skifigs' }));
 
     /* --- Tagesübersicht (Bühne, Färbung, Legende, Wertekarte) --- */
     const knopf = (id, label, sym) => `<button type="button" class="ico gsk" id="${id}" aria-label="${label}" title="${label}">${Ico.svg(sym, 24)}</button>`;

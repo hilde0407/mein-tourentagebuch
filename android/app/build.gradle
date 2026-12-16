@@ -9,9 +9,9 @@ android {
     defaultConfig {
         applicationId 'de.tourentagebuch.app'
         minSdk 26
-        targetSdk 36        // 2.59.0: Google-Play-Vorgabe ab 31.08.2026; Verhaltensänderungen siehe docs/versionen/2.59.0.md
-        versionCode 149
-        versionName '2.59.0'
+        targetSdk 36        // 2.61.0: Google-Play-Vorgabe ab 31.08.2026; Verhaltensänderungen siehe docs/versionen/2.61.0.md
+        versionCode 151
+        versionName '2.61.0'
     }
 
     signingConfigs {

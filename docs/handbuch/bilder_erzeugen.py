@@ -168,15 +168,24 @@ def seed(pg):
         pg.evaluate("""async ([name, sport, pts, bew]) => { const r = await Tours.add({ name, sport, pts, src: 'rec' }); const t = r.tour; t.stars = bew; t.starsMan = 1; t.hr_ = 0; await DB.put('tours', t); }""", [name, sport, pts, bew])
     pg.evaluate("Tours.invalidate()")
 
+FEST = datetime.datetime(2026, 12, 16, 12, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=1)))      # 16. Dezember 2026, 12:00 Uhr (MEZ); nach dem Skitag der Szene „skitag“ (12.12.2026)
+FREMD = []         # Adressen, die der Browser angefragt hat und die abgewiesen wurden (sollte leer bleiben, außer Kacheln u. Ä., die oben nachgestellt werden)
+
 def start(pw, port, dark=False, width=390):
     b = pw.chromium.launch()
     ctx = b.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, locale="de-DE", timezone_id="Europe/Berlin", color_scheme="dark" if dark else "light",
                         permissions=["geolocation"], geolocation={"latitude": 47.5, "longitude": 10.3})
     ctx.add_init_script(TW.MOCK)
-    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.59.0'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
+    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.61.0'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
       const fest = { mediaStatus: { anzahl: 15, bytes: 38 * 1048576, neu: 4, neuBytes: 9 * 1048576, last: Date.now() - 6 * 86400000 }, mediaFolder: { tree: 'x', name: 'Sicherung (SD-Karte)', ok: true } };
       window.MTApp.call = (id, m, a) => { if (m in fest) { setTimeout(() => window.__mtcb(+id, true, JSON.stringify(fest[m])), 5); return; } return c0.call(window.MTApp, id, m, a); }; })();""")
+    ctx.clock.install(time=FEST)            # feste Startzeit (die Uhr läuft von dort an normal weiter; eine stehende Uhr würde Leaflets Einblenden der Kacheln anhalten): Bilder mit Tagesdatum („heute“, Wochen-Serie, Jahr) sind reproduzierbar
     pg = ctx.new_page()
+    FREMD.clear()
+    def fremd(r):                            # alles außer dem lokalen Server und den hier nachgestellten Diensten: nichts geht ins Netz
+        FREMD.append(r.request.url); r.abort()
+    ctx.route(lambda u: not u.startswith("http://127.0.0.1"), fremd)           # über den Kontext, damit auch Web-Worker erfasst sind
+    ctx.route(re.compile(r"https?://([^/]*\.)?(overpass[^/]*|maps\.mail\.ru)/.*"), lambda r: r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"elements": []})))
     def tile(r):
         m = re.search(r"/(\d+)/(\d+)/(\d+)\.png", r.request.url)
         z, x, y = (int(g) for g in m.groups()) if m else (0, 0, 0)
@@ -215,7 +224,7 @@ def go(pg, h, sel=None, warte=500):
 def foto_seed(pg):
     """Beispielfotos zu einigen Touren (Zeit innerhalb der Tour)."""
     pg.evaluate("""async () => { const ts = await DB.all('tours'); let k = 0;
-      for (const t of ts.filter(x => x.status !== 'planned').slice(0, 5)) for (let i = 0; i < 3; i++) { await Photos.addMeta([{ id: 'bsp' + (k++) + 'abcdef', name: 'IMG_' + k + '.jpg', ts: t.start + (i + 1) * 600000, w: 640, h: 480, src: 'galerie' }]); } }""")
+      for (const t of ts.filter(x => x.status !== 'planned').sort((a, b) => b.start - a.start).slice(0, 5)) for (let i = 0; i < 3; i++) { await Photos.addMeta([{ id: 'bsp' + (k++) + 'abcdef', name: 'IMG_' + k + '.jpg', ts: t.start + (i + 1) * 600000, w: 640, h: 480, src: 'galerie' }]); } }""")
 
 def shot(pg, name, voll=False, el=None):
     pfad = os.path.join(OUT, name + ".png")
@@ -235,6 +244,14 @@ def oeffne_buch(pg, bid):
     """Buch aufklappen, falls es zu ist (der Zustand bleibt je Gerät gemerkt)."""
     if pg.locator(f".fu-book[data-id='{bid}'] .fu-body").count() == 0: pg.click(f".fu-book[data-id='{bid}'] .fu-head")
     pg.wait_for_selector(f".fu-book[data-id='{bid}'] .fu-body"); pg.wait_for_timeout(500)
+def reiter(pg, name):
+    """Wanderführer ab 2.52.0: Reiter „buecher“, „entdecken“ oder „ordner“ wählen (die Wahl bleibt gemerkt)."""
+    if pg.get_attribute(f"#fu-tabs-{name}", "aria-selected") != "true": pg.click(f"#fu-tabs-{name}")
+    pg.wait_for_timeout(500)
+def buchtour_menue(pg, bid, tid, eintrag):
+    """Menü ⋮ einer Buchtour (ab 2.52.0) öffnen und den Eintrag wählen (fu-ta-beschr, fu-ta-meine, fu-ta-karte …)."""
+    pg.locator(f".fu-book[data-id='{bid}'] .fu-trow[data-b='{tid}'] [data-a=tmenu]").click(); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(300)
+    pg.click(f"#{eintrag}")
 def zeige(pg, sel, block="start"):
     pg.evaluate("([s, b]) => document.querySelector(s).scrollIntoView({ block: b })", [sel, block]); pg.wait_for_timeout(350)
 
@@ -380,10 +397,14 @@ def szenen(pg, nur):
         pg.click("#fu-nm-go"); pg.wait_for_timeout(900); S("fuehrer-namen-fertig")
         sheet_zu(pg)
         pg.click(".fu-book [data-a=manage]"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(600); S("fuehrer-verwalten"); sheet_zu(pg)
-        zeige(pg, "#fu-xfer"); S("fuehrer-uebertragen")
+        pg.click("#fu-menu"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("fuehrer-uebertragen")      # ab 2.52.0: Übertragen steht im Menü ⋮ der Kopfzeile
+        sheet_zu(pg)
+    def namen_zurueck():
+        """Die Szene „fuehrer“ benennt Touren um; danach immer die alten Namen zurückholen, sonst finden die späteren Szenen (Tour „Hüttenrunde“ …) ihre Touren nicht."""
         pg.evaluate("async () => { const ids = (await Tours.list()).filter(t => NamenCalc.kannZurueck(t)).map(t => t.id); if (ids.length) await Buecher.namenZurueck(ids); Tours.invalidate(); }")
         sheet_zu(pg)
-    szene(fuehrer)
+    try: szene(fuehrer)
+    finally: namen_zurueck()
     def fuehrer_doppelt():
         nid = pg.evaluate("""async () => { const l = await Buecher.liste(), b = l.find(x => x.name === 'Wanderführer Beispielland'), nid = 'dbl' + b.id.slice(3);
           await Buecher.aendere(l => l.concat([Object.assign(JSON.parse(JSON.stringify(b)), { id: nid, name: 'Wanderführer Beispielland (2. Auflage)', cover: null })]));
@@ -412,28 +433,30 @@ def szenen(pg, nur):
                 uri = "data:image/jpeg;base64," + base64.b64encode(foto(farben[(i + (1 if k == "Tour 2" else 0)) % 4], 7 + i, 600, 400)).decode()
                 pg.evaluate("([b, t, u]) => Buecher.bildPlus(b, t, u)", [bid, T[k], uri])
         go(pg, "#/fuehrer", ".fu-book", 800); pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
-        oeffne_buch(pg, bid)
+        reiter(pg, "buecher"); oeffne_buch(pg, bid)
         zeige(pg, f".fu-book[data-id='{bid}']"); S("fuehrer-beschr-liste")
-        btn = lambda k: pg.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{T[k]}']) [data-a=beschr]")
-        btn("Tour 1").click(); pg.wait_for_selector("#fu-bs"); pg.wait_for_timeout(900); S("fuehrer-beschr")
+        buchtour_menue(pg, bid, T["Tour 1"], "fu-ta-beschr"); pg.wait_for_selector("#fu-bs"); pg.wait_for_timeout(900); S("fuehrer-beschr")
         pg.evaluate("document.querySelector('.sheet-b').scrollTop = 420"); pg.wait_for_timeout(400); S("fuehrer-beschr2")
         pg.evaluate("document.querySelector('.sheet-b').scrollTop = 0"); pg.wait_for_timeout(300)
         pg.click("#fu-bs-edit"); pg.wait_for_selector("#fu-bs-text"); pg.evaluate("document.querySelector('.sheet-b').scrollTop = 0"); pg.wait_for_timeout(500); S("fuehrer-beschr-bearbeiten"); sheet_zu(pg)
         # Bewertung und Notiz
-        pg.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{T['Tour 5']}']) [data-a=meine]").click(); pg.wait_for_selector("#fu-mn"); pg.wait_for_timeout(400)
+        buchtour_menue(pg, bid, T["Tour 5"], "fu-ta-meine"); pg.wait_for_selector("#fu-mn"); pg.wait_for_timeout(400)
         pg.click("#fu-mn-rate .star[data-n='4']"); pg.fill("#fu-mn-text", "Parkplatz früh voll, am besten vor neun Uhr kommen."); pg.wait_for_timeout(400); S("fuehrer-bewertung")
         pg.click("#fu-mn-save"); pg.wait_for_selector("#fu-mn", state="detached"); pg.wait_for_timeout(600)
-        pg.locator(f".fu-book[data-id='{bid}'] .fu-trow:has(.fu-t[data-bt='{T['Tour 6']}']) [data-a=meine]").click(); pg.wait_for_selector("#fu-mn"); pg.click("#fu-mn-rate .star[data-n='2']"); pg.click("#fu-mn-save"); pg.wait_for_selector("#fu-mn", state="detached")
+        buchtour_menue(pg, bid, T["Tour 6"], "fu-ta-meine"); pg.wait_for_selector("#fu-mn"); pg.click("#fu-mn-rate .star[data-n='2']"); pg.click("#fu-mn-save"); pg.wait_for_selector("#fu-mn", state="detached")
         # Einkehr
+        reiter(pg, "entdecken"); S("fuehrer-entdecken")      # ab 2.52.0: Vorschläge, Einkehr, Eigener Wanderführer und die Karte aller Buchtouren stehen im Reiter Entdecken
         pg.click("#fu-einkehr"); pg.wait_for_selector("#fu-ek-hinweis"); pg.wait_for_timeout(600); S("fuehrer-einkehr"); sheet_zu(pg)
         # Vorschläge (Ausgangsort: erfundener Heimatort)
         pg.evaluate("""async () => { await Set_.set('homeName', 'Beispielstadt'); await Set_.set('homeLat', '47.50000'); await Set_.set('homeLon', '10.30000'); }""")
+        pg.evaluate("() => { window.__mr = Math.random; let z = 20261216; Math.random = () => (z = (z * 1664525 + 1013904223) % 4294967296) / 4294967296; }")      # die Ziehung der Vorschläge ist zufällig: feste Folge, damit das Bild gleich bleibt
         pg.click("#fu-vorschlag"); pg.wait_for_selector("#fu-vs-list .fu-vt, #fu-vs-none", timeout=20000); pg.wait_for_timeout(900); S("fuehrer-vorschlaege"); sheet_zu(pg)
+        pg.evaluate("() => { Math.random = window.__mr; }")
     szene(fuehrer_neu)
 
     def fuehrer_eigen():
-        go(pg, "#/fuehrer", "#fu-eigen", 800); pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
-        zeige(pg, "#fu-eigensec"); S("fuehrer-eigen")
+        go(pg, "#/fuehrer", "#fu-tabs", 800); pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+        reiter(pg, "entdecken"); pg.wait_for_selector("#fu-eigen"); S("fuehrer-eigen")
         pg.click("#fu-eigen"); pg.wait_for_selector("#fue-rg"); pg.wait_for_function("() => document.querySelectorAll('#fue-list label').length > 0 || document.querySelector('#fue-none')", timeout=30000)
         pg.select_option("#fue-rg", "Bayern"); pg.click("#fue-sp [data-sport=hike]"); pg.wait_for_function("() => document.querySelectorAll('#fue-list label').length > 0", timeout=20000); pg.wait_for_timeout(600)
         S("fuehrer-eigen-anlegen")
@@ -442,9 +465,9 @@ def szenen(pg, nur):
         b = pg.evaluate("Buecher.liste().then(l => l.filter(x => x.auswahl).map(x => x.id + '|' + x.name))"); print("Eigenes Buch:", b)
         if b:
             bid = b[0].split("|")[0]
-            go(pg, "#/fuehrer", ".fu-book", 800); pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
-            oeffne_buch(pg, bid); zeige(pg, f".fu-book[data-id='{bid}']"); S("fuehrer-eigen-buch")
-            pg.locator(f".fu-book[data-id='{bid}'] [data-a=beschr]").first.click(); pg.wait_for_selector("#fu-bs"); pg.wait_for_timeout(900); S("fuehrer-eigen-beschr"); sheet_zu(pg)
+            go(pg, "#/fuehrer", "#fu-tabs", 800); pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+            reiter(pg, "buecher"); oeffne_buch(pg, bid); zeige(pg, f".fu-book[data-id='{bid}']"); S("fuehrer-eigen-buch")
+            pg.locator(f".fu-book[data-id='{bid}'] .fu-trow [data-a=tmenu]").first.click(); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(300); pg.click("#fu-ta-beschr"); pg.wait_for_selector("#fu-bs"); pg.wait_for_timeout(900); S("fuehrer-eigen-beschr"); sheet_zu(pg)
             pg.evaluate("id => Buecher.entferne(id)", bid)
     szene(fuehrer_eigen)
 
@@ -603,7 +626,7 @@ def szenen(pg, nur):
         t = tour_id(pg, "Rundweg")
         go(pg, "#/tour/" + t, ".tourp", 2000)
         pg.click("#tw-teilen"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); pg.evaluate("document.querySelector('.sheet').scrollTop = 99999"); pg.wait_for_timeout(300); S("tour-menue-mt"); sheet_zu(pg)
-        go(pg, "#/fuehrer", ".fu-book", 1200); zeige(pg, "#fu-xfer", "center"); S("fuehrer-mt")
+        go(pg, "#/fuehrer", "#fu-tabs", 1200); pg.click("#fu-menu"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("fuehrer-mt"); sheet_zu(pg)      # ab 2.52.0 im Menü ⋮: „Aus Meine Touren holen …“
         go(pg, "#/mehr", "#m-settings", 800); S("mehr-mt")
         pg.evaluate("""async () => { Set_.v.mtAktiv = false; await Set_.set('mtWahl', 'nein'); await DB.del('kv', 'mt'); }""")
     szene(mt)
@@ -758,7 +781,7 @@ def szenen(pg, nur):
           Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 }); Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });      // erfundenes, übliches Handy statt der Messwerte dieses Rechners
           for (const K of [WebGLRenderingContext, WebGL2RenderingContext]) { const g = K.prototype.getParameter; K.prototype.getParameter = function (n) { return n === 37446 ? 'Mali-G715 (Beispiel)' : n === 37445 ? 'ARM' : n === 3379 ? 8192 : g.call(this, n); }; }
           window.GC_MESS = { dauerMs: 100, szene: async () => ({ abstaende: Array.from({ length: 120 }, (_, i) => 8.3 + (i % 17 === 0 ? 1.2 : 0)) }) };
-          if (!window.__nj) { window.__nj = Native.json; Native.json = async (m, a) => m === 'info' ? { version: '2.59.0', device: 'Pixel 8', android: '15 (API 35)', webview: '126.0.6478.122', textZoom: 100, fontScale: 1.0 } : window.__nj.call(Native, m, a); } }""")
+          if (!window.__nj) { window.__nj = Native.json; Native.json = async (m, a) => m === 'info' ? { version: '2.61.0', device: 'Pixel 8', android: '15 (API 35)', webview: '126.0.6478.122', textZoom: 100, fontScale: 1.0 } : window.__nj.call(Native, m, a); } }""")
         pg.click("#gc-open"); pg.wait_for_selector("#gcgo"); pg.click("#gcgo"); pg.wait_for_selector("#gcres:not([hidden]) .gczeile", timeout=60000); pg.wait_for_timeout(600)
         S("geraetecheck-ergebnis")
         pg.evaluate("() => { Native.json = window.__nj; window.__nj = null; delete window.GC_MESS; }")
@@ -787,5 +810,6 @@ if __name__ == "__main__":
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         szenen(pg, nur)
         print("Fehler:", errs)
+        print("Abgewiesene Fremdadressen:", sorted(set(re.sub(r"^(https?://[^/]+).*", r"\1", u) for u in FREMD)))
         b.close()
     ueberblick()

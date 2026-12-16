@@ -5,7 +5,7 @@ import android.os.Build;
 import android.window.OnBackInvokedDispatcher;
 
 /**
- * 2.59.0: Zurück-Rückruf. Ab targetSdk 36 ruft Android onBackPressed() nicht mehr auf (Vorhersage-Zurück ist Standard). Diese Hilfe trägt ab Android 13
+ * 2.61.0: Zurück-Rückruf. Ab targetSdk 36 ruft Android onBackPressed() nicht mehr auf (Vorhersage-Zurück ist Standard). Diese Hilfe trägt ab Android 13
  * einen Rückruf ein, der die bisherige onBackPressed()-Behandlung der Activity aufruft; bis Android 12 gilt unverändert die Zurück-Taste.
  * Der Rückruf bleibt immer eingetragen (die Entscheidung fällt teils erst in der Seite, siehe MainActivity.onBackPressed): dafür gibt es hier
  * keine Systemanimation „zurück zum Startbildschirm“, die Activity beendet sich wie bisher über super.onBackPressed().
