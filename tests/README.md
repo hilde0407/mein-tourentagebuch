@@ -11,3 +11,7 @@
 * **Voller Lauf:** monatlich (am 1., 03:17 UTC), auf Abruf (Actions → Android-App → Run workflow mit `voll`, oder „Veröffentlichen“ mit `voll`) und als Rückfall. Nach einem vollen Erfolg auf `main` setzt der Workflow den Git-Tag `voll-ok-JJJJ-MM-TT`.
 * **Lokal:** `python tools/testauswahl.py --basis v2.56.0 --zeige` (Trockenlauf), `--dateien a b`, `--voll`; Test der Auswahl: `python tests/test_testauswahl.py`.
 * **Pflege:** neue Tests/Blöcke in `tests/testkarte.json` eintragen; fehlt eine Zuordnung, läuft sicherheitshalber alles.
+
+## Wartung
+
+`tests/test_wartung.py` (ohne pytest: `python tests/test_wartung.py`, die CI ruft es bei den Node-Prüfungen auf) prüft die monatliche Wartung (`tools/wartung.py`, Workflow „Wartung“, `docs/WARTUNG.md`) ohne Netz. Der Testkarte nach läuft er bei jeder Änderung an `tools/wartung*`.
