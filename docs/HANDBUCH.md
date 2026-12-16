@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.58.0 (Text; neue Bilder für Ski, Tagesübersicht, Gerätecheck, Flug und die Startseiten-Karte „Letzter Skitag“)**
+**Für Anwenderinnen und Anwender · Stand: Version 2.58.0 (Text; alle Bilder neu aufgenommen mit Version 2.58.1)**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -8,7 +8,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 * Dieses Handbuch gibt es auch als **PDF**: [Handbuch-Mein-Tourentagebuch.pdf](Handbuch-Mein-Tourentagebuch.pdf).
 * Alle Bilder zeigen **erfundene Beispieldaten** (Tourennamen, Orte, Zahlen und Fotos sind ausgedacht). Die Texte auf den Knöpfen stehen so da, wie du sie in der App siehst.
 
-> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt.
+> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt. Die Aufnahmen entstanden mit Version 2.58.1; die Uhr des Testbrowsers stand zu Beginn auf dem 16. Dezember 2026, deshalb stimmen „heute“, Wochen-Serie und Jahreszahlen zu den erfundenen Touren.
 
 > **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Strecke als Video, den Abgleich mit Meine Touren, die Wanderführer-Namen, die Erkennung von Personen auf Fotos und das Zählen gleicher Strecken). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
 
@@ -594,9 +594,13 @@ Dieselbe Tour dreimal (Uhr, Komoot, Strava) ist **eine** Karte „Dieselbe Tour 
 
 ![Wanderführer](handbuch/bilder/fuehrer.png)
 
+**Aufbau der Seite (ab 2.52.0):** Die Kopfzeile hat die **Suche** (Lupe) und das Menü **⋮** mit **Neuer Ordner …**, **Reihenfolge …**, **Wanderführer exportieren …**, **Wanderführer importieren …** und (mit eingeschalteter Zusammenarbeit) **Aus Meine Touren holen …**. Darunter wählst du den Reiter **Bücher** (die Liste), **Entdecken** (Vorschläge, Einkehr, Eigener Wanderführer, Alle Buchtouren auf der Karte) oder **Ordner**; die Wahl bleibt auf diesem Gerät gemerkt. Ganz oben im Reiter Bücher steht die Karte **Als Nächstes**: die beste offene Buchtour nach der Rechnung der Vorschläge (Entfernung vom Ausgangsort, deine Sterne, Jahreszeit; ohne Zufall und ohne schon geplante Touren) mit Strecke, Aufstieg, Entfernung und dem Knopf **Planen**. Darunter stehen bei Bedarf die ruhigen Hinweise zu Tournamen und doppelten Büchern, die Zeile „2 Bücher · 4 von 11 Buchtouren gewandert“, die Filter **Alle**, **Offen**, **Gewandert** und die Bücher. Unter der Liste steht **＋ Buch**.
+
+![Reiter Entdecken](handbuch/bilder/fuehrer-entdecken.png)
+
 ### Ein Buch anlegen
 
-1. Tippe oben auf **＋ Buch**.
+1. Tippe im Reiter **Bücher** unter der Liste auf **＋ Buch**.
 2. Gib den **Namen** ein, zum Beispiel „Rother Wanderführer Gran Canaria“.
 3. Wähle die **GPX-Dateien** des Buches – mehrere auf einmal, oder eine **ZIP-Datei** mit GPX-Dateien (bei vielen Verlagen liegen sie im Download-Bereich zum Buch). Jede GPX-Datei ist eine **Buchtour**. Die Reihenfolge richtet sich nach den Dateinamen („Tour 2“ vor „Tour 10“). Dateien, die sich nicht lesen lassen, werden gemeldet und übersprungen. Liegt in der ZIP-Datei ein Bild, wird es das **Titelbild**.
 
@@ -609,11 +613,11 @@ Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und eine
 ![Aufgeklapptes Buch](handbuch/bilder/fuehrer-buch.png)
 
 * **Gewanderte Buchtouren** tragen einen Haken und zeigen „gewandert am 22.11.2026“; ein Tipp führt zu deiner Tour. Gibt es mehrere, zählt die jüngste („+1 weitere“).
-* **Offene Buchtouren** („offen · 5,0 km · ↑ 189 m“) zeigen auf Tipp die **Strecke auf einer Karte** mit dem Knopf **Als Planung übernehmen**; daraus wird eine geplante Tour (Herkunft „Wanderführer“).
-* **Buchtouren auf der Karte** (ab 2.38.0, Knopf im aufgeklappten Buch) zeigt alle Buchtouren des Buchs als Punkte am Startpunkt: **gewandert** gefüllt grün, **offen** als grauer Umriss. Darüber stehen „4 von 7 gewandert“ und die Legende. Ein Tipp auf einen gewanderten Punkt öffnet deine Tour, ein Tipp auf einen offenen die Buchtour (mit **Als Planung übernehmen**). Die Karte passt sich dem Buch an. Hat eine Buchtour keine Position (zum Beispiel aus einer alten Sicherung), fehlt sie auf der Karte und „n ohne Position“ steht darunter.
-* **Filter** **Alle**, **Offen**, **Gewandert**, die **Suche** über Buch- und Tourtitel und die Reihenfolge **Buchreihenfolge** oder **Nach Strecke**.
+* **Offene Buchtouren** („offen · 5,0 km · ↑ 189 m“) haben rechts den Knopf **Planen**; ein Tipp auf die Zeile zeigt die **Strecke auf einer Karte** mit dem Knopf **Als Planung übernehmen**. Daraus wird eine geplante Tour (Herkunft „Wanderführer“). Bei jeder Buchtour steht außerdem das Menü **⋮** (ab 2.52.0) mit den weiteren Aktionen: **Beschreibung**, **Bewertung und Notiz bearbeiten …**, **Notiz zeigen**, **Strecke auf der Karte** und **Name aus Wanderführer übernehmen**.
+* **Buchtouren auf der Karte** (ab 2.38.0, Knopf im aufgeklappten Buch) zeigt alle Buchtouren des Buchs als Punkte am Startpunkt (**Alle Buchtouren auf der Karte** im Reiter **Entdecken**, ab 2.52.0, zeigt die aller Bücher): **gewandert** gefüllt grün, **offen** als grauer Umriss. Darüber stehen „4 von 7 gewandert“ und die Legende. Ein Tipp auf einen gewanderten Punkt öffnet deine Tour, ein Tipp auf einen offenen die Buchtour (mit **Als Planung übernehmen**). Die Karte passt sich dem Buch an. Hat eine Buchtour keine Position (zum Beispiel aus einer alten Sicherung), fehlt sie auf der Karte und „n ohne Position“ steht darunter.
+* **Filter** **Alle**, **Offen**, **Gewandert**; die **Suche** (Lupe in der Kopfzeile) über Buch- und Tourtitel und die Reihenfolge **Buchreihenfolge** oder **Nach Strecke** (Menü ⋮ der Kopfzeile → **Reihenfolge …**).
 * **Titelbild ändern** wählt ein Bild aus der Galerie oder aus einer Datei. Die App lädt keine Titelbilder aus dem Netz (Rechte der Verlage); das Bild wird auf etwa 400 Pixel verkleinert.
-* **Aktionen …** bietet **Umbenennen …**, **Titelbild ändern …**, **Titelbild entfernen**, **GPX-Dateien hinzufügen …** und **Buch löschen …** (rot; deine Touren bleiben).
+* **Aktionen …** (am aufgeklappten Buch) bietet **Umbenennen …**, **In Ordner verschieben …**, **Beschreibung des Buchs …**, **Titelbild ändern …**, **Titelbild entfernen**, **GPX-Dateien hinzufügen …**, **Mit anderem Buch zusammenführen …** und **Buch löschen …** (rot; deine Touren bleiben).
 
 ![Buchtouren und Strecke](handbuch/bilder/fuehrer-buch2.png)
 
@@ -633,7 +637,7 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 
 ![Beschreibung bearbeiten](handbuch/bilder/fuehrer-beschr-bearbeiten.png)
 
-* Unter einer Buchtour steht der Knopf **Beschreibung hinzufügen** (hat sie schon eine: **Beschreibung**, mit Zahl der Bilder). Der Text zeigt zuerst die Einleitung; Abschnitte mit Überschriften in Großbuchstaben (zum Beispiel „WEGVERLAUF“) klappen auf Tipp auf, **Quellen** ist immer offen. Adressen mit `http://` oder `https://` öffnen erst auf deinen Tipp im Browser.
+* Im Menü **⋮** einer Buchtour steht **Beschreibung hinzufügen** (hat sie schon eine: **Beschreibung**, mit Zahl der Bilder; bis 2.51 war es ein Knopf unter der Zeile). Der Text zeigt zuerst die Einleitung; Abschnitte mit Überschriften in Großbuchstaben (zum Beispiel „WEGVERLAUF“) klappen auf Tipp auf, **Quellen** ist immer offen. Adressen mit `http://` oder `https://` öffnen erst auf deinen Tipp im Browser.
 * Darunter steht der Hinweis: **GPX-Werte gelten, nur privater Gebrauch** – Länge und Aufstieg kommen aus der GPX-Datei, nicht aus dem Text.
 * **Bearbeiten:** Text ändern (bis 20 000 Zeichen), Bilder **hinzufügen**, mit den Pfeilen **nach oben/unten** verschieben oder **entfernen** (mit Rückfrage). Das erste Bild ist das Titelbild. Ein Tipp auf ein Bild vergrößert es; mit den Knöpfen oder den Pfeiltasten blätterst du.
 * Hast du einen importierten Text geändert, steht **von dir geändert** daneben. **Aus Import wiederherstellen** holt die Fassung aus der Datei zurück (mit Rückfrage, weil deine Änderung verloren geht).
@@ -650,11 +654,11 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 
 ![Einkehr und Rast](handbuch/bilder/fuehrer-einkehr.png)
 
-* **Eigene Bewertung und Notiz:** In der Zeile einer Buchtour öffnet **Bewertung und Notiz bearbeiten …** ein Fenster mit fünf Sternen (derselbe Stern noch einmal oder **Bewertung entfernen** nimmt sie zurück) und einer Notiz (bis 1.000 Zeichen). Beides steht nicht im Buch und wird beim Import des Buchtextes nie überschrieben. Die Sterne stehen in der Zeile; die **Notiz** klappt darunter auf.
+* **Eigene Bewertung und Notiz:** Im Menü **⋮** einer Buchtour öffnet **Bewertung und Notiz bearbeiten …** ein Fenster mit fünf Sternen (derselbe Stern noch einmal oder **Bewertung entfernen** nimmt sie zurück) und einer Notiz (bis 1.000 Zeichen). Beides steht nicht im Buch und wird beim Import des Buchtextes nie überschrieben. Die Sterne stehen in der Zeile; die **Notiz** klappt darunter auf.
 * **Mit gewanderter Tour gilt die Tour:** Folgt eine deiner Touren der Buchtour (oder ist die Buchtour mit einer Tour verknüpft), zeigt das Fenster Bewertung und Notiz dieser Tour; Speichern ändert die Tour, die eigenen Felder der Buchtour bleiben unverändert gespeichert.
 * **Suche:** Das Suchfeld findet auch die Notiz („Notiz · Treffer“).
 * **Buch und deine Tour im Vergleich:** In der Beschreibung einer gewanderten Buchtour zeigt eine kleine Tabelle Strecke, Aufstieg und Dauer **laut Buch** (nur eindeutige Angaben im Text; „k. A.“ oder widersprüchliche Angaben zählen nicht), **deine Tour** und die **Abweichung** in Prozent. Es gelten immer die Werte deiner Tour; die Tabelle ändert nichts. Bücher mit Auswahl (Eigener Wanderführer) haben sie nicht.
-* **Einkehr …** (Seite Wanderführer, neben „Neuer Ordner …“) öffnet **Einkehr und Rast**: alle Abschnitte der Beschreibungen, deren Überschrift „Einkehr“ enthält oder mit „Rast“ beginnt. Filter nach Buch oder Ordner, Suche, „Mehr anzeigen“ ab 40 Einträgen; der Name der Buchtour führt zu ihrer Beschreibung. Hinweis: Öffnungszeiten prüfen, Angaben aus dem Buch.
+* **Einkehr und Rast** (Reiter **Entdecken**) öffnet **Einkehr und Rast**: alle Abschnitte der Beschreibungen, deren Überschrift „Einkehr“ enthält oder mit „Rast“ beginnt. Filter nach Buch oder Ordner, Suche, „Mehr anzeigen“ ab 40 Einträgen; der Name der Buchtour führt zu ihrer Beschreibung. Hinweis: Öffnungszeiten prüfen, Angaben aus dem Buch.
 * **Austausch mit Meine Touren (ab 3.103.0):** Im Export steht je Buchtour optional `meineSterne` (ganze Zahl 1–5) und `meineNotiz` (höchstens 1.000 Zeichen), und zwar die **eigenen** Felder der Buchtour, nie die der Tour. Der Import füllt nur Leeres, ignoriert Ungültiges und nennt in der Vorschau „n eigene Bewertungen oder Notizen“. Ältere Dateien bleiben lesbar; das Format bleibt Version 1.
 * **Sicherung:** Die Felder stehen in der Bücherliste (kv `guides`) und kommen beim Wiederherstellen nur dorthin, wo sie fehlen.
 
@@ -662,7 +666,7 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 
 ![Vorschläge: Drei Touren für Samstag](handbuch/bilder/fuehrer-vorschlaege.png)
 
-* **Vorschläge …** (Seite Wanderführer, neben „Einkehr …“) öffnet das Fenster **Vorschläge** („Drei Touren für Samstag“): bis zu **drei Buchtouren, die du noch nicht gewandert bist** (keine deiner Touren folgt ihnen; bei einem eigenen Wanderführer zählt auch die verknüpfte Tour). Es wird nur gerechnet und angezeigt, nichts geändert.
+* **Vorschläge** (Reiter **Entdecken**) öffnet das Fenster **Vorschläge** („Drei Touren für Samstag“): bis zu **drei Buchtouren, die du noch nicht gewandert bist** (keine deiner Touren folgt ihnen; bei einem eigenen Wanderführer zählt auch die verknüpfte Tour). Es wird nur gerechnet und angezeigt, nichts geändert.
 * **Ausgangsort:** Vorgabe ist der **zuletzt gewählte Ort** (nur auf diesem Gerät gemerkt), sonst dein **Heimatort** (Mehr → Einstellungen → Persönliches und Startseite → Heimatort). **Ändern …** öffnet die Ortssuche wie beim Heimatort; **Mein Standort** fragt den Standort nur auf Tippen ab und speichert ihn nie; **Heimatort** geht zurück. Ohne Ausgangsort zählt die Entfernung nicht.
 * **Was zählt:** die **Entfernung** (Luftlinie vom Ausgangsort zum Start der Buchtour, bei 25 km halbiert sich das Gewicht), deine **Bewertung** der Buchtour (Sterne: 5 Sterne bevorzugt, 1 Stern zurückgestellt, ohne Bewertung neutral) und die **Jahreszeit** aus dem Monat. Steht in der Beschreibung ein Hinweis wie „nur im Sommer“ oder „im Winter gesperrt“, erscheint er mit dem Wortlaut aus dem Buch unter **Hinweis aus der Beschreibung** und wertet die Buchtour ab, wenn er nicht zur Jahreszeit passt; ausgeschlossen wird sie nie.
 * **Filter:** **Strecke** (Beliebig, Bis 10 km, Bis 15 km, Bis 20 km; Buchtouren ohne bekannte Strecke fallen dann heraus; die Wahl wird gemerkt) und **Sportart** (nur bei mehr als einer, zum Beispiel mit einem eigenen Wanderführer für Radfahren).
@@ -675,7 +679,7 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 
 Aus deinen **am besten bewerteten Touren** einer **Region** und **Sportart** entsteht ein eigener Wanderführer mit Strecke, Eckdaten und Bildern. Es sind alle gelaufenen Touren dabei, egal ob aufgezeichnet, importiert oder aus Büchern übernommen.
 
-![Abschnitt „Eigener Wanderführer“](handbuch/bilder/fuehrer-eigen.png)
+![Reiter Entdecken mit „Eigener Wanderführer“](handbuch/bilder/fuehrer-eigen.png)
 
 ![Eigenen Wanderführer anlegen](handbuch/bilder/fuehrer-eigen-anlegen.png)
 
@@ -685,7 +689,7 @@ Aus deinen **am besten bewerteten Touren** einer **Region** und **Sportart** ent
 
 ![Beschreibung aus Eckdaten und Notiz](handbuch/bilder/fuehrer-eigen-beschr.png)
 
-* **Anlegen:** Seite Wanderführer → **Eigener Wanderführer → Eigenen Wanderführer anlegen …**. Wähle **Region**, **Sportart** (eine oder mehrere, auch eine Gruppe aus der Statistik) und die **Mindestbewertung** (Vorgabe **ab 4 Sternen**). Die Liste zeigt die passenden Touren, beste Bewertung zuerst, bei gleicher Bewertung die neuere. Mit dem Häkchen wählst du Touren ab, **Weitere Tour hinzufügen …** nimmt eine andere dazu. Der Name ist **Beste <Sportart> – <Region>** (änderbar), optional ein Ordner.
+* **Anlegen:** Seite Wanderführer → Reiter **Entdecken** → **Eigener Wanderführer**. Wähle **Region**, **Sportart** (eine oder mehrere, auch eine Gruppe aus der Statistik) und die **Mindestbewertung** (Vorgabe **ab 4 Sternen**). Die Liste zeigt die passenden Touren, beste Bewertung zuerst, bei gleicher Bewertung die neuere. Mit dem Häkchen wählst du Touren ab, **Weitere Tour hinzufügen …** nimmt eine andere dazu. Der Name ist **Beste <Sportart> – <Region>** (änderbar), optional ein Ordner.
 * **Region:** Das Tagebuch kennt keine Gebiete wie Meine Touren, sondern je Tour die **Insel**, das **Bundesland** (D, A, CH, I) oder das **Land**. Ein Land umfasst seine Inseln und Bundesländer. Die Orte werden im Hintergrund über die Ortssuche bestimmt (braucht einmal Netz).
 * **Ergebnis:** ein ganz normales Buch (Strecke, **gewandert**, Ordner, Export). Die Beschreibung jeder Buchtour ist mit **Eckdaten** (Strecke, Aufstieg, Dauer, Bewertung, Datum) und deiner **Notiz** vorbelegt und gilt nicht als „von dir geändert“. Bis zu 6 **Bilder** kommen aus den Fotos der Tour (Titelfoto ohne Person zuerst).
 * **Aus Tourfotos wählen …** (in der Beschreibung einer Buchtour mit Tour) zeigt die Fotos der Tour; schon verwendete sind markiert. Die **Bilder** lassen sich am Griff ziehen; die Pfeil-Knöpfe bleiben.
@@ -696,7 +700,7 @@ Aus deinen **am besten bewerteten Touren** einer **Region** und **Sportart** ent
 
 Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig: Solange du keinen angelegt hast, bleibt die Liste so flach wie bisher.
 
-* **Neuer Ordner …** (unter dem Suchfeld) legt einen Ordner an; Enter bestätigt. Namen gelten ohne Rücksicht auf Groß- und Kleinschreibung und doppelte Leerzeichen als gleich („Alpen“ und „alpen “ sind derselbe Ordner); „Ohne Ordner“ ist als Name nicht erlaubt.
+* **Neuer Ordner …** (Menü ⋮ der Kopfzeile, im Reiter **Ordner** auch über der Liste) legt einen Ordner an; Enter bestätigt. Namen gelten ohne Rücksicht auf Groß- und Kleinschreibung und doppelte Leerzeichen als gleich („Alpen“ und „alpen “ sind derselbe Ordner); „Ohne Ordner“ ist als Name nicht erlaubt.
 * **Aktionen … → In Ordner verschieben …** legt ein Buch in einen Ordner (auch über **Neuer Ordner …**); **Aus Ordner entfernen** nimmt es wieder heraus. Ein Buch liegt in höchstens einem Ordner; Bücher ohne Ordner stehen zuletzt unter **Ohne Ordner**.
 * Am Ordnerkopf stehen die Zahl der Bücher, ein **Stift** (umbenennen; die Bücher folgen) und ein **Papierkorb** (löschen). Löschen fragt nach und löscht nie ein Buch: Die Bücher kommen zurück nach „Ohne Ordner“. Ein leerer Ordner bleibt bestehen, bis du ihn löschst.
 * Ein Tipp auf den Ordnerkopf **klappt** den Ordner zu (Pfeil ›) oder auf (Pfeil ⌄); mit der Tastatur geht es mit Enter oder Leertaste. Die App merkt sich den Zustand je Gerät; neue Ordner sind aufgeklappt.
@@ -725,7 +729,7 @@ Heißen deine gemachten Touren anders als ihre Buchtouren, meldet die Seite: „
 
 ![Vorschau mit Auswahl](handbuch/bilder/fuehrer-namen-alle.png)
 
-* **Einzeln:** unter einer gewanderten Buchtour **Name aus Wanderführer übernehmen**, oder an der Tour **Aktionen → Name aus Wanderführer übernehmen …**.
+* **Einzeln:** im Menü **⋮** einer gewanderten Buchtour **Name aus Wanderführer übernehmen**, oder an der Tour **Aktionen → Name aus Wanderführer übernehmen …**.
 * **Rückgängig:** Die Meldung „Name gespeichert“ bzw. „n Touren umbenannt“ trägt acht Sekunden lang den Knopf **Rückgängig**. Später: an der Tour **Alten Namen wiederherstellen** oder auf der Seite **Alte Namen wiederherstellen …** (alle, mit Rückfrage).
 * **Regeln:** Vorgeschlagen wird nur, wenn die Tour **genau einer** Buchtour folgt; Titel über 120 Zeichen, geplante und ausgeblendete Touren werden ausgelassen. Ein angeglichener Name wird später nicht von Komoot oder Meine Touren überschrieben. Wiederherstellen geht nur, solange die Tour noch genau den Buchnamen trägt.
 
@@ -737,7 +741,7 @@ Heißen deine gemachten Touren anders als ihre Buchtouren, meldet die Seite: „
 
 ### Austausch
 
-Im Abschnitt **Übertragen** sicherst du Bücher als Datei oder holst sie auf ein anderes Gerät:
+Im Menü **⋮** der Kopfzeile (bis 2.51 im Abschnitt **Übertragen** unter der Liste) sicherst du Bücher als Datei oder holst sie auf ein anderes Gerät:
 
 * **Wanderführer exportieren** schreibt alle Bücher mit Buchtouren und Strecken als Datei (Download-Ordner); Titelbilder nur auf Wunsch (Schalter, Vorgabe aus). Auch der **Ordner** eines Buches (Gruppierung aus Meine Touren) wird mitgeschrieben. Keine Spuren deiner Touren, keine Fotos, keine Zugangsdaten.
 * **Wanderführer importieren** wählt eine solche Datei. Die App zeigt vorher, was passiert („1 neues Buch · 3 neue Buchtouren in vorhandenen Büchern · 2 Buchtouren sind schon da“) und die Unterschiede. **Nichts wird überschrieben**: Es kommen nur neue Bücher und neue Buchtouren dazu.
@@ -745,13 +749,13 @@ Im Abschnitt **Übertragen** sicherst du Bücher als Datei oder holst sie auf ei
 * **Zuordnung nach Inhalt:** Ein Buch aus der Datei kommt in ein vorhandenes Buch, wenn die Kennung gleich ist, der Name gleich ist (ohne Rücksicht auf Groß- und Kleinschreibung, Akzente, Satzzeichen und Leerzeichen) oder seine Buchtouren schon überwiegend da sind. Die Vorschau sagt dann „Schon vorhanden als „Rother Gran Canaria“ (12 von 14 Buchtouren schon da)“ und lässt dich wählen (siehe „Mögliche Doppelte“; ab 2.37.0 ist die Vorgabe immer Überspringen). Unter 50 % Überdeckung ist es ohne Frage ein neues Buch. Dieselbe Datei zweimal zu importieren ergibt nichts Neues.
 * **Aus Meine Touren holen** (nur mit eingeschalteter Zusammenarbeit): holt Bücher aus dem Server ([Kapitel 10](#k10)).
 
-![Übertragen](handbuch/bilder/fuehrer-uebertragen.png)
+![Menü der Kopfzeile: Übertragen](handbuch/bilder/fuehrer-uebertragen.png)
 
 ### Doppelte Bücher zusammenführen
 
 Scheinen zwei Bücher dasselbe zu sein, meldet die Seite ruhig: „2 Bücher scheinen doppelt vorhanden.“ Das gilt bei gleichem Namen oder wenn die Buchtouren des kleineren Buches zu mindestens 80 % (und mindestens zwei) im anderen stecken. **Bücher zusammenführen …** zeigt vorher je Gruppe, welche Buchtouren dazukommen und welche doppelten wegfallen, und lässt dich das Buch wählen, das **bleibt** („Behalten als“; Vorgabe: das größere). Erst **Zusammenführen** (rot, mit Rückfrage) ändert etwas; danach bietet die Meldung zehn Sekunden lang **Rückgängig** an. Der Name, das Titelbild und der Ordner des bleibenden Buches bleiben; hat es kein Titelbild, kommt das des aufgegangenen Buches. Deine Touren und angeglichene Tournamen bleiben unberührt, „gewandert“ wandert mit den Buchtouren.
 
-Einzeln geht es im Menü eines Buches: **Mit anderem Buch zusammenführen …** (das Buch geht im gewählten auf, gleiche Vorschau und Rückfrage).
+Einzeln geht es im Menü **Aktionen …** eines Buches: **Mit anderem Buch zusammenführen …** (das Buch geht im gewählten auf, gleiche Vorschau und Rückfrage).
 
 ![Hinweis auf doppelte Bücher](handbuch/bilder/fuehrer-doppelt.png)
 
@@ -805,7 +809,7 @@ Der Abgleich läuft auch bei gesperrtem Bildschirm weiter.
 
 ### Wanderführer aus Meine Touren
 
-**Wanderführer → Aus Meine Touren holen** holt Bücher und Buchtouren aus dem Server (nur mit eingeschalteter Zusammenarbeit).
+**Wanderführer → Menü ⋮ → Aus Meine Touren holen …** holt Bücher und Buchtouren aus dem Server (nur mit eingeschalteter Zusammenarbeit).
 
 ![Wanderführer mit Meine Touren](handbuch/bilder/fuehrer-mt.png)
 
