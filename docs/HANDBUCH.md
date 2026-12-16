@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.57.4 (Text; neue Bilder für Ski, Tagesübersicht, Gerätecheck und Flug)**
+**Für Anwenderinnen und Anwender · Stand: Version 2.58.0 (Text; neue Bilder für Ski, Tagesübersicht, Gerätecheck, Flug und die Startseiten-Karte „Letzter Skitag“)**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -194,14 +194,25 @@ Die App benutzt überall dieselben Muster:
 3. **Aktionen:** **Tour planen** und **Touren importieren** nebeneinander; ist eine Quelle verbunden, darunter **Touren holen**. Aufgezeichnet wird über den gelben Knopf **Aufzeichnen** in der unteren Leiste – der große gelbe Knopf **Aufzeichnung starten** steht nur noch im Willkommen, solange es keine Tour gibt. **Läuft eine Aufzeichnung**, steht hier das rote Schild **Aufzeichnung läuft – öffnen**.
 4. **Dieses Jahr:** Strecke, Touren und Aufstieg des laufenden Jahres, die Monate als Säulen, darunter deine **Ziele** mit Balken. Die Chips darüber (Sportarten) filtern Zahlen und Ziele; ein Vergleich nennt, wie das Jahr gegen das Vorjahr zum gleichen Tag steht („50 % mehr Strecke als 2025 um diese Zeit“). **Im Dezember** steht darunter der Knopf **Jahresrückblick ansehen**.
 5. **Wochen-Serie** und **Fitness-Einordnung** (beide standardmäßig aus, einschaltbar).
-6. **Letzte Touren:** die nächsten vier nach der letzten; **Alle 12** führt zur Liste.
-7. **An diesem Tag:** Touren vom gleichen Kalendertag früherer Jahre (nur wenn es welche gibt).
-8. **Wanderführer:** eine ruhige Zeile „Wanderführer: 4 von 11 gewandert“, sobald es ein Buch gibt.
-9. **Jahresrückblick:** ein ruhiger Eintrag „Dein Jahr 2026 im Rückblick“. **Im Januar** rückt er als schmale Zeile direkt unter „Dieses Jahr“ und führt zum Rückblick des **Vorjahres**; im Dezember ersetzt ihn der Knopf in „Dieses Jahr“ (siehe 4). Dieselben Jahreszahlen stehen so nie zweimal auf der Seite.
+6. **Letzter Skitag** (seit 2.58.0, nur wenn es etwas zu zeigen gibt, siehe unten).
+7. **Letzte Touren:** die nächsten vier nach der letzten; **Alle 12** führt zur Liste.
+8. **An diesem Tag:** Touren vom gleichen Kalendertag früherer Jahre (nur wenn es welche gibt).
+9. **Wanderführer:** eine ruhige Zeile „Wanderführer: 4 von 11 gewandert“, sobald es ein Buch gibt.
+10. **Jahresrückblick:** ein ruhiger Eintrag „Dein Jahr 2026 im Rückblick“. **Im Januar** rückt er als schmale Zeile direkt unter „Dieses Jahr“ und führt zum Rückblick des **Vorjahres**; im Dezember ersetzt ihn der Knopf in „Dieses Jahr“ (siehe 4). Dieselben Jahreszahlen stehen so nie zweimal auf der Seite.
 
 ![Start, weiter unten](handbuch/bilder/start-unten.png)
 
-**Startseite einrichten:** Unter **Mehr → Einstellungen → Persönliches und Startseite → Startseite** schaltest du jeden Baustein ein oder aus: Dieses Jahr und Ziele, Wochen-Serie, Fitness-Einordnung, Letzte Touren, Jahresrückblick, Wanderführer, An diesem Tag. Die Reihenfolge ist fest. Schaltest du **Jahresrückblick** aus, entfallen auch der Knopf im Dezember und die Zeile im Januar; ist **Dieses Jahr und Ziele** aus, zeigt die Startseite im Dezember stattdessen den Block „Dein Jahr 2026“ mit Strecke, Touren und Aufstieg.
+**Letzter Skitag (seit 2.58.0):** Die Karte steht zwischen **Wochen-Serie** und **Letzte Touren**. Sie zeigt Titel und Datum der jüngsten Tour mit der Sportart **Ski alpin**, vier Kennzahlen (**Abfahrten**, **Abstieg**, **Höchste Geschwindigkeit**, **Dauer**) und darunter eine schmale Leiste der **Zeitverteilung** mit **Auf der Piste**, **Im Lift**, **Warten am Lift** und **Übrige Zeit** (jeweils mit der Zeit).
+
+![Start: Karte „Letzter Skitag“ (erfundener Skitag)](handbuch/bilder/start-skitag.png)
+
+* **Antippen:** Ein Tipp auf die Karte öffnet die Seite **Ski** dieser Tour ([Kapitel 11](#k11), Abschnitt „Ski“).
+* **Wann sie erscheint:** nur wenn die jüngste Skitour höchstens **12 Monate** alt ist und die Aufzeichnung einen Skitag hergibt (Zeit, Höhe, mindestens eine Abfahrt). Sonst fehlt die Karte ganz, ohne Hinweis. Ist die jüngste Skitour zu alt oder ohne Skidaten, greift die Karte **nicht** auf eine ältere Skitour zurück.
+* **Übrige Zeit:** Hier ist das der Rest des Tages: **Pausen**, **Aufstieg zu Fuß** und Übriges zusammen. Die Seite **Ski** nennt Pausen und Aufstieg zu Fuß einzeln.
+* **Rechnung:** dieselbe wie auf der Seite **Ski**, ohne Netz, ohne 3D und ohne Pistennamen. Das Ergebnis wird auf dem Handy zwischengehalten (nicht in der Sicherung) und neu gerechnet, wenn sich die Tour ändert.
+* **Ein- und ausschalten:** **Mehr → Einstellungen → Persönliches und Startseite → Startseite → Letzter Skitag** (Vorgabe: an).
+
+**Startseite einrichten:** Unter **Mehr → Einstellungen → Persönliches und Startseite → Startseite** schaltest du jeden Baustein ein oder aus: Dieses Jahr und Ziele, Wochen-Serie, Fitness-Einordnung, Letzter Skitag, Letzte Touren, Jahresrückblick, Wanderführer, An diesem Tag. Die Reihenfolge ist fest. Schaltest du **Jahresrückblick** aus, entfallen auch der Knopf im Dezember und die Zeile im Januar; ist **Dieses Jahr und Ziele** aus, zeigt die Startseite im Dezember stattdessen den Block „Dein Jahr 2026“ mit Strecke, Touren und Aufstieg.
 
 <a id="k5"></a>
 
@@ -1281,7 +1292,7 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 
 * **Heimatort:** Gib einen Ort ein und tippe **Suchen** (Internet nötig); er dient als Kartenmitte der Planung, für Wetter und Vorschläge und als Zuhause für die Erkennung von Reisen. ✕ entfernt ihn.
 * **Puls und Fitness:** **Maximalpuls (bpm)** – danach richten sich die fünf Pulszonen; ohne Angabe rechnet die App mit 190 bpm, und Pulswerte aus den importierten Dateien oder von Zepp gelten selbst. **Geburtsjahr** für die Fitness-Einordnung (nur das Jahr). Beides bleibt auf dem Handy und kommt in keine Diashow und keinen Export.
-* **Startseite:** Schalter für **Dieses Jahr und Ziele**, **Wochen-Serie**, **Fitness-Einordnung**, **Letzte Touren**, **Jahresrückblick**, **Wanderführer**, **An diesem Tag** ([Kapitel 4](#k4)).
+* **Startseite:** Schalter für **Dieses Jahr und Ziele**, **Wochen-Serie**, **Fitness-Einordnung**, **Letzter Skitag** (seit 2.58.0), **Letzte Touren**, **Jahresrückblick**, **Wanderführer**, **An diesem Tag** ([Kapitel 4](#k4)).
 
 ![Persönliches](handbuch/bilder/einstellungen-persoenlich.png)
 
@@ -1611,3 +1622,4 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.57.2** | Sicherheit (Prüfung 2026-12): Fremddateien (GPX, TCX, KML, Wanderführer-Datei) werden strenger gelesen (keine ungültigen Koordinaten, Höhen und Zeiten, kein Einfrieren bei defekten Dateien), ein über „Teilen“ geschickter Link wird erst nach Rückfrage geladen, die App gibt vom Zwischenspeicher nur noch ihre Import-Ordner heraus, der Cast-Server hat eine feste Frist für Anfragen. |
 | **2.57.3** | Sicherheit: Die App vertraut nur noch den Zertifikaten des Systems, nicht mehr selbst installierten (Benutzer-)Zertifikaten. Heimnetz-Server mit http bleiben erreichbar. |
 | **2.57.4** | Pistennamen: leichtere Abfrage, zwei weitere Server, bei Störung steht der Anfang der Serverantwort in der Ursache. |
+| **2.58.0** | Startseite: Karte **Letzter Skitag** (Abfahrten, Abstieg, Höchste Geschwindigkeit, Dauer und Leiste der Zeitverteilung; nur wenn die jüngste Ski-alpin-Tour höchstens 12 Monate alt ist und Skidaten hat; Antippen öffnet die Seite Ski; unter Einstellungen › Startseite ein- und ausschaltbar). |

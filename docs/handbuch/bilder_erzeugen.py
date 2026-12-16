@@ -707,6 +707,20 @@ def szenen(pg, nur):
             ctx.close()
     szene(ski)
 
+    def skitag():
+        """2.58.0: Karte „Letzter Skitag“ auf Start – erfundener Skitag (ski_tag), ohne echte Daten; die Tour wird danach wieder entfernt."""
+        pts = ski_tag(int(datetime.datetime(2026, 12, 12, 8, 10, tzinfo=datetime.timezone.utc).timestamp() * 1000))
+        tid_ = pg.evaluate("""async ([pts]) => { const r = await Tours.add({ name: 'Skitag am Beispielhorn', sport: 'skialpin', pts, src: 'file', force: true }); Tours.invalidate(); return r.tour.id; }""", [pts])
+        try:
+            go(pg, "#/start", "#hero", 800)
+            pg.wait_for_selector("#skitag-karte", timeout=30000); pg.wait_for_timeout(600)
+            pg.evaluate("() => { const e = document.querySelector('#skitag'), v = document.querySelector('#view'); v.scrollTop += e.getBoundingClientRect().top - 90; }"); pg.wait_for_timeout(500)
+            S("start-skitag")
+        finally:
+            pg.evaluate("async id => { await Tours.remove(id); Tours.invalidate(); }", tid_)
+            go(pg, "#/start", "#hero", 600)
+    szene(skitag)
+
     def wandern():
         # erfundene Wanderung (Punkte wie im Test wander_2570: Pause, Gipfel, Abstieg), Höhenfeld darum gerechnet
         pts = []; x = 0.0; base = int(datetime.datetime(2026, 6, 6, 7, tzinfo=datetime.timezone.utc).timestamp() * 1000)
