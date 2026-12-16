@@ -183,6 +183,16 @@ for (const f of ['v-ski.js', 'v-wander.js', 'v-gleitschirm.js']) {
     if (s.trim() === '3D-Strecke') fehler.push(`www/js/${f}:${line}  „3D-Strecke“ gehört nur ins Blatt „Ansehen“ der Tourseite (2.60.0)`);
   }
 }
+/* 2.62.0: „Gesicherte Aufzeichnungen“ heißt „Letzte Aufzeichnungen“ (Rettungskopien; „Sicherung“ ist die Kopie aller Daten); „Qualität“ statt „Darstellung“ für die Leistungsstufe der 3D-Ansichten
+   („Darstellung“ bleibt dem Aussehen des Geländes in Ski und Tagesübersicht); „Fertig“ nur im Filter, sonst „Schließen“ */
+for (const f of fs.readdirSync(path.join(WWW, 'js')).filter(x => x.endsWith('.js'))) {
+  for (const { s, line } of stuecke(fs.readFileSync(path.join(WWW, 'js', f), 'utf8'))) {
+    if (/Gesicherte Aufzeichnung/.test(s)) fehler.push(`www/js/${f}:${line}  „${s.trim().slice(0, 90)}“  → „Letzte Aufzeichnungen“ (2.62.0)`);
+    if (/^Darstellung( der Karte)?:?/.test(s.trim()) && /(v-flug|v-flugvideo)\.js$|v-import\.js$/.test(f)) fehler.push(`www/js/${f}:${line}  „${s.trim().slice(0, 90)}“  → „Qualität“ für die Leistungsstufe (2.62.0)`);
+    /* Ausnahmen: Filter, Einstellungsblatt „Video erzeugen“, Fortschrittstext */
+    if (s.trim() === 'Fertig' && !['v-tours.js', 'v-flugvideo.js', 'import.js', 'v-geraetecheck.js'].includes(f)) fehler.push(`www/js/${f}:${line}  „Fertig“ nur im Filter, sonst „Schließen“ (2.62.0)`);
+  }
+}
 if (process.argv.includes('-v')) console.log('Ausnahmen:\n' + ausnahmen.join('\n'));
 if (gezaehlt < 3000) { console.error('Zu wenige Textstücke gefunden (' + gezaehlt + ') – Leser kaputt?'); process.exit(1); }
 if (fehler.length) {

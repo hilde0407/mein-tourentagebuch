@@ -1088,7 +1088,7 @@ Views['/fuehrer'] = async root => {
     UI.menu('Wanderführer', [
       ['folder', 'Neuer Ordner …', async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); }, 'Ordner sammeln Bücher (Reiter Ordner)', 'fu-mm-ordner'],
       ['list', 'Reihenfolge …', () => sortMenue(), U.sort === 'laenge' ? 'Jetzt: Nach Strecke' : 'Jetzt: Buchreihenfolge', 'fu-mm-sort'],
-      ['download', 'Wanderführer exportieren …', () => Buecher.exportBlatt(), 'Bücher als Datei sichern oder übertragen', 'fu-mm-export'],
+      ['file', 'Wanderführer exportieren …', () => Buecher.exportBlatt(), 'Bücher als Datei sichern oder übertragen', 'fu-mm-export'],
       ['file', 'Wanderführer importieren …', () => Buecher.importieren(reload), 'Vorhandenes bleibt unverändert', 'fu-mm-import'],
       mtKonto ? ['cloud', 'Aus Meine Touren holen …', () => Buecher.ausMt(reload), null, 'fu-mm-mt'] : null]);
   }

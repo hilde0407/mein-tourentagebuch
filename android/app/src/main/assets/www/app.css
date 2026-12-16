@@ -975,7 +975,7 @@ button.li.auf::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 2p
 .gsspd{display:block;width:100%}
 .gsstufen{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
 .gstb{min-width:64px;justify-content:center;font-variant-numeric:tabular-nums}
-.gstb[aria-pressed=true]{background:var(--yellow);color:var(--yellow-ink);border-color:var(--yellow)}
+.gstb[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}      /* 2.62.0: Auswahl wie bei allen Chips dunkel (Gelb bleibt der Hauptaktion) */
 .gsopt{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:8px}
 .gsol{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 120px;max-width:220px}.gsol span{font-size:.84rem;color:var(--muted)}
 .gshint{margin:8px 0 0}
@@ -992,7 +992,7 @@ button.li.auf::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 2p
 .gs3d.gsfull .gsctl{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:30px calc(env(safe-area-inset-right,0px) + 12px) calc(env(safe-area-inset-bottom,0px) + 8px) calc(env(safe-area-inset-left,0px) + 12px);background:linear-gradient(transparent,rgba(11,26,46,.9) 38%);color:#fff;--ink:#fff;--muted:#d3deec;--line:rgba(255,255,255,.35);--edge:rgba(255,255,255,.7);--soft:rgba(255,255,255,.14);--acc:#8fd3ff;--bg:#0b1a2e;--card:#12263f}
 .gs3d.gsfull .gsctl select{background:#12263f;color:#fff;border-color:rgba(255,255,255,.55)}
 .gs3d.gsfull .gsctl .chip{color:#fff}
-.gs3d.gsfull .gsctl .gstb[aria-pressed=true]{background:var(--yellow);color:var(--yellow-ink);border-color:var(--yellow)}
+.gs3d.gsfull .gsctl .gstb[aria-pressed=true]{background:#fff;color:#0b1a2e;border-color:#fff}      /* im Vollbild über dunklem Grund: hell gefüllt */
 .gs3d.gsfull .gsctl .ico{color:#fff}
 .gs3d.gsfull .gsctl .gstempo{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-top:2px}
 .gs3d.gsfull .gsctl .gstk{flex:none;gap:8px}

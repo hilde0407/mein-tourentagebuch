@@ -38,6 +38,7 @@ const ICONS = {
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
   book: '<path d="M3 5c3-1 6-1 9 1v14c-3-2-6-2-9-1z"/><path d="M21 5c-3-1-6-1-9 1v14c3-2 6-2 9-1z"/>',
   share: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+  mapdl: '<path d="M9 4L3 6v14l6-2 4 1.3"/><path d="M9 4v14"/><path d="M9 4l6 2 6-2v8"/><path d="M15 6v4"/><path d="M18 14v6.5M15 17.5l3 3 3-3"/>',      // 2.62.0: Karte mit Pfeil nach unten (Offline-Karten); „download“ bleibt dem Importieren vorbehalten
   download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',

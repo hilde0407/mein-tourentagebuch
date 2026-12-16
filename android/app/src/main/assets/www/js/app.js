@@ -81,7 +81,7 @@ Views['/mehr'] = async root => {
     UI.section('Unterwegs', UI.list([
       UI.row({ icon: 'route', title: 'Planen', sub: 'Touren zeichnen, geplante Touren ordnen', href: '#/geplant', id: 'm-geplant' }),      // 2.44.0: ein Eintrag statt „Tour planen“ und „Geplante Touren“
       UI.row({ icon: 'map', title: 'Karte', sub: 'Alle Touren auf einer Karte', href: '#/map', id: 'm-map' }),
-      UI.row({ icon: 'download', title: 'Offline-Karten', sub: 'Kartenausschnitt vor der Tour laden – für unterwegs ohne Netz', href: '#/offline', id: 'm-offline' }),
+      UI.row({ icon: 'mapdl', title: 'Offline-Karten', sub: 'Kartenausschnitt vor der Tour laden – für unterwegs ohne Netz', href: '#/offline', id: 'm-offline' }),
       UI.row({ icon: 'book', title: 'Wanderführer', sub: 'Bücher mit GPX-Dateien: welche Touren du schon gewandert bist', href: '#/fuehrer', id: 'm-fuehrer' })])),
     UI.section('Rückblick', UI.list([
       UI.row({ icon: 'bag', title: 'Reisen & Alben', sub: 'Reisen automatisch erkannt, Alben aus Schlagwörtern', href: '#/reisen', id: 'm-reisen' }),

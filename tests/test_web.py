@@ -5686,7 +5686,7 @@ def aktivitaeten_2190(pg):
     go("#/settings/gibtsnicht", "#set-uebersicht")      # unbekannte Unterseite: die Übersicht
     # Gruppen-Seiten: alle Einstellungen sind noch da, jede Karte mit Überschrift
     seiten = {"zusammenarbeit": ["#set-mt"], "karte": ["#rc", "#set-offline", "#pdf-karte", "#set-flugstufe"], "aufzeichnung": ["#set-vlimit", "#set-vgal", "#set-vauto"], "persoenlich": ["#homeset"],
-              "sicherung": ["#bk-save", "#bk-restore", "#bk-days", "#bk-auto", "#md-save"], "app": ["#set-update", "#set-wipe"]}
+              "sicherung": ["#bk-save", "#bk-restore", "#bk-days", "#bk-auto", "#md-save", "#set-wipe"], "app": ["#set-update"]}
     for key, need in seiten.items():
         go("#/settings/" + key, ".set-k")
         assert pg.locator("#view .set-k").count() == pg.locator("#view .set-k > h3").count() and pg.locator("#view .pad > h3").count() == 0, key + ": jede Karte mit Überschrift"

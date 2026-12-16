@@ -17,7 +17,7 @@ const GC = {
         h('p', { class: 'muted small' }, 'Prüft, ob das Handy die 3D-Ansichten schafft: Grafik, Bildrate, Speicher, Fehler. Das Ergebnis lässt sich kopieren und weitergeben, ohne Namen, Orte oder Tournamen.'));
     };
     zeige();
-    return [UI.toggle('Entwicklermodus', GC.an(), async v => { await Set_.set('entwickler', !!v); zeige(); }, { id: 'set-entwickler' }), box];
+    return [UI.toggle('Entwicklermodus einschalten', GC.an(), async v => { await Set_.set('entwickler', !!v); zeige(); }, { id: 'set-entwickler' }), box];
   },
 };
 
@@ -174,7 +174,7 @@ Views['/geraetecheck'] = async root => {
   const cv = h('canvas', { id: 'gccv', class: 'gccv', width: 320, height: 200, 'aria-hidden': 'true', hidden: true });
   const st = h('span', { class: 'muted', id: 'gcst', role: 'status', 'aria-live': 'polite' }), go = h('button', { type: 'button', class: 'btn pri', id: 'gcgo' }, 'Prüfen');
   const res = h('div', { class: 'gcres', id: 'gcres', hidden: true });
-  body.append(UI.section('Gerätecheck', h('div', null,
+  body.append(UI.section('Messung', h('div', null,
     h('p', { class: 'muted' }, 'Misst in etwa 5 Sekunden, ob dieses Gerät die 3D-Ansichten schafft. Bitte die Seite währenddessen im Vordergrund lassen. Im Ergebnis stehen keine Namen, Orte oder Adressen.'),
     h('div', { class: 'row wrap' }, go, st), cv), { id: 'gc-sec' }), res);
   let weg = false;

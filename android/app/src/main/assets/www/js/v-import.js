@@ -436,7 +436,7 @@ Views['/settings'] = async (root, args) => {
         sel('Kartenquelle', 'tiles', Object.entries(MapKit.providers).map(([k, v]) => [k, v.name])),
         inp('Eigene Kachel-Adresse', 'tileUrl', 'https://…/{z}/{x}/{y}.png?key={key}', null, 'Kachel-Adresse'), inp('Schlüssel (für {key})', 'tileKey', '', null, 'Schlüssel'),
         hint('Hinweis: Die öffentlichen OpenStreetMap-Kartenserver sind nur für leichte, private Nutzung gedacht. Für intensiven Einsatz bitte einen eigenen Anbieter eintragen.'),
-        UI.list([UI.row({ icon: 'download', title: 'Offline-Karten', sub: 'Ausschnitte für unterwegs laden, gesehene Kacheln merken', href: '#/offline', id: 'set-offline' })])),
+        UI.list([UI.row({ icon: 'mapdl', title: 'Offline-Karten', sub: 'Ausschnitte für unterwegs laden, gesehene Kacheln merken', href: '#/offline', id: 'set-offline' })])),
       karte('set-k-pdf', 'set-pdf-h', 'Karte im Tour-PDF', 'Statt der Streckenskizze ein echter Kartenausschnitt im Tour-PDF.',
         UI.toggle('Karte im PDF (braucht Internet)', Set_.get('pdfKarte') !== false, v => Set_.set('pdfKarte', !!v), { id: 'pdf-karte' }),
         hint('Beim Tour-PDF lädt die App dafür einen Kartenausschnitt von OpenStreetMap (nur zum Zeichnen, nichts wird gespeichert). Vorhandene Kacheln nimmt sie zuerst: eine Offline-Karte, die den ganzen Ausschnitt enthält, oder gemerkte Kacheln. Fehlt etwas ohne Internet, oder ist der Schalter aus, steht die Streckenskizze im PDF.')),
@@ -497,7 +497,10 @@ Views['/settings'] = async (root, args) => {
         h('div', { class: 'row wrap' }, h('button', { class: 'btn pri', id: 'md-save', onclick: async () => { await Medien.sichern(); showMedien(); } }, 'Sichern'),
           h('button', { class: 'btn', id: 'md-restore', onclick: async () => { await Medien.wiederherstellen(); showMedien(); } }, 'Wiederherstellen'),
           h('button', { class: 'btn', id: 'md-folder', onclick: async () => { const f = await Medien.ordner(true); if (f) toast('Sicherungsordner: ' + f.name, 4000); showMedien(); } }, 'Ordner ändern')),
-        hint('Wiederherstellen: eine oder mehrere Medien-Sicherungen wählen. Fotos und Videos, die schon auf dem Handy sind, bleiben unverändert.'))], 'save'),
+        hint('Wiederherstellen: eine oder mehrere Medien-Sicherungen wählen. Fotos und Videos, die schon auf dem Handy sind, bleiben unverändert.')),
+      /* 2.62.0: „Alle Daten löschen“ steht bei der Sicherung (vorher unter „Über die App“): dort wird erklärt, was vorher zu sichern ist */
+      karte('set-k-wipe', 'set-wipe-h', 'Alle Daten löschen', 'Touren, Spuren und Foto-Einträge werden unwiderruflich von diesem Handy gelöscht. Vorher eine Sicherung machen.',
+        h('div', { class: 'row wrap' }, h('button', { class: 'btn sm danger', id: 'set-wipe', onclick: wipe }, 'Alle Daten löschen')))], 'save'),
     bereich('app', 'set-g-app', 'Über die App', null, () => [
       karte('set-k-update', 'set-update-h', 'Updates', 'Beim Start fragt die App höchstens alle 12 Stunden bei github.com nach, ob es eine neue Version gibt. Übertragen wird nur diese Anfrage, keine Touren, Fotos oder Angaben zu dir. Heruntergeladen wird nichts von selbst; Android fragt vor der Installation selbst nach.',
         UI.toggle('Auf neue Version prüfen', Set_.get('updateCheck') !== false, v => Set_.set('updateCheck', !!v), { id: 'set-update' }),
@@ -505,9 +508,7 @@ Views['/settings'] = async (root, args) => {
       karte('set-k-ueber', 'set-ueber-h', 'Version und Lizenzen', 'Mein Tourentagebuch ' + (window.MTApp ? MTApp.version() : '(Browser)') + ' · Kartendaten © OpenStreetMap-Mitwirkende · Leaflet (BSD-2), fflate (MIT), OkHttp (Apache-2.0), smbj (Apache-2.0), Google ML Kit',
         window.MTApp ? h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onclick: () => { const s = sheet('Protokoll', h('pre', { class: 'log' }, MTApp.logText() || '(leer)')); void s; } }, 'Protokoll'),
           h('button', { class: 'btn sm', id: 'set-face-test', onclick: () => Personen.diagnose() }, 'Gesichtserkennung testen …')) : null),
-      karte('set-k-dev', 'set-dev-h', 'Entwicklermodus', 'Für die Fehlersuche: schaltet den Gerätecheck frei, der prüft, ob das Handy die 3D-Ansichten schafft. Für den Alltag nicht nötig.', ...GC.karte()),
-      karte('set-k-wipe', 'set-wipe-h', 'Alle Daten löschen', 'Touren, Spuren und Foto-Einträge werden unwiderruflich von diesem Handy gelöscht. Vorher eine Sicherung machen.',
-        h('div', { class: 'row wrap' }, h('button', { class: 'btn sm danger', id: 'set-wipe', onclick: wipe }, 'Alle Daten löschen')))], 'info'),
+      karte('set-k-dev', 'set-dev-h', 'Entwicklermodus', 'Für die Fehlersuche: schaltet den Gerätecheck frei, der prüft, ob das Handy die 3D-Ansichten schafft. Für den Alltag nicht nötig.', ...GC.karte())], 'info'),
   ];
   /* Kurzer Stand je Gruppe für die Übersicht (ein Satz, Zahl und Einheit mit geschütztem Leerzeichen). */
   const SUMME = {
