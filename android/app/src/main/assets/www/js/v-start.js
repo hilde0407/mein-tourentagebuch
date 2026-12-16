@@ -109,11 +109,13 @@ Home.add('actions', 10, async () => {
   const last = qs.length ? await DB.kvGet('abgleich', null) : null;
   return h('div', { class: 'home-acts' },
     Home.live() ? UI.sign('Aufzeichnung läuft – öffnen', { href: '#/rec', id: 'startrec', cls: 'live' }) : null,
-    h('div', { class: 'acts' },
+    /* 2.62.0: Mit verbundener Quelle stehen „Tour planen“, „Importieren“ und „Touren holen“ als drei gleich breite, gleich hohe Knöpfe in einer Zeile (Symbol über dem Wort, kein Umbruch);
+       „Touren holen“ bleibt ohne Gelb, der Stand des letzten Abgleichs steht darunter. Ohne Quelle bleiben zwei Knöpfe mit dem vollen Namen „Touren importieren“. */
+    h('div', { class: qs.length ? 'acts acts3' : 'acts actsv' },
       h('a', { class: 'btn', id: 'startplan', href: '#/plan', html: Ico.svg('route') + '<span>Tour planen</span>' }),
-      h('a', { class: 'btn', id: 'startimport', href: '#/import', html: Ico.svg('download') + '<span>Touren importieren</span>' })),
-    qs.length ? h('div', { class: 'sync' }, h('button', { class: 'btn sm', id: 'startsync', html: Ico.svg('refresh', 18) + '<span>Touren holen</span>', onclick: () => AllesUI.start(() => Nav.render()) }),
-      h('small', { class: 'muted', id: 'lastsync' }, Abgleich.zeile(last) || 'Noch nicht abgeglichen')) : null);
+      h('a', { class: 'btn', id: 'startimport', href: '#/import', 'aria-label': 'Touren importieren', html: Ico.svg('download') + '<span>' + (qs.length ? 'Importieren' : 'Touren importieren') + '</span>' }),
+      qs.length ? h('button', { class: 'btn', id: 'startsync', html: Ico.svg('refresh') + '<span>Touren holen</span>', onclick: () => AllesUI.start(() => Nav.render()) }) : null),
+    qs.length ? h('small', { class: 'muted sync', id: 'lastsync' }, Abgleich.zeile(last) || 'Noch nicht abgeglichen') : null);
 });
 
 /* ---- 2.15.0: ruhige Frage „Nutzt du auch Meine Touren?“ – solange nicht entschieden (keine Blockade, jederzeit änderbar); 2.43.0: letzter Rang der Hinweise ---- */

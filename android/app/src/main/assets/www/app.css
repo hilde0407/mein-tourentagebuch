@@ -308,6 +308,9 @@ pre.log{font-size:.72rem;white-space:pre-wrap;word-break:break-all;max-height:60
 .sign-i svg{width:18px;height:18px}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .acts .btn{min-height:52px;padding:6px 10px}
+.acts.acts3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.acts.acts3 .btn,.acts.actsv .btn{flex-direction:column;gap:4px;min-height:64px;font-size:.92rem}      /* 2.62.0: Symbol über dem Wort – alle Knöpfe der Zeile gleich hoch, kein Umbruch */
+.acts.acts3 .btn span{white-space:nowrap}
 .home .chips{margin-top:12px;margin-bottom:2px}
 .bars{display:flex;gap:4px;height:120px;align-items:flex-end;margin:14px 0 0}
 .bar{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
@@ -538,9 +541,7 @@ button.cd{position:relative;cursor:pointer;font-weight:700}button.cd::after{cont
 .rate .star.on{color:var(--ink)}
 .rate .star:active{background:var(--soft)}
 .rate small{margin-left:6px;font-weight:500;font-size:.88rem}
-.sync{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-top:6px}
-.sync .btn{flex:none}
-.sync small{flex:1 1 12rem;min-width:0;font-size:.84rem;font-weight:500;line-height:1.3}
+.sync{display:block;margin-top:6px;text-align:center;font-size:.84rem;font-weight:500;line-height:1.3}
 .allbox{margin:0 0 20px}
 .allbox>.btn{width:100%;min-height:52px}
 .allbox>p{margin:8px 0 0}
