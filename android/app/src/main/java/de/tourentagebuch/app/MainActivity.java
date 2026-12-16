@@ -60,6 +60,8 @@ public class MainActivity extends Activity {
     static final String HOST = "app.local";
     private static final int REQ_PERM = 11, REQ_PICK = 12, REQ_PHOTO = 13, REQ_TREE = 14, REQ_PERM2 = 15, REQ_ZEPP = 16, REQ_VIDEO = 17, REQ_PLAY = 18, REQ_BTREE = 19, REQ_MZIP = 20;
     private WebView web;
+    private Bridge bridge;
+    private final BrueckenWaechter waechter = new BrueckenWaechter();      // 2.58.1: Brücken nur für https://app.local (Härtung)
     private CastBridge cast;      // 2.36.0: Diashow auf den Fernseher streamen (window.MTCast)
     private SharedPreferences prefs;
     private GeolocationPermissions.Callback geoCb;
@@ -84,17 +86,27 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);      // 2.57.2: die Seite lädt nie content:-Adressen (Fotos kommen über https://app.local/photo/)
         s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccessFromFileURLs(false);       // 2.58.1: Härtung (Standard bei targetSdk 34, hier ausdrücklich)
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setSupportMultipleWindows(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setUserAgentString(s.getUserAgentString() + " Tourentagebuch/1.0");
         textZoomStand = s.getTextZoom();
-        web.addJavascriptInterface(new Bridge(), "MTApp");
+        bridge = new Bridge();
+        web.addJavascriptInterface(bridge, "MTApp");
         cast = new CastBridge(this, web);      // 2.36.0: „Diashow auf den Fernseher streamen“ (Chromecast) – window.MTCast; ohne Google Play bleibt verfuegbar() false (kein Knopf)
         cast.init();
         web.addJavascriptInterface(cast, "MTCast");
+        cast.sperre = waechter::fremd;                          // 2.58.1: Brücke nur für eigene Seiten
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (u == null) return null;
+                if (BrueckenWaechter.fremdesDokument(r.isForMainFrame(), r.getRequestHeaders(), u.toString())) {      // 2.58.1: kein fremder Unterframe
+                    AppLog.log("Fremder Unterframe nicht geladen");
+                    return new WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", new HashMap<String, String>(), new java.io.ByteArrayInputStream(new byte[0]));
+                }
                 if (!HOST.equals(u.getHost())) {      // 2.11.0: Kachel eines bekannten Kartenservers – gespeicherte Offline-Kachel, sonst normal ins Netz
                     return "GET".equalsIgnoreCase(r.getMethod()) ? TileDownload.intercept(MainActivity.this, u.getHost(), u.getPath()) : null;
                 }
@@ -105,8 +117,30 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (u != null && PfadRegeln.eigeneSeite(u.getScheme(), u.getHost(), HOST)) return false;      // 2.57.2: nur https://app.local bleibt im WebView
+                if (u == null || !r.isForMainFrame()) return true;                         // 2.58.1: ein Unterframe startet keine andere App
+                if (!BrueckenWaechter.externOk(u.toString())) { AppLog.log("Link abgelehnt (Schema)"); return true; }
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { /* keine App */ }
                 return true;
+            }
+
+            /* 2.58.1: Wächter – bei einer fremden obersten Seite die Brücken abnehmen, bei Rückkehr wieder anbringen (und einmal neu laden) */
+            @Override
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                BrueckenWaechter.Aktion a = waechter.gestartet(url);
+                if (a == BrueckenWaechter.Aktion.ENTFERNEN) {
+                    v.removeJavascriptInterface("MTApp");
+                    v.removeJavascriptInterface("MTCast");
+                    AppLog.log("Fremde Seite: Brücken abgenommen");
+                } else if (a == BrueckenWaechter.Aktion.ANBRINGEN) {
+                    v.addJavascriptInterface(bridge, "MTApp");
+                    v.addJavascriptInterface(cast, "MTCast");
+                    AppLog.log("Eigene Seite: Brücken wieder angebracht");
+                }
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                if (waechter.fertig(url)) v.reload();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -451,11 +485,12 @@ public class MainActivity extends Activity {
 
     /* ---------- Brücke zur Weboberfläche ---------- */
     public class Bridge {
-        @JavascriptInterface public String version() { return appVersion(); }
+        @JavascriptInterface public String version() { if (waechter.fremd()) return ""; return appVersion(); }
 
         /** Einziger Einstieg für alles Asynchrone: Ergebnis kommt über window.__mtcb(id, ok, json). */
         @JavascriptInterface
         public void call(final String id, final String method, final String argsJson) {
+            if (waechter.fremd()) return;
             pool.execute(() -> {
                 try {
                     JSONObject a = new JSONObject(argsJson == null || argsJson.isEmpty() ? "{}" : argsJson);
@@ -469,48 +504,50 @@ public class MainActivity extends Activity {
         }
 
         // ---- synchrone, schnelle Aufrufe ----
-        @JavascriptInterface public void startRecording(String sport, String name) { Recorder.get(MainActivity.this).start(sport, name); }
-        @JavascriptInterface public void pauseRecording() { Recorder.get(MainActivity.this).pause(); }
-        @JavascriptInterface public void resumeRecording() { Recorder.get(MainActivity.this).resume(); }
-        @JavascriptInterface public void stopRecording(String name) { Recorder.get(MainActivity.this).stop(name); }
+        @JavascriptInterface public void startRecording(String sport, String name) { if (waechter.fremd()) return; Recorder.get(MainActivity.this).start(sport, name); }
+        @JavascriptInterface public void pauseRecording() { if (waechter.fremd()) return; Recorder.get(MainActivity.this).pause(); }
+        @JavascriptInterface public void resumeRecording() { if (waechter.fremd()) return; Recorder.get(MainActivity.this).resume(); }
+        @JavascriptInterface public void stopRecording(String name) { if (waechter.fremd()) return; Recorder.get(MainActivity.this).stop(name); }
         /** 2.12.0: unterbrochene Aufzeichnung fortsetzen (Lücke wird markiert); false, wenn nicht unterbrochen oder älter als 12 Stunden. */
-        @JavascriptInterface public boolean resumeInterrupted() { return Recorder.get(MainActivity.this).resumeInterrupted(); }
+        @JavascriptInterface public boolean resumeInterrupted() { if (waechter.fremd()) return false; return Recorder.get(MainActivity.this).resumeInterrupted(); }
         /** 2.12.0: Ist die Akku-Optimierung für diese App aus („nicht eingeschränkt“)? Nur Abfrage, keine Berechtigung nötig. */
-        @JavascriptInterface public boolean batteryUnrestricted() {
+        @JavascriptInterface public boolean batteryUnrestricted() { if (waechter.fremd()) return false;
             try { return ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()); } catch (Exception e) { return false; }
         }
-        @JavascriptInterface public String status() { return Recorder.get(MainActivity.this).statusJson(); }
-        @JavascriptInterface public String points(int max) { return Recorder.get(MainActivity.this).store().pointsJson(max); }
-        @JavascriptInterface public String takeFinished() { return Recorder.get(MainActivity.this).finishedGpx(); }
-        @JavascriptInterface public void discardRecording() { Recorder.get(MainActivity.this).discard(); }
-        @JavascriptInterface public String backups() { return Recorder.get(MainActivity.this).backupsJson(); }
-        @JavascriptInterface public String backupGpx(String f) { return Recorder.get(MainActivity.this).backupGpx(f); }
-        @JavascriptInterface public void bgStart(String title, String text, int i, int n) { ImportService.start(MainActivity.this, title, text, i, n); }
-        @JavascriptInterface public void bgStop(String doneText) { ImportService.stop(MainActivity.this, doneText); }
-        @JavascriptInterface public String takePhotoQueue() { return take("photoq"); }
-        @JavascriptInterface public String takeShared() { return take("shared"); }
-        @JavascriptInterface public String takeSharedText() { return take("sharedtext"); }
-        @JavascriptInterface public void setRoute(String pts, String name) { Navi.setRoute(MainActivity.this, pts, name); }
-        @JavascriptInterface public String routePoints() { return Navi.points(MainActivity.this); }
-        @JavascriptInterface public void clearRoute() { Navi.clear(MainActivity.this); }
-        @JavascriptInterface public String routeInfo() { return Navi.info(MainActivity.this); }
-        @JavascriptInterface public void setJunctions(String t) { Navi.setJunctions(MainActivity.this, t); }
-        @JavascriptInterface public void setGuide(boolean on) { Navi.setEnabled(MainActivity.this, on); }
+        @JavascriptInterface public String status() { if (waechter.fremd()) return ""; return Recorder.get(MainActivity.this).statusJson(); }
+        @JavascriptInterface public String points(int max) { if (waechter.fremd()) return ""; return Recorder.get(MainActivity.this).store().pointsJson(max); }
+        @JavascriptInterface public String takeFinished() { if (waechter.fremd()) return ""; return Recorder.get(MainActivity.this).finishedGpx(); }
+        @JavascriptInterface public void discardRecording() { if (waechter.fremd()) return; Recorder.get(MainActivity.this).discard(); }
+        @JavascriptInterface public String backups() { if (waechter.fremd()) return ""; return Recorder.get(MainActivity.this).backupsJson(); }
+        @JavascriptInterface public String backupGpx(String f) { if (waechter.fremd()) return ""; return Recorder.get(MainActivity.this).backupGpx(f); }
+        @JavascriptInterface public void bgStart(String title, String text, int i, int n) { if (waechter.fremd()) return; ImportService.start(MainActivity.this, title, text, i, n); }
+        @JavascriptInterface public void bgStop(String doneText) { if (waechter.fremd()) return; ImportService.stop(MainActivity.this, doneText); }
+        @JavascriptInterface public String takePhotoQueue() { if (waechter.fremd()) return ""; return take("photoq"); }
+        @JavascriptInterface public String takeShared() { if (waechter.fremd()) return ""; return take("shared"); }
+        @JavascriptInterface public String takeSharedText() { if (waechter.fremd()) return ""; return take("sharedtext"); }
+        @JavascriptInterface public void setRoute(String pts, String name) { if (waechter.fremd()) return; Navi.setRoute(MainActivity.this, pts, name); }
+        @JavascriptInterface public String routePoints() { if (waechter.fremd()) return ""; return Navi.points(MainActivity.this); }
+        @JavascriptInterface public void clearRoute() { if (waechter.fremd()) return; Navi.clear(MainActivity.this); }
+        @JavascriptInterface public String routeInfo() { if (waechter.fremd()) return ""; return Navi.info(MainActivity.this); }
+        @JavascriptInterface public void setJunctions(String t) { if (waechter.fremd()) return; Navi.setJunctions(MainActivity.this, t); }
+        @JavascriptInterface public void setGuide(boolean on) { if (waechter.fremd()) return; Navi.setEnabled(MainActivity.this, on); }
         /** 2.7.0: kurzes Ruckeln als Rückmeldung (Halten für Pause, Schieben zum Beenden); braucht keine Berechtigung. */
-        @JavascriptInterface public void haptic() { runOnUiThread(() -> { if (web != null) web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); }); }
-        @JavascriptInterface public void guideTest() { Navi.speak(MainActivity.this, "Die Sprachansagen sind eingeschaltet. In 100 Metern links abbiegen."); }
-        @JavascriptInterface public boolean hasPermission() { return hasLoc(); }
-        @JavascriptInterface public String logText() { return AppLog.tail(30000); }
-        @JavascriptInterface public void clearLog() { AppLog.clear(); }
-        @JavascriptInterface public void appLog(String m) { AppLog.log("[Web] " + m); }
+        @JavascriptInterface public void haptic() { if (waechter.fremd()) return; runOnUiThread(() -> { if (web != null) web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); }); }
+        @JavascriptInterface public void guideTest() { if (waechter.fremd()) return; Navi.speak(MainActivity.this, "Die Sprachansagen sind eingeschaltet. In 100 Metern links abbiegen."); }
+        @JavascriptInterface public boolean hasPermission() { if (waechter.fremd()) return false; return hasLoc(); }
+        @JavascriptInterface public String logText() { if (waechter.fremd()) return ""; return AppLog.tail(30000); }
+        @JavascriptInterface public void clearLog() { if (waechter.fremd()) return; AppLog.clear(); }
+        @JavascriptInterface public void appLog(String m) { if (waechter.fremd()) return; AppLog.log("[Web] " + m); }
 
         @JavascriptInterface
         public void requestPermission() {
+            if (waechter.fremd()) return;
             runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_PERM));
         }
 
         @JavascriptInterface
         public void openBatterySettings() {
+            if (waechter.fremd()) return;
             runOnUiThread(() -> {
                 try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
                 catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
@@ -520,6 +557,7 @@ public class MainActivity extends Activity {
         /** 2.18.1: App-Details in den Einstellungen (Xiaomi/HyperOS: dort „Autostart“ und Energiesparen „Keine Einschränkungen“). Braucht keine Berechtigung. */
         @JavascriptInterface
         public void openAppDetails() {
+            if (waechter.fremd()) return;
             runOnUiThread(() -> {
                 try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
                 catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception e2) { /* keine Einstellungen */ } }
@@ -528,6 +566,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openUrl(String u) {
+            if (waechter.fremd()) return;
             // 2.52.1: nur http(s) – nie file:, content:, intent:, javascript: oder andere Schemata aus der Seite heraus öffnen
             final Uri ziel = Uri.parse(u == null ? "" : u.trim());
             final String sch = ziel.getScheme() == null ? "" : ziel.getScheme().toLowerCase(java.util.Locale.ROOT);
@@ -544,6 +583,7 @@ public class MainActivity extends Activity {
         /** Bildschirm während der Diashow anlassen; v-show ruft das bereits auf, die Methode fehlte bisher. */
         @JavascriptInterface
         public void keepScreenOn(boolean on) {
+            if (waechter.fremd()) return;
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -552,6 +592,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void shareText(String text) {
+            if (waechter.fremd()) return;
             runOnUiThread(() -> {
                 Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
                 startActivity(Intent.createChooser(i, "Senden mit …"));
@@ -561,6 +602,7 @@ public class MainActivity extends Activity {
         /** 2.8.0: Panorama – Start merken (Zeit, letzte Position; übersteht auch ein Prozessende) und die Kamera-App öffnen. false = keine Kamera-App. */
         @JavascriptInterface
         public boolean takePano() {
+            if (waechter.fremd()) return false;
             double[] p = lastPos();
             prefs.edit().putLong("pend_pano_ts", System.currentTimeMillis()).putLong("pend_pano_lat", Double.doubleToLongBits(p[0]))
                     .putLong("pend_pano_lon", Double.doubleToLongBits(p[1])).commit();
@@ -578,6 +620,7 @@ public class MainActivity extends Activity {
         /** Offener Panorama-Start als JSON {ts, lat?, lon?} oder {} (Verfall nach 12 h entscheidet die Oberfläche). */
         @JavascriptInterface
         public String panoPending() {
+            if (waechter.fremd()) return "";
             long ts = prefs.getLong("pend_pano_ts", 0);
             if (ts <= 0) return "{}";
             try {
@@ -590,10 +633,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void panoClear() { prefs.edit().remove("pend_pano_ts").remove("pend_pano_lat").remove("pend_pano_lon").apply(); }
+        public void panoClear() { if (waechter.fremd()) return; prefs.edit().remove("pend_pano_ts").remove("pend_pano_lat").remove("pend_pano_lon").apply(); }
 
         @JavascriptInterface
         public boolean takeVideo() {
+            if (waechter.fremd()) return false;
             Recorder r = Recorder.get(MainActivity.this);
             double la = r.store().lastLat(), lo = r.store().lastLon();
             final File f = new File(PhotoProvider.camDir(MainActivity.this), "vid_" + System.currentTimeMillis() + ".mp4");
@@ -621,6 +665,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean takePhoto() {
+            if (waechter.fremd()) return false;
             double[] pos = lastPos();
             double la = pos[0], lo = pos[1];
             final File f = new File(PhotoProvider.camDir(MainActivity.this), "cam_" + System.currentTimeMillis() + ".jpg");
@@ -715,6 +760,7 @@ public class MainActivity extends Activity {
                 return out.toString();
             }
             case "folderScan": {
+                if (!PfadRegeln.quellAdresseOk(a.getString("tree"))) throw new Exception("Adresse nicht erlaubt");      // 2.58.1: nur content:
                 Uri tree = Uri.parse(a.getString("tree"));
                 long since = a.optLong("since", 0);
                 JSONArray out = new JSONArray();
@@ -771,7 +817,9 @@ public class MainActivity extends Activity {
             case "saveImage": return saveImage(a);      // 2.13.0: Bild aus dem Zwischenspeicher in die Galerie (Pictures/Tourentagebuch)
             case "appendCache": {                      // große Dateien (Video) stückweise im Zwischenspeicher ablegen
                 File d = new File(getCacheDir(), "rec"); d.mkdirs();
-                File f = new File(d, new File(a.getString("name")).getName().replaceAll("[^A-Za-z0-9._-]", "_"));
+                String cn = PfadRegeln.cacheDateiName(a.getString("name"));      // 2.58.1: nie „.“/„..“ oder leer
+                if (cn == null) throw new Exception("Dateiname nicht erlaubt");
+                File f = new File(d, cn);
                 if (a.optBoolean("reset") && f.exists()) f.delete();
                 try (java.io.FileOutputStream o = new java.io.FileOutputStream(f, true)) { o.write(android.util.Base64.decode(a.getString("b64"), android.util.Base64.DEFAULT)); }
                 return "true";
@@ -782,7 +830,9 @@ public class MainActivity extends Activity {
                 return "true";
             }
             case "shareCache": {                       // Datei aus dem Zwischenspeicher über das Teilen-Menü senden
-                File src = new File(new File(getCacheDir(), "rec"), new File(a.getString("name")).getName().replaceAll("[^A-Za-z0-9._-]", "_"));
+                String cn = PfadRegeln.cacheDateiName(a.getString("name"));
+                if (cn == null) throw new Exception("Dateiname nicht erlaubt");
+                File src = new File(new File(getCacheDir(), "rec"), cn);
                 if (!src.isFile()) throw new Exception("Datei fehlt");
                 final File dst = new File(PhotoProvider.camDir(this), src.getName());   // nur dieser Ordner ist über den PhotoProvider lesbar
                 if (dst.exists()) dst.delete();
@@ -951,7 +1001,7 @@ public class MainActivity extends Activity {
             case "mediaRestore": {
                 JSONArray ua = a.getJSONArray("uris");
                 ArrayList<Uri> l = new ArrayList<>();
-                for (int i = 0; i < ua.length(); i++) l.add(Uri.parse(ua.getString(i)));
+                for (int i = 0; i < ua.length(); i++) { if (!PfadRegeln.quellAdresseOk(ua.getString(i))) throw new Exception("Adresse nicht erlaubt"); l.add(Uri.parse(ua.getString(i))); }      // 2.58.1: nur content:
                 if (l.isEmpty()) throw new Exception("Keine Datei gewählt");
                 return new JSONObject().put("started", MediaBackup.startRestore(this, l)).toString();
             }
@@ -1168,7 +1218,9 @@ public class MainActivity extends Activity {
     }
 
     private byte[] readCacheRec(String n) throws Exception {
-        File f = new File(new File(getCacheDir(), "rec"), new File(n).getName().replaceAll("[^A-Za-z0-9._-]", "_"));
+        String cn = PfadRegeln.cacheDateiName(n);
+        if (cn == null) throw new Exception("Dateiname nicht erlaubt");
+        File f = new File(new File(getCacheDir(), "rec"), cn);
         byte[] b = java.nio.file.Files.readAllBytes(f.toPath());
         f.delete();
         return b;

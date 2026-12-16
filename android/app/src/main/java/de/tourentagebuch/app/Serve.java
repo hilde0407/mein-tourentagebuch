@@ -22,7 +22,7 @@ final class Serve {
      * Keine Inline-Skripte und kein eval; Skripte nur aus der App selbst und aus Blob-Adressen (MapLibre-Worker), WebAssembly erlaubt; Stile inline erlaubt (die Oberfläche setzt style-Attribute);
      * Bilder, Medien und Netzverbindungen beliebig (Kartenserver, Fotos, Offline-Kacheln, Meine Touren im Heimnetz); keine Plugins, kein <base>.
      */
-    static final String CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src * blob: data:; font-src 'self' data:; connect-src * data: blob:; object-src 'none'; base-uri 'none'";
+    static final String CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src * blob: data:; font-src 'self' data:; connect-src * data: blob:; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'";
 
     static WebResourceResponse handle(Context c, String path, String range) {
         try {

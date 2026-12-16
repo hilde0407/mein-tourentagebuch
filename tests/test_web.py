@@ -10175,7 +10175,7 @@ def csp_2521(pg):
     (MapLibre mit Blob-Worker), Statistik, Jahr, Reisen, Fotos, Wanderführer, Import, Planen, Aufzeichnen, Einstellungen – kein einziger Verstoß (securitypolicyviolation) und keine Konsolenfehler.
     Außerdem: die Richtlinie in der Seite stimmt mit Serve.java überein, Inline-Skripte und Inline-Ereignisse werden tatsächlich blockiert, Blob-Skripte nicht."""
     assert pg.evaluate("document.querySelector('meta[http-equiv=Content-Security-Policy]').content") == CSP, "index.html und Serve.CSP weichen ab"
-    for muss in ("default-src 'self'", "script-src 'self' 'wasm-unsafe-eval' blob:", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'"): assert muss in CSP, muss
+    for muss in ("default-src 'self'", "script-src 'self' 'wasm-unsafe-eval' blob:", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "frame-src 'none'", "form-action 'none'"): assert muss in CSP, muss
     assert "unsafe-eval" not in CSP.replace("wasm-unsafe-eval", "") and "script-src 'self' 'unsafe-inline'" not in CSP
     # die Richtlinie greift (eigener Browser-Kontext, damit die absichtlichen Verstöße nicht in den Konsolenfehlern der Hauptseite landen): Inline-Skript und Inline-Ereignis laufen nicht, ein Skript aus Blob schon
     ctx2 = pg.context.browser.new_context(viewport={"width": 390, "height": 800}); ctx2.add_init_script(MOCK); q = ctx2.new_page()
@@ -10384,7 +10384,7 @@ def sicherheit_2572(pg):
         for pat, name in ((r"\beval\s*\(", "eval("), (r"new\s+Function\s*\(", "new Function("), (r"document\.write\s*\(", "document.write("), (r"set(Timeout|Interval)\s*\(\s*['\"`]", "setTimeout mit Text")):
             if re.search(pat, t2): bad.append(f"js/{fn}: {name}")
         if re.search(r"\son[a-z]{3,}\s*=\s*['\"]", t2) and re.search(r"<[a-z]+[^>]*\son[a-z]{3,}\s*=\s*['\"]", t2): bad.append(f"js/{fn}: Inline-Handler in einer HTML-Vorlage")
-    assert "'unsafe-eval'" not in CSP and "script-src 'self' 'wasm-unsafe-eval' blob:;" in CSP and "object-src 'none'" in CSP and "base-uri 'none'" in CSP, CSP
+    assert "'unsafe-eval'" not in CSP and "script-src 'self' 'wasm-unsafe-eval' blob:;" in CSP and "object-src 'none'" in CSP and "base-uri 'none'" in CSP and "frame-src 'none'" in CSP and "form-action 'none'" in CSP, CSP
     sc = re.search(r"script-src ([^;]*);", CSP).group(1)
     if "unsafe-inline" in sc or "*" in sc or "http" in sc: bad.append("CSP: script-src zu weit: " + sc)
     # (a2) Android: Pfadprüfungen und Schnittstellen (nicht kompilierbar im Test – Textprüfung; die JVM-Prüfung steht in tests/android/PfadRegelnCheck.java)
@@ -10398,6 +10398,13 @@ def sicherheit_2572(pg):
     if "setAllowFileAccess(false)" not in ma or "setAllowContentAccess(false)" not in ma: bad.append("MainActivity: WebView-Dateizugriff muss aus sein")
     if "PfadRegeln.eigeneSeite(" not in ma or ma.count("PfadRegeln.eigeneSeite(") < 2: bad.append("MainActivity: Navigation/Standort nur für https://app.local")
     if "setJavaScriptEnabled(true)" in lies(J + "ZeppLoginActivity.java") and "addJavascriptInterface" in lies(J + "ZeppLoginActivity.java"): bad.append("ZeppLogin: Fremdseite darf keine Brücke bekommen")
+    # 2.58.1: Brücke nur für eigene Seiten (BrueckenWaechter; JVM-Prüfung in tests/android/BrueckenWaechterCheck.java)
+    if "new BrueckenWaechter()" not in ma or 'removeJavascriptInterface("MTApp")' not in ma or "onPageStarted" not in ma or "BrueckenWaechter.fremdesDokument(" not in ma or "BrueckenWaechter.externOk(" not in ma: bad.append("MainActivity: Brücken-Wächter fehlt")
+    br = ma[ma.index("public class Bridge"):ma.index("Textgröße des WebViews")]
+    if br.count("waechter.fremd()") < br.count("@JavascriptInterface"): bad.append("MainActivity: Brückenmethode ohne Sperre bei fremder Seite")
+    cb = lies(J + "CastBridge.java")
+    if cb.count("gesperrt()") < cb.count("@JavascriptInterface") + 1 or "cast.sperre = waechter::fremd" not in ma: bad.append("CastBridge: Methode ohne Sperre")
+    if 'HOST = "app.local"' not in lies(J + "BrueckenWaechter.java") or 'static final String HOST = "app.local"' not in ma: bad.append("BrueckenWaechter.HOST und MainActivity.HOST müssen übereinstimmen")
     if "PfadRegeln.cacheRelOk(rel)" not in lies(J + "Serve.java"): bad.append("Serve: /cache/ muss auf freigegebene Unterordner beschränkt sein")
     if "CastRegeln.zeile(in, frist)" not in lies(J + "CastServer.java"): bad.append("CastServer: Gesamtfrist für Kopfzeilen fehlt")
     man = lies("android/app/src/main/AndroidManifest.xml")

@@ -64,4 +64,19 @@ final class PfadRegeln {
     static boolean eigeneSeite(String schema, String host, String erwartet) {
         return schema != null && schema.equalsIgnoreCase("https") && host != null && host.equals(erwartet);
     }
+
+    /** 2.58.1: Name einer Datei im Zwischenspeicher (cache/rec) aus der Oberfläche: ohne Pfadanteile, nur [A-Za-z0-9._-], nie leer, „.“ oder „..“ (sonst null). */
+    static String cacheDateiName(String roh) {
+        if (roh == null) return null;
+        String n = new File(roh).getName().replaceAll("[^A-Za-z0-9._-]", "_");
+        if (n.isEmpty() || n.length() > 200 || n.replace(".", "").isEmpty()) return null;
+        return n;
+    }
+
+    /** 2.58.1: Adressen, die die Oberfläche der Hülle zum Lesen gibt (Ordner-Suche, Sicherungs-Dateien): nur content:. */
+    static boolean quellAdresseOk(String s) {
+        if (s == null) return false;
+        int i = s.indexOf(':');
+        return i > 0 && schemaContent(s.substring(0, i));
+    }
 }

@@ -74,6 +74,11 @@ public class PfadRegelnCheck {
         long dt = System.currentTimeMillis() - t0;
         check(dt < 2000, "bricht nach der Frist ab, nicht erst nach vielen Zeilen (" + dt + " ms)");
         check(CastRegeln.KOPF_MS == 10_000L && CastRegeln.MAX_KOPFZEILEN == 60, "Grenzen");
+        // 2.58.1: Name im Zwischenspeicher und Quelladressen aus der Oberfläche
+        check("a_b.mp4".equals(PfadRegeln.cacheDateiName("a b.mp4")) && "x.gpx".equals(PfadRegeln.cacheDateiName("../../x.gpx")), "Dateiname ohne Pfad");
+        check(PfadRegeln.cacheDateiName("..") == null && PfadRegeln.cacheDateiName(".") == null && PfadRegeln.cacheDateiName("") == null && PfadRegeln.cacheDateiName(null) == null && PfadRegeln.cacheDateiName("a/..") == null && PfadRegeln.cacheDateiName("...") == null, "Punkte/leer abgelehnt");
+        check(PfadRegeln.quellAdresseOk("content://com.android.externalstorage.documents/tree/x") && PfadRegeln.quellAdresseOk("CONTENT://x/y"), "content ok");
+        check(!PfadRegeln.quellAdresseOk("file:///data/data/x") && !PfadRegeln.quellAdresseOk("https://x") && !PfadRegeln.quellAdresseOk("/data/x") && !PfadRegeln.quellAdresseOk(null) && !PfadRegeln.quellAdresseOk(""), "file/http/Pfad abgelehnt");
         System.out.println("OK");
     }
 }
