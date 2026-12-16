@@ -7468,7 +7468,7 @@ def oberflaeche_2430(pg):
         titel = lambda: [x.strip() for x in p.locator(".sheet .twblatt .li-t b").all_inner_texts()]
         def weg(w):
             p.click("#tw-" + w); p.wait_for_selector(".sheet .twblatt"); p.wait_for_timeout(150)
-        weg("ansehen"); assert p.get_attribute(".sheet", "aria-label") == "Ansehen" and titel() == ["3D-Strecke über die Tour", "Erzählung", "Als Route nachgehen (mit Ansagen)", "Mit Planung vergleichen …"], titel(); blatt_zu(p)
+        weg("ansehen"); assert p.get_attribute(".sheet", "aria-label") == "Ansehen" and titel() == ["Tagesübersicht", "3D-Strecke über die Tour", "Erzählung", "Als Route nachgehen (mit Ansagen)", "Mit Planung vergleichen …"], titel(); blatt_zu(p)
         weg("bearbeiten"); assert p.get_attribute(".sheet", "aria-label") == "Bearbeiten"
         assert titel() == ["Umbenennen …", "Namensvorschläge …", "Sportart ändern …", "Schlagwörter & Alben …", "Orte der Fotos aus der Tour ergänzen …", "Doppelte Fotos prüfen", "Fotos aus der Galerie suchen", "Höhe korrigieren …", "GPS-Track korrigieren", "Kennzahlen neu berechnen"], titel()
         assert p.evaluate("(() => { const b = document.querySelector('#tour-del'), r = b.closest('.row'); return b.classList.contains('danger') && !r.nextElementSibling && b.innerText.trim() === 'Tour löschen …' && !!b.querySelector('svg') && getComputedStyle(r).borderTopWidth !== '0px'; })()"), "„Tour löschen …“ ganz unten, abgesetzt, rot, mit gezeichnetem Symbol"
@@ -9302,7 +9302,7 @@ def gleitschirm_2510(pg):
           Tours.invalidate(); return o; }""")
         # (a) Einstiegskarte nur bei Gleitschirm mit Zeit und Höhe; Tourseite sonst unverändert; nichts wird vorgeladen
         geh("#/tour/" + ids["flug"], "#gsein")
-        assert p.inner_text("#gseh").strip() == "Flug" and p.inner_text("#gsego").strip() == "Flug ansehen ›" and p.get_attribute("#gsego", "href") == "#/tour/" + ids["flug"] + "/flug", p.inner_text("#gsein")
+        assert p.inner_text("#gsego").strip() == "Flug ansehen" and p.locator("#gsein .btn, #gsein h3").count() == 0 and p.get_attribute("#gsego", "href") == "#/tour/" + ids["flug"] + "/flug", p.inner_text("#gsein")
         assert p.locator("#gsein").count() == 1 and p.locator(".tourp #twege .tweg").all_inner_texts() == ["Ansehen", "Bearbeiten", "Teilen & Export"], "Tourseite sonst unverändert"
         for k in ("wandern", "ohneZeit", "ohneHoehe"):
             geh("#/tour/" + ids[k], ".tourp .kpis.big"); assert p.locator("#gsein").count() == 0, "keine Karte bei " + k
@@ -9310,7 +9310,7 @@ def gleitschirm_2510(pg):
         geh("#/tour/" + ids["flug"], "#gsein"); shot("flug-einstieg"); bad += layout("Tourseite mit Karte Flug", widths=((360, 100), (390, 100), (430, 100), (360, 130)))
         # (h) die allgemeine Ansicht heißt „3D-Strecke“
         p.click("#tw-ansehen"); p.wait_for_selector(".sheet-back.on"); tt = p.locator(".sheet .li-t b").all_inner_texts()
-        assert "3D-Strecke über die Tour" in tt and not any("3D-Flug" in x for x in tt), tt; p.evaluate("window.mtBack()"); p.wait_for_selector(".sheet", state="detached")
+        assert tt[:2] == ["Flug", "3D-Strecke über die Tour"] and not any("3D-Flug" in x for x in tt), tt; p.evaluate("window.mtBack()"); p.wait_for_selector(".sheet", state="detached")
         # (b) Seite öffnen: Knopf; WebGL und Höhenkacheln
         p.click("#gsego"); p.wait_for_selector("#gsstage"); p.wait_for_function("() => !Nav._busy", timeout=ms(30000))
         assert p.get_attribute("header.top h1", "data-x") is None and p.inner_text("header.top h1").strip() == "Flug" and p.evaluate("location.hash") == "#/tour/" + ids["flug"] + "/flug"
@@ -9318,8 +9318,8 @@ def gleitschirm_2510(pg):
         p.wait_for_function("() => ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=ms(180000))
         assert ansicht() == ("gelaende" if webgl else "einfach"), (webgl, ansicht(), p.inner_text("#gsmsg"))
         figs = [x.strip().replace("\n", " | ") for x in p.locator("#gsfigs .kpi, #gsfigs2 .kpi").all_inner_texts()]
-        assert len(figs) == 6 and figs[1].startswith("2.040") and "Max. Höhe" in figs[1] and "Thermiken" in figs[5] and figs[5].startswith("2"), figs
-        assert [x.strip() for x in p.locator("#gsfigs .kpi small, #gsfigs2 .kpi small").all_inner_texts()] == ["Flugdauer", "Max. Höhe", "Aufstieg", "Strecke", "Max. Steigen", "Thermiken"]
+        assert len(figs) == 6 and figs[1].startswith("2.040") and "Höchster Punkt" in figs[1] and "Thermiken" in figs[5] and figs[5].startswith("2"), figs
+        assert [x.strip() for x in p.locator("#gsfigs .kpi small, #gsfigs2 .kpi small").all_inner_texts()] == ["Flugdauer", "Höchster Punkt", "Aufstieg", "Strecke", "Max. Steigen", "Thermiken"]
         assert [x.strip() for x in p.locator(".gsbody .sec-h h3").all_inner_texts()] == ["3D-Flug", "Höhenprofil", "Flugdaten", "Thermiken"] and "Streckenwertung und Wind (Schätzung)" in p.inner_text("#gswert summary")
         assert p.locator(".gsth").count() == 2 and p.locator("#gsdaten .gsr").count() >= 12, "Thermiken und Flugdaten"
         assert "Schätzung" in p.inner_text("#gssec-daten"), "Hinweis: aus GPS berechnet"
@@ -9736,9 +9736,9 @@ def ski_2560(pg):
         p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && (g.hasSurround === true || !!g.surroundError); }", timeout=ms(int(os.environ.get("TD_WARTE", "240000"))))
         p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && g.trackPoints > 20; }", timeout=ms(60000)); ruhig(); ruhig()
         # (a) Aufbau
-        figs = p.locator("#skifigs .kpi, #skifigs2 .kpi"); assert figs.count() == 6, figs.count()
-        txt = [figs.nth(i).inner_text().replace("\n", " ") for i in range(6)]
-        for i, wort in enumerate(("Abfahrten", "Abstieg", "Strecke Abfahrten", "Höchste Geschwindigkeit", "Höchster Punkt", "Dauer")): assert wort in txt[i], txt
+        figs = p.locator("#skifigs .kpi"); assert figs.count() == 3 and p.locator("#skifigs2").count() == 0, figs.count()      # 2.60.0: nur, was die Tourseite nicht zeigt
+        txt = [figs.nth(i).inner_text().replace("\n", " ") for i in range(3)]
+        for i, wort in enumerate(("Abfahrten", "Abstieg", "Höchste Geschwindigkeit")): assert wort in txt[i], txt
         assert p.locator("[id^=skitab], #skifilm, #skifig, .skitabs, #skimod3, #gscam, #gsplay").count() == 0, "keine Reiter, kein Film, keine Einzelansicht"
         body = p.inner_text("#view"); assert "Tagesfilm" not in body and "Einzelne Abfahrt" not in body and "In Echtzeit" not in body
         ids = p.evaluate("() => [...document.querySelectorAll('[id^=skisec-]')].map(e => e.id)"); assert ids[0] == "skisec-tag" and "skisec-zeit" in ids and ids.index("skisec-zeit") < ids.index("skisec-ab"), ids
@@ -9815,7 +9815,7 @@ def ski_2560(pg):
             shot("ueb-echt", "#gs3d", dark=False)
         # Wortwahl: keine Flugwörter, keine „Höhenmeter“, kein „Tempo“ in Beschriftungen
         alltxt = p.evaluate("() => [...document.querySelectorAll('#skisec-tag, #skisec-tag *, #skiabl *')].map(e => (e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.title || '')).join(' ').toLowerCase()")
-        for wort in ("flug", "gleitzahl", "pilot", "über grund", "steigen", "gleitschirm", "thermik", "höhenmeter", "tempo"): assert wort not in alltxt.replace("pilotensicht", ""), ("Wort in der Ski-Ansicht", wort)
+        for wort in ("flug", "gleitzahl", "pilot", "über grund", "steigen", "gleitschirm", "thermik", "höhenmeter", "tempo"): assert wort not in alltxt.replace("pilotensicht", "").replace("ø tempo", ""), ("Wort in der Ski-Ansicht", wort)      # 2.60.0: „Ø Tempo“ ist erlaubt (Durchschnitt), der Regler „Tempo“ der Flug-Ansicht nicht
         # (g) Breite, Schrift, dunkel
         for wd, fs, sch in ((360, 100, "light"), (360, 130, "light"), (430, 100, "dark"), (1280, 100, "light"), (1280, 100, "dark")):
             p.set_viewport_size({"width": wd, "height": 800}); p.emulate_media(color_scheme=sch)
@@ -10000,10 +10000,15 @@ def wander_2570(pg):
           Tours.invalidate(); return a; }""")
         # (a) Einstieg
         geh("#/tour/" + ids["wandern"], "#waein"); assert p.get_attribute("#wago", "href") == "#/tour/" + ids["wandern"] + "/uebersicht" and "Tagesübersicht" in p.inner_text("#waein")
+        p.click("#tw-ansehen"); p.wait_for_selector(".sheet .twblatt"); tt = p.locator(".sheet .twblatt .li-t b").all_inner_texts(); assert tt[:2] == ["Tagesübersicht", "3D-Strecke über die Tour"], tt      # 2.60.0: Eintrag im Blatt „Ansehen“
+        p.evaluate("window.mtBack()"); p.wait_for_selector(".sheet", state="detached")
         geh("#/tour/" + ids["rad"], "#waein")
         for k in ("ohneZeit",):
             geh("#/tour/" + ids[k], ".tourp"); assert p.locator("#waein").count() == 0, "ohne Zeit keine Tagesübersicht"
         geh("#/tour/" + tid_ski, ".tourp"); assert p.locator("#waein").count() == 0 and p.locator("#skiein, .gsein").count() >= 1, "Ski hat seine eigene Ansicht, keine Wander-Karte"
+        assert p.inner_text("#skigo").strip() == "Ski: Abfahrten ansehen" and p.get_attribute("#skigo", "href") == "#/tour/" + tid_ski + "/ski", p.inner_text("#skiein")      # 2.60.0: dieselbe schmale Zeile wie Flug und Tagesübersicht
+        p.click("#tw-ansehen"); p.wait_for_selector(".sheet .twblatt"); tt = p.locator(".sheet .twblatt .li-t b").all_inner_texts(); assert tt[:2] == ["Ski", "3D-Strecke über die Tour"], tt
+        p.evaluate("window.mtBack()"); p.wait_for_selector(".sheet", state="detached")
         # Wortwahl der Einstiegskarte und Tourseite
         # (b) Seite
         geh("#/tour/" + ids["wandern"] + "/uebersicht", "#wafigs")
@@ -10011,15 +10016,15 @@ def wander_2570(pg):
         assert p.get_attribute("#gsstage", "data-ansicht") == "gelaende", p.inner_text("#gsmsg")
         p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && (g.hasSurround === true || !!g.surroundError); }", timeout=240000)
         p.wait_for_function("() => { const g = window.GS_STAGE; return !!g && g.trackPoints > 20; }", timeout=60000); ruhig(); ruhig()
-        figs = p.locator("#wafigs .kpi, #wafigs2 .kpi"); assert figs.count() == 8, figs.count()
-        txt = [figs.nth(i).inner_text().replace("\n", " ") for i in range(8)]
-        for i, wort in enumerate(("Strecke", "Aufstieg", "Abstieg", "Dauer", "Bewegungszeit", "Höchster Punkt", "Geschwindigkeit Ø", "Höchste Geschwindigkeit")): assert wort in txt[i], txt
+        figs = p.locator("#wafigs .kpi"); assert figs.count() == 3 and p.locator("#wafigs2").count() == 0, figs.count()      # 2.60.0
+        txt = [figs.nth(i).inner_text().replace("\n", " ") for i in range(3)]
+        for i, wort in enumerate(("Etappen", "Pausen", "Höchste Geschwindigkeit")): assert wort in txt[i], txt
         ids_ = p.evaluate("() => [...document.querySelectorAll('[id^=wasec-]')].map(e => e.id)"); assert ids_ == ["wasec-tag", "wasec-et", "wasec-prof", "wasec-bilanz"], ids_
         n_et = p.evaluate("() => WA.A.etappen.length"); assert n_et >= 2 and p.locator("#waetl .waet").count() == n_et, n_et
         assert any(e["ende"] == "pause" for e in p.evaluate("() => WA.A.etappen")), "die Pause trennt zwei Etappen"
         assert p.locator("#wamodus .wamb").count() == 4 and p.locator("#walook option").count() == 3 and p.locator("#wasec-bilanz").evaluate("e => e.tagName") == "DETAILS"
         body = p.inner_text("#view").lower()
-        for wort in ("flug", "gleitzahl", "pilot", "über grund", "thermik", "höhenmeter", "tempo", "ski "): assert wort not in body.replace("pilotensicht", ""), ("Wort in der Wander-Ansicht", wort)
+        for wort in ("flug", "gleitzahl", "pilot", "über grund", "thermik", "höhenmeter", "tempo", "ski "): assert wort not in body.replace("pilotensicht", "").replace("ø tempo", ""), ("Wort in der Wander-Ansicht", wort)      # 2.60.0
         # Ein Finger/Maus dreht
         v0 = p.evaluate("() => GS_STAGE.getView()"); bb = p.locator("#gsov").bounding_box(); cx, cy = bb["x"] + bb["width"] * 0.5, bb["y"] + bb["height"] * 0.6
         p.mouse.move(cx, cy); p.mouse.down(); p.mouse.move(cx + 90, cy + 40, steps=6); p.mouse.up(); fertig()

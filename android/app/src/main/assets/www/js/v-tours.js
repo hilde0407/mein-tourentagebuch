@@ -445,7 +445,7 @@ Views['/tour'] = async (root, [id, unter]) => {
     t.status === 'planned' ? UI.banner('Geplante Tour', [h('a', { class: 'btn pri sm', href: '#/plan/' + t.id }, 'Im Planer öffnen'), h('button', { class: 'btn sm', onclick: () => startWith(t, pts) }, '● Mit Ansagen starten')]) : null,
     schonBox, malBox,
     (t.tags || []).length ? h('div', { class: 'chips wrap' }, t.tags.map(g => h('a', { class: 'chip', href: '#/album/' + encodeURIComponent(g) }, g))) : null,
-    main, more, FlugAnsicht.eintrag(t), SkiAnsicht.eintrag(t), WanderAnsicht.eintrag(t), mtInfo(), imBuch,
+    main, more, FlugAnsicht.eintrag(t), mtInfo(), imBuch,
     Notiz.el,      // 2.43.0: Notiz gleich unter den Zahlen (dort sucht man sie nach einer Tour zuerst), eingeklappt eine Zeile
     ranBy ? h('a', { class: 'banner', id: 'ranby', href: '#/tour/' + ranBy.id }, 'Gelaufen am ' + F.date(ranBy.start) + ': ' + ranBy.name) : null,
     ...helpPlan,
@@ -493,7 +493,9 @@ Views['/tour'] = async (root, [id, unter]) => {
     return s;
   }
   function wegAnsehen() {
+    const so = FlugAnsicht.sonder(t);      // 2.60.0: Flug, Ski oder Tagesübersicht zuerst; „3D-Strecke“ steht nur noch hier
     wegBlatt('Ansehen', (it, grp) => grp('', [
+      so ? it(so.ico, so.titel, () => Nav.go(so.pfad), so.sub, 'tw-' + so.id) : null,
       it('flight', '3D-Strecke über die Tour', () => Nav.go('/flug/' + id), null, 'tw-flug'),
       it('book', 'Erzählung', () => Nav.go('/story/' + id), null, 'tw-story'),
       it('compass', 'Als Route nachgehen (mit Ansagen)', () => startWith(t, pts), null, 'tw-route'),

@@ -62,6 +62,8 @@ function htmlStuecke(src) {
    (begründet). `nur`: Regel gilt nur für diese Dateien. */
 const DIENST = /Strava|Zepp|Garmin|Suunto|Polar|Wahoo|Coros|Komoot|Amazfit|Mi Fitness|Google Fit|Health Connect/;
 const REGELN = [
+  { re: /Geschwindigkeit Ø|Ø-Tempo|Ø Geschwindigkeit/, statt: 'Ø Tempo (ein Wort für die Durchschnittsgeschwindigkeit; 2.60.0)' },
+  { re: /\bMax\. Höhe\b|\b[Mm]aximale Höhe\b|\bHöchste Höhe\b/, statt: 'Höchster Punkt (2.60.0)' },
   { re: /\b[Ee]inspielen\b|\beingespielt\b|Sicherung einspiel/, statt: 'wiederherstellen (Sicherung; 2.58.2)' },
   { re: /\bAktivität(en)?\b/i, statt: 'Sportart / Tour', ausser: [
     [DIENST, 'Name des Dienstes: Strava, Zepp, Garmin … nennen ihre Einträge „Aktivitäten“'],
@@ -173,6 +175,12 @@ for (const f of fs.readdirSync(path.join(WWW, 'js')).filter(x => x.endsWith('.js
 for (const f of fs.readdirSync(path.join(WWW, 'js')).filter(x => x.endsWith('.js'))) {
   for (const { s, line } of stuecke(fs.readFileSync(path.join(WWW, 'js', f), 'utf8'))) {
     if (/\b(Mehr|Einstellungen|Verwaltung|Statistik|Aufzeichnen) ›/.test(s)) fehler.push(`www/js/${f}:${line}  „${s.trim().slice(0, 90)}“  → Wegangabe mit „→“ statt „›“ (Regel 9)`);
+  }
+}
+/* 2.60.0: „3D-Strecke“ als Knopf steht nur im Blatt „Ansehen“ (v-tours.js), nicht mehr in den Einstiegszeilen von Flug, Ski und Tagesübersicht */
+for (const f of ['v-ski.js', 'v-wander.js', 'v-gleitschirm.js']) {
+  for (const { s, line } of stuecke(fs.readFileSync(path.join(WWW, 'js', f), 'utf8'))) {
+    if (s.trim() === '3D-Strecke') fehler.push(`www/js/${f}:${line}  „3D-Strecke“ gehört nur ins Blatt „Ansehen“ der Tourseite (2.60.0)`);
   }
 }
 if (process.argv.includes('-v')) console.log('Ausnahmen:\n' + ausnahmen.join('\n'));
