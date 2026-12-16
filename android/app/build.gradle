@@ -4,14 +4,14 @@ plugins {
 
 android {
     namespace 'de.tourentagebuch.app'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId 'de.tourentagebuch.app'
         minSdk 26
-        targetSdk 34
-        versionCode 148
-        versionName '2.58.1'
+        targetSdk 36        // 2.59.0: Google-Play-Vorgabe ab 31.08.2026; Verhaltensänderungen siehe docs/versionen/2.59.0.md
+        versionCode 149
+        versionName '2.59.0'
     }
 
     signingConfigs {

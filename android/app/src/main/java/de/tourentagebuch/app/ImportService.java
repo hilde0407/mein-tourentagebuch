@@ -77,6 +77,14 @@ public class ImportService extends Service {
         return START_NOT_STICKY;
     }
 
+    /** 2.59.0, Android 15+ (targetSdk 35): Zeitgrenze für dataSync-Vordergrunddienste (6 Stunden je 24 Stunden) erreicht. Der Dienst muss sich innerhalb weniger Sekunden
+     *  beenden, sonst stürzt die App ab (RemoteServiceException). Der Import selbst läuft in der App weiter, solange sie geöffnet ist. (Ohne @Override, damit es auch gegen ältere Plattformen baut.) */
+    public void onTimeout(int startId, int fgsType) {
+        AppLog.log("Import: Zeitgrenze für Hintergrunddienste erreicht, Dienst beendet");
+        try { stopForeground(true); } catch (Exception e) { /* egal */ }
+        stopSelf();
+    }
+
     @Override
     public void onDestroy() {
         if (wl != null && wl.isHeld()) wl.release();

@@ -5,7 +5,7 @@
   "max_verweise": 80,
   "test_muster": ["tests/test_*.py", "tests/test_*.js", "tests/audit_kontrast.py", "tests/android/*"],
   "test_glob": ["tests/test_*.py", "tests/test_*.js"],
-  "grundsatz": ["tests/test_cast_2360.py", "tests/audit_kontrast.py"],
+  "grundsatz": ["tests/test_cast_2360.py", "tests/test_sdk36_259.py", "tests/audit_kontrast.py"],
   "kern": [
     "android/app/src/main/assets/www/index.html", "android/app/src/main/assets/www/app.css", "android/app/src/main/assets/www/js/app.js", "android/app/src/main/assets/www/js/db.js",
     "android/app/src/main/assets/www/js/store.js", "android/app/src/main/assets/www/js/util.js", "android/app/src/main/assets/www/js/ui.js", "android/app/src/main/assets/www/js/icons.js",
@@ -15,6 +15,8 @@
   "version_zeilen": ["versionName", "versionCode", "VERSION\\s*=", "Version\\s+\\d+\\.\\d+\\.\\d+"],
   "ignorieren": ["docs/*", "*.md", "LICENSE", "COMMERCIAL.md", "tests/data/*", "tests/*.png", "tests/android/*"],
   "regeln": [
+    {"muster": "tests/test_sdk36_259.py", "tests": ["tests/test_sdk36_259.py"], "stopp": true},
+    {"muster": "tests/android/RandRegelnCheck.java", "tests": ["tests/test_sdk36_259.py"], "stopp": true},
     {"muster": "tools/wartung*", "tests": ["tests/test_wartung.py"], "stopp": true},
     {"muster": "tests/test_wartung.py", "tests": ["tests/test_wartung.py"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*skitag*", "tests": ["tests/test_skitag.js", "tests/test_web.py::skitag_2580"], "stopp": true},

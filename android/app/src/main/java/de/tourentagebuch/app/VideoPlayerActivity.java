@@ -78,7 +78,8 @@ public class VideoPlayerActivity extends Activity {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px, px, Gravity.TOP | Gravity.END);
         root.addView(close, lp);
         close.setOnClickListener(v -> finishOk());
-        setContentView(root);
+        setContentView(new Raender(this, root).wurzel());      // 2.59.0: Rand-zu-Rand ab Android 15 (Kamera-Ausschnitt bleibt frei)
+        ZurueckHilfe.an(this);
 
         MediaController mc = new MediaController(this);
         mc.setAnchorView(vv);
@@ -120,6 +121,7 @@ public class VideoPlayerActivity extends Activity {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public void onBackPressed() { finishOk(); }
 
     @Override
