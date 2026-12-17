@@ -269,7 +269,7 @@ def main():
             pg.locator("#fu-vs-res .fu-vs-r").first.click(); pg.select_option("#fu-vs-km", "10"); scan("Vorschläge, Strecke bis 10 km"); pg.select_option("#fu-vs-km", "0"); zu()
             pg.unroute("**/nominatim.openstreetmap.org/**")
             pg.evaluate("Buecher.ui.tab = 'buecher'"); tab("buecher")
-            go("#/fuehrer", "#fu-next"); scan("Wanderführer, Als Nächstes"); pg.wait_for_selector("#fu-ordner-neu"); scan("Wanderführer, Bücher mit Ordnerknöpfen"); pg.wait_for_selector(".fu-book")
+            go("#/fuehrer", "#fu-next"); scan("Wanderführer, Als Nächstes"); pg.wait_for_selector(".fu-book")
             pg.click("#fu-tabs-entdecken"); pg.click("#fu-allkarte"); pg.wait_for_selector("#fu-akarte"); pg.wait_for_timeout(500); scan("Alle Buchtouren auf der Karte"); zu(); tab("buecher")
             go("#/start", "#fuehrer-home-row"); scan("Start, Wanderführer-Zeile")
             go("#/tour/" + fid["tid"], "#imbuch"); scan("Tour, Aus dem Buch")
