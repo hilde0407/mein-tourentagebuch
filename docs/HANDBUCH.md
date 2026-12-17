@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.62.0 (Text und alle Bilder)**
+**Für Anwenderinnen und Anwender · Stand: Version 2.62.1 (Text und alle Bilder)**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -8,7 +8,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 * Dieses Handbuch gibt es auch als **PDF**: [Handbuch-Mein-Tourentagebuch.pdf](Handbuch-Mein-Tourentagebuch.pdf).
 * Alle Bilder zeigen **erfundene Beispieldaten** (Tourennamen, Orte, Zahlen und Fotos sind ausgedacht). Die Texte auf den Knöpfen stehen so da, wie du sie in der App siehst.
 
-> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt. Die Aufnahmen entstanden mit Version 2.62.0; die Uhr des Testbrowsers stand zu Beginn auf dem 16. Dezember 2026, deshalb stimmen „heute“, Wochen-Serie und Jahreszahlen zu den erfundenen Touren.
+> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt. Die Aufnahmen entstanden mit Version 2.62.1; die Uhr des Testbrowsers stand zu Beginn auf dem 16. Dezember 2026, deshalb stimmen „heute“, Wochen-Serie und Jahreszahlen zu den erfundenen Touren.
 
 > **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Strecke als Video, den Abgleich mit Meine Touren, die Wanderführer-Namen, die Erkennung von Personen auf Fotos und das Zählen gleicher Strecken). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
 
@@ -94,7 +94,7 @@ Ein ausführliches [Glossar](#glossar) steht am Ende.
 3. **Google Play Protect** kann die App prüfen oder warnen, weil sie nicht aus dem Play Store kommt. Lass die Prüfung zu und fahre nach eigener Abwägung fort.
 4. Starte die App „Mein Tourentagebuch“.
 
-Die App braucht Android mit WebView (auf aktuellen Handys vorhanden). Seit 2.61.0 ist sie für **Android 16** gebaut (Zielniveau 36, wie Google es für neue Apps und Updates verlangt); sie läuft weiter auch auf älteren Android-Versionen. Auf Android 15 und 16 zeichnet das System Fenster bis an den Rand des Bildschirms: Die App lässt deshalb oben und unten einen Rand für Statusleiste, Kamera-Ausschnitt, Navigationsleiste und Tastatur frei und färbt den Streifen oben in Petrol, damit nichts unter den Leisten verschwindet. Die **Zurück-Geste** (Wischen vom Rand) und die Zurück-Taste tun dasselbe wie bisher. Das ist **noch nicht auf einem Gerät geprüft** (siehe Versionsnotiz 2.61.0). Einige Funktionen unterscheiden sich nach Android-Version: Videos in die Galerie kopieren und Bilder „In Galerie speichern“ gibt es ab Android 10; Benachrichtigungen (laufende Aufzeichnung) brauchen auf neueren Android-Versionen deine Erlaubnis.
+Die App braucht Android mit WebView (auf aktuellen Handys vorhanden). Seit 2.61.0 ist sie für **Android 16** gebaut (Zielniveau 36, wie Google es für neue Apps und Updates verlangt); sie läuft weiter auch auf älteren Android-Versionen. Auf Android 15 und 16 zeichnet das System Fenster bis an den Rand des Bildschirms: Die App lässt deshalb oben und unten einen Rand für Statusleiste, Kamera-Ausschnitt, Navigationsleiste und Tastatur frei und färbt den Streifen oben in Petrol, damit nichts unter den Leisten verschwindet. Die **Zurück-Geste** (Wischen vom Rand) und die Zurück-Taste tun dasselbe wie bisher. Version 2.61.0 ist auf einem Xiaomi-Handy mit Android 17 getestet: Fotos aufnehmen, Querformat und die Aufzeichnung bei gesperrtem Bildschirm laufen, Status- und Navigationsleiste zeigen keine Streifen. Auf anderen Geräten und Android-Versionen ist es noch nicht geprüft (siehe Versionsnotiz 2.61.0). Einige Funktionen unterscheiden sich nach Android-Version: Videos in die Galerie kopieren und Bilder „In Galerie speichern“ gibt es ab Android 10; Benachrichtigungen (laufende Aufzeichnung) brauchen auf neueren Android-Versionen deine Erlaubnis.
 
 ### Prüfsumme und Signatur (optional, empfohlen)
 
@@ -876,7 +876,7 @@ Gut zu wissen:
 
 ### 3D-Strecke
 
-**Tour → Ansehen → 3D-Strecke über die Tour** (bis Version 2.50 hieß sie „3D-Flug“; der Name „3D-Flug“ gehört seit 2.51.0 der Seite **Flug** der Gleitschirmflüge, siehe unten): Die Kamera fliegt die Strecke über das Gelände ab (3D-Höhendaten; Straßen-, Wander- oder Satellitenkarte). Du stellst Tempo (0,5 bis 8-fach), Flughöhe und Neigung ein, springst mit dem Schieber an eine Stelle und kannst mit **Blick frei** (der Schalter heißt sonst **Blick folgt**) selbst drehen, kippen und zoomen. Oben stehen Strecke, Höhe, Aufstieg und Puls; Fotos tauchen auf, wenn du an ihnen vorbeifliegst. Die Bedienelemente blenden sich beim Abspielen aus; ein Tipp auf die Karte bringt sie zurück. Die 3D-Strecke braucht Internet und ein Handy mit WebGL.
+**Tour → Ansehen → 3D-Strecke über die Tour** (bis Version 2.50 hieß sie „3D-Flug“; der Name „3D-Flug“ gehört seit 2.51.0 der Seite **Flug** der Gleitschirmflüge, siehe unten): Die Kamera fliegt die Strecke über das Gelände ab (3D-Höhendaten; Straßen-, Wander- oder Satellitenkarte). Du stellst Tempo (0,5 bis 8-fach), Flughöhe, Neigung und Karte ein; die Auswahlfelder nennen ihren Namen („Flughöhe: mittel“, „Neigung: automatisch“, „Karte: Straßenkarte“, „Qualität: Flüssig“), springst mit dem Schieber an eine Stelle und kannst mit **Blick frei** (der Schalter heißt sonst **Blick folgt**) selbst drehen, kippen und zoomen. Oben stehen Strecke, Höhe, Aufstieg und Puls; Fotos tauchen auf, wenn du an ihnen vorbeifliegst. Der Pausenknopf heißt **Pause** und beim Anhalten **Abspielen** (am Ende **Nochmal**); gelb ist nur **Video erzeugen**, **Pause** und **Schnellaufnahme** sind dezent. Die Bedienelemente blenden sich beim Abspielen aus; ein Tipp auf die Karte bringt sie zurück. Die 3D-Strecke braucht Internet und ein Handy mit WebGL.
 
 ![3D-Strecke mit Blick folgt und Qualität](handbuch/bilder/strecke-3d.png)
 
@@ -921,7 +921,7 @@ Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Stre
 
 ### Ski (Ski alpin)
 
-Touren mit der Sportart **Ski alpin** zeigen auf der Tourseite die Zeile **Ski: Abfahrten ansehen** (auch im Blatt **Ansehen**). Die Seite zeigt im Kopf drei Kennzahlen (**Abfahrten**, **Abstieg**, **Höchste Geschwindigkeit**; Strecke, Dauer, Höchster Punkt und Ø Tempo stehen in der **Tagesbilanz** und auf der Tourseite), die **Tagesübersicht** im 3D-Gelände (Färben nach Geschwindigkeit, Gefälle oder Tageszeit), die **Zeitverteilung**, die **Abfahrten** und **Lifte** als Liste und die **Tagesbilanz**.
+Touren mit der Sportart **Ski alpin** zeigen auf der Tourseite die Zeile **Ski: Abfahrten ansehen** (auch im Blatt **Ansehen**). Die Seite zeigt im Kopf drei Kennzahlen (**Abfahrten**, **Abstieg**, **Höchste Geschwindigkeit**; Strecke, Dauer, Höchster Punkt und Ø Tempo stehen in der **Tagesbilanz** und auf der Tourseite), die **Tagesübersicht** im 3D-Gelände (Färben nach Geschwindigkeit, Gefälle oder Tageszeit; die Auswahl **Darstellung** des Geländes bietet **Schnee / Kartenbild**, das Kartenbild legt die Karte aufs Gelände), die **Zeitverteilung**, die **Abfahrten** und **Lifte** als Liste und die **Tagesbilanz**.
 
 *Alle Bilder dieses Abschnitts zeigen einen erfundenen Skitag in einem erfundenen Skigebiet mit erfundenen Pistennamen.*
 
@@ -959,7 +959,7 @@ Touren mit Spur, **Zeit und Höhe** (nicht Ski, nicht Gleitschirm) haben auf der
 
 ![Die Tour im 3D-Gelände im Sommerlook](handbuch/bilder/wandern-3d.png)
 
-* **Färben nach:** Geschwindigkeit, Steigung, Höhe oder Tageszeit; die Wahl bleibt gemerkt. **Darstellung:** Sommer, Winter oder Karte.
+* **Färben nach:** Geschwindigkeit, Steigung, Höhe oder Tageszeit; die Wahl bleibt gemerkt. **Darstellung:** Sommer, Winter oder Kartenbild (die Karte als Bild auf dem Gelände; welche Karte, bestimmt die Kartenart Straße, Topografisch oder Satellit).
 * Eine Etappe antippen (Liste oder Bild) zeigt ihre Werte; ein Finger dreht und neigt die Ansicht, zwei Finger zoomen, ein Doppeltipp setzt zurück.
 
 ![Etappen mit Pausen](handbuch/bilder/wandern-etappen.png)
@@ -974,7 +974,7 @@ Die App verbindet Fotos und Videos über die **Aufnahmezeit** mit den Touren. Fo
 
 ### Der Reiter „Fotos“
 
-**Fotos** zeigt alle Fotos und Videos nach Tag gegliedert, mit den Reitern **Alle**, **Ohne Tour** und **Karte**. Oben stehen ▶ (**Diashow**, gemischt) und **＋** (**Fotos hinzufügen**). Ein Tipp öffnet das Vollbild.
+**Fotos** zeigt alle Fotos und Videos nach Tag gegliedert, mit den Reitern (Unterstrich wie in der Statistik) **Alle**, **Ohne Tour** und **Karte**. Oben stehen ▶ (**Diashow**, gemischt) und **＋** (**Fotos hinzufügen**). Ein Tipp öffnet das Vollbild.
 
 ![Fotos](handbuch/bilder/fotos.png)
 
@@ -1059,7 +1059,7 @@ Beim Aufzeichnen öffnet **Panorama** die Kamera-App; den Modus „Panorama“ w
 
 ## 13. Schlagwörter, Alben, Reisen und Mehrtagestouren
 
-**Mehr → Reisen & Alben** hat zwei Reiter.
+**Mehr → Reisen & Alben** hat zwei Reiter (Unterstrich wie in der Statistik; ein Pillen-Umschalter dient nur noch für Auswahlen wie Beste / Beste drei, Format oder Zeitraum).
 
 ### Reisen
 
@@ -1650,6 +1650,7 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.58.0** | Startseite: Karte **Letzter Skitag** (Abfahrten, Abstieg, Höchste Geschwindigkeit, Dauer und Leiste der Zeitverteilung; nur wenn die jüngste Ski-alpin-Tour höchstens 12 Monate alt ist und Skidaten hat; Antippen öffnet die Seite Ski; unter Einstellungen › Startseite ein- und ausschaltbar). |
 | **2.58.1** | Sicherheit: Die Brücke zwischen App-Seiten und Handy-Funktionen gilt nur für die eigenen Seiten der App, strengere Prüfung von Dateinamen und Adressen (Versionsnotiz 2.58.1). |
 | **2.58.2** | Bedienkonzept-Prüfung: „Sicherung einspielen“ heißt jetzt **Sicherung wiederherstellen**, Wegangaben mit „→“, Symbole der Tour-Blätter, Wanderführer-Hinweise nicht mehr gelb, „Einstellungen“ als eigene Zeile unter Mehr. |
-| **2.59.0 / 2.61.0** | Android 16 (Zielniveau 36): Rand-zu-Rand mit freigehaltenen Rändern für Leisten, Kamera-Ausschnitt und Tastatur, Zurück-Geste, Zeitgrenze für lange Hintergrundarbeiten (Import, Senden, Video); noch nicht auf einem Gerät geprüft. |
+| **2.59.0 / 2.61.0** | Android 16 (Zielniveau 36): Rand-zu-Rand mit freigehaltenen Rändern für Leisten, Kamera-Ausschnitt und Tastatur, Zurück-Geste, Zeitgrenze für lange Hintergrundarbeiten (Import, Senden, Video); auf einem Xiaomi (Android 17) mit 2.61.0 getestet: Fotos aufnehmen, Querformat, Aufzeichnung bei gesperrtem Bildschirm, Leisten ohne Streifen. |
 | **2.60.0** | Tourseite: eine einheitliche Zeile **Flug ansehen** / **Ski: Abfahrten ansehen** / **Tagesübersicht ansehen** (auch als erster Punkt im Blatt **Ansehen**; den Knopf „3D-Strecke“ neben den Sonderansichten gibt es nicht mehr). **Ø Tempo** (Strecke durch Bewegungszeit) und **Höchster Punkt** als einheitliche Wörter; die Köpfe von Ski und Tagesübersicht zeigen nur je drei Kennzahlen. |
 | **2.62.0** | Bedienkonzept, zweiter Teil: Startseite mit drei gleich großen Knöpfen (**Tour planen**, **Importieren**, **Touren holen**); **Qualität** (Flüssig / Normal / Schön) statt „Darstellung“ und **Blick folgt / frei** in der 3D-Strecke; Gelb nur für die Hauptaktion; **Schließen** statt „Fertig“; **Letzte Aufzeichnungen** statt „Gesicherte Aufzeichnungen“; **Alle Daten löschen** unter Einstellungen → Sicherung; eigenes Symbol für Offline-Karten; Gerätecheck mit Abschnitt **Messung** und Schalter **Entwicklermodus einschalten**. |
+| **2.62.1** | Bedienkonzept, dritter Teil: Reiter mit Unterstrich auch in **Fotos** (Alle / Ohne Tour / Karte), **Reisen & Alben** und **Wanderführer** (der Pillen-Umschalter bleibt für Auswahlen); acht feste Schriftstufen; Gelände-Auswahl in Ski und Tagesübersicht **Schnee / Kartenbild** bzw. **Sommer / Winter / Kartenbild**; 3D-Strecke mit benannten Feldern („Flughöhe: mittel“, „Neigung: automatisch“, „Karte: Straßenkarte“), **Abspielen** statt „Weiter“, Gelb nur für **Video erzeugen**. |
