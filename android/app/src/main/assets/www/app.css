@@ -1253,3 +1253,23 @@ html.gsfs,html.gsfs body{overflow:hidden}
 .fu-rg li b{font-size:var(--fs-4)}
 .fu-rg .fu-rg-b{display:block;margin-top:2px}
 #fu-rg .row.end{margin-top:12px}
+
+/* 2.64.0: Fotos an Meine Touren senden – Raster zum Auswählen (Blatt und Fotos-Seite) */
+.fs-g{margin:14px 0 6px}
+.fs-name{margin:0 0 2px;overflow-wrap:anywhere}
+.fs-zeile{margin:0 0 6px}
+.fs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:4px;margin:6px 0 10px}
+.fs-t{position:relative;padding:0;border:2px solid transparent;background:var(--soft);aspect-ratio:1;min-width:var(--tipp);min-height:var(--tipp);cursor:pointer;overflow:hidden;border-radius:var(--r-s);color:var(--ink)}
+.fs-t img,.pt.fo-wt img{width:100%;height:100%;object-fit:cover;display:block}
+.fs-t.on,.pt.fo-wt.on{outline:3px solid var(--acc);outline-offset:-3px}
+.fs-t.aus img,.pt.fo-wt.aus img{opacity:.35;filter:grayscale(1)}
+.fs-t.aus,.pt.fo-wt.aus{cursor:default}
+.fs-h{position:absolute;right:4px;top:4px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--acc);color:var(--bg);opacity:0}
+.fs-t.on .fs-h,.pt.fo-wt.on .fs-h{opacity:1}
+.fs-grund{color:var(--danger);font-weight:600}
+.fs-leiste .btn{flex:0 0 auto}
+.fo-leiste{padding-top:0;padding-bottom:0}.fo-leiste .row{margin:0 0 6px}
+.fo-wbar{position:sticky;bottom:calc(var(--tab) + env(safe-area-inset-bottom));z-index:20;padding:8px var(--gut) 6px;background:var(--bg);border-top:1px solid var(--line)}
+.fo-wbar .row{margin:4px 0}
+.fo-tag{margin:0 var(--gut)}.photos .fo-tag .month{margin:8px 0}
+.pt.fo-wt{border:0}

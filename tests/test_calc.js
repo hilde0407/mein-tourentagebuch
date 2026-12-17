@@ -1093,6 +1093,57 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
   ok(zAus.up === 300 && zAus.dist === 5000 && zAus.upSrc === undefined && zAus.upMt === 333 && zAus.zMt === 1 && zAus.mtId === '7', 'Zusammenführen bei Aus: eigene Rechnung, Werte gespeichert');
 }
 
+/* ---------- Fotos an Meine Touren senden (calc-fotosenden.js, 2.64.0) ---------- */
+{
+  const FS = require(W + 'calc-fotosenden.js'), MC = require(W + 'calc-abgleich-medien.js');
+  const acc = { base: 'https://mt.test', token: 'k', role: 'user' }, t0 = Date.UTC(2026, 5, 1, 7, 0);
+  const tr = x => Object.assign({ id: 'a', name: 'A', status: 'done', timed: true, start: t0, dist: 10000, sport: 'hike', tags: [] }, x);
+  const ph = (id, tour, ts, x) => Object.assign({ id, tour, ts, name: id + '.jpg', size: 2500000, w: 4000, h: 3000 }, x);
+  // Art der Gruppe
+  A.strictEqual(FS.art(null, acc).art, 'ohne'); A.strictEqual(FS.art(tr({ mtId: '5' }), acc).art, 'mt'); A.strictEqual(FS.art(tr({ srcId: 'mt:7' }), acc).art, 'mt');
+  A.strictEqual(FS.art(tr(), acc).art, 'neueTour'); A.strictEqual(FS.art(tr({ status: 'planned' }), acc).art, 'nichtMoeglich'); A.strictEqual(FS.art(tr({ timed: false }), acc).code, 'zeit'); n += 6;
+  // Gruppieren: neueste Tour zuerst, ohne Tour zuletzt, Fotos nach Zeit
+  const tours = { a: tr({ id: 'a', mtId: '5' }), b: tr({ id: 'b', name: 'B' }) };
+  const gr = FS.gruppiere([ph('p3', null, 900), ph('p2', 'a', 300), ph('p1', 'a', 100), ph('p4', 'b', 500), ph('p5', 'gibtsnicht', 50)], tours, acc);
+  A.deepStrictEqual(gr.map(g => g.key), ['b', 'a', ''], 'Reihenfolge'); n++;
+  A.deepStrictEqual(gr.map(g => g.art), ['neueTour', 'mt', 'ohne']); A.deepStrictEqual(gr[1].photos.map(p => p.id), ['p1', 'p2']); A.deepStrictEqual(gr[2].photos.map(p => p.id), ['p5', 'p3']); n += 3;
+  // Zustände bei verbundener Tour: neu / vorhanden (Kennung, mtPid, gleiche Aufnahme) / gelöscht (Flag, mtPid fehlt dort) / Video
+  const r = { fotos: [{ id: 11, ref: 'v1', taken_ts: 0 }, { id: 12, ref: null, taken_ts: 1000, name: null }], videos: [], darf_schreiben: true };
+  const lokal = [ph('v1', 'a', 1), ph('v2', 'a', 1000000, { mtPid: 12 }), ph('v3', 'a', 2000000), ph('v4', 'a', 3000000, { mtGeloescht: true }), ph('v5', 'a', 4000000, { mtPid: 99 }), ph('v6', 'a', 5000000, { video: true }), ph('v7', 'a', 1000)];
+  const g = { art: 'mt', photos: lokal };
+  const z = FS.zustaende(g, lokal, r);
+  A.deepStrictEqual(z, { v1: 'vorhanden', v2: 'vorhanden', v3: 'neu', v4: 'geloescht', v5: 'geloescht', v6: 'video', v7: 'neu' }); n++;
+  // Teilmenge (Fotos-Seite): Zuordnung nutzt alle Fotos der Tour, bewertet werden nur die gewählten
+  A.deepStrictEqual(FS.zustaende({ art: 'mt', photos: [lokal[2], lokal[0]] }, lokal, r), { v3: 'neu', v1: 'vorhanden' }); n++;
+  // andere Arten
+  A.deepStrictEqual(FS.zustaende({ art: 'ohne', photos: [ph('x', null, 1), ph('y', null, 2, { video: true })] }, null, null), { x: 'ohneTour', y: 'video' });
+  A.deepStrictEqual(FS.zustaende({ art: 'neueTour', photos: [ph('x', 'b', 1)] }, null, null, false), { x: 'tourFehlt' }); A.deepStrictEqual(FS.zustaende({ art: 'neueTour', photos: [ph('x', 'b', 1)] }, null, null, true), { x: 'neu' });
+  A.deepStrictEqual(FS.zustaende({ art: 'nichtMoeglich', photos: [ph('x', 'b', 1)] }, null, null), { x: 'tourNicht' }); A.deepStrictEqual(FS.zustaende({ art: 'dortWeg', photos: [ph('x', 'b', 1)] }, null, null), { x: 'tourNicht' }); n += 4;
+  // wählbar ist nur „neu“; wirksam filtert die Auswahl
+  ok(FS.waehlbar('neu') && !['vorhanden', 'geloescht', 'video', 'ohneTour', 'tourNicht', 'tourFehlt'].some(FS.waehlbar), 'nur neu wählbar');
+  A.deepStrictEqual(FS.wirksam(new Set(['v3', 'v1', 'v4', 'nix']), z), ['v3']); n++;
+  // Texte
+  A.strictEqual(FS.knopf(0), 'Senden'); A.strictEqual(FS.knopf(1), '1 Foto senden'); A.strictEqual(FS.knopf(3), '3 Fotos senden'); A.strictEqual(FS.gewaehlt(3, 8), '3 von 8 ausgewählt');
+  A.strictEqual(FS.ausgewaehlt(0), 'Nichts ausgewählt'); A.strictEqual(FS.ausgewaehlt(1), '1 Foto ausgewählt'); A.strictEqual(FS.ausgewaehlt(4), '4 Fotos ausgewählt');
+  A.strictEqual(FS.zeile(FS.zaehle(z)), '2 noch nicht in Meine Touren · 2 schon in Meine Touren · 2 in Meine Touren gelöscht · 1 Video'); n += 8;
+  A.strictEqual(FS.etikett(2, 8, 'vorhanden', false), 'Foto 3 von 8, schon in Meine Touren'); A.strictEqual(FS.etikett(0, 2, 'neu', true), 'Foto 1 von 2, noch nicht in Meine Touren, ausgewählt'); n += 2;
+  // Auftrag: nur Senden, nur die gewählten Fotos, keine Notiz, kein Holen
+  const it = FS.item(tours.a, '5', r, [lokal[2]]);
+  A.strictEqual(it.notiz, 'nichts'); A.strictEqual(it.wahl, 'senden'); A.deepStrictEqual(it.a.holen, []); A.deepStrictEqual(it.a.senden.map(p => p.id), ['v3']); A.deepStrictEqual(it.nur, ['v3']); A.strictEqual(it.a.n, 1); n += 6;
+  const job = MC.auftrag([it], 'https://mt.test');
+  A.deepStrictEqual(job.map(x => x.art), ['foto-senden', 'stand']); A.strictEqual(job[0].url, 'https://mt.test/api/tours/5/photo'); A.strictEqual(job[0].maxPx, 2200); A.strictEqual(job[0].fields.ref, 'v3'); A.ok(!('force' in job[0].fields)); n += 4;
+  A.ok(!MC.auswahl({ holen: [], senden: [lokal[2]], videosHolen: [], videosSenden: [], darfSchreiben: true }, 'senden', {}).wlan, 'ein Foto: nicht nur WLAN'); n++;
+  // Rückfrage und Meldungen
+  const f = FS.frage(3, ['B', 'C'], 4 * 1048576, 'mt.test', 'Volker');
+  A.strictEqual(f.titel, '3 Fotos senden?'); ok(/mt\.test \(Konto Volker\), etwa 4 MB/.test(f.text) && /Die Touren „B“, „C“ wird zuerst/.test(f.text) && /Kommentare zu den Fotos gehen mit/.test(f.text), f.text);
+  A.strictEqual(FS.frage(1, [], 0, 'h', '').titel, '1 Foto senden?'); n++;
+  A.deepStrictEqual(FS.meldung({ gesendet: { neu: 3 }, fehler: [] }), { text: '3 Fotos an Meine Touren gesendet', ok: true });
+  A.strictEqual(FS.meldung({ gesendet: { neu: 1, vorhanden: 2, geloescht: 1 }, fehler: [] }).text, '1 Foto an Meine Touren gesendet · 2 waren dort schon · 1 dort gelöscht – nicht wieder aufgenommen');
+  A.strictEqual(FS.meldung({ gesendet: { neu: 2 }, kommentare: { gesendet: 2 }, fehler: ['Foto senden: HTTP 500'], stopped: true }).text, '2 Fotos an Meine Touren gesendet · 2 Kommentare gesendet · 1 nicht gesendet: Foto senden: HTTP 500 · abgebrochen – der Rest bleibt, wie er war');
+  A.strictEqual(FS.meldung({ gesendet: { neu: 2 }, fehler: [], hinweise: ['Tour „B“ nicht gesendet: x'] }).ok, false);
+  A.strictEqual(FS.meldung({ gesendet: { vorhanden: 1 }, fehler: [] }).text, 'Keine Fotos gesendet · 1 war dort schon'); n += 6;
+}
+
 /* ---------- An Meine Touren senden (calc-senden.js) ---------- */
 {
   const S = require(W + 'calc-senden.js');

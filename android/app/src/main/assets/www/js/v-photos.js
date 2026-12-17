@@ -840,16 +840,24 @@ const PhotoSources = {
 
 Views['/photos'] = async root => {
   let mode = 'all';
+  let wahl = false, mtOk = false;      // 2.64.0: Auswahlmodus „An Meine Touren senden …“ (nur bei Zusammenarbeit und bestehender Verbindung)
+  const sel = new Set();
+  const leiste = h('div', { class: 'pad fo-leiste', id: 'fo-leiste' }), wbar = h('div', { class: 'fo-wbar', id: 'fo-wbar', hidden: true });
   const body = h('div', { class: 'photos' });
   const seg = h('div', { class: 'pad rtabs' });      // 2.62.1: Reiter mit Unterstrich wie überall, wo man zwischen Ansichten einer Seite wechselt
-  root.append(topbar('Fotos', { actions: [h('button', { class: 'ico', id: 'pshow', 'aria-label': 'Diashow aller Fotos', onclick: async () => { const all = await Photos.all(), tours = Object.fromEntries((await Tours.list()).map(t => [t.id, t])); Show.open(all.map(p => Object.assign({ tourName: p.tour && tours[p.tour] ? tours[p.tour].name : '' }, p)), { shuffle: true }); } }, '▶'), h('button', { class: 'ico', 'aria-label': 'Fotos hinzufügen', onclick: () => PhotoSources.sheet(null, null) }, '＋')] }), seg, body);
-  let map = null;
+  root.append(topbar('Fotos', { actions: [h('button', { class: 'ico', id: 'pshow', 'aria-label': 'Diashow aller Fotos', onclick: async () => { const all = await Photos.all(), tours = Object.fromEntries((await Tours.list()).map(t => [t.id, t])); Show.open(all.map(p => Object.assign({ tourName: p.tour && tours[p.tour] ? tours[p.tour].name : '' }, p)), { shuffle: true }); } }, '▶'), h('button', { class: 'ico', 'aria-label': 'Fotos hinzufügen', onclick: () => PhotoSources.sheet(null, null) }, '＋')] }), seg, leiste, body, wbar);
+  let map = null, wUpd = () => {};
   const draw = async () => {
     const all = await Photos.all(); const tours = Object.fromEntries((await Tours.list()).map(t => [t.id, t]));
+    mtOk = FotoSenden.sichtbar(await DB.kvGet('mt', null));
+    if (!mtOk) { wahl = false; sel.clear(); }
+    const ids = new Set(all.map(p => p.id)); [...sel].forEach(id => { if (!ids.has(id)) sel.delete(id); });
     all.forEach(p => { p.tourName = p.tour && tours[p.tour] ? tours[p.tour].name : ''; });
     seg.replaceChildren(UI.reiter([['all', `Alle (${all.length})`], ['free', `Ohne Tour (${all.filter(p => !p.tour).length})`], ['map', 'Karte']], mode, k => { mode = k; draw(); }, { id: 'fo-tabs', label: 'Fotos', cls: 'drei' }));
     if (map) { MapKit.abbauen(map); map = null; }
     body.innerHTML = '';
+    leiste.replaceChildren(); wbar.hidden = true; wbar.replaceChildren();
+    if (mtOk && mode !== 'map' && all.length && !wahl) leiste.append(h('div', { class: 'row end' }, h('button', { class: 'btn sm', id: 'fo-wahl', onclick: () => { wahl = true; draw(); } }, 'Auswählen')));
     const list = (mode === 'free' ? all.filter(p => !p.tour) : all).slice().reverse();
     if (!all.length) { body.append(UI.empty({ icon: 'photo', title: 'Noch keine Fotos', text: 'Hol Fotos aus der Galerie, einem Ordner, vom NAS oder aus Nextcloud. Die App ordnet sie über die Aufnahmezeit der passenden Tour zu und zeigt sie auf der Karte.', actions: [h('button', { class: 'btn pri', onclick: () => PhotoSources.sheet(null, null) }, 'Fotos hinzufügen')] })); return; }
     if (mode === 'map') {
@@ -866,11 +874,34 @@ Views['/photos'] = async root => {
     let grid = null;
     list.forEach(p => {
       const day = p.ts ? F.date(p.ts) : 'Ohne Datum';
-      if (day !== last) { last = day; body.append(h('h3', { class: 'month' }, day)); grid = h('div', { class: 'pgrid' }); body.append(grid); }
+      if (day !== last) {
+        last = day;
+        const tag = list.filter(q => (q.ts ? F.date(q.ts) : 'Ohne Datum') === day && !q.video);
+        body.append(wahl ? h('div', { class: 'row fo-tag' }, h('h3', { class: 'month grow' }, day), tag.length ? h('button', { class: 'btn sm', 'aria-label': 'Alle Fotos vom ' + day + ' auswählen', onclick: () => { const alle = tag.every(q => sel.has(q.id)); tag.forEach(q => alle ? sel.delete(q.id) : sel.add(q.id)); draw(); } }, tag.every(q => sel.has(q.id)) ? 'Tag abwählen' : 'Tag wählen') : null)
+          : h('h3', { class: 'month' }, day));
+        grid = h('div', { class: 'pgrid' }); body.append(grid);
+      }
       const pano = PanoCalc.ist(p);
+      if (wahl) {
+        const an = sel.has(p.id), ok = !p.video;
+        const b = h('button', { class: 'pt fo-wt' + (an ? ' on' : '') + (ok ? '' : ' aus'), 'data-id': p.id, role: 'checkbox', 'aria-checked': an ? 'true' : 'false', 'aria-disabled': ok ? null : 'true',
+          'aria-label': (p.video ? 'Video' : 'Foto') + (p.tourName ? ' aus ' + p.tourName : ' ohne Tour') + (ok ? (an ? ', ausgewählt' : ', nicht ausgewählt') : ', Videos gleichst du mit „Mit Meine Touren abgleichen …“ ab'),
+          onclick: () => { if (!ok) { toast('Videos gleichst du an der Tour mit „Mit Meine Touren abgleichen …“ ab'); return; } if (sel.has(p.id)) sel.delete(p.id); else sel.add(p.id); b.classList.toggle('on', sel.has(p.id)); b.setAttribute('aria-checked', sel.has(p.id) ? 'true' : 'false'); wUpd(); } },
+          h('img', { src: Photos.thumb(p.id), alt: '', loading: 'lazy' }), UI.vidMark(p), h('span', { class: 'fs-h', html: an ? Ico.svg('check', 16) : '' }));
+        grid.append(b); return;
+      }
       grid.append(h('button', { class: 'pt', 'aria-label': p.video ? VideoCalc.dauerText(p.dur) + ' öffnen' : pano ? 'Panorama öffnen' : 'Foto öffnen', onclick: () => Lightbox.open(list, list.indexOf(p)) }, h('img', { src: Photos.thumb(p.id), alt: '', loading: 'lazy' }),
         pano ? h('b', { class: 'pt-pano', title: 'Panorama', html: Ico.svg('pano', 16) }) : null, UI.vidMark(p), p.lat != null ? null : h('i', { title: 'ohne Position' }, '∅')));
     });
+    if (wahl) {
+      const zahl = h('span', { class: 'grow', id: 'fo-zahl', 'aria-live': 'polite' }), go = h('button', { class: 'btn pri', id: 'fo-senden', disabled: true }, 'An Meine Touren senden …');
+      const ende = () => { wahl = false; sel.clear(); draw(); };
+      wUpd = () => { zahl.textContent = FotoSendenCalc.ausgewaehlt(sel.size); go.disabled = !sel.size; };
+      go.onclick = () => FotoSenden.fotos(all.filter(p => sel.has(p.id)), ende);
+      wbar.replaceChildren(h('div', { class: 'row' }, zahl, h('button', { class: 'btn sm', id: 'fo-alle', onclick: () => { list.filter(p => !p.video).forEach(p => sel.add(p.id)); draw(); } }, 'Alle'), h('button', { class: 'btn sm', id: 'fo-keine', onclick: () => { sel.clear(); draw(); } }, 'Keine')),
+        h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'fo-abbr', onclick: ende }, 'Abbrechen'), go));
+      wbar.hidden = false; wUpd();
+    }
   };
   const re = () => draw(); window.addEventListener('photos-changed', re);
   await draw();

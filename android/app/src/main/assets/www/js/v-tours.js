@@ -531,7 +531,8 @@ Views['/tour'] = async (root, [id, unter]) => {
         it('file', 'Als GPX exportieren', exportGpx, null, 'tw-gpx'),
         it('file', 'Komoot-Paket …', () => KomootPaket.dialog(t), null, 'kp-menu'),      // 2.18.0: Export zum Selbst-Hochladen – unabhängig von Meine Touren
         SendenCalc.sichtbar(t, mtAcc) ? it('server', 'An Meine Touren senden …', () => Senden.dialog(t, () => Nav.render()), null, 'mt-senden-tour') : null,
-        MedienAbgleich.sichtbar(t, mtAcc) ? it('swap', 'Mit Meine Touren abgleichen …', () => MedienAbgleich.tour(t, () => Nav.render()), null, 'mt-abgleich-tour') : null])]);
+        MedienAbgleich.sichtbar(t, mtAcc) ? it('swap', 'Mit Meine Touren abgleichen …', () => MedienAbgleich.tour(t, () => Nav.render()), null, 'mt-abgleich-tour') : null,
+        t.status !== 'planned' && FotoSenden.sichtbar(mtAcc) && photos.some(p => !p.video) ? it('server', 'Fotos an Meine Touren senden …', () => FotoSenden.tour(t, () => Nav.render()), 'einzelne Fotos auswählen', 'mt-fotos-senden') : null])]);
   }
   /** 2.43.0: EIN Eintrag „Höhe korrigieren …“ – erst hier wählt man die Quelle. Angeboten wird nur, was möglich ist: das Geländemodell für jede Strecke,
       die Uhr nur für eine gemachte Tour mit Zeiten und mit eingerichtetem Zepp-Zugang; „Originalhöhen wiederherstellen“ nur nach einer Korrektur. */

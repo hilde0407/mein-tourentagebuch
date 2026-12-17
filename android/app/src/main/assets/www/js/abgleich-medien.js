@@ -191,7 +191,8 @@ const MedienAbgleich = {
     }
     MedienAbgleich._busy = true;
     const res = MedienAbgleich.neuRes(); res.auto = !!opts.auto; res.rest = opts.rest || 0;
-    const kTours = items.filter(i => i.wahl && i.wahl !== 'nichts' && ((i.kA && i.kA.n) || (i.a && i.a.n))).map(i => ({ tour: i.t.id, mt: String(i.id), wahl: i.wahl, darf: i.darf !== false }));
+    if (opts.nurSenden) { res.nurSenden = true; res.hinweise = (opts.hinweise || []).slice(); }      // 2.64.0: „Fotos an Meine Touren senden“ (nur Senden, nur gewählte Fotos)
+    const kTours = items.filter(i => i.wahl && i.wahl !== 'nichts' && ((i.kA && i.kA.n) || (i.a && i.a.n))).map(i => ({ tour: i.t.id, mt: String(i.id), wahl: i.wahl, darf: i.darf !== false, nur: i.nur || undefined }));
     let job;
     try {
       for (const it of items) {      // Notiz holen braucht kein Netz: gleich hier (dann ist sie auch bei einem Abbruch schon da)
@@ -204,7 +205,7 @@ const MedienAbgleich = {
         }
         it.t = (await DB.get('tours', it.t.id)) || it.t;
       }
-      job = { jobId: 'ab' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), titel: 'Mit Meine Touren abgleichen', wifiOnly: Set_.get('mtWlan') !== false,
+      job = { jobId: 'ab' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), titel: opts.titel || 'Mit Meine Touren abgleichen', wifiOnly: Set_.get('mtWlan') !== false,
         wlanFotos: items.some(i => i.a.wlan), tasks: MedienCalc.auftrag(items, acc.base) };
     } catch (e) { MedienAbgleich._busy = false; toastFehler('Abgleich', e, 8000); if (after) after(); return null; }
     if (!job.tasks.length) {      // 2.42.0: nur Kommentare (oder Notiz holen): kein Auftrag in der Hülle nötig
@@ -219,7 +220,7 @@ const MedienAbgleich = {
       MedienAbgleich._busy = false; await DB.del('kv', MedienAbgleich.LAUF);
       toast('Abgleich nicht möglich: ' + ((st && st.error) || 'unbekannter Fehler'), 9000); if (after) after(); return null;
     }
-    return MedienAbgleich.verfolgen(acc, after);
+    return MedienAbgleich.verfolgen(acc, after, opts.titel);
   },
   /** Hinweis beim Start: Akku-Optimierung ausnehmen (nur wenn die Hülle sagt, dass sie an ist). Keine Berechtigung nötig – nur Einstellungen öffnen. */
   akkuHinweis() {
@@ -230,13 +231,13 @@ const MedienAbgleich = {
         MTApp.openAppDetails ? h('button', { class: 'btn', id: 'ab-akku-app', onclick: () => MTApp.openAppDetails() }, 'App-Einstellungen') : null));
   },
   /** Fortschritt zeigen und Ergebnisse übernehmen, bis der Auftrag in der Hülle nicht mehr läuft. Das Blatt darf man schließen – übernommen wird trotzdem. */
-  async verfolgen(acc, after) {
+  async verfolgen(acc, after, titel) {
     MedienAbgleich._busy = true; MedienAbgleich._ix = null;
     const bar = h('div', { class: 'prog' }, h('i')), txt = h('p', { id: 'ab-p-text' }, 'Wird gestartet …');
     const stop = h('button', { class: 'btn', id: 'ab-p-stop', onclick: e => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Wird abgebrochen …'; Native.call('mtAbgleichCancel').catch(() => {}); } }, 'Abbrechen');
     const akku = MedienAbgleich.akkuHinweis();
-    const s = sheet('Mit Meine Touren abgleichen', h('div', { id: 'ab-lauf' }, txt, bar,
-      h('p', { class: 'muted small' }, 'Du kannst das Handy sperren oder die App verlassen – der Abgleich läuft im Hintergrund weiter (siehe Benachrichtigung).'), akku, h('div', { class: 'row end' }, stop)));
+    const s = sheet(titel || 'Mit Meine Touren abgleichen', h('div', { id: 'ab-lauf' }, txt, bar,
+      h('p', { class: 'muted small' }, 'Du kannst das Handy sperren oder die App verlassen – ' + (titel ? 'das Senden' : 'der Abgleich') + ' läuft im Hintergrund weiter (siehe Benachrichtigung).'), akku, h('div', { class: 'row end' }, stop)));
     let st = null, err = null;
     try {
       for (;;) {
@@ -370,6 +371,13 @@ const MedienAbgleich = {
   },
   async ergebnis(res, after) {
     await MedienAbgleich.protokoll(res);
+    if (res.nurSenden) {      // 2.64.0: Fotos senden – kurze Meldung, bei Fehlern oder Abbruch ein Blatt
+      const m = FotoSendenCalc.meldung(res);
+      if (m.ok) { toast(m.text, 7000); if (after) after(); return res; }
+      const sb = sheet(res.stopped ? 'Senden abgebrochen' : 'Gesendet', h('div', { id: 'fs-ergebnis' }, h('p', { id: 'fs-ergebnis-t' }, m.text),
+        h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'fs-fertig', onclick: () => sb.close() }, 'Schließen'))), { onclose: () => { if (after) after(); } });
+      return res;
+    }
     if (res.auto && res.kommentare) res = Object.assign({}, res, { kommentare: Object.assign({}, res.kommentare, { zuLang: 0 }) });      // bei Läufen von selbst nicht jedes Mal wiederholen: steht in der Vorschau von Hand
     if (res.auto && !res.fehler.length && !res.stopped) {      // still von selbst gelaufen: nur eine kurze Meldung, und nur wenn etwas passiert ist
       const text = MedienCalc.ergebnisText(res);
@@ -458,9 +466,10 @@ const MedienAbgleich = {
       catch (e) { if (e.relogin) throw e; res.fehler.push(e.message); continue; }
       const plan = MedienCalc.kommentarPlan(await MedienAbgleich.lokal(k.tour), r);
       if (!plan.aktiv) { z.alt = true; continue; }
-      z.zuLang += plan.zaehl.zuLang;
+      if (!k.nur) z.zuLang += plan.zaehl.zuLang;
       for (const m of plan.merken) await MedienAbgleich.kommentarSetzen(m.p.id, m.text, null, m.text);
       const a = MedienCalc.kommentarAuswahl(plan, k.wahl, k.darf);
+      if (k.nur) { a.hier = []; a.senden = a.senden.filter(e => k.nur.includes(e.p.id)); a.n = a.senden.length; }      // 2.64.0: beim Senden gewählter Fotos nur deren Kommentare
       for (const e of a.hier) {
         if (await MedienAbgleich.kommentarSetzen(e.p.id, FotoKommentarCalc.norm(e.p.note), e.text, e.text)) MedienCalc.kommentarErgebnis(z, { status: e.status, text: e.text });
       }
