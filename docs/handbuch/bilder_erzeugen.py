@@ -520,7 +520,11 @@ def szenen(pg, nur):
     # ---- 9. Erzählung, Bild, Komoot-Paket ----
     def erzaehlung():
         t = tour_id(pg, "Hüttenrunde")
-        go(pg, "#/story/" + t, ".stl", 2500); S("erzaehlung")
+        # Erzählung mit Fotogruppen und einem Kommentar: die Rundtour hat Beispielfotos (foto_seed); ein Foto bekommt einen erfundenen Kommentar
+        t2 = tour_id(pg, "Rundweg")
+        pg.evaluate("""async t => { const ps = (await DB.byIndex('photos', 'tour', t)).filter(x => !x.video).sort((a, b) => a.ts - b.ts);
+          if (ps[1]) { ps[1].note = 'Nebel über dem Wasser'; await DB.put('photos', ps[1]); } Photos.invalidate && Photos.invalidate(); }""", t2)
+        go(pg, "#/story/" + t2, ".stl", 2500); S("erzaehlung")
         go(pg, "#/tour/" + t, ".tourp", 1500)
         pg.evaluate("t => DB.get('tours', t).then(x => TourBild.dialog(x))", t); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(2500); S("tour-bild"); sheet_zu(pg)
         # 2.28.1: ein Foto mit erkanntem Gesicht, eines von Hand als Person markiert (erfundene Beispieldaten)
