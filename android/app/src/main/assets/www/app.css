@@ -1267,6 +1267,13 @@ html.gsfs,html.gsfs body{overflow:hidden}
 .fs-h{position:absolute;right:4px;top:4px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--acc);color:var(--bg);opacity:0}
 .fs-t.on .fs-h,.pt.fo-wt.on .fs-h{opacity:1}
 .fs-grund{color:var(--danger);font-weight:600}
+/* 2.64.2: Mit Meine Touren neu verbinden – Auswahl der Touren */
+.nv-liste{display:flex;flex-direction:column;gap:6px;margin:8px 0 12px}
+.nv-k{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--tipp);padding:8px 10px;text-align:left;border:2px solid var(--line);background:var(--soft);color:var(--ink);border-radius:var(--r-s);cursor:pointer;font:inherit}
+.nv-k.on{border-color:var(--acc)}
+.nv-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.nv-t b,.nv-t small{overflow-wrap:anywhere}
+.nv-h{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;flex:0 0 22px}.nv-k.on .nv-h{background:var(--acc);color:var(--bg)}
+#nv-neu{margin-bottom:8px}
 .fs-leiste .btn{flex:0 0 auto}
 .fo-leiste{padding-top:0;padding-bottom:0}.fo-leiste .row{margin:0 0 6px}
 .fo-wbar{position:fixed;left:0;right:0;bottom:calc(var(--tab) + env(safe-area-inset-bottom));z-index:35;padding:6px var(--gut) 24px;background:var(--bg);border-top:1px solid var(--line)}

@@ -21,7 +21,7 @@ const MedienAbgleich = {
     const d = Import.MT.detail(r, '');
     if (r.status === 403) throw MedienAbgleich.fehler('Dieses Konto darf nur ansehen. Senden ist damit nicht möglich.', { verboten: true });
     if (r.status === 404 && (!d || d === 'Not Found')) throw MedienAbgleich.fehler('Dafür braucht es Meine Touren ab Version 3.57.0. Bitte den Server aktualisieren.', { dauerhaft: true });
-    if (r.status === 404) throw MedienAbgleich.fehler('Diese Tour gibt es in Meine Touren nicht (mehr).', { dauerhaft: true });
+    if (r.status === 404) throw MedienAbgleich.fehler('Diese Tour gibt es in Meine Touren nicht (mehr).', { dauerhaft: true, tot: true });      // 2.64.2: nachgewiesen tot (Server meldet „Tour nicht gefunden“) → „Mit Meine Touren neu verbinden …"
     if (r.status === 413) throw MedienAbgleich.fehler(d || 'Zu groß für Meine Touren.', { dauerhaft: true });
     throw MedienAbgleich.fehler((was || 'Meine Touren') + ': ' + (d || 'HTTP ' + r.status));
   },
@@ -135,7 +135,11 @@ const MedienAbgleich = {
     const s = sheet('Mit Meine Touren abgleichen', body);
     let r, lokal;
     try { [r, lokal] = await Promise.all([MedienAbgleich.lese(acc, id), MedienAbgleich.lokal(t.id)]); }
-    catch (e) { s.close(); toastFehler('Abgleich', e, 8000); if (e.relogin && after) after(); return null; }
+    catch (e) {
+      if (NeuVerbindenCalc.beweistTot(e)) { await NeuVerbinden.merke(t); NeuVerbinden.ersatz(s, body, t, acc, after); return null; }      // 2.64.2: statt der Fehlermeldung der Weg „neu verbinden“
+      s.close(); toastFehler('Abgleich', e, 8000); if (e.relogin && after) after(); return null;
+    }
+    await NeuVerbinden.vergiss(t.id);      // der Server kennt die Tour: eine frühere Markierung „tot“ gilt nicht mehr
     const cur = (await DB.get('tours', t.id)) || t;
     const darf = r.darf_schreiben !== false && acc.role !== 'viewer';
     const lage = MedienCalc.notizLage(cur, r.notiz || {}), plan = MedienCalc.fotoPlan(lokal, r, {}), kplan = MedienCalc.kommentarPlan(lokal, r);

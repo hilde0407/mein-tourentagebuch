@@ -37,8 +37,10 @@ const FotoSenden = {
           try { g.r = await MedienAbgleich.lese(acc, MedienCalc.mtId(g.tour)); }
           catch (e) {
             if (e.relogin || !e.dauerhaft) throw e;
-            g.art = 'dortWeg'; g.grund = 'Diese Tour gibt es in Meine Touren nicht mehr.';
+            g.art = 'dortWeg'; g.grund = NeuVerbindenCalc.TEXT.tot;
+            if (NeuVerbindenCalc.beweistTot(e)) { g.tot = true; await NeuVerbinden.merke(g.tour); }      // 2.64.2: nachgewiesen tot → Knopf „Mit Meine Touren neu verbinden …“
           }
+          if (g.art === 'mt') await NeuVerbinden.vergiss(g.tour.id);
           if (g.r && g.r.darf_schreiben === false) { g.art = 'nichtMoeglich'; g.grund = 'Dieses Konto darf nur ansehen. Senden ist damit nicht möglich.'; }
         }
       }
@@ -71,7 +73,10 @@ const FotoSenden = {
           h('p', { class: 'muted small fs-zeile' }, [g.tour ? F.dshort(g.tour.start) : '', FotoSendenCalc.zeile(c)].filter(Boolean).join(' · '))];
         if (g.art === 'neueTour') kopf.push(UI.toggle('Tour „' + g.tour.name + '“ mitsenden', g.mit, v => { g.mit = !!v; zeichne(); }, { id: 'fs-mit-' + gi }),
           h('p', { class: 'muted small' }, 'Diese Tour ist noch nicht in Meine Touren. Ihre Fotos gehen erst, wenn die Tour mit Strecke, Name, Notiz und Sternen dort ist.'));
-        else if (g.grund) kopf.push(h('p', { class: 'small fs-grund', id: 'fs-grund-' + gi }, 'Nicht möglich: ' + g.grund));
+        else if (g.grund) {
+          kopf.push(h('p', { class: 'small fs-grund', id: 'fs-grund-' + gi }, 'Nicht möglich: ' + g.grund));
+          if (g.tot && NeuVerbindenCalc.sichtbar(g.tour, acc, { [g.tour.id]: { id: g.tour.mtId } })) kopf.push(h('button', { class: 'btn fs-neu', id: 'fs-neu-' + gi, onclick: () => { s.close(); NeuVerbinden.dialog(g.tour, () => { FotoSenden.oeffne(o, after); }); } }, NeuVerbindenCalc.TEXT.eintrag));
+        }
         const grid = h('div', { class: 'fs-grid', role: 'group', 'aria-label': 'Fotos ' + (g.tour ? g.tour.name : 'ohne Tour') });
         g.photos.forEach((p, i) => {
           const z = zust[p.id], an = wirk().includes(p.id), ok = FotoSendenCalc.waehlbar(z);

@@ -286,7 +286,7 @@ Views['/tour'] = async (root, [id, unter]) => {
   const t = await DB.get('tours', id);
   if (!t) { root.append(topbar('Tour', { back: true }), UI.empty({ title: 'Diese Tour gibt es nicht mehr', actions: [h('a', { class: 'btn', href: '#/' }, 'Zur Tourenliste')] })); return; }
   const pts = await Tours.points(id);
-  const mtAn = MT.aktiv(), mtAcc = mtAn ? await DB.kvGet('mt', null) : null;      // 2.5.0: „An Meine Touren senden“ nur bei bestehender Verbindung; 2.15.0: und nur bei „Mit Meine Touren zusammenarbeiten“
+  const mtAn = MT.aktiv(), mtAcc = mtAn ? await DB.kvGet('mt', null) : null, mtTot = mtAn ? await NeuVerbinden.stand() : {};      // 2.5.0: „An Meine Touren senden“ nur bei bestehender Verbindung; 2.15.0: und nur bei „Mit Meine Touren zusammenarbeiten“
   let photos = (await DB.byIndex('photos', 'tour', id)).sort((a, b) => a.ts - b.ts);
   const mapEl = h('div', { class: 'map tmap under' });
   const body = h('div', { class: 'tourp' });
@@ -532,6 +532,7 @@ Views['/tour'] = async (root, [id, unter]) => {
         it('file', 'Komoot-Paket …', () => KomootPaket.dialog(t), null, 'kp-menu'),      // 2.18.0: Export zum Selbst-Hochladen – unabhängig von Meine Touren
         SendenCalc.sichtbar(t, mtAcc) ? it('server', 'An Meine Touren senden …', () => Senden.dialog(t, () => Nav.render()), null, 'mt-senden-tour') : null,
         MedienAbgleich.sichtbar(t, mtAcc) ? it('swap', 'Mit Meine Touren abgleichen …', () => MedienAbgleich.tour(t, () => Nav.render()), null, 'mt-abgleich-tour') : null,
+        NeuVerbinden.sichtbar(t, mtAcc, mtTot) ? it('swap', NeuVerbindenCalc.TEXT.eintrag, () => NeuVerbinden.dialog(t, () => Nav.render()), NeuVerbindenCalc.TEXT.eintragSub, 'mt-neu-verbinden') : null,
         t.status !== 'planned' && FotoSenden.sichtbar(mtAcc) && photos.some(p => !p.video) ? it('server', 'Fotos an Meine Touren senden …', () => FotoSenden.tour(t, () => Nav.render()), 'einzelne Fotos auswählen', 'mt-fotos-senden') : null])]);
   }
   /** 2.43.0: EIN Eintrag „Höhe korrigieren …“ – erst hier wählt man die Quelle. Angeboten wird nur, was möglich ist: das Geländemodell für jede Strecke,
