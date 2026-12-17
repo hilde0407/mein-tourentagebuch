@@ -872,11 +872,13 @@ Views['/photos'] = async root => {
     if (!list.length) { body.append(UI.empty({ icon: 'check', title: 'Alles zugeordnet', text: 'Jedes Foto gehört zu einer Tour.' })); return; }
     let last = '';
     let grid = null;
+    const tage = new Map();      // 2.64.1: Tagesgruppen nur im Auswahlmodus und einmal gerechnet (vorher je Tag über alle Fotos: Seite hing bei vielen Fotos)
+    if (wahl) list.forEach(q => { if (q.video) return; const d = q.ts ? F.date(q.ts) : 'Ohne Datum'; if (!tage.has(d)) tage.set(d, []); tage.get(d).push(q); });
     list.forEach(p => {
       const day = p.ts ? F.date(p.ts) : 'Ohne Datum';
       if (day !== last) {
         last = day;
-        const tag = list.filter(q => (q.ts ? F.date(q.ts) : 'Ohne Datum') === day && !q.video);
+        const tag = wahl ? (tage.get(day) || []) : [];
         body.append(wahl ? h('div', { class: 'row fo-tag' }, h('h3', { class: 'month grow' }, day), tag.length ? h('button', { class: 'btn sm', 'aria-label': 'Alle Fotos vom ' + day + ' auswählen', onclick: () => { const alle = tag.every(q => sel.has(q.id)); tag.forEach(q => alle ? sel.delete(q.id) : sel.add(q.id)); draw(); } }, tag.every(q => sel.has(q.id)) ? 'Tag abwählen' : 'Tag wählen') : null)
           : h('h3', { class: 'month' }, day));
         grid = h('div', { class: 'pgrid' }); body.append(grid);
