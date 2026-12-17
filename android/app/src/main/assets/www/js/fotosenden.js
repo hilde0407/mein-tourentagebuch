@@ -10,9 +10,9 @@ const FotoSenden = {
   /** Eintrag/Knopf zeigen? Nur bei An und bestehender Verbindung. */
   sichtbar(acc) { return MT.aktiv() && FotoSendenCalc.AKTIV(acc); },
   /** Tourseite: alle Fotos dieser Tour. */
-  async tour(t, after) { return FotoSenden.oeffne({ fotos: await MedienAbgleich.lokal(t.id), vor: new Set(), tourId: t.id }, after); },
+  async tour(t, after) { if (!MT.aktiv()) return null; return FotoSenden.oeffne({ fotos: await MedienAbgleich.lokal(t.id), vor: new Set(), tourId: t.id }, after); },
   /** Fotos-Seite: die ausgewählten Fotos (beliebige Touren), vorgewählt. */
-  async fotos(liste, after) { return FotoSenden.oeffne({ fotos: liste, vor: new Set(liste.filter(p => !p.video).map(p => p.id)) }, after); },
+  async fotos(liste, after) { if (!MT.aktiv()) return null; return FotoSenden.oeffne({ fotos: liste, vor: new Set(liste.filter(p => !p.video).map(p => p.id)) }, after); },
 
   async oeffne(o, after) {
     if (!MT.aktiv()) return null;
@@ -91,7 +91,8 @@ const FotoSenden = {
     keine.onclick = () => { pick.clear(); zeichne(); };
     const hatVideo = gr.some(g => g.photos.some(p => p.video));
     body.innerHTML = '';
-    body.append(h('p', { class: 'muted', id: 'fs-info' }, 'Tippe die Fotos an, die an ' + host + ' gesendet werden sollen. Nur diese gehen – erst nach „' + 'Senden' + '“ und einer Rückfrage. Kommentare zu den Fotos gehen mit. Was dort schon ist oder dort gelöscht wurde, bleibt ausgegraut.'),
+    body.append(h('p', { id: 'fs-info' }, 'Tippe die Fotos an, die an ' + host + ' gesendet werden sollen. Es geht nur, was du markierst – erst nach „Senden“ und einer Rückfrage.'),
+      h('p', { class: 'muted small', id: 'fs-info2' }, 'Kommentare zu den Fotos gehen mit. Was dort schon ist oder dort gelöscht wurde, bleibt ausgegraut.'),
       h('div', { class: 'row wrap fs-leiste' }, alle, keine), cnt, liste,
       hatVideo ? h('p', { class: 'muted small', id: 'fs-video' }, 'Videos gehören nicht dazu. Sie gleichst du mit „Mit Meine Touren abgleichen …“ ab (nur im WLAN, mit Größenprüfung).') : null,
       wlan,
@@ -102,14 +103,18 @@ const FotoSenden = {
 
   /** Rückfrage, dann (falls nötig) Touren mitsenden, dann der Auftrag des Foto-Abgleichs. */
   async los(s, gr, pick, zust, acc, host, after) {
+    const aus = () => { s.close(); toast('Senden nicht möglich: Die Zusammenarbeit mit Meine Touren ist ausgeschaltet', 7000); };      // Schalter während des Dialogs ausgeschaltet: nichts senden
+    if (!MT.aktiv()) { aus(); return; }
     const ids = new Set(FotoSendenCalc.wirksam(pick, zust));
     if (!ids.size) return;
     if (!await Senden.httpOk(acc)) return;
+    if (!MT.aktiv()) { aus(); return; }
     const neue = gr.filter(g => g.art === 'neueTour' && g.mit && g.photos.some(p => ids.has(p.id)));
     const sel = gr.map(g => ({ g, fotos: g.photos.filter(p => ids.has(p.id)) })).filter(x => x.fotos.length);
     const bytes = MedienCalc.auswahl({ holen: [], senden: sel.flatMap(x => x.fotos), videosHolen: [], videosSenden: [], darfSchreiben: true }, 'senden', {}).bytes;
     const f = FotoSendenCalc.frage(ids.size, neue.map(g => g.tour.name), bytes, host, acc.name);
     if (!await confirmBox(f.titel, f.text, 'Senden')) return;
+    if (!MT.aktiv()) { aus(); return; }
     s.close();
     FotoSenden._busy = true;
     const hinweise = [], items = [];

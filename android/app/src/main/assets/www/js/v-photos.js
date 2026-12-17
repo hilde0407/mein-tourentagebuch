@@ -842,7 +842,7 @@ Views['/photos'] = async root => {
   let mode = 'all';
   let wahl = false, mtOk = false;      // 2.64.0: Auswahlmodus „An Meine Touren senden …“ (nur bei Zusammenarbeit und bestehender Verbindung)
   const sel = new Set();
-  const leiste = h('div', { class: 'pad fo-leiste', id: 'fo-leiste' }), wbar = h('div', { class: 'fo-wbar', id: 'fo-wbar', hidden: true });
+  const leiste = h('div', { class: 'pad fo-leiste', id: 'fo-leiste' }), wbar = h('div', { class: 'fo-wbar', hidden: true });
   const body = h('div', { class: 'photos' });
   const seg = h('div', { class: 'pad rtabs' });      // 2.62.1: Reiter mit Unterstrich wie überall, wo man zwischen Ansichten einer Seite wechselt
   root.append(topbar('Fotos', { actions: [h('button', { class: 'ico', id: 'pshow', 'aria-label': 'Diashow aller Fotos', onclick: async () => { const all = await Photos.all(), tours = Object.fromEntries((await Tours.list()).map(t => [t.id, t])); Show.open(all.map(p => Object.assign({ tourName: p.tour && tours[p.tour] ? tours[p.tour].name : '' }, p)), { shuffle: true }); } }, '▶'), h('button', { class: 'ico', 'aria-label': 'Fotos hinzufügen', onclick: () => PhotoSources.sheet(null, null) }, '＋')] }), seg, leiste, body, wbar);
@@ -856,7 +856,7 @@ Views['/photos'] = async root => {
     seg.replaceChildren(UI.reiter([['all', `Alle (${all.length})`], ['free', `Ohne Tour (${all.filter(p => !p.tour).length})`], ['map', 'Karte']], mode, k => { mode = k; draw(); }, { id: 'fo-tabs', label: 'Fotos', cls: 'drei' }));
     if (map) { MapKit.abbauen(map); map = null; }
     body.innerHTML = '';
-    leiste.replaceChildren(); wbar.hidden = true; wbar.replaceChildren();
+    leiste.replaceChildren(); wbar.hidden = true; wbar.replaceChildren(); wbar.removeAttribute('id');
     if (mtOk && mode !== 'map' && all.length && !wahl) leiste.append(h('div', { class: 'row end' }, h('button', { class: 'btn sm', id: 'fo-wahl', onclick: () => { wahl = true; draw(); } }, 'Auswählen')));
     const list = (mode === 'free' ? all.filter(p => !p.tour) : all).slice().reverse();
     if (!all.length) { body.append(UI.empty({ icon: 'photo', title: 'Noch keine Fotos', text: 'Hol Fotos aus der Galerie, einem Ordner, vom NAS oder aus Nextcloud. Die App ordnet sie über die Aufnahmezeit der passenden Tour zu und zeigt sie auf der Karte.', actions: [h('button', { class: 'btn pri', onclick: () => PhotoSources.sheet(null, null) }, 'Fotos hinzufügen')] })); return; }
@@ -900,7 +900,8 @@ Views['/photos'] = async root => {
       go.onclick = () => FotoSenden.fotos(all.filter(p => sel.has(p.id)), ende);
       wbar.replaceChildren(h('div', { class: 'row' }, zahl, h('button', { class: 'btn sm', id: 'fo-alle', onclick: () => { list.filter(p => !p.video).forEach(p => sel.add(p.id)); draw(); } }, 'Alle'), h('button', { class: 'btn sm', id: 'fo-keine', onclick: () => { sel.clear(); draw(); } }, 'Keine')),
         h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'fo-abbr', onclick: ende }, 'Abbrechen'), go));
-      wbar.hidden = false; wUpd();
+      body.append(h('div', { class: 'fo-abstand', 'aria-hidden': 'true' }));      // Platz unter dem Raster, damit die feste Leiste nichts verdeckt
+      wbar.id = 'fo-wbar'; wbar.hidden = false; wUpd();
     }
   };
   const re = () => draw(); window.addEventListener('photos-changed', re);

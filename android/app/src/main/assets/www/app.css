@@ -1269,7 +1269,8 @@ html.gsfs,html.gsfs body{overflow:hidden}
 .fs-grund{color:var(--danger);font-weight:600}
 .fs-leiste .btn{flex:0 0 auto}
 .fo-leiste{padding-top:0;padding-bottom:0}.fo-leiste .row{margin:0 0 6px}
-.fo-wbar{position:sticky;bottom:calc(var(--tab) + env(safe-area-inset-bottom));z-index:20;padding:8px var(--gut) 6px;background:var(--bg);border-top:1px solid var(--line)}
+.fo-wbar{position:fixed;left:0;right:0;bottom:calc(var(--tab) + env(safe-area-inset-bottom));z-index:35;padding:6px var(--gut) 24px;background:var(--bg);border-top:1px solid var(--line)}
+.fo-abstand{height:230px}
 .fo-wbar .row{margin:4px 0}
 .fo-tag{margin:0 var(--gut)}.photos .fo-tag .month{margin:8px 0}
 .pt.fo-wt{border:0}

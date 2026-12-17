@@ -4039,7 +4039,7 @@ MT_SPUREN_JS = """(extra) => {
      Ausnahmen: die Einstellung selbst (#set-mt-box), die Quellenangabe einer Tour aus Meine Touren (#tsrc) und was der Aufrufer nennt. */
   const RX = /meine[\\s-]*touren|betrachter|tailscale|ts\\.net/i, out = [];
   const IDS = ['imp-mt', 'mt-senden-tour', 'mt-auto', 'mtsent', 'mtinfo', 'mt-zahlen', 'mt-senden', 'mt-go', 'mt-url', 'mt-off', 'mt-state', 'mt-viewer', 'fu-mt', 'fu-mt-go', 'mt-frage', 'send-zu-mt',
-    'mt-abgleich-tour', 'mt-abgleich-alle', 'mt-abgleich-box', 'ab-sheet', 'ab-alle', 'ab-go', 'ab-a-go', 'ab-viewer', 'ab-ergebnis', 'send-pins', 'send-pins-box'];      // 2.18.0: Abgleich von Notizen/Fotos, Pins mitsenden
+    'mt-fotos-senden', 'fo-wahl', 'fo-wbar', 'fs-sheet', 'mt-abgleich-tour', 'mt-abgleich-alle', 'mt-abgleich-box', 'ab-sheet', 'ab-alle', 'ab-go', 'ab-a-go', 'ab-viewer', 'ab-ergebnis', 'send-pins', 'send-pins-box'];      // 2.18.0: Abgleich von Notizen/Fotos, Pins mitsenden
   const weg = '#tsrc, .quelle, #set-mt-box' + (extra ? ', ' + extra : '');
   for (const r of [document.querySelector('#view'), ...document.querySelectorAll('.sheet')]) {
     if (!r) continue;
@@ -4724,6 +4724,151 @@ def abgleich_2420(pg):
           for (const [k, v] of [['mtFotoAuto', vor.mtauto], ['mtAbgleichLog', vor.log]]) { if (v == null) await DB.del('kv', k); else await DB.kvSet(k, v); }
           if (vor.mt == null) await DB.del('kv', 'mt'); else await DB.kvSet('mt', vor.mt); await Set_.set('mtWlan', vor.wlan); await Set_.set('mtFotoAuto', vor.auto === undefined ? true : vor.auto); await Set_.set('mtFotoAutoOk', vor.ok === true);
           Set_.v.mtAktiv = true; await Set_.set('mtWahl', 'ja'); Tours.invalidate(); }""", [ids, vor])
+    return bad
+
+
+def layout_seite(pg, label, widths=((360, 100), (390, 100), (360, 130))):
+    """Die gerade offene Seite (kein Blatt) bei 360/390 px und 130 % Schrift: nichts ragt hinaus, Tippflächen groß genug (LAYOUT_JS)."""
+    bad = []
+    for w, fs in widths:
+        pg.set_viewport_size({"width": w, "height": 800})
+        pg.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs); pg.wait_for_timeout(250)
+        bad += [f"{label}, {w} px, {fs} %: " + m for m in pg.evaluate(LAYOUT_JS)]
+    pg.evaluate("document.getElementById('fs-test').textContent = ''"); pg.set_viewport_size({"width": 390, "height": 800})
+    return bad
+
+
+def fotosenden_2640(pg):
+    """2.64.0: Fotos an Meine Touren senden (einseitig, einzelne Fotos). Server und Hülle wie in abgleich_2180 nachgestellt.
+    A Tourseite: Eintrag unter Teilen & Export, Raster mit Zuständen (neu / schon dort / dort gelöscht / Video), nichts vorgewählt, Knopf „n Fotos senden“, Rückfrage,
+    gesendet wird genau die Auswahl (nur Senden, keine Notiz, nichts geholt), Meldung „1 Foto an Meine Touren gesendet“, zweites Mal „schon dort“.
+    B Fotos-Seite: Auswählen, Fotos mehrerer Touren, Foto ohne Tour (nicht möglich), Tour fehlt in Meine Touren → „Tour mitsenden“ (Upload zuerst, dann Fotos), Auswahlmodus endet.
+    C Abbrechen = kein Netzaufruf; Betrachter wird erklärt; Zusammenarbeit aus = kein Eintrag, kein Knopf, kein Netzaufruf. Layout hell/dunkel, 360 px, 130 %. Stubs werden zurückgesetzt."""
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
+    bad = []
+    vor = pg.evaluate("async () => ({ mt: await DB.kvGet('mt', null), wlan: Set_.get('mtWlan'), log: await DB.kvGet('mtAbgleichLog', null), auto: Set_.get('mtFotoAuto') })")
+    pg.evaluate("() => Set_.set('mtFotoAuto', false)")      # der automatische Abgleich (20 s nach dem Start) soll nicht dazwischenfragen
+    T = 1782892800
+    cfg = {"tours": {
+        "g2640": {"notiz": {"text": "Dort", "geaendert": 3}, "videos": [], "fotos": [{"id": 701, "taken_ts": T, "lat": 47.5, "lng": 11.25, "size": 400000, "v": "a", "video": False, "fp": None, "sha1": None, "ref": "s1aaaaaaaaaaaaaaaaaa", "name": "s1.jpg"}]},
+        "g7001": {"notiz": {"text": "", "geaendert": None}, "videos": [], "fotos": []}}, "geloescht": ["s4aaaaaaaaaaaaaaaaaa"]}
+    pg.evaluate(NETZ_WACHE); pg.evaluate(AB_SERVER, cfg)
+    ids = pg.evaluate("""async (T) => {
+      await DB.kvSet('mt', { base: 'https://mt.test', name: 'Volker', role: 'user', token: 'SITZUNG-2180', since: Date.now() }); await Set_.set('mtWlan', true);
+      const pts = (t0, n) => Array.from({ length: n }, (_, i) => ({ lat: 47.5 + i * 0.0002, lon: 11.25 + i * 0.0002, ele: 900 + i, t: t0 + i * 30000 }));
+      const X = (await Tours.add({ name: 'Senden Gipfeltour', sport: 'hike', pts: pts(T * 1000, 80), src: 'file', force: true })).tour; Object.assign(X, { mtId: 'g2640', note: 'Hier', noteMt: 'Alt', mtNotizBasis: 1 }); await Tours.save(X);
+      const Y = (await Tours.add({ name: 'Senden Neue Tour', sport: 'hike', pts: pts((T + 86400 * 2) * 1000, 60), src: 'file', force: true })).tour;
+      const ph = (id, n, tour, extra) => DB.put('photos', Object.assign({ id, name: id + '.jpg', ts: T * 1000 + n * 600000, lat: 47.5, lon: 11.25, w: 4000, h: 3000, src: 'galerie', tour, pos: 'exif', note: '', size: 2500000 }, extra || {}));
+      await ph('s1aaaaaaaaaaaaaaaaaa', 0, X.id, { name: 's1.jpg' }); await ph('s2aaaaaaaaaaaaaaaaaa', 1, X.id, { note: 'Mein Kommentar' }); await ph('s3aaaaaaaaaaaaaaaaaa', 2, X.id);
+      await ph('s4aaaaaaaaaaaaaaaaaa', 3, X.id, { mtGeloescht: true }); await ph('s5aaaaaaaaaaaaaaaaaa', 4, X.id, { video: true, name: 'v.mp4', dur: 4000 });
+      await ph('y1aaaaaaaaaaaaaaaaaa', 200, Y.id); await ph('y2aaaaaaaaaaaaaaaaaa', 201, Y.id); await ph('f1aaaaaaaaaaaaaaaaaa', 300, null);
+      Tours.invalidate(); return { X: X.id, Y: Y.id }; }""", T)
+    foto = lambda i: pg.evaluate("id => DB.get('photos', id)", i)
+    calls = lambda m: pg.evaluate("m => window.__ab.calls.filter(c => c[0] === m).map(c => c[1])", m)
+    netz = lambda: pg.evaluate("window.__netlog.filter(u => !/\\/api\\/repeats/.test(u)).length")      # „Strecke gemacht“ (/api/repeats) fragt die Tourseite selbst, nicht diese Funktion
+    menue = lambda k: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", ids[k]), pg.wait_for_selector(".tourp h1"), pg.click("#tw-teilen"), pg.wait_for_selector(".sheet .menu"))
+    z = lambda i: pg.get_attribute(f".fs-t[data-id='{i}aaaaaaaaaaaaaaaaaa']", "data-z")
+    tap = lambda i: pg.click(f".fs-t[data-id='{i}aaaaaaaaaaaaaaaaaa']", force=True)
+    def shot(n):      # nur zum Ansehen: TD_SHOTS=<Ordner>
+        if os.environ.get("TD_SHOTS"): pg.wait_for_timeout(400); pg.screenshot(path=os.path.join(os.environ["TD_SHOTS"], n + ".png"))
+    try:
+        # --- A. Tourseite ---
+        menue("X"); assert pg.locator("#mt-fotos-senden").count() == 1 and pg.locator("#mt-abgleich-tour").count() == 1
+        assert "einzelne Fotos auswählen" in pg.inner_text("#mt-fotos-senden")
+        pg.click("#mt-fotos-senden"); pg.wait_for_selector("#fs-go")
+        assert [z(i) for i in ("s1", "s2", "s3", "s4", "s5")] == ["vorhanden", "neu", "neu", "geloescht", "video"], [z(i) for i in ("s1", "s2", "s3", "s4", "s5")]
+        assert pg.inner_text("#fs-go") == "Senden" and pg.is_disabled("#fs-go") and pg.inner_text("#fs-zahl") == "0 von 2 ausgewählt", "nichts vorgewählt"
+        assert "2 noch nicht in Meine Touren · 1 schon in Meine Touren · 1 in Meine Touren gelöscht · 1 Video" in pg.inner_text(".fs-zeile"), pg.inner_text(".fs-zeile")
+        assert pg.locator("#fs-video").count() == 1 and pg.is_checked("#ab-wlan input")
+        tap("s1"); tap("s4"); tap("s5"); assert pg.inner_text("#fs-zahl") == "0 von 2 ausgewählt" and pg.is_disabled("#fs-go"), "schon dort / gelöscht / Video nicht wählbar"
+        tap("s2"); assert pg.inner_text("#fs-go") == "1 Foto senden" and pg.get_attribute(".fs-t[data-id='s2aaaaaaaaaaaaaaaaaa']", "aria-checked") == "true"
+        pg.click("#fs-alle"); assert pg.inner_text("#fs-go") == "2 Fotos senden" and pg.inner_text("#fs-zahl") == "2 von 2 ausgewählt"
+        shot("fs-tour-hell"); bad += sheet_check_open(pg, "Fotos senden Tour")
+        pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Fotos senden Tour dunkel"); pg.emulate_media(color_scheme="light")
+        pg.click("#fs-keine"); assert pg.inner_text("#fs-go") == "Senden"
+        # Abbrechen: kein weiterer Netzaufruf nach dem Lesen des Stands
+        n0 = netz(); pg.click("#fs-abbr"); pg.wait_for_selector(".sheet", state="detached"); assert netz() == n0 and calls("mtFotoSenden") == []
+        menue("X"); pg.click("#mt-fotos-senden"); pg.wait_for_selector("#fs-go"); tap("s3"); pg.click("#fs-go")
+        pg.wait_for_selector(".sheet[aria-label='1 Foto senden?']"); txt = pg.inner_text(".sheet[aria-label='1 Foto senden?']")
+        assert "mt.test (Konto Volker)" in txt and "Kommentare zu den Fotos gehen mit" in txt and "Tour" not in txt.replace("Touren", ""), txt
+        pg.click(".sheet[aria-label='1 Foto senden?'] .btn.pri")
+        m = toast_text(pg, "an Meine Touren gesendet"); assert m == "1 Foto an Meine Touren gesendet", m
+        snd = calls("mtFotoSenden"); assert len(snd) == 1 and snd[0]["id"] == "s3aaaaaaaaaaaaaaaaaa" and snd[0]["maxPx"] == 2200 and snd[0]["url"] == "https://mt.test/api/tours/g2640/photo" and "force" not in snd[0]["fields"], snd
+        assert calls("mtFotoHolen") == [] and pg.evaluate("window.__ab.notizPosts") == [] and calls("mtVideoStart") == [], "nur Senden: nichts geholt, keine Notiz, kein Video"
+        assert foto("s3aaaaaaaaaaaaaaaaaa")["mtPid"] == 900 and foto("s2aaaaaaaaaaaaaaaaaa").get("mtPid") is None and foto("s4aaaaaaaaaaaaaaaaaa").get("mtPid") is None
+        kp = pg.evaluate("window.__ab.kommPosts"); assert kp == [], kp      # Server ohne „kommentare“ (vor 3.94.0): nichts gesendet
+        leise()
+        menue("X"); pg.click("#mt-fotos-senden"); pg.wait_for_selector("#fs-go")
+        assert [z(i) for i in ("s1", "s2", "s3")] == ["vorhanden", "neu", "vorhanden"], "zweites Mal: s3 schon dort"
+        pg.click("#fs-abbr"); pg.wait_for_selector(".sheet", state="detached")
+
+        # --- B. Fotos-Seite ---
+        pg.evaluate("window.__ab.calls.length = 0; window.__ab.kommPosts.length = 0")
+        go(pg, "#/photos", "#fo-wahl"); pg.click("#fo-wahl"); pg.wait_for_selector("#fo-wbar:not([hidden])")
+        assert pg.inner_text("#fo-zahl") == "Nichts ausgewählt" and pg.is_disabled("#fo-senden") and pg.inner_text("#fo-senden") == "An Meine Touren senden …"
+        wt = lambda i: pg.click(f".fo-wt[data-id='{i}aaaaaaaaaaaaaaaaaa']")
+        assert pg.get_attribute(".fo-wt[data-id='s5aaaaaaaaaaaaaaaaaa']", "aria-disabled") == "true", "Video nicht wählbar"
+        for i in ("s2", "y1", "f1", "s1"): wt(i)
+        assert pg.inner_text("#fo-zahl") == "4 Fotos ausgewählt" and not pg.is_disabled("#fo-senden")
+        shot("fs-seite-hell"); pg.emulate_media(color_scheme="dark"); shot("fs-seite-dunkel"); pg.emulate_media(color_scheme="light")
+        pg.evaluate("() => { const s = document.createElement('style'); s.id = 'fs-test'; s.textContent = 'html{font-size:130% !important}'; document.head.append(s); }"); shot("fs-seite-130"); pg.evaluate("document.getElementById('fs-test').remove()")
+        bad += layout_seite(pg, "Fotos Auswahlmodus")
+        pg.click("#fo-senden"); pg.wait_for_selector("#fs-go")
+        assert pg.locator(".fs-g").count() == 3, "drei Gruppen: Y, X, ohne Tour"
+        zs = pg.evaluate("[...document.querySelectorAll('.fs-t')].map(b => [b.dataset.id.slice(0, 2), b.dataset.z, b.getAttribute('aria-checked')])")
+        assert sorted(zs) == sorted([["y1", "tourFehlt", "false"], ["f1", "ohneTour", "false"], ["s2", "neu", "true"], ["s1", "vorhanden", "false"]]), zs      # nur die gewählten Fotos stehen im Blatt
+        assert "Nicht möglich:" in pg.inner_text(".fs-grund") and "Tour zu" in pg.inner_text(".fs-grund").replace("Ordne sie zuerst einer Tour zu", "Tour zu")
+        assert pg.inner_text("#fs-go") == "1 Foto senden", "Foto der fehlenden Tour zählt erst nach „Tour mitsenden“"
+        shot("fs-sheet-seite-hell"); bad += sheet_check_open(pg, "Fotos senden Seite"); pg.emulate_media(color_scheme="dark"); shot("fs-sheet-seite-dunkel"); bad += sheet_check_open(pg, "Fotos senden Seite dunkel"); pg.emulate_media(color_scheme="light")
+        pg.evaluate("() => { const s = document.createElement('style'); s.id = 'fs-test'; s.textContent = 'html{font-size:130% !important}'; document.head.append(s); }"); shot("fs-sheet-seite-130"); pg.evaluate("document.getElementById('fs-test').remove()")
+        pg.click("#fs-mit-0"); assert pg.inner_text("#fs-go") == "2 Fotos senden" and z("y1") == "neu"
+        pg.click("#fs-go"); pg.wait_for_selector(".sheet[aria-label='2 Fotos senden?']"); txt = pg.inner_text(".sheet[aria-label='2 Fotos senden?']")
+        assert "Die Tour „Senden Neue Tour“ wird zuerst" in txt, txt
+        assert pg.evaluate("window.__ab.uploads.length") == 0, "vor der Rückfrage geht nichts raus"
+        pg.click(".sheet[aria-label='2 Fotos senden?'] .btn.pri")
+        m = toast_text(pg, "an Meine Touren gesendet"); assert m == "2 Fotos an Meine Touren gesendet", m
+        ups = pg.evaluate("window.__ab.uploads"); assert len(ups) == 1 and ups[0]["name"] == "Senden Neue Tour", ups
+        assert pg.evaluate("id => DB.get('tours', id).then(t => t.mtId)", ids["Y"]) == "g7001"
+        snd = calls("mtFotoSenden"); assert sorted([c["id"][:2] for c in snd]) == ["s2", "y1"] and all(c["maxPx"] == 2200 for c in snd), snd
+        assert {c["url"] for c in snd} == {"https://mt.test/api/tours/g2640/photo", "https://mt.test/api/tours/g7001/photo"}
+        assert foto("y2aaaaaaaaaaaaaaaaaa").get("mtPid") is None and foto("f1aaaaaaaaaaaaaaaaaa").get("mtPid") is None
+        log = pg.evaluate("window.__ab.log"); assert "POST /api/record/upload" in log, log
+        pg.wait_for_selector("#fo-wahl"); assert pg.locator("#fo-wbar:not([hidden])").count() == 0, "Auswahlmodus beendet"
+        leise()
+
+        # --- B2. Schalter während des offenen Blatts ausgeschaltet: Senden wird verweigert (auf Code-Ebene), kein Netzaufruf ---
+        pg.evaluate("window.__ab.calls.length = 0")
+        menue("Y"); pg.click("#mt-fotos-senden"); pg.wait_for_selector("#fs-go"); tap("y2"); n0 = netz()
+        pg.evaluate("() => { Set_.v.mtAktiv = false; }"); pg.click("#fs-go")
+        m = toast_text(pg, "Senden nicht möglich"); assert "ausgeschaltet" in m, m
+        pg.wait_for_selector(".sheet", state="detached"); assert netz() == n0 and calls("mtFotoSenden") == [] and pg.evaluate("window.__ab.uploads.length") == 1, "Aus: nichts gesendet"
+        # und während der Rückfrage
+        pg.evaluate("() => { Set_.v.mtAktiv = true; }"); leise()
+        menue("Y"); pg.click("#mt-fotos-senden"); pg.wait_for_selector("#fs-go"); tap("y2"); pg.click("#fs-go"); pg.wait_for_selector(".sheet[aria-label='1 Foto senden?']")
+        pg.evaluate("() => { Set_.v.mtAktiv = false; }"); pg.click(".sheet[aria-label='1 Foto senden?'] .btn.pri"); toast_text(pg, "ausgeschaltet")
+        pg.wait_for_selector(".sheet", state="detached"); assert calls("mtFotoSenden") == [], "Aus während der Rückfrage: nichts gesendet"
+        # Code-Ebene ohne Oberfläche: die Einstiege tun bei Aus nichts
+        n0 = netz(); r = pg.evaluate("async () => [await FotoSenden.tour({ id: 'x' }, null), await FotoSenden.fotos([], null), await FotoSenden.oeffne({ fotos: [] }, null), FotoSenden.sichtbar({ token: 'k' })]")
+        assert r == [None, None, None, False] and netz() == n0 and pg.locator(".sheet").count() == 0, r
+        pg.evaluate("() => { Set_.v.mtAktiv = true; }"); leise()
+
+        # --- C. Betrachter, Aus ---
+        try: pg.wait_for_selector(".sheet", state="detached", timeout=ms(10000))
+        except Exception: raise AssertionError("Blatt bleibt offen: " + pg.evaluate("[...document.querySelectorAll('.sheet')].map(e => e.getAttribute('aria-label') + ': ' + e.innerText.slice(0, 200))").__str__())
+        pg.evaluate("async () => { const a = await DB.kvGet('mt', null); a.role = 'viewer'; await DB.kvSet('mt', a); window.__ab.calls.length = 0; }")
+        n0 = netz(); menue("X"); pg.click("#mt-fotos-senden"); pg.wait_for_selector("#send-grund"); gt = pg.inner_text("#send-grund-t"); assert "Schreibrechten" in gt and netz() == n0 and pg.locator("#fs-go").count() == 0, (gt, netz(), n0, pg.evaluate("window.__netlog")); zu(pg)
+        pg.evaluate("async () => { const a = await DB.kvGet('mt', null); a.role = 'user'; await DB.kvSet('mt', a); }")
+        pg.evaluate("async () => { Set_.v.mtAktiv = false; Tours.invalidate(); }"); n0 = netz()
+        menue("X"); assert pg.locator("#mt-fotos-senden").count() == 0 and mt_spuren(pg) == [], mt_spuren(pg); zu(pg)
+        go(pg, "#/photos", ".photos"); assert pg.locator("#fo-wahl").count() == 0 and pg.locator("#fo-wbar:not([hidden])").count() == 0 and mt_spuren(pg) == [], mt_spuren(pg)
+        assert netz() == n0, "Aus: kein Netzaufruf"
+        pg.evaluate("async () => { Set_.v.mtAktiv = true; Tours.invalidate(); }")
+    finally:
+        pg.evaluate(AB_SERVER_AUS); pg.evaluate(NETZ_WACHE_AUS)
+        pg.evaluate("""async ([ids, vor]) => { for (const k of ['X', 'Y']) await Tours.remove(ids[k], { stein: false });
+          for (const p of await DB.all('photos')) if (/^(s\\d|y\\d|f1)aaaaaaaaaaaaaaaaaa$/.test(p.id)) await DB.del('photos', p.id);
+          if (vor.mt == null) await DB.del('kv', 'mt'); else await DB.kvSet('mt', vor.mt); await Set_.set('mtWlan', vor.wlan); await Set_.set('mtFotoAuto', vor.auto === undefined ? true : vor.auto); Set_.v.mtAktiv = true; await DB.kvSet('mtAbgleichLog', vor.log || []); Tours.invalidate();
+          document.querySelectorAll('.sheet-back').forEach(e => e.remove()); sheet.stack = []; }""", [ids, vor])
     return bad
 
 
@@ -11286,7 +11431,7 @@ def main():
         fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg) + fuehrer_2380(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
-        ab_bad = abgleich_2180(pg) + abgleich_2420(pg)
+        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg)
         kp_bad = komootpaket_2180(pg) + personen_2281(pg)      # 2.28.1: Personen-Erkennung nachgestellt, Korrektur von Hand, Diagnose
         sg_bad = statgruppen_2190(pg) + aktivitaeten_2190(pg)
         up_bad = update_2210(pg)

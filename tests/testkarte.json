@@ -19,6 +19,8 @@
     {"muster": "tests/android/RandRegelnCheck.java", "tests": ["tests/test_sdk36_261.py"], "stopp": true},
     {"muster": "tools/wartung*", "tests": ["tests/test_wartung.py"], "stopp": true},
     {"muster": "tests/test_wartung.py", "tests": ["tests/test_wartung.py"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/*fotosenden*", "tests": ["tests/test_web.py::fotosenden_2640", "tests/test_web.py::abgleich_2420"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/abgleich-medien.js", "tests": ["tests/test_web.py::fotosenden_2640", "tests/test_web.py::abgleich_2420"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*skitag*", "tests": ["tests/test_skitag.js", "tests/test_web.py::skitag_2580"], "stopp": true},
     {"muster": "tests/test_skitag.js", "tests": ["tests/test_skitag.js"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/calc-fuehrer-region.js", "tests": ["tests/test_web.py::fuehrer_region_2630", "tests/test_web.py::fuehrer_ordner_2460", "tests/test_web.py::fuehrer_seite_2520"], "stopp": true},
