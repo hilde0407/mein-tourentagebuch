@@ -67,7 +67,7 @@ const Backup = {
   },
   /** Eigene Angaben aus einer Sicherung zurückholen. Nichts Vorhandenes geht verloren: Einstellungen füllen nur, was auf dem Gerät noch Vorgabe ist; Ziele werden ergänzt. */
   async restoreKv(list) {
-    let n = 0;
+    let n = 0, cov = false;
     for (const e of Array.isArray(list) ? list : []) {
       if (!e || typeof e.k !== 'string' || Backup.SKIP.includes(e.k)) continue;
       try {
@@ -107,12 +107,13 @@ const Backup = {
             if (FuehrerText.zeichen(ok) !== FuehrerText.zeichen(alt)) { await Buecher._seriell(() => Buecher._schreibeBilder(id, ok)); n++; }
           }
         }
-        else if (e.k.startsWith('guidepts:') || e.k.startsWith('guidecover:') || e.k.startsWith('guidefoto:')) { if ((await DB.get('kv', e.k)) === undefined) { await DB.kvSet(e.k, e.v); n++; } }
+        else if (e.k.startsWith('guidepts:') || e.k.startsWith('guidecover:') || e.k.startsWith('guidefoto:')) { if ((await DB.get('kv', e.k)) === undefined && (!e.k.startsWith('guidecover:') || Buecher.coverOk(e.v))) { await DB.kvSet(e.k, e.v); n++; if (e.k.startsWith('guidecover:')) cov = true; } }      // 2.63.0: ein vorhandenes Titelbild bleibt, ein unbrauchbares kommt nicht dazu
         else if (Backup.RESTORE_PREFIX.some(p => e.k.startsWith(p))) { await DB.kvSet(e.k, e.v); n++; }
         else if (e.k === 'comments') { await DB.kvSet('comments', FotoKommentarCalc.vereinigeListen(await DB.kvGet('comments', {}), e.v)); n++; }      // 2.41.0: alte Kommentar-Listen aus einer Sicherung: vereinigen, Tours.migrate übernimmt sie in das Feld „note“ der Fotos
         else if (Backup.RESTORE_KEYS.includes(e.k) && (await DB.get('kv', e.k)) === undefined) { await DB.kvSet(e.k, e.v); n++; }
       } catch (err) { console.error('Sicherung, Eintrag ' + e.k, err); }
     }
+    if (cov) { try { Buecher.coverMem = {}; await Buecher.coverAbgleich(); } catch (err) { console.error('Sicherung, Titelbilder', err); } }      // 2.63.0: Merkmal „Titelbild“ am Buch nachziehen (sonst bliebe ein zurückgeholtes Bild unsichtbar)
     return n;
   },
   /** Datei wählen und einspielen (mit Rückfrage). */

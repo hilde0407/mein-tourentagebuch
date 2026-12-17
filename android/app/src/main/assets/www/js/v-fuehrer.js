@@ -41,14 +41,33 @@ const Buecher = {
     return out;
   },
   async cover(id) { if (id in Buecher.coverMem) return Buecher.coverMem[id]; const c = await DB.kvGet('guidecover:' + id, null); return (Buecher.coverMem[id] = typeof c === 'string' && c.startsWith('data:image/') ? c : null); },
+  /** Gültiges Titelbild? (kleine Daten-Adresse eines Bildes) */
+  coverOk: d => typeof d === 'string' && d.startsWith('data:image/') && d.length > 30,
+  /** 2.63.0: Das erste Titelbild eines Buchs bleibt immer erhalten. Ersetzt wird es nur durch ein neues, gültiges Bild (setzeCover); ein leerer oder ungültiger Wert ändert nichts (false). */
   async setzeCover(id, dataUrl) {
-    if (dataUrl) await DB.kvSet('guidecover:' + id, dataUrl); else await DB.del('kv', 'guidecover:' + id);
-    Buecher.coverMem[id] = dataUrl || null;
-    await Buecher.aendere(l => { const b = l.find(x => x.id === id); if (!b) return; b.cover = dataUrl ? 1 : 0; return l; });
+    if (!Buecher.coverOk(dataUrl)) return false;
+    await DB.kvSet('guidecover:' + id, dataUrl);
+    Buecher.coverMem[id] = dataUrl;
+    await Buecher.aendere(l => { const b = l.find(x => x.id === id); if (!b || b.cover === 1) return; b.cover = 1; return l; });
+    return true;
+  },
+  /** 2.63.0: Titelbild nur setzen, wenn das Buch noch keins hat (Import, Sicherung, Zusammenführen, Bild in der ZIP-Datei); geprüft wird der Speicher selbst, nicht nur das Merkmal am Buch. true, wenn gesetzt. */
+  async ergaenzeCover(id, dataUrl) {
+    if (!Buecher.coverOk(dataUrl) || await Buecher.hatCover(id)) return false;
+    return Buecher.setzeCover(id, dataUrl);
+  },
+  async hatCover(id) { Buecher.coverMem = Buecher.coverMem || {}; delete Buecher.coverMem[id]; return !!(await Buecher.cover(id)); },
+  /** 2.63.0: Merkmal „cover“ am Buch mit dem Speicher abgleichen (ein Bild, das da ist, aber nicht angezeigt würde, etwa nach dem Einspielen einer Sicherung). Gibt true zurück, wenn etwas geändert wurde. */
+  async coverAbgleich() {
+    const ids = [];
+    for (const b of await Buecher.liste()) if (b.cover !== 1 && await Buecher.hatCover(b.id)) ids.push(b.id);
+    if (!ids.length) return false;
+    await Buecher.aendere(l => { let ch = false; for (const b of l) if (ids.includes(b.id) && b.cover !== 1) { b.cover = 1; ch = true; } return ch ? l : undefined; });
+    return true;
   },
   async entferne(id) {
     await Buecher.aendere(l => l.filter(b => b.id !== id));
-    await DB.del('kv', 'guidepts:' + id); await DB.del('kv', 'guidecover:' + id); delete Buecher.coverMem[id]; Buecher.ui.offen.delete(id);
+    await DB.del('kv', 'guidepts:' + id); await DB.del('kv', 'guidecover:' + id); delete Buecher.coverMem[id]; Buecher.ui.offen.delete(id);      // nur mit dem ganzen Buch geht auch sein Titelbild
     await Buecher.textEntferne(id);      // 2.47.0: Beschreibungen und Bilder des Buchs
   },
   async umbenenne(id, name) { await Buecher.aendere(l => { const b = l.find(x => x.id === id); if (!b) return; b.name = name.slice(0, 120); return l; }); },
@@ -216,7 +235,7 @@ const Buecher = {
   /** Bild aus einer Datei ({name, bytes}) als Titelbild des Buchs setzen (verkleinert, das Original wird nie gespeichert). true bei Erfolg, false wenn das Bild nicht lesbar ist – das Buch bleibt dann ohne Titelbild. */
   async coverAusBild(id, bild) {
     let url = null;
-    try { url = URL.createObjectURL(new Blob([bild.bytes], { type: Fuehrer.bildTyp(bild.name) })); await Buecher.setzeCover(id, await Buecher.verkleinere(url, Buecher.COVER_PX)); return true; }
+    try { url = URL.createObjectURL(new Blob([bild.bytes], { type: Fuehrer.bildTyp(bild.name) })); return await Buecher.ergaenzeCover(id, await Buecher.verkleinere(url, Buecher.COVER_PX)); }
     catch (e) { return false; }
     finally { if (url) URL.revokeObjectURL(url); }
   },
@@ -240,7 +259,7 @@ const Buecher = {
     try {
       const f = await Buecher.waehle('image/*', false); if (!f.length) return;
       toast('Titelbild wird verkleinert …');
-      await Buecher.setzeCover(b.id, await Buecher.verkleinere(f[0].url, Buecher.COVER_PX));
+      if (!await Buecher.setzeCover(b.id, await Buecher.verkleinere(f[0].url, Buecher.COVER_PX))) throw new Error('Bild nicht lesbar');      // 2.63.0: erst das neue Bild, dann der Tausch – das alte bleibt, solange das neue nicht da ist
       toast('Titelbild gespeichert'); if (nachher) nachher();
     } catch (e) { toast('Dieses Bild lässt sich nicht lesen (JPEG, PNG oder WebP).'); }
   },
@@ -483,7 +502,7 @@ const Buecher = {
       }
       return l;
     });
-    for (const c of pl.cover) await Buecher.setzeCover(c.id, c.data);
+    for (const c of pl.cover) await Buecher.ergaenzeCover(c.id, c.data);      // 2.63.0: nie ein vorhandenes Titelbild ersetzen
     if (pl.ordnerNeu && pl.ordnerNeu.length) await Buecher.ordnerSpeichere((await Buecher.ordnerListe()).concat(pl.ordnerNeu));      // 2.46.0: auch leere Ordner aus der Datei
     return Buecher.textAnwenden(pl);
   },
@@ -512,8 +531,8 @@ const Buecher = {
     const zp = JSON.parse(JSON.stringify(snap.pts[plan.zielId] || {}));
     for (const q of plan.quellen) for (const v of q.verschoben) { const p = snap.pts[q.id] && snap.pts[q.id][v.von]; if (p) zp[v.neu] = p; }
     await DB.kvSet('guidepts:' + plan.zielId, zp);
-    const cov = plan.coverVon ? snap.cover[plan.coverVon] : null;
-    if (cov) await DB.kvSet('guidecover:' + plan.zielId, cov);
+    const cov = plan.coverVon && !snap.cover[plan.zielId] ? snap.cover[plan.coverVon] : null;      // 2.63.0: ein vorhandenes Titelbild des Ziels bleibt immer
+    if (cov && Buecher.coverOk(cov)) { await DB.kvSet('guidecover:' + plan.zielId, cov); snap.coverGesetzt = cov; }
     const weg = new Set(plan.quellen.map(q => q.id));
     await Buecher.aendere(l => {
       const z = l.find(b => b.id === plan.zielId); if (!z) throw new Error('Das Zielbuch ist inzwischen nicht mehr da');
@@ -548,7 +567,7 @@ const Buecher = {
     if (!z || z.touren.length !== snap.buecher[0].touren.length + snap.plan.nVerschoben) throw new Error('Das Buch wurde inzwischen geändert');
     for (const id of snap.ids) {
       await DB.kvSet('guidepts:' + id, snap.pts[id] || {});
-      if (snap.cover[id]) await DB.kvSet('guidecover:' + id, snap.cover[id]); else await DB.del('kv', 'guidecover:' + id);
+      if (snap.cover[id]) await DB.kvSet('guidecover:' + id, snap.cover[id]); else if (id === snap.plan.zielId && snap.coverGesetzt && (await DB.kvGet('guidecover:' + id, null)) === snap.coverGesetzt) await DB.del('kv', 'guidecover:' + id);      // 2.63.0: nur das Bild zurücknehmen, das das Zusammenführen selbst gesetzt hat
       await Buecher._seriell(async () => { await Buecher._schreibeTexte(id, FuehrerText.sauber(snap.text && snap.text[id])); await Buecher._schreibeBilder(id, FuehrerText.saubereBilder(snap.img && snap.img[id])); });      // 2.47.0
     }
     await Buecher.aendere(l => {
@@ -805,6 +824,7 @@ Views['/fuehrer'] = async root => {
   const U = Buecher.ui, body = h('div', { class: 'pad fu', id: 'fuehrer' });
   let gone = false, buecher = await Buecher.liste(), st = await Buecher.stand(buecher), prog = null, tmap = {}, tmSrc = null;
   let olist = await Buecher.ordnerListe(), zuSet = new Set(await Buecher.ordnerZuListe());      // 2.46.0: Ordnerliste (auch leere Ordner) und eingeklappte Ordner
+  try { if (await Buecher.coverAbgleich()) { buecher = await Buecher.liste(); } } catch (e) { console.error('Titelbilder', e); }      // 2.63.0: ein Titelbild im Speicher, das am Buch nicht vermerkt ist, wird wieder gezeigt
   let bs = await Buecher.beschrStand(buecher);      // 2.47.0: Beschreibungen (Texte) und Zähler der Bilder, für die Zeile „Beschreibung“, die Suche und die Zeile zur Sicherung
   const mtKonto = await MT.konto();      // 2.15.0: „Aus Meine Touren holen“ nur bei „Mit Meine Touren zusammenarbeiten“ und bestehender Verbindung
   U.tab = Buecher.tabLies();      // 2.52.0: der zuletzt gewählte Reiter (Bücher · Entdecken · Ordner), nur auf diesem Gerät gemerkt
@@ -1040,7 +1060,6 @@ Views['/fuehrer'] = async root => {
       b.ordner ? ['close', 'Aus Ordner entfernen', async () => { if (await Buecher.ordnerVerschiebe([b.id], null)) ordnerNeu(); }, null, 'fu-m-unordner'] : null,
       ['book', 'Beschreibung des Buchs …', () => Buecher.buchBlatt(b, bsNeu), 'Ein Text zum ganzen Buch, zum Beispiel die Übersicht. Die Beschreibungen der Buchtouren stehen bei den Buchtouren.', 'fu-m-beschr'],
       ['photo', b.cover ? 'Titelbild ändern …' : 'Titelbild wählen …', () => Buecher.waehleCover(b, reload), 'Du wählst das Bild selbst aus deiner Galerie oder aus einer Datei.', 'fu-m-cov'],
-      b.cover ? ['trash', 'Titelbild entfernen', async () => { await Buecher.setzeCover(b.id, null); await reload(); }, null, 'fu-m-covdel'] : null,
       ['plus', 'GPX-Dateien hinzufügen …', () => Buecher.anlegen(b.id, reload), null, 'fu-m-add'],
       b.auswahl ? ['spark', 'Neue Touren hinzufügen …', () => Buecher.eigenNeuBlatt(b, reload), 'Touren, die seit dem Anlegen zur Auswahl passen', 'fu-m-neu'] : null,      // 2.48.0: nur Bücher mit Auswahl (Eigener Wanderführer); bis 2.51 ein Knopf im Buch
       buecher.length > 1 ? ['swap', 'Mit anderem Buch zusammenführen …', () => Buecher.zusammenWahl(b, reload), 'Das Buch geht in einem anderen auf; doppelte Buchtouren fallen weg.', 'fu-m-merge'] : null,
