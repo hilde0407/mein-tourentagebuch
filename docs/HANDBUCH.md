@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.62.1 (Text und alle Bilder)**
+**Für Anwenderinnen und Anwender · Stand: Version 2.64.0 (Text; Bilder von 2.62.1 bis 2.64.0)**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -8,7 +8,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 * Dieses Handbuch gibt es auch als **PDF**: [Handbuch-Mein-Tourentagebuch.pdf](Handbuch-Mein-Tourentagebuch.pdf).
 * Alle Bilder zeigen **erfundene Beispieldaten** (Tourennamen, Orte, Zahlen und Fotos sind ausgedacht). Die Texte auf den Knöpfen stehen so da, wie du sie in der App siehst.
 
-> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt. Die Aufnahmen entstanden mit Version 2.62.1; die Uhr des Testbrowsers stand zu Beginn auf dem 16. Dezember 2026, deshalb stimmen „heute“, Wochen-Serie und Jahreszahlen zu den erfundenen Touren.
+> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt. Die Aufnahmen entstanden mit Version 2.62.1, die zu 2.63.0 und 2.64.0 geänderten (Wanderführer, Fotos an Meine Touren senden) mit Version 2.64.0; die Uhr des Testbrowsers stand zu Beginn auf dem 16. Dezember 2026, deshalb stimmen „heute“, Wochen-Serie und Jahreszahlen zu den erfundenen Touren.
 
 > **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Strecke als Video, den Abgleich mit Meine Touren, die Wanderführer-Namen, die Erkennung von Personen auf Fotos und das Zählen gleicher Strecken). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
 
@@ -416,7 +416,7 @@ Unter dem Namen der Tour stehen drei Knöpfe. Jeder öffnet ein kurzes Blatt; Pu
 | | **Als GPX exportieren** | GPX-Datei der Strecke |
 | | **Komoot-Paket …** | ZIP zum Selbst-Hochladen bei Komoot |
 
-Bei einer Tour aus einem Wanderführer kommt unter **Bearbeiten** **Name aus Wanderführer übernehmen …** hinzu, nach dem Angleichen auch **Alten Namen wiederherstellen** ([Kapitel 9](#k9)). Mit eingeschalteter Zusammenarbeit gibt es unter **Teilen & Export** zusätzlich **An Meine Touren senden …** und, bei verbundenen Touren, **Mit Meine Touren abgleichen …** ([Kapitel 10](#k10)).
+Bei einer Tour aus einem Wanderführer kommt unter **Bearbeiten** **Name aus Wanderführer übernehmen …** hinzu, nach dem Angleichen auch **Alten Namen wiederherstellen** ([Kapitel 9](#k9)). Mit eingeschalteter Zusammenarbeit gibt es unter **Teilen & Export** zusätzlich **An Meine Touren senden …**, fürs gezielte Senden einzelner Fotos **Fotos an Meine Touren senden …** (seit 2.64.0) und, bei verbundenen Touren, **Mit Meine Touren abgleichen …** ([Kapitel 10](#k10)).
 
 ![Teilen & Export](handbuch/bilder/tour-menue2.png)
 
@@ -598,7 +598,7 @@ Dieselbe Tour dreimal (Uhr, Komoot, Strava) ist **eine** Karte „Dieselbe Tour 
 
 ![Wanderführer](handbuch/bilder/fuehrer.png)
 
-**Aufbau der Seite (ab 2.52.0):** Die Kopfzeile hat die **Suche** (Lupe) und das Menü **⋮** mit **Neuer Ordner …**, **Reihenfolge …**, **Wanderführer exportieren …**, **Wanderführer importieren …** und (mit eingeschalteter Zusammenarbeit) **Aus Meine Touren holen …**. Darunter wählst du den Reiter **Bücher** (die Liste), **Entdecken** (Vorschläge, Einkehr, Eigener Wanderführer, Alle Buchtouren auf der Karte) oder **Ordner**; die Wahl bleibt auf diesem Gerät gemerkt. Ganz oben im Reiter Bücher steht die Karte **Als Nächstes**: die beste offene Buchtour nach der Rechnung der Vorschläge (Entfernung vom Ausgangsort, deine Sterne, Jahreszeit; ohne Zufall und ohne schon geplante Touren) mit Strecke, Aufstieg, Entfernung und dem Knopf **Planen**. Darunter stehen bei Bedarf die ruhigen Hinweise zu Tournamen und doppelten Büchern, die Zeile „2 Bücher · 4 von 11 Buchtouren gewandert“, die Filter **Alle**, **Offen**, **Gewandert** und die Bücher. Unter der Liste steht **＋ Buch**.
+**Aufbau der Seite (ab 2.52.0):** Die Kopfzeile hat die **Suche** (Lupe) und das Menü **⋮** mit **Neuer Ordner …**, **Reihenfolge …**, **Wanderführer exportieren …**, **Wanderführer importieren …** und (mit eingeschalteter Zusammenarbeit) **Aus Meine Touren holen …**. Darunter wählst du den Reiter **Bücher** (die Liste, auch mit den Ordnern), **Entdecken** (Vorschläge, Einkehr, Eigener Wanderführer, Alle Buchtouren auf der Karte) (seit 2.63.0 gibt es nur diese beiden Reiter, mit Unterstrich wie in der Statistik; die Ordner stehen im Reiter Bücher); die Wahl bleibt auf diesem Gerät gemerkt. Ganz oben im Reiter Bücher steht die Karte **Als Nächstes**: die beste offene Buchtour nach der Rechnung der Vorschläge (Entfernung vom Ausgangsort, deine Sterne, Jahreszeit; ohne Zufall und ohne schon geplante Touren) mit Strecke, Aufstieg, Entfernung und dem Knopf **Planen**. Darunter stehen bei Bedarf die ruhigen Hinweise zu Tournamen und doppelten Büchern, die Zeile „2 Bücher · 4 von 11 Buchtouren gewandert“, die Filter **Alle**, **Offen**, **Gewandert** und die Bücher. Unter der Liste steht **＋ Buch**.
 
 ![Reiter Entdecken](handbuch/bilder/fuehrer-entdecken.png)
 
@@ -612,7 +612,7 @@ Später ergänzt du Dateien über **Aktionen … → GPX-Dateien hinzufügen …
 
 ### Was die Seite zeigt
 
-Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und einem **Ring** mit dem Anteil in Prozent. Ein Tipp klappt die Buchtouren auf.
+Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und dem Anteil in Prozent. Ein Tipp klappt die Buchtouren auf.
 
 ![Aufgeklapptes Buch](handbuch/bilder/fuehrer-buch.png)
 
@@ -620,8 +620,8 @@ Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und eine
 * **Offene Buchtouren** („offen · 5,0 km · ↑ 189 m“) haben rechts den Knopf **Planen**; ein Tipp auf die Zeile zeigt die **Strecke auf einer Karte** mit dem Knopf **Als Planung übernehmen**. Daraus wird eine geplante Tour (Herkunft „Wanderführer“). Bei jeder Buchtour steht außerdem das Menü **⋮** (ab 2.52.0) mit den weiteren Aktionen: **Beschreibung**, **Bewertung und Notiz bearbeiten …**, **Notiz zeigen**, **Strecke auf der Karte** und **Name aus Wanderführer übernehmen**.
 * **Buchtouren auf der Karte** (ab 2.38.0, Knopf im aufgeklappten Buch) zeigt alle Buchtouren des Buchs als Punkte am Startpunkt (**Alle Buchtouren auf der Karte** im Reiter **Entdecken**, ab 2.52.0, zeigt die aller Bücher): **gewandert** gefüllt grün, **offen** als grauer Umriss. Darüber stehen „4 von 7 gewandert“ und die Legende. Ein Tipp auf einen gewanderten Punkt öffnet deine Tour, ein Tipp auf einen offenen die Buchtour (mit **Als Planung übernehmen**). Die Karte passt sich dem Buch an. Hat eine Buchtour keine Position (zum Beispiel aus einer alten Sicherung), fehlt sie auf der Karte und „n ohne Position“ steht darunter.
 * **Filter** **Alle**, **Offen**, **Gewandert**; die **Suche** (Lupe in der Kopfzeile) über Buch- und Tourtitel und die Reihenfolge **Buchreihenfolge** oder **Nach Strecke** (Menü ⋮ der Kopfzeile → **Reihenfolge …**).
-* **Titelbild ändern** wählt ein Bild aus der Galerie oder aus einer Datei. Die App lädt keine Titelbilder aus dem Netz (Rechte der Verlage); das Bild wird auf etwa 400 Pixel verkleinert.
-* **Aktionen …** (am aufgeklappten Buch) bietet **Umbenennen …**, **In Ordner verschieben …**, **Beschreibung des Buchs …**, **Titelbild ändern …**, **Titelbild entfernen**, **GPX-Dateien hinzufügen …**, **Mit anderem Buch zusammenführen …** und **Buch löschen …** (rot; deine Touren bleiben).
+* **Titelbild ändern** wählt ein Bild aus der Galerie oder aus einer Datei und ersetzt das alte. Das Titelbild **bleibt immer erhalten** (seit 2.63.0 gibt es kein „Titelbild entfernen“ mehr): Ein unlesbares Bild ändert nichts, und Import, Sicherung, Zusammenführen und „GPX-Dateien hinzufügen …“ füllen es nur, wenn noch keines da ist; nur **Buch löschen …** nimmt es mit. Die App lädt keine Titelbilder aus dem Netz (Rechte der Verlage); das Bild wird auf etwa 400 Pixel verkleinert.
+* **Aktionen …** (am aufgeklappten Buch) bietet **Umbenennen …**, **In Ordner verschieben …**, **Beschreibung des Buchs …**, **Titelbild ändern …**, **GPX-Dateien hinzufügen …**, **Mit anderem Buch zusammenführen …** und **Buch löschen …** (rot; deine Touren bleiben).
 
 ![Buchtouren und Strecke](handbuch/bilder/fuehrer-buch2.png)
 
@@ -702,13 +702,23 @@ Aus deinen **am besten bewerteten Touren** einer **Region** und **Sportart** ent
 
 ### Bücher in Ordnern (ab 2.46.0)
 
-Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig: Solange du keinen angelegt hast, bleibt die Liste so flach wie bisher.
+Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig: Solange du keinen angelegt hast, bleibt die Liste so flach wie bisher. **Seit 2.63.0** stehen die Ordner im Reiter **Bücher** (einen Reiter „Ordner“ gibt es nicht mehr): je Ordner ein einklappbarer Kopf mit der Zahl der Bücher, ganz unten **Ohne Ordner**.
 
-* **Neuer Ordner …** (Menü ⋮ der Kopfzeile, im Reiter **Ordner** auch über der Liste) legt einen Ordner an; Enter bestätigt. Namen gelten ohne Rücksicht auf Groß- und Kleinschreibung und doppelte Leerzeichen als gleich („Alpen“ und „alpen “ sind derselbe Ordner); „Ohne Ordner“ ist als Name nicht erlaubt.
+![Bücher in Ordnern](handbuch/bilder/fuehrer-ordner.png)
+
+* **Neuer Ordner …** (Menü ⋮ der Kopfzeile und kleiner Knopf über der Liste) legt einen Ordner an; Enter bestätigt. Namen gelten ohne Rücksicht auf Groß- und Kleinschreibung und doppelte Leerzeichen als gleich („Alpen“ und „alpen “ sind derselbe Ordner); „Ohne Ordner“ ist als Name nicht erlaubt.
 * **Aktionen … → In Ordner verschieben …** legt ein Buch in einen Ordner (auch über **Neuer Ordner …**); **Aus Ordner entfernen** nimmt es wieder heraus. Ein Buch liegt in höchstens einem Ordner; Bücher ohne Ordner stehen zuletzt unter **Ohne Ordner**.
 * Am Ordnerkopf stehen die Zahl der Bücher, ein **Stift** (umbenennen; die Bücher folgen) und ein **Papierkorb** (löschen). Löschen fragt nach und löscht nie ein Buch: Die Bücher kommen zurück nach „Ohne Ordner“. Ein leerer Ordner bleibt bestehen, bis du ihn löschst.
 * Ein Tipp auf den Ordnerkopf **klappt** den Ordner zu (Pfeil ›) oder auf (Pfeil ⌄); mit der Tastatur geht es mit Enter oder Leertaste. Die App merkt sich den Zustand je Gerät; neue Ordner sind aufgeklappt.
 * **Suche und Filter** zeigen nur Ordner, in denen es Treffer gibt, und lassen sie aufgeklappt – ein Treffer steckt nie in einem zugeklappten Ordner. Am Kopf steht bei der Suche die Trefferzahl („2 Treffer“). Klappst du einen Ordner während der Suche zu, gilt das nur, bis du Suche oder Filter änderst; gemerkt wird es nicht.
+
+**Nach Region ordnen … (ab 2.63.0):** Menü ⋮ der Kopfzeile oder der kleine Knopf über der Liste. Die App schlägt vor, Bücher ohne Ordner nach Region zu sortieren, zum Beispiel „Kanarische Inseln“ oder „Allgäu“. Das Blatt zeigt zuerst eine **Vorschau** („Das wird angelegt:“ mit Ordnern, Zahl und Buchnamen); erst **Ordnen** legt die Ordner an. Danach kannst du mit **Rückgängig** zurück, später mit **Ordnung nach Region zurücknehmen …** im Menü ⋮.
+
+![Nach Region ordnen](handbuch/bilder/fuehrer-region.png)
+
+* Die Region kommt ohne Netz aus der Auswahl eines Eigenen Wanderführers, aus dem **Buchnamen** oder aus der **Lage der Buchtouren**. Es sind Inselgruppen, Gebirge und Landschaften, keine Länder und keine Orte.
+* Ein neuer Ordner entsteht erst **ab 2 Büchern**. Regionen mit weniger Büchern sammelt der Ordner **Weitere** (auch erst ab 2 Büchern); sonst bleibt das Buch ohne Ordner. Bücher ohne erkennbare Region bleiben ohne Ordner; die Vorschau nennt sie.
+* **Nichts geht verloren:** Bücher, die schon in einem Ordner liegen, werden nie umsortiert; es wird nichts gelöscht; ein Ordner mit passendem Namen wird weiterbenutzt. Das Zurücknehmen entfernt nur, was die Ordnung selbst gesetzt hat (die Merkliste dafür gilt nur für dieses Gerät und steht nicht in der Sicherung).
 
 **Austausch mit Meine Touren:** **Wanderführer exportieren** nimmt die Ordner mit (welches Buch in welchem Ordner liegt und die Liste aller Ordner, auch der leeren); **Wanderführer importieren** und **Aus Meine Touren holen** legen Ordner und Zuordnung an. Wie immer wird nichts überschrieben: Ein Buch, das schon in einem Ordner liegt, bleibt dort; ein vorhandenes Buch ohne Ordner bekommt den der Datei; heißt der Ordner der Datei anders geschrieben („BERGE“ statt „Berge“), gilt deine Schreibweise. Dateien aus älteren Versionen ohne Ordner lassen sich weiter importieren. In der Sicherung (**.mtl**) steht die Ordnerliste ebenfalls. Die Ordner der Seite **Planen** sind davon getrennt.
 
@@ -811,6 +821,27 @@ Für Touren, die mit Meine Touren verbunden sind, gleicht die App auf Wunsch **N
 
 Der Abgleich läuft auch bei gesperrtem Bildschirm weiter.
 
+### Fotos gezielt senden (ab 2.64.0)
+
+Mit **Fotos an Meine Touren senden …** schickst du **genau die Fotos, die du antippst**, an Meine Touren – nur in diese Richtung, ohne Notiz und ohne etwas zu holen. Diesen Weg gibt es nur, wenn die Zusammenarbeit eingeschaltet und die Verbindung mit Schreibrechten besteht.
+
+* **An der Tour:** **Teilen & Export → Fotos an Meine Touren senden …** (steht, wenn die Tour mindestens ein Foto hat). Das Blatt zeigt die Fotos als Raster; antippen wählt aus, **Alle** und **Keine** helfen. **Nichts ist vorgewählt.** Rechts steht **n Fotos senden**, links **Abbrechen**.
+* **Auf der Fotos-Seite:** **Auswählen** (Reiter Alle oder Ohne Tour), Fotos antippen, **Tag wählen**, **Alle** oder **Keine**, dann **An Meine Touren senden …**. Das Blatt zeigt die gewählten Fotos nach Touren geordnet; Fotos mehrerer Touren gehen in einem Zug. Danach endet der Auswahlmodus.
+
+![Fotos an Meine Touren senden, an der Tour](handbuch/bilder/fotos-senden-tour.png)
+
+![Auswählen auf der Fotos-Seite](handbuch/bilder/fotos-auswaehlen.png)
+
+* **Nicht wählbar (ausgegraut):** Fotos, die **schon in Meine Touren** sind, die dort **gelöscht** wurden (sie kommen nicht wieder) und **Videos** (die gleichst du mit „Mit Meine Touren abgleichen …“ ab).
+* **Foto ohne Tour:** nicht möglich. Das Blatt sagt „Nicht möglich: Diese Fotos gehören zu keiner Tour …“; ordne sie zuerst einer Tour zu.
+* **Tour fehlt in Meine Touren:** Das Blatt bietet **Tour „…“ mitsenden** an (Vorgabe aus). Erst mit dem Schalter zählen die Fotos dieser Tour; beim Senden geht zuerst die Tour (wie bei „An Meine Touren senden …“), dann gehen die Fotos.
+
+![Blatt von der Fotos-Seite](handbuch/bilder/fotos-senden-seite.png)
+
+Vor dem Senden fragt die App nach („3 Fotos senden?“ mit Ziel, Konto und Größe), zeigt den Fortschritt mit **Abbrechen** und meldet „3 Fotos an Meine Touren gesendet“. Kommentare der gesendeten Fotos gehen mit; die Fotos werden auf 2200 Pixel verkleinert, und schon vorhandene werden nicht doppelt angelegt.
+
+**Senden oder Abgleichen?** **Senden** schickt nur die gewählten Fotos in eine Richtung. **Abgleichen** vergleicht beide Seiten und überträgt alles Neue in beide Richtungen, auch Notizen. Beide benutzen denselben Übertragungsweg.
+
 ### Wanderführer aus Meine Touren
 
 **Wanderführer → Menü ⋮ → Aus Meine Touren holen …** holt Bücher und Buchtouren aus dem Server (nur mit eingeschalteter Zusammenarbeit).
@@ -819,7 +850,7 @@ Der Abgleich läuft auch bei gesperrtem Bildschirm weiter.
 
 ![Mehr mit Meine Touren](handbuch/bilder/mehr-mt.png)
 
-> **Was geprüft ist:** Der Abgleich mit Meine Touren ist im Browser-Test mit einem **nachgestellten Server** und mit Java-Prüfungen getestet, nicht gegen den echten Server und nicht auf einem Handy. Probiere ihn zuerst mit einer **Test-Tour** aus.
+> **Was geprüft ist:** Der Abgleich mit Meine Touren ist im Browser-Test mit einem **nachgestellten Server** und mit Java-Prüfungen getestet, nicht gegen den echten Server und nicht auf einem Handy. Dasselbe gilt für **Fotos an Meine Touren senden …** (2.64.0). Probiere beides zuerst mit einer **Test-Tour** aus.
 
 <a id="k11"></a>
 
@@ -974,7 +1005,7 @@ Die App verbindet Fotos und Videos über die **Aufnahmezeit** mit den Touren. Fo
 
 ### Der Reiter „Fotos“
 
-**Fotos** zeigt alle Fotos und Videos nach Tag gegliedert, mit den Reitern (Unterstrich wie in der Statistik) **Alle**, **Ohne Tour** und **Karte**. Oben stehen ▶ (**Diashow**, gemischt) und **＋** (**Fotos hinzufügen**). Ein Tipp öffnet das Vollbild.
+**Fotos** zeigt alle Fotos und Videos nach Tag gegliedert, mit den Reitern (Unterstrich wie in der Statistik) **Alle**, **Ohne Tour** und **Karte**. Oben stehen ▶ (**Diashow**, gemischt) und **＋** (**Fotos hinzufügen**). Ein Tipp öffnet das Vollbild. Mit eingeschalteter Zusammenarbeit steht rechts über dem Raster außerdem **Auswählen**, um Fotos gezielt an Meine Touren zu senden ([Kapitel 10](#k10)).
 
 ![Fotos](handbuch/bilder/fotos.png)
 
@@ -1654,3 +1685,5 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.60.0** | Tourseite: eine einheitliche Zeile **Flug ansehen** / **Ski: Abfahrten ansehen** / **Tagesübersicht ansehen** (auch als erster Punkt im Blatt **Ansehen**; den Knopf „3D-Strecke“ neben den Sonderansichten gibt es nicht mehr). **Ø Tempo** (Strecke durch Bewegungszeit) und **Höchster Punkt** als einheitliche Wörter; die Köpfe von Ski und Tagesübersicht zeigen nur je drei Kennzahlen. |
 | **2.62.0** | Bedienkonzept, zweiter Teil: Startseite mit drei gleich großen Knöpfen (**Tour planen**, **Importieren**, **Touren holen**); **Qualität** (Flüssig / Normal / Schön) statt „Darstellung“ und **Blick folgt / frei** in der 3D-Strecke; Gelb nur für die Hauptaktion; **Schließen** statt „Fertig“; **Letzte Aufzeichnungen** statt „Gesicherte Aufzeichnungen“; **Alle Daten löschen** unter Einstellungen → Sicherung; eigenes Symbol für Offline-Karten; Gerätecheck mit Abschnitt **Messung** und Schalter **Entwicklermodus einschalten**. |
 | **2.62.1** | Bedienkonzept, dritter Teil: Reiter mit Unterstrich auch in **Fotos** (Alle / Ohne Tour / Karte), **Reisen & Alben** und **Wanderführer** (der Pillen-Umschalter bleibt für Auswahlen); acht feste Schriftstufen; Gelände-Auswahl in Ski und Tagesübersicht **Schnee / Kartenbild** bzw. **Sommer / Winter / Kartenbild**; 3D-Strecke mit benannten Feldern („Flughöhe: mittel“, „Neigung: automatisch“, „Karte: Straßenkarte“), **Abspielen** statt „Weiter“, Gelb nur für **Video erzeugen**. |
+| **2.63.0** | Wanderführer: die **Ordner** stehen im Reiter **Bücher** (der Reiter Ordner entfällt; Köpfe einklappbar, **Ohne Ordner** am Ende); **Nach Region ordnen …** mit Vorschau, Rückgängig und **Ordnung nach Region zurücknehmen …**; das **Titelbild bleibt immer erhalten** (kein „Titelbild entfernen“ mehr). |
+| **2.64.0** | **Fotos an Meine Touren senden …**: gezielt einzelne Fotos senden, an der Tour (Teilen & Export) oder auf der Fotos-Seite (**Auswählen**); nur bei eingeschalteter Zusammenarbeit; Foto ohne Tour nicht möglich, Tour auf Wunsch mitsenden; **Senden** (nur die gewählten Fotos, eine Richtung) ist etwas anderes als **Abgleichen** (beide Richtungen). |
