@@ -621,6 +621,7 @@ def szenen(pg, nur):
           const t = (await DB.all('tours')).find(x => x.name.startsWith('Rundweg')); t.mtId = 4711; t.src = 'mt'; await DB.put('tours', t); Tours.invalidate(); }""")
         go(pg, "#/settings", "#set-uebersicht", 800); S("einstellungen-mt-an")
         go(pg, "#/settings/zusammenarbeit", "#set-mt-box", 800); S("einstellungen-zusammenarbeit")
+        go(pg, "#/start", "#startsync", 1500); zeige(pg, "#startplan", "center"); S("start-holen")      # ab 2.62.0: mit verbundener Quelle drei gleich große Knöpfe
         go(pg, "#/import", ".list", 1200); S("import-mt"); 
         pg.click("#imp-mt"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("import-mt-sheet"); sheet_zu(pg)
         t = tour_id(pg, "Rundweg")
@@ -663,6 +664,18 @@ def szenen(pg, nur):
         pg.click("#tw-ansehen"); pg.wait_for_selector(".sheet .twblatt"); pg.wait_for_timeout(500); S("tour-ansehen"); sheet_zu(pg)
         go(pg, "#/", "a.tour", 800)
     szene(flug)
+
+    # ---- 7a2. 3D-Strecke über eine gewöhnliche Tour (Qualität, Blick folgt / frei; ab 2.62.0 im Handbuch) ----
+    def strecke3d():
+        t2 = tour_id(pg, "Hüttenrunde")
+        go(pg, "#/flug/" + t2, "#fl", 1500)
+        pg.wait_for_function("() => { const m = document.querySelector('.fmsg'); return !m || m.style.display === 'none' || !m.textContent || m.textContent === ''; }", timeout=60000)
+        pg.wait_for_timeout(4000)
+        try: pg.mouse.click(195, 400); pg.wait_for_timeout(800)      # ein Tipp auf die Karte bringt die Bedienelemente zurück
+        except Exception: pass
+        S("strecke-3d")
+        go(pg, "#/", "a.tour", 800)
+    szene(strecke3d)
 
     # ---- 7c. Ski und Tagesübersicht für Wandern/Rad (ab 2.56.0 / 2.57.0): erfundene Spuren, Höhenfeld, Pistennamen und Overpass nachgestellt ----
     class _Hülle:

@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.58.0 (Text; alle Bilder neu aufgenommen mit Version 2.58.1)**
+**Für Anwenderinnen und Anwender · Stand: Version 2.62.0 (Text und alle Bilder)**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -8,7 +8,7 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 * Dieses Handbuch gibt es auch als **PDF**: [Handbuch-Mein-Tourentagebuch.pdf](Handbuch-Mein-Tourentagebuch.pdf).
 * Alle Bilder zeigen **erfundene Beispieldaten** (Tourennamen, Orte, Zahlen und Fotos sind ausgedacht). Die Texte auf den Knöpfen stehen so da, wie du sie in der App siehst.
 
-> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt. Die Aufnahmen entstanden mit Version 2.58.1; die Uhr des Testbrowsers stand zu Beginn auf dem 16. Dezember 2026, deshalb stimmen „heute“, Wochen-Serie und Jahreszahlen zu den erfundenen Touren.
+> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt. Die Aufnahmen entstanden mit Version 2.62.0; die Uhr des Testbrowsers stand zu Beginn auf dem 16. Dezember 2026, deshalb stimmen „heute“, Wochen-Serie und Jahreszahlen zu den erfundenen Touren.
 
 > **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Strecke als Video, den Abgleich mit Meine Touren, die Wanderführer-Namen, die Erkennung von Personen auf Fotos und das Zählen gleicher Strecken). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
 
@@ -94,7 +94,7 @@ Ein ausführliches [Glossar](#glossar) steht am Ende.
 3. **Google Play Protect** kann die App prüfen oder warnen, weil sie nicht aus dem Play Store kommt. Lass die Prüfung zu und fahre nach eigener Abwägung fort.
 4. Starte die App „Mein Tourentagebuch“.
 
-Die App braucht Android mit WebView (auf aktuellen Handys vorhanden). Einige Funktionen unterscheiden sich nach Android-Version: Videos in die Galerie kopieren und Bilder „In Galerie speichern“ gibt es ab Android 10; Benachrichtigungen (laufende Aufzeichnung) brauchen auf neueren Android-Versionen deine Erlaubnis.
+Die App braucht Android mit WebView (auf aktuellen Handys vorhanden). Seit 2.61.0 ist sie für **Android 16** gebaut (Zielniveau 36, wie Google es für neue Apps und Updates verlangt); sie läuft weiter auch auf älteren Android-Versionen. Auf Android 15 und 16 zeichnet das System Fenster bis an den Rand des Bildschirms: Die App lässt deshalb oben und unten einen Rand für Statusleiste, Kamera-Ausschnitt, Navigationsleiste und Tastatur frei und färbt den Streifen oben in Petrol, damit nichts unter den Leisten verschwindet. Die **Zurück-Geste** (Wischen vom Rand) und die Zurück-Taste tun dasselbe wie bisher. Das ist **noch nicht auf einem Gerät geprüft** (siehe Versionsnotiz 2.61.0). Einige Funktionen unterscheiden sich nach Android-Version: Videos in die Galerie kopieren und Bilder „In Galerie speichern“ gibt es ab Android 10; Benachrichtigungen (laufende Aufzeichnung) brauchen auf neueren Android-Versionen deine Erlaubnis.
 
 ### Prüfsumme und Signatur (optional, empfohlen)
 
@@ -139,7 +139,7 @@ Unten steht die Leiste mit fünf Reitern; **Aufzeichnen** sitzt in der Mitte als
 
 | Reiter | Was dort ist |
 | --- | --- |
-| **Start** | die letzte Tour groß, ein Hinweis (wenn etwas zu sagen ist), **Tour planen** und **Touren importieren**, „Dieses Jahr“ mit Zielen, letzte Touren, „An diesem Tag“ ([Kapitel 4](#k4)) |
+| **Start** | die letzte Tour groß, ein Hinweis (wenn etwas zu sagen ist), die Knöpfe **Tour planen**, **Importieren** und **Touren holen**, „Dieses Jahr“ mit Zielen, letzte Touren, „An diesem Tag“ ([Kapitel 4](#k4)) |
 | **Touren** | die Tourenliste mit Suche, Chips und Filter; oben rechts **Karte** und **＋** ([Kapitel 6](#k6), [11](#k11)) |
 | **Aufzeichnen** | GPS-Aufzeichnung starten und steuern ([Kapitel 5](#k5)) |
 | **Fotos** | alle Fotos und Videos, nach Tag, auch als Karte ([Kapitel 12](#k12)) |
@@ -167,8 +167,8 @@ Unten steht, wie viele Touren und Fotos im Tagebuch sind – „alles nur auf di
 
 Die App benutzt überall dieselben Muster:
 
-* **Fenster von unten („Blätter“):** Menüs und Eingaben öffnen sich als Blatt. Es schließt mit ✕, mit einem Tipp daneben, mit der Zurück-Taste. Solange ein Blatt offen ist, bleibt die Seite dahinter unbedienbar.
-* **Knöpfe in Fenstern:** links **Abbrechen**, rechts die Hauptaktion mit ihrem Namen („Speichern“, „Löschen“, „Exportieren“, „Holen“). Ist die Hauptaktion **rot**, gehen dabei Daten verloren.
+* **Fenster von unten („Blätter“):** Menüs und Eingaben öffnen sich als Blatt. Es schließt mit ✕, mit einem Tipp daneben, mit der Zurück-Taste. Blätter ohne Speichern-Schritt (zum Beispiel die Zusammenfassung nach einem Import oder nach dem Export eines PDF) haben unten **Schließen**; nur der Filter der Tourenliste heißt **Fertig**. Solange ein Blatt offen ist, bleibt die Seite dahinter unbedienbar.
+* **Knöpfe in Fenstern:** links **Abbrechen**, rechts die Hauptaktion mit ihrem Namen („Speichern“, „Löschen“, „Exportieren“, „Holen“). Ist die Hauptaktion **rot**, gehen dabei Daten verloren. Gelb ist nur die eine Hauptaktion einer Karte; Auswahlchips sind dunkel, Nebenknöpfe neutral.
 * **Löschen** fragt immer nach: Der Titel nennt die Sache („Tour „…“ löschen?“), der Text sagt, was verloren geht und ob es sich zurückholen lässt. **Entfernen** (zum Beispiel eine Tour aus einem Ordner) beendet nur eine Zuordnung und fragt nicht nach.
 * **Rückmeldungen** kommen als kurze Meldung unten: „Name gespeichert“, „Tour gelöscht“, bei Fehlern „Sicherung speichern nicht möglich: …“.
 * **Menüpunkte, die ein weiteres Fenster öffnen,** enden auf „ …“ („Umbenennen …“).
@@ -191,7 +191,7 @@ Die App benutzt überall dieselben Muster:
    4. **Mögliche doppelte Touren** nach einem Import mit **Prüfen** und **Später** ([Kapitel 8](#k8)).
    5. Der einmalige Hinweis nach einer **Neuberechnung** (nach einem Update) mit **Verstanden**.
    6. Die Frage **Nutzt du auch „Meine Touren“ (eigener Server)?** ([Kapitel 10](#k10)).
-3. **Aktionen:** **Tour planen** und **Touren importieren** nebeneinander; ist eine Quelle verbunden, darunter **Touren holen**. Aufgezeichnet wird über den gelben Knopf **Aufzeichnen** in der unteren Leiste – der große gelbe Knopf **Aufzeichnung starten** steht nur noch im Willkommen, solange es keine Tour gibt. **Läuft eine Aufzeichnung**, steht hier das rote Schild **Aufzeichnung läuft – öffnen**.
+3. **Aktionen:** **Tour planen**, **Importieren** und **Touren holen** stehen als drei gleich große Knöpfe in einer Zeile (Symbol über dem Wort). **Touren holen** erscheint, sobald eine Quelle verbunden ist (Komoot, Strava, Zepp, Meine Touren …); es ist nicht gelb, und der Stand des letzten Abgleichs steht klein darunter. Ohne verbundene Quelle bleiben zwei Knöpfe, dann mit dem vollen Namen **Tour planen** und **Touren importieren**. Aufgezeichnet wird über den gelben Knopf **Aufzeichnen** in der unteren Leiste – der große gelbe Knopf **Aufzeichnung starten** steht nur noch im Willkommen, solange es keine Tour gibt. **Läuft eine Aufzeichnung**, steht hier das rote Schild **Aufzeichnung läuft – öffnen**.
 4. **Dieses Jahr:** Strecke, Touren und Aufstieg des laufenden Jahres, die Monate als Säulen, darunter deine **Ziele** mit Balken. Die Chips darüber (Sportarten) filtern Zahlen und Ziele; ein Vergleich nennt, wie das Jahr gegen das Vorjahr zum gleichen Tag steht („50 % mehr Strecke als 2025 um diese Zeit“). **Im Dezember** steht darunter der Knopf **Jahresrückblick ansehen**.
 5. **Wochen-Serie** und **Fitness-Einordnung** (beide standardmäßig aus, einschaltbar).
 6. **Letzter Skitag** (seit 2.58.0, nur wenn es etwas zu zeigen gibt, siehe unten).
@@ -201,6 +201,8 @@ Die App benutzt überall dieselben Muster:
 10. **Jahresrückblick:** ein ruhiger Eintrag „Dein Jahr 2026 im Rückblick“. **Im Januar** rückt er als schmale Zeile direkt unter „Dieses Jahr“ und führt zum Rückblick des **Vorjahres**; im Dezember ersetzt ihn der Knopf in „Dieses Jahr“ (siehe 4). Dieselben Jahreszahlen stehen so nie zweimal auf der Seite.
 
 ![Start, weiter unten](handbuch/bilder/start-unten.png)
+
+![Start mit verbundener Quelle: drei gleich große Knöpfe](handbuch/bilder/start-holen.png)
 
 **Letzter Skitag (seit 2.58.0):** Die Karte steht zwischen **Wochen-Serie** und **Letzte Touren**. Sie zeigt Titel und Datum der jüngsten Tour mit der Sportart **Ski alpin**, vier Kennzahlen (**Abfahrten**, **Abstieg**, **Höchste Geschwindigkeit**, **Dauer**) und darunter eine schmale Leiste der **Zeitverteilung** mit **Auf der Piste**, **Im Lift**, **Warten am Lift** und **Übrige Zeit** (jeweils mit der Zeit).
 
@@ -230,7 +232,7 @@ Die Aufzeichnung läuft in einem **Vordergrunddienst**: Sie schreibt auch bei au
 
 ![Alle Sportarten nach Kategorien](handbuch/bilder/aufzeichnen-sportarten.png)
 
-Unter dem Startknopf stehen zwei **Zeilen mit Zustand** und der Abschnitt **Außerdem** (Planen, Gesicherte Aufzeichnungen, Akku-Einstellungen). Seit 2.43.0 passt die Seite damit fast ganz auf einen Bildschirm:
+Unter dem Startknopf stehen zwei **Zeilen mit Zustand** und der Abschnitt **Außerdem** (Planen, Letzte Aufzeichnungen, Akku-Einstellungen). Seit 2.43.0 passt die Seite damit fast ganz auf einen Bildschirm:
 
 * **Route: keine gewählt** – oder, sobald eine Route gewählt ist, **Route: Hüttenrunde · 12,3 km**. Ein Tipp öffnet das Blatt **Route mit Ansagen** (nächster Abschnitt).
 * **Karte vorladen** – oder **Karte geladen (12.09.2026)**, wenn für die gewählte Route (sonst für deinen Heimatort bzw. Standort) schon eine Offline-Karte vorliegt; das Datum ist das der neuesten passenden Karte. Ein Tipp öffnet das Blatt **Karte vorladen**: Es lädt die Wanderkarte für unterwegs ohne Netz – um die gewählte Route, sonst um deinen Ort. Ein Hinweis sagt, ob dort schon eine Offline-Karte vorliegt und wie viel Speicher alle Offline-Karten belegen. **Karte vorladen** öffnet die Seite Offline-Karten mit dem passenden Ausschnitt (Größe und Kachelzahl siehst du vor dem Laden, das Laden lässt sich abbrechen), **Offline-Karten verwalten** führt zum Löschen (siehe [Kapitel 11](#k11)).
@@ -298,7 +300,7 @@ Danach speichert die App die Aufzeichnung als Tour („Tour gespeichert“), ord
 
 ![Aufzeichnung unterbrochen](handbuch/bilder/aufzeichnen-unterbrochen.png)
 
-* **Gesicherte Aufzeichnungen** (Aufzeichnen → Außerdem): die letzten zehn beendeten Aufzeichnungen als Sicherungskopie; antippen und **Wiederherstellen** holt eine als neue Tour zurück.
+* **Letzte Aufzeichnungen** (Aufzeichnen → Außerdem; bis 2.61 „Gesicherte Aufzeichnungen“): die Rettungskopien der letzten zehn beendeten Aufzeichnungen; antippen und **Wiederherstellen** holt eine als neue Tour zurück. Das Wort „Sicherung“ meint in der App nur die Kopie aller Daten ([Kapitel 16](#k16)).
 * **Akku-Einstellungen** (Aufzeichnen → Außerdem oder Einstellungen): Manche Handys beenden Apps im Hintergrund, um Akku zu sparen – dann bricht eine lange Aufzeichnung ab. Öffne die Akku-Einstellungen, suche „Tourentagebuch“ und wähle „Nicht eingeschränkt“ (je nach Handy auch „Nicht optimieren“; bei Xiaomi/HyperOS „Autostart“ und „Keine Einschränkungen“). Die App kann das nicht selbst einstellen; sie zeigt nur den Stand.
 * **Noch nicht gespeicherte Aufzeichnung:** Eine beendete, aber nicht gespeicherte Aufzeichnung wird beim Öffnen angeboten (**Als Tour speichern** / **Verwerfen**). Läuft eine Aufzeichnung, springt die App beim Öffnen zu **Aufzeichnen**.
 
@@ -341,7 +343,8 @@ Von oben nach unten:
 1. **Name, Datum, Uhrzeit, Sportart und Herkunft** („Aufzeichnung“, „Datei“, „Komoot“ …). Ein Tipp auf den Namen benennt die Tour um.
 2. **Sterne:** gleich unter der Datumszeile fünf Sterne in einer Zeile. Du bewertest die Tour selbst mit 1 bis 5 Sternen; ein erneuter Tipp auf denselben Stern nimmt die Bewertung zurück. Stammt die Bewertung aus Meine Touren, steht „aus Meine Touren“ dahinter.
 3. **Ansehen, Bearbeiten, Teilen & Export:** die drei Wege zu allen Aktionen ([unten](#wege)). Darunter die **Schlagwörter** der Tour als Chips (siehe [Kapitel 13](#k13)) und Hinweise zur Tour.
-4. **Kennzahlen:** **Strecke**, **Aufstieg**, **Dauer**; darunter **Abstieg**, **Bewegungszeit** (Dauer ohne Pausen), **Ø Tempo**, **Höchster Punkt**, **Tiefster Punkt**, **Ø Puls** und **Höchster Puls** – was nicht vorhanden ist, bleibt weg.
+4. **Kennzahlen:** **Strecke**, **Aufstieg**, **Dauer**; darunter **Abstieg**, **Bewegungszeit** (Dauer ohne Pausen), **Ø Tempo**, **Höchster Punkt**, **Tiefster Punkt**, **Ø Puls** und **Höchster Puls** – was nicht vorhanden ist, bleibt weg. **Ø Tempo** ist überall in der App die Strecke geteilt durch die Bewegungszeit.
+   * **Einstiegszeile (seit 2.60.0):** Gleich unter den Kennzahlen steht, wo es eine Sonderansicht gibt, eine schmale Zeile wie „Notiz hinzufügen“: **Flug ansehen** (Gleitschirm), **Ski: Abfahrten ansehen** (Ski alpin) oder **Tagesübersicht ansehen** (Wandern, Rad und andere Touren mit Zeit und Höhe). Dieselbe Ansicht steht auch im Blatt **Ansehen** als erster Punkt ([Kapitel 11](#k11)).
 5. **Notiz:** eine schmale Zeile gleich unter den Kennzahlen – **Notiz hinzufügen** oder, wenn es schon eine gibt, ihr Anfang. Ein Tipp klappt das Feld auf („Was war besonders an dieser Tour?“); ein zweiter Tipp auf die Zeile, **Speichern** oder das Verlassen der Seite speichert und klappt wieder zu. Die Notiz steht auch im PDF der Tour, auf Wunsch im Komoot-Paket, und die Suche in der Tourenliste findet sie.
 6. **Höhenprofil:** Wenn du das Profil mit dem Finger berührst, wandert ein Punkt auf der Karte mit. Bei Touren mit Puls liegt die Pulskurve in Rot darüber.
 7. **Puls:** Durchschnitt, Höchst- und Mindestwert und die Zeit je **Pulszone** (Zone 1 ruhig bis Zone 5). Der Schalter **Strecke nach Puls einfärben** färbt die Strecke auf der Karte nach der Zone. Die Zonen richten sich nach deinem **Maximalpuls** ([Kapitel 17](#k17)).
@@ -390,7 +393,8 @@ Unter dem Namen der Tour stehen drei Knöpfe. Jeder öffnet ein kurzes Blatt; Pu
 
 | Weg | Eintrag | Wirkung |
 | --- | --- | --- |
-| **Ansehen** | **3D-Strecke über die Tour** | ([Kapitel 11](#k11)) |
+| **Ansehen** | **Flug**, **Ski** oder **Tagesübersicht** (nur wenn es sie für die Tour gibt; derselbe Eintrag wie die Zeile „… ansehen“ auf der Tourseite) | die Sonderansicht ([Kapitel 11](#k11)); steht als erster Punkt |
+| | **3D-Strecke über die Tour** | ([Kapitel 11](#k11)) |
 | | **Erzählung** | die Tour als Zeitleiste ([Kapitel 12](#k12)) |
 | | **Als Route nachgehen (mit Ansagen)** | startet die Aufzeichnung mit dieser Tour als Route ([Kapitel 5](#k5)) |
 | | **Mit Planung vergleichen …** | verknüpft die Tour mit einer geplanten Tour derselben Sportart (nur bei gemachten Touren ohne Planung) |
@@ -482,7 +486,7 @@ Die Seite **Planen** sammelt unter dem Knopf **Neue Tour planen** alle geplanten
 
 ![In Ordner verschieben](handbuch/bilder/geplant-verschieben.png)
 
-Die Ordner liegen in deiner Sicherung; die Ordner einer Sicherung und die vorhandenen werden beim Einspielen vereinigt. Ob ein Ordner eingeklappt ist, merkt sich die App nur auf diesem Handy.
+Die Ordner liegen in deiner Sicherung; die Ordner einer Sicherung und die vorhandenen werden beim Wiederherstellen vereinigt. Ob ein Ordner eingeklappt ist, merkt sich die App nur auf diesem Handy.
 
 **Ordner ein- und ausklappen** (seit 2.45.0): Der Kopf eines Ordners (auch von „Ohne Ordner“) ist ein Knopf mit Pfeil und Zähler, zum Beispiel „Heimat 7“. Tippen, Enter oder Leertaste klappt ihn auf oder zu; der Pfeil zeigt den echten Zustand (› zu, ⌄ auf). Stift (Umbenennen) und Papierkorb (Löschen) am Kopf klappen nicht. Neue Ordner sind aufgeklappt; die App merkt sich den Zustand je Ordner, auch nach Verschieben, Neustart der App und beim Neuzeichnen. Ist der Filter **Noch nie gelaufen** an, steht am Kopf die Trefferzahl („1 von 2“), damit nichts in einem zugeklappten Ordner unsichtbar bleibt.
 
@@ -763,7 +767,7 @@ Einzeln geht es im Menü **Aktionen …** eines Buches: **Mit anderem Buch zusam
 
 > **Grenzen:** **Rückgängig** gilt nur direkt nach dem Zusammenführen und nur, solange die App läuft; wurde das Buch inzwischen geändert, lehnt es ab – danach hilft die Sicherung. Zwei verschiedene Ausgaben mit fast gleichen Buchtouren (80 % und mehr) gelten als dasselbe Buch.
 
-Bücher, Buchstrecken und Titelbilder sind in der **Sicherung** enthalten. Beim Einspielen kommen Bücher zurück, die es noch nicht gibt; vorhandene bleiben unverändert.
+Bücher, Buchstrecken und Titelbilder sind in der **Sicherung** enthalten. Beim Wiederherstellen kommen Bücher zurück, die es noch nicht gibt; vorhandene bleiben unverändert.
 
 <a id="k10"></a>
 
@@ -842,7 +846,7 @@ Der Abgleich läuft auch bei gesperrtem Bildschirm weiter.
 
 Ohne Netz bleibt eine Karte normalerweise leer. Mit **Offline-Karten** lädst du vor der Tour einen Kartenausschnitt auf das Handy. Danach zeigen **Karte**, **Aufzeichnung** und **Tourseite** die Karte auch ohne Netz.
 
-**Wo?** **Mehr → Offline-Karten**, **Einstellungen → Karte und Planung → Offline-Karten** oder auf der Karte **⬇ Offline-Karte**.
+**Wo?** **Mehr → Offline-Karten**, **Einstellungen → Karte und Planung → Offline-Karten** oder auf der Karte **Offline-Karte** (mit dem Symbol Karte und Pfeil nach unten).
 
 ![Offline-Karten](handbuch/bilder/offline.png)
 
@@ -867,23 +871,26 @@ Gut zu wissen:
 * Die App lädt schonend (höchstens 2 Anfragen gleichzeitig, mit Pausen).
 * Startest du ohne Netz eine Aufzeichnung an einem Ort ohne Offline-Karte, steht unter der Karte „Keine Karte offline – Aufzeichnung läuft trotzdem“; die Aufzeichnung selbst braucht kein Netz.
 * **Offline-Karten gehören nicht zur Sicherung**; du kannst sie jederzeit neu laden.
+* **Symbol:** Offline-Karten tragen überall (Mehr, Einstellungen, Kartenansicht) ein eigenes Symbol, eine Karte mit Pfeil nach unten. Der einfache Pfeil nach unten bleibt dem Importieren vorbehalten.
 * Liegt der ganze Ausschnitt eines Tour-PDFs in einer Offline-Karte, entsteht die Karte im PDF auch ohne Netz.
 
 ### 3D-Strecke
 
-**Tour → Ansehen → 3D-Strecke über die Tour** (bis Version 2.50 hieß sie „3D-Flug“; der Name „3D-Flug“ gehört seit 2.51.0 der Seite **Flug** der Gleitschirmflüge, siehe unten): Die Kamera fliegt die Strecke über das Gelände ab (3D-Höhendaten; Straßen-, Wander- oder Satellitenkarte). Du stellst Tempo (0,5 bis 8-fach), Flughöhe und Neigung ein, springst mit dem Schieber an eine Stelle und kannst mit **Kamera frei** selbst drehen, kippen und zoomen. Oben stehen Strecke, Höhe, Aufstieg und Puls; Fotos tauchen auf, wenn du an ihnen vorbeifliegst. Die Bedienelemente blenden sich beim Abspielen aus; ein Tipp auf die Karte bringt sie zurück. Die 3D-Strecke braucht Internet und ein Handy mit WebGL.
+**Tour → Ansehen → 3D-Strecke über die Tour** (bis Version 2.50 hieß sie „3D-Flug“; der Name „3D-Flug“ gehört seit 2.51.0 der Seite **Flug** der Gleitschirmflüge, siehe unten): Die Kamera fliegt die Strecke über das Gelände ab (3D-Höhendaten; Straßen-, Wander- oder Satellitenkarte). Du stellst Tempo (0,5 bis 8-fach), Flughöhe und Neigung ein, springst mit dem Schieber an eine Stelle und kannst mit **Blick frei** (der Schalter heißt sonst **Blick folgt**) selbst drehen, kippen und zoomen. Oben stehen Strecke, Höhe, Aufstieg und Puls; Fotos tauchen auf, wenn du an ihnen vorbeifliegst. Die Bedienelemente blenden sich beim Abspielen aus; ein Tipp auf die Karte bringt sie zurück. Die 3D-Strecke braucht Internet und ein Handy mit WebGL.
 
-* **Darstellung:** Unter **Einstellungen → Karte und Planung → 3D-Strecke** wählst du **Flüssig (empfohlen)** (weniger Bildpunkte, einfacheres Gelände), **Normal** oder **Schön** (schärfer, mit Geländeschatten; braucht ein starkes Handy). Ruckelt die 3D-Strecke, schaltet die App selbst eine Stufe herunter.
-* **Video erzeugen:** In der 3D-Strecke erzeugt **Video erzeugen** ein ruckelfreies Video, Bild für Bild gerechnet. Du wählst Auflösung (720p bis 4K), Format (quer, hoch, quadratisch), Dauer, Bilder je Sekunde, Darstellung und Einblendungen; vor dem Start stehen geschätzte Dateigröße und Rechenzeit. Das Erzeugen dauert länger als das Video selbst; es läuft mit Benachrichtigung und lässt sich abbrechen. Das Ergebnis liegt als `Flug_<Tourname>_<Datum>.mp4` in Movies/Tourentagebuch (Galerie, ab Android 10). **Schnellaufnahme** filmt die Fahrt der Kamera in Echtzeit mit (schnell, kann ruckeln). Ton gibt es keinen.
+![3D-Strecke mit Blick folgt und Qualität](handbuch/bilder/strecke-3d.png)
+
+* **Qualität:** Unter **Einstellungen → Karte und Planung → 3D-Strecke → Qualität** (bis 2.61 „Darstellung“) und in der 3D-Strecke selbst („Qualität: Flüssig“) wählst du **Flüssig (empfohlen)** (weniger Bildpunkte, einfacheres Gelände), **Normal** oder **Schön** (schärfer, mit Geländeschatten; braucht ein starkes Handy). Ruckelt die 3D-Strecke, schaltet die App selbst eine Stufe herunter.
+* **Video erzeugen:** In der 3D-Strecke erzeugt **Video erzeugen** ein ruckelfreies Video, Bild für Bild gerechnet. Du wählst Auflösung (720p bis 4K), Format (quer, hoch, quadratisch), Dauer, Bilder je Sekunde, Qualität der Karte und Einblendungen; vor dem Start stehen geschätzte Dateigröße und Rechenzeit. Das Erzeugen dauert länger als das Video selbst; es läuft mit Benachrichtigung und lässt sich abbrechen. Das Ergebnis liegt als `Flug_<Tourname>_<Datum>.mp4` in Movies/Tourentagebuch (Galerie, ab Android 10). **Schnellaufnahme** filmt die Fahrt der Kamera in Echtzeit mit (schnell, kann ruckeln). Ton gibt es keinen.
 * **Reiseflug:** Auf der Seite einer Reise oder eines Albums ([Kapitel 13](#k13)) fliegt die Kamera nacheinander über alle Touren.
 
-> **Hinweis:** Laut den Versionsnotizen sind **Video erzeugen** und die Darstellung der 3D-Strecke auf dem Handy nur zum Teil geprüft, weil der Videokodierer vom Gerät abhängt. Probiere zuerst eine kurze Tour mit 1080p.
+> **Hinweis:** Laut den Versionsnotizen sind **Video erzeugen** und die Qualitätsstufen der 3D-Strecke auf dem Handy nur zum Teil geprüft, weil der Videokodierer vom Gerät abhängt. Probiere zuerst eine kurze Tour mit 1080p.
 
 ### Flug (Gleitschirm)
 
-Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Strecke haben, zeigt die Tourseite eine Karte **Flug** mit dem Knopf **Flug ansehen ›**. Sonst bleibt die Tourseite, wie sie ist; bei anderen Sportarten oder ohne Zeit oder Höhe gibt es die Karte nicht (die Seite selbst sagt dann ruhig, warum es keine Flugdaten gibt). Die Seite rechnet alles auf dem Handy aus der Strecke in voller Auflösung; alle Werte sind **Schätzungen aus den GPS-Daten**.
+Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Strecke haben, zeigt die Tourseite unter den Kennzahlen die Zeile **Flug ansehen** (dasselbe steht im Blatt **Ansehen** als erster Punkt). Sonst bleibt die Tourseite, wie sie ist; bei anderen Sportarten oder ohne Zeit oder Höhe gibt es die Zeile nicht (die Seite selbst sagt dann ruhig, warum es keine Flugdaten gibt). Die Seite rechnet alles auf dem Handy aus der Strecke in voller Auflösung; alle Werte sind **Schätzungen aus den GPS-Daten**.
 
-![Tourseite mit der Karte „Flug“](handbuch/bilder/tour-flug.png)
+![Tourseite mit der Zeile „Flug ansehen“](handbuch/bilder/tour-flug.png)
 
 ![Seite „Flug“: Kennzahlen](handbuch/bilder/flug.png)
 
@@ -897,7 +904,7 @@ Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Stre
 
 ![Streckenwertung und Wind](handbuch/bilder/flug-wertung.png)
 
-* **Kennzahlen:** Flugdauer, Max. Höhe, Aufstieg (Summe aller Höhengewinne), Strecke, Max. Steigen und Zahl der Thermiken.
+* **Kennzahlen:** Flugdauer, Höchster Punkt, Aufstieg (Summe aller Höhengewinne), Strecke, Max. Steigen und Zahl der Thermiken.
 * **3D-Flug:** Der Flug über dem Gelände. Mit **Kamera** wählst du **Umkreisen** (Vorgabe; **Höher** und **Flach** überhöhen das Gelände), **Verfolger**, **Pilotensicht** (der Blick geht in Flugrichtung; Ziehen schaut sich um, **Ansicht zurücksetzen** richtet ihn wieder nach vorn) oder **Kino** (die Kamera wechselt alle 9 Sekunden die Einstellung, ein Tipp aufs Bild springt zur nächsten; der Gleitschirm ist als Figur zu sehen). Mit **Karte** wechselst du zwischen Karte und Satellit. **Tempo** ist ein stufenloser Regler von **Echtzeit (1×)** bis **480×**; die **Schnellwahl** 15× · 60× · 240× rastet genau ein. Der Zeitregler und die Wiedergabetaste steuern die Zeit; die Anzeige oben im Bild nennt Zeit, Höhe, Steigen und, wo bekannt, die Höhe über Grund. **Vollbild** füllt den ganzen Bildschirm (ohne Status- und Navigationsleiste, Drehen bleibt möglich); die Bedienung liegt über dem Bild, ein Tipp aufs Bild blendet sie ein und aus, nach 4 Sekunden verschwindet sie von selbst; die Zurück-Taste beendet zuerst das Vollbild. Tempo, Kamera und Karte merkt sich die App.
 * **Höhenprofil:** Die Höhe über der Zeit in Farben (Steigen ab +0,5 m/s, Gleiten, Sinken ab −2 m/s), die Thermiken sind hinterlegt. Antippen oder Ziehen setzt den Zeitzeiger und springt die 3D-Ansicht an die Stelle.
 * **Flugdaten:** Start und Landung (Uhrzeit, Höhe, Ort), Flugdauer, höchster Punkt, Aufstieg, Strecke, Luftlinie, größte Entfernung vom Start, Steigen und Sinken, **Gleitzahl**, Geschwindigkeit, Anteile Kreisen, Gleiten und Hangflug, Zahl der Messpunkte.
@@ -914,11 +921,11 @@ Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Stre
 
 ### Ski (Ski alpin)
 
-Touren mit der Sportart **Ski alpin** zeigen auf der Tourseite die Karte **Ski** (**Abfahrten ansehen ›**). Die Seite zeigt sechs Kennzahlen, die **Tagesübersicht** im 3D-Gelände (Färben nach Geschwindigkeit, Gefälle oder Tageszeit), die **Zeitverteilung**, die **Abfahrten** und **Lifte** als Liste und die **Tagesbilanz**.
+Touren mit der Sportart **Ski alpin** zeigen auf der Tourseite die Zeile **Ski: Abfahrten ansehen** (auch im Blatt **Ansehen**). Die Seite zeigt im Kopf drei Kennzahlen (**Abfahrten**, **Abstieg**, **Höchste Geschwindigkeit**; Strecke, Dauer, Höchster Punkt und Ø Tempo stehen in der **Tagesbilanz** und auf der Tourseite), die **Tagesübersicht** im 3D-Gelände (Färben nach Geschwindigkeit, Gefälle oder Tageszeit), die **Zeitverteilung**, die **Abfahrten** und **Lifte** als Liste und die **Tagesbilanz**.
 
 *Alle Bilder dieses Abschnitts zeigen einen erfundenen Skitag in einem erfundenen Skigebiet mit erfundenen Pistennamen.*
 
-![Tourseite mit der Karte „Ski“](handbuch/bilder/ski-karte.png)
+![Tourseite mit der Zeile „Ski: Abfahrten ansehen“](handbuch/bilder/ski-karte.png)
 
 ![Seite „Ski“: Kennzahlen und Tagesübersicht](handbuch/bilder/ski-uebersicht.png)
 
@@ -942,11 +949,11 @@ Touren mit der Sportart **Ski alpin** zeigen auf der Tourseite die Karte **Ski**
 
 ### Tagesübersicht (Wandern, Rad und andere Touren)
 
-Touren mit Spur, **Zeit und Höhe** (nicht Ski, nicht Gleitschirm) haben auf der Tourseite die Karte **Tagesübersicht** (**Tagesübersicht ansehen ›**). Die Seite zeigt acht Kennzahlen (Strecke, Aufstieg, Abstieg, Dauer, Bewegungszeit, Höchster Punkt, Geschwindigkeit Ø, Höchste Geschwindigkeit), die Tour im 3D-Gelände, die **Etappen** (getrennt durch Pausen ab 10 Minuten, Gipfel und Wendepunkte), das **Höhenprofil** und die eingeklappte **Tourbilanz**.
+Touren mit Spur, **Zeit und Höhe** (nicht Ski, nicht Gleitschirm) haben auf der Tourseite die Zeile **Tagesübersicht ansehen** (auch im Blatt **Ansehen**). Die Seite zeigt im Kopf drei Kennzahlen (**Etappen**, **Pausen**, **Höchste Geschwindigkeit**), die Tour im 3D-Gelände, die **Etappen** (getrennt durch Pausen ab 10 Minuten, Gipfel und Wendepunkte), das **Höhenprofil** und die eingeklappte **Tourbilanz** (dort stehen Strecke, Aufstieg, Abstieg, Dauer, Bewegungszeit, Höchster Punkt und **Ø Tempo**, die Strecke durch die Bewegungszeit).
 
 *Die Bilder dieses Abschnitts zeigen eine erfundene Wanderung mit erfundenem Gelände.*
 
-![Tourseite mit der Karte „Tagesübersicht“](handbuch/bilder/wandern-karte.png)
+![Tourseite mit der Zeile „Tagesübersicht ansehen“](handbuch/bilder/wandern-karte.png)
 
 ![Seite „Tagesübersicht“: Kennzahlen](handbuch/bilder/wandern-uebersicht.png)
 
@@ -1195,7 +1202,7 @@ Alle deine Daten liegen **nur auf dem Handy**. Geht es verloren oder wird die Ap
 | **Touren und Einstellungen** | Touren, Strecken, Einträge der Fotos und Videos (Zeit, Ort, Tour, Kommentare), Notizen, Pins, Ziele, Planungen mit Notizen und Links, Ordner, Wanderführer (Bücher, Strecken, Titelbilder), Statistik-Gruppen, Favoriten-Sportarten, Namen von Reisen und Einstellungen wie Geburtsjahr und Startseite | eine Datei `.mtl` |
 | **Fotos und Videos** | die Foto- und Videodateien selbst mit Vorschaubildern | eine oder mehrere ZIP-Dateien |
 
-**Nicht** in der Sicherung sind: Zugangsdaten und Anmeldungen (Komoot, Strava, Zepp, Meine Touren, SMB, WebDAV), **Offline-Karten**, Zwischenspeicher und Einstellungen, die zu diesem Handy gehören (automatische Sicherung, Zusammenarbeit mit Meine Touren, Darstellung der 3D-Strecke, Tempo, Kamera und Karte der Flug-Seite).
+**Nicht** in der Sicherung sind: Zugangsdaten und Anmeldungen (Komoot, Strava, Zepp, Meine Touren, SMB, WebDAV), **Offline-Karten**, Zwischenspeicher und Einstellungen, die zu diesem Handy gehören (automatische Sicherung, Zusammenarbeit mit Meine Touren, Qualität der 3D-Strecke, Tempo, Kamera und Karte der Flug-Seite).
 
 **Wo?** **Mehr → Einstellungen → Sicherung.**
 
@@ -1207,9 +1214,9 @@ Alle deine Daten liegen **nur auf dem Handy**. Geht es verloren oder wird die Ap
 2. **Erinnerung:** Unter „Erinnern, wenn die letzte Sicherung älter ist als“ stellst du **7 Tage**, **14 Tage** (Vorgabe), **30 Tage** oder **Aus** ein. Der Hinweis auf **Start** („Sicherung fällig“, „Letzte Sicherung vor 20 Tagen“) kommt ruhig, ohne Benachrichtigung, und zeigt höchstens eine Zeile; **Später** gibt sieben Tage Ruhe.
 3. **Automatisch in Ordner sichern** (Schalter, Vorgabe aus): Beim Öffnen der App legt sie höchstens einmal am Tag eine neue `.mtl` im gewählten Sicherungsordner ab. Die letzten 5 bleiben, ältere automatische Sicherungen löscht die App; andere Dateien im Ordner fasst sie nicht an. Fotos und Videos werden nie automatisch gesichert.
 
-### Sicherung einspielen
+### Sicherung wiederherstellen
 
-**Sicherung einspielen** wählt eine `.mtl`-Datei. Die App nennt vorher, wie viele Touren und Foto-Einträge hinzukommen („Sicherung einspielen?“), und fügt sie **hinzu**: **Vorhandene Daten bleiben erhalten.** Ältere Sicherungen aus früheren Versionen lassen sich weiter einspielen. Danach prüft die App, ob dabei mögliche doppelte Touren entstanden sind.
+**Sicherung wiederherstellen** (bis 2.58.1 „Sicherung einspielen“) wählt eine `.mtl`-Datei. Die App nennt vorher, wie viele Touren und Foto-Einträge hinzukommen („Sicherung wiederherstellen?“, Hauptaktion **Wiederherstellen**, danach „Sicherung wiederhergestellt“), und fügt sie **hinzu**: **Vorhandene Daten bleiben erhalten.** Ältere Sicherungen aus früheren Versionen lassen sich weiter wiederherstellen. Danach prüft die App, ob dabei mögliche doppelte Touren entstanden sind.
 
 ### Fotos und Videos sichern
 
@@ -1226,7 +1233,7 @@ Darüber steht, wie viele Dateien es gibt und wie viele neu sind („15 Dateien 
 ### Auf einem neuen Handy
 
 1. App installieren ([Kapitel 2](#k2)).
-2. **Sicherung einspielen** (die `.mtl`-Datei).
+2. **Sicherung wiederherstellen** (die `.mtl`-Datei).
 3. **Wiederherstellen** bei „Fotos und Videos sichern“: eine oder **mehrere** Medien-Dateien wählen. Fotos und Videos, die es schon gibt, bleiben unverändert; fehlende Vorschaubilder entstehen neu. (Die umgekehrte Reihenfolge geht auch.)
 4. Anmeldungen (Komoot, Zepp, Meine Touren …) richtest du neu ein, die **Offline-Karten** lädst du neu.
 
@@ -1236,7 +1243,7 @@ Darüber steht, wie viele Dateien es gibt und wie viele neu sind („15 Dateien 
 
 ### Alle Daten löschen
 
-**Einstellungen → Über die App → Alle Daten löschen** entfernt Touren, Strecken und Foto-Einträge unwiderruflich von diesem Handy. Mach vorher eine Sicherung.
+**Mehr → Einstellungen → Sicherung → Alle Daten löschen** (die letzte Karte der Seite; bis 2.61 unter „Über die App“) entfernt Touren, Strecken und Foto-Einträge unwiderruflich von diesem Handy. Mach vorher eine Sicherung.
 
 <a id="k17"></a>
 
@@ -1253,8 +1260,8 @@ Darüber steht, wie viele Dateien es gibt und wie viele neu sind („15 Dateien 
 | **Karte und Planung** | Streckenfarbe, Kartenquelle, Offline-Karten, Karte im Tour-PDF, 3D-Strecke, Routing |
 | **Aufzeichnung, Fotos und Videos** | Akku, Foto-Zeitfenster, Videos |
 | **Persönliches und Startseite** | Heimatort, Puls und Fitness, Bausteine der Startseite |
-| **Sicherung** | ([Kapitel 16](#k16)) |
-| **Über die App** | Updates, Version und Lizenzen, Protokoll, Alle Daten löschen |
+| **Sicherung** | Sichern, Wiederherstellen, Alle Daten löschen ([Kapitel 16](#k16)) |
+| **Über die App** | Updates, Version und Lizenzen, Protokoll, Entwicklermodus |
 
 ### Sportarten
 
@@ -1275,7 +1282,7 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 * **Kartenquelle:** Straßenkarte (OpenStreetMap), Wanderkarte (OpenTopoMap) oder **Eigener Kartenserver** (Kachel-Adresse und, falls nötig, Schlüssel).
 * **Offline-Karten** ([Kapitel 11](#k11)).
 * **Karte im Tour-PDF:** Schalter **Karte im PDF (braucht Internet)**.
-* **3D-Strecke → Darstellung:** **Flüssig (empfohlen)**, **Normal**, **Schön (braucht ein starkes Handy)**.
+* **3D-Strecke → Qualität:** **Flüssig (empfohlen)**, **Normal**, **Schön (braucht ein starkes Handy)**.
 * **Routing:** **Routing-Server (BRouter)** (Vorgabe `https://brouter.de/brouter`) und **Profil überschreiben (optional)** für „Wegen folgen“ in der Planung.
 
 ![Karte](handbuch/bilder/einstellungen-karte.png)
@@ -1306,8 +1313,7 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 
 * **Updates:** Schalter **Auf neue Version prüfen** und **Jetzt prüfen** ([Kapitel 2](#k2)).
 * **Version und Lizenzen:** Versionsnummer und die verwendeten Bibliotheken (Leaflet, fflate, OkHttp, smbj, MapLibre GL, Google ML Kit). **Protokoll** zeigt das Fehlerprotokoll der App; es bleibt auf dem Handy. **Gesichtserkennung testen …** prüft ein Foto und zeigt, was die Erkennung findet ([Kapitel 12](#k12)).
-* **Entwicklermodus:** Schalter (Vorgabe aus). Eingeschaltet erscheint **Gerätecheck öffnen**: eine Messung von 3D-Grafik (WebGL), Bildrate, Gerät, Fehlern, Speicher und Verbindung mit Android-Angaben (Gerät, Android, WebView, Schriftgröße). **Ergebnis kopieren** gibt einen Text ohne Namen, Orte, Tournamen oder Adressen.
-* **Alle Daten löschen** ([Kapitel 16](#k16)).
+* **Entwicklermodus:** Schalter **Entwicklermodus einschalten** (Vorgabe aus). Eingeschaltet erscheint **Gerätecheck öffnen**; die Seite **Gerätecheck** zeigt unter **Messung** eine Messung von 3D-Grafik (WebGL), Bildrate, Gerät, Fehlern, Speicher und Verbindung mit Android-Angaben (Gerät, Android, WebView, Schriftgröße). **Ergebnis kopieren** gibt einen Text ohne Namen, Orte, Tournamen oder Adressen.
 
 ![Über die App](handbuch/bilder/einstellungen-app.png)
 
@@ -1333,6 +1339,15 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 
 Ordner (Sicherungsordner, überwachter Ordner, Foto-Ordner) wählst du über die Ordnerauswahl von Android; die App bekommt nur Zugriff auf den gewählten Ordner. Die Kamera-App für Fotos und Videos beim Aufzeichnen ist die Kamera deines Handys.
 
+### Sicherheit und Wartung in einfachen Worten
+
+* **Fremde Dateien:** GPX-, TCX-, KML- und Wanderführer-Dateien liest die App strenger als früher. Kaputte oder sehr große Dateien werden abgelehnt, statt die App einzufrieren. Ein Link, den eine andere App an das Tagebuch schickt, wird erst nach Rückfrage geladen.
+* **Verbindungen:** Die App vertraut nur den Zertifikaten, die zum Handy gehören, nicht selbst installierten. Server im Heimnetz mit „http“ (zum Beispiel dein Meine-Touren-Server) bleiben erreichbar.
+* **Nur eigene Seiten:** Die App steuert sich nur über ihre eigenen Seiten. Wechselt das Fenster auf eine fremde Adresse, werden die Verbindungen zu Handy-Funktionen abgeschaltet.
+* **Namen und Texte** aus deinen Daten (Tournamen, Orte, Pistennamen) werden immer als Text gezeigt, nie als Befehl.
+* **Android 16:** Die App folgt den neuen Regeln des Systems (siehe [Kapitel 2](#k2)). Lange Hintergrundarbeiten wie Import, Senden oder Video erzeugen darf Android seit Version 15 nur etwa sechs Stunden je Tag laufen lassen; danach pausiert die Arbeit, bis du die App wieder öffnest. Die **Aufzeichnung** ist davon nicht betroffen.
+* **Wartung:** Die Entwicklung prüft Bibliotheken und Bauanleitung regelmäßig auf Neues. Für dich heißt das nur: Updates von Zeit zu Zeit installieren, vorher eine **Sicherung** machen.
+
 ### Wohin etwas geht – und wann
 
 Die App nimmt nur Kontakt auf, wenn du eine Funktion benutzt, die ihn braucht:
@@ -1356,12 +1371,12 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 ### Auf dem Handy
 
 * **Touren, Strecken, Foto-Einträge und Einstellungen** liegen in der App-Datenbank, **Fotos, Videos und Vorschaubilder** im privaten Speicher der App; deine Originale in Galerie und Ordnern bleiben unverändert.
-* **Gesicherte Aufzeichnungen** (die letzten zehn) und das **Protokoll** liegen ebenfalls im privaten Speicher der App.
+* **Letzte Aufzeichnungen** (Rettungskopien der letzten zehn) und das **Protokoll** liegen ebenfalls im privaten Speicher der App.
 * **Puls, Maximalpuls und Geburtsjahr** bleiben auf dem Handy und kommen in keine Diashow und keinen Export. Das **Jahres-Bild** nennt keine Tournamen und Orte.
 * **Fotos in Komoot-Paketen:** Standardmäßig wird der **Ort aus dem Foto entfernt** (Schalter „Ort im Foto behalten“). Rechte an Fotos: Nimm nur Fotos, die du selbst gemacht hast; sind Personen erkennbar, brauchst du für eine Veröffentlichung in der Regel ihre Einwilligung.
 * **Fernseher:** Beim Streamen einer Diashow (Google Cast) holt der Fernseher die Fotos im Heimnetz direkt vom Handy; es geht nichts ins Internet. Der kleine Server der App läuft nur während des Streamens, nimmt nur Verbindungen aus dem Heimnetz an und gibt nur die freigegebenen Fotos heraus.
 * **Gesichtserkennung:** Die Suche nach Gesichtern (Fotos, Komoot-Paket) läuft nur auf dem Handy (Google ML Kit mit Modell in der App, ohne Netz); Fotos und Ergebnisse verlassen es nicht.
-* **Alle Daten löschen** (Über die App) und das Deinstallieren der App entfernen alle Daten.
+* **Alle Daten löschen** (Einstellungen → Sicherung) und das Deinstallieren der App entfernen alle Daten.
 
 <a id="k19"></a>
 
@@ -1373,7 +1388,9 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 
 **Die Aufzeichnung ist unterwegs abgebrochen oder hat Lücken.** Manche Handys beenden Apps im Hintergrund, um Akku zu sparen. Stelle die Akkunutzung der App auf **Nicht eingeschränkt** (Aufzeichnen → Außerdem → **Akku-Einstellungen**; [Kapitel 5](#k5)). Beim nächsten Öffnen bietet die App **Fortsetzen**, **Als Tour speichern** und **Verwerfen** an; bis zu den letzten Punkten ist alles gesichert.
 
-**Ich habe versehentlich verworfen.** Unter **Aufzeichnen → Außerdem → Gesicherte Aufzeichnungen** liegen die letzten zehn Aufzeichnungen; **Wiederherstellen** holt eine zurück.
+**Ein langer Import, das Senden oder ein Video hört auf einmal auf (Android 16).** Android lässt solche Hintergrundarbeiten nur etwa sechs Stunden je Tag laufen. Öffne die App wieder (das setzt die Zeit zurück) und prüfe, ob die Arbeit fertig ist; sonst starte sie noch einmal.
+
+**Ich habe versehentlich verworfen.** Unter **Aufzeichnen → Außerdem → Letzte Aufzeichnungen** liegen die letzten zehn Aufzeichnungen; **Wiederherstellen** holt eine zurück.
 
 **Die Sprachansagen sind stumm.** Prüfe mit **Ansage testen**, ob Android eine **deutsche Sprachausgabe** installiert hat und die Lautstärke an ist; **Wege ansagen** muss eingeschaltet sein. Die Ansagen kommen nur mit gewählter **Route**.
 
@@ -1441,6 +1458,7 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 | **Aufzeichnen** | eine Tour per GPS mitschreiben (nicht „aufnehmen“) |
 | **Bestwerte** | die besten Werte, zum Beispiel längste Strecke |
 | **Bewegungszeit** | Dauer ohne Pausen |
+| **Blick folgt / Blick frei** | Wahl in der 3D-Strecke: Die Kamera folgt der Strecke oder du drehst selbst („Kamera“ gehört der Flug-Ansicht) |
 | **Blatt** | Fenster, das von unten hochfährt (Menü oder Eingabe) |
 | **Buchtour** | eine GPX-Datei eines Wanderführer-Buches |
 | **Dauer** | Zeit von Start bis Ziel |
@@ -1456,12 +1474,15 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 | **Mögliche doppelte Tour** | dieselbe Tour mehrfach, von der App nicht sicher als gleich erkannt; du entscheidest |
 | **MTL** | Dateiendung der Sicherung (`.mtl`) |
 | **Mehrfach gelaufen** | die Strecke hast du mindestens zweimal gemacht (Kennzeichen „3×“, Chip in der Tourenliste) |
+| **Ø Tempo** | Durchschnittsgeschwindigkeit: Strecke geteilt durch die Bewegungszeit |
 | **Neuland** | Anteil der Strecke, der auf keiner früheren Tour lag |
 | **Offline-Karte** | vor der Tour geladener Kartenausschnitt |
 | **Person (auf Fotos)** | ein Foto, auf dem die App ein Gesicht erkannt hat oder das du selbst als „Person“ markiert hast; immer nur ein Vorschlag |
 | **Pin** | beim Aufzeichnen gesetzter Ort mit Kommentar |
 | **Planung** | Funktion „Tour planen“ und die daraus entstandene geplante Tour |
 | **Pulszonen** | fünf Bereiche des Pulses (ruhig bis maximal), berechnet aus dem Maximalpuls |
+| **Qualität** | Leistungsstufe der 3D-Ansichten: Flüssig, Normal oder Schön |
+| **Rettungskopie** | Kopie einer Aufzeichnung, die die App beim Beenden anlegt; die letzten zehn stehen unter „Letzte Aufzeichnungen“ |
 | **Reise** | Touren mehr als 60 km von Zuhause an mindestens vier Tagen |
 | **Route** | Strecke, der du mit Ansagen folgst |
 | **Schon gelaufen** | Hinweis bei einer geplanten Tour, dass du ihrer Strecke schon gefolgt bist |
@@ -1514,7 +1535,7 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **1.8.4** | Anzeige „Karte wird geladen“ im Video |
 | **1.8.5** | Version unter „Über“ korrekt (nicht ausgeliefert) |
 | **1.8.6** | Version unter „Über“ korrekt |
-| **1.8.8** | Doppelte Aufzeichnung verhindert, gesicherte Aufzeichnungen, Pins |
+| **1.8.8** | Doppelte Aufzeichnung verhindert, gesicherte Aufzeichnungen (heute „Letzte Aufzeichnungen“), Pins |
 | **1.8.9** | 3D-Flug: Bedienelemente blenden sich aus |
 | **1.8.10** | 3D-Flug: Foto verdeckt die Anzeige nicht mehr |
 | **1.8.11** | Aufräumen; doppelte Startseite behoben |
@@ -1627,3 +1648,8 @@ Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrl
 | **2.57.3** | Sicherheit: Die App vertraut nur noch den Zertifikaten des Systems, nicht mehr selbst installierten (Benutzer-)Zertifikaten. Heimnetz-Server mit http bleiben erreichbar. |
 | **2.57.4** | Pistennamen: leichtere Abfrage, zwei weitere Server, bei Störung steht der Anfang der Serverantwort in der Ursache. |
 | **2.58.0** | Startseite: Karte **Letzter Skitag** (Abfahrten, Abstieg, Höchste Geschwindigkeit, Dauer und Leiste der Zeitverteilung; nur wenn die jüngste Ski-alpin-Tour höchstens 12 Monate alt ist und Skidaten hat; Antippen öffnet die Seite Ski; unter Einstellungen › Startseite ein- und ausschaltbar). |
+| **2.58.1** | Sicherheit: Die Brücke zwischen App-Seiten und Handy-Funktionen gilt nur für die eigenen Seiten der App, strengere Prüfung von Dateinamen und Adressen (Versionsnotiz 2.58.1). |
+| **2.58.2** | Bedienkonzept-Prüfung: „Sicherung einspielen“ heißt jetzt **Sicherung wiederherstellen**, Wegangaben mit „→“, Symbole der Tour-Blätter, Wanderführer-Hinweise nicht mehr gelb, „Einstellungen“ als eigene Zeile unter Mehr. |
+| **2.59.0 / 2.61.0** | Android 16 (Zielniveau 36): Rand-zu-Rand mit freigehaltenen Rändern für Leisten, Kamera-Ausschnitt und Tastatur, Zurück-Geste, Zeitgrenze für lange Hintergrundarbeiten (Import, Senden, Video); noch nicht auf einem Gerät geprüft. |
+| **2.60.0** | Tourseite: eine einheitliche Zeile **Flug ansehen** / **Ski: Abfahrten ansehen** / **Tagesübersicht ansehen** (auch als erster Punkt im Blatt **Ansehen**; den Knopf „3D-Strecke“ neben den Sonderansichten gibt es nicht mehr). **Ø Tempo** (Strecke durch Bewegungszeit) und **Höchster Punkt** als einheitliche Wörter; die Köpfe von Ski und Tagesübersicht zeigen nur je drei Kennzahlen. |
+| **2.62.0** | Bedienkonzept, zweiter Teil: Startseite mit drei gleich großen Knöpfen (**Tour planen**, **Importieren**, **Touren holen**); **Qualität** (Flüssig / Normal / Schön) statt „Darstellung“ und **Blick folgt / frei** in der 3D-Strecke; Gelb nur für die Hauptaktion; **Schließen** statt „Fertig“; **Letzte Aufzeichnungen** statt „Gesicherte Aufzeichnungen“; **Alle Daten löschen** unter Einstellungen → Sicherung; eigenes Symbol für Offline-Karten; Gerätecheck mit Abschnitt **Messung** und Schalter **Entwicklermodus einschalten**. |
