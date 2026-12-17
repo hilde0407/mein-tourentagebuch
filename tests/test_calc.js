@@ -2609,6 +2609,34 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     const m = D.zusammen({ id: 'k', name: 'x' }, { id: 'd', name: 'x', folder: 'Alpen' }, {});
     ok(m.folder === 'Alpen' && D.zusammen({ id: 'k', folder: 'A' }, { id: 'd', folder: 'B' }, {}).folder === 'A', 'Zusammenführen behält den Ordner (der bleibenden Tour zuerst)');
     ok(D.gruppen([{ id: 'p1', name: 'X', status: 'planned', timed: false, start: 1, dist: 4000, bbox: [47, 11, 47.03, 11.02], created: 1, folder: 'A' }, { id: 'p2', name: 'Y', status: 'planned', timed: false, start: 1, dist: 4000, bbox: [47, 11, 47.03, 11.02], created: 2, folder: 'B' }], {}).length === 1, 'Ordner und Namen ändern die Doppelt-Erkennung nicht'); }
+  // 2.63.0: Bücher nach Region ordnen (calc-fuehrer-region.js): Region aus Name/Auswahl/Lage, Mindestzahl, „Weitere“, vorhandene Ordner und Zuordnungen bleiben, Zurücknehmen
+  { const R = require(W + 'calc-fuehrer-region.js'), FO = require(W + 'calc-fuehrer-ordner.js');
+    const bk = (id, name, o) => Object.assign({ id, name, touren: [] }, o || {}), pos = (la, lo) => ({ touren: [{ la, lo }, { la: la + 0.01, lo: lo + 0.01 }, { la: null, lo: null }] });
+    ok(R.regionVon(bk('a', 'ROTHER  Gran-Canaria')).name === 'Kanarische Inseln' && R.regionVon(bk('a', 'Rother Wanderführer Teneriffa')).quelle === 'name', 'Region aus dem Namen: Insel → Gruppe Kanarische Inseln (Schreibweise, Bindestrich, Großbuchstaben egal)');
+    ok(R.regionVon(bk('a', 'Allgäuer Alpen')).name === 'Allgäu' && R.regionVon(bk('a', 'Pyrenäen')).name === 'Pyrenäen' && R.regionVon(bk('a', 'Dolomiten Nord')).name === 'Dolomiten und Südtirol', 'Umlaute und Endungen am Wortanfang');
+    ok(R.regionVon(bk('a', 'Picobello Wandern')) === null && R.regionVon(bk('a', 'Meine Lieblingstouren')) === null, 'kurze Wörter nur als ganzes Wort, sonst keine Region');
+    ok(R.ausName('Tirol Nord und Salzburg').name === 'Salzburger Land und Salzkammergut', 'bei zwei Treffern gewinnt das längere Wort (deterministisch)');
+    { const r = R.regionVon(bk('a', 'Wanderbuch', pos(28.1, -15.6))); ok(r && r.name === 'Kanarische Inseln' && r.quelle === 'lage', 'Region aus der Lage der Buchtouren (Median, Punkte ohne Position zählen nicht)'); }
+    { const r = R.regionVon(bk('a', 'Wanderbuch', pos(47.5, 10.3))); ok(r && r.name === 'Allgäu', 'kleinstes passendes Rechteck gewinnt (Allgäu vor Vorarlberg/Alpen)'); }
+    ok(R.regionVon(bk('a', 'Wanderbuch', pos(0, 0))) === null && R.regionVon(bk('a', 'Wanderbuch')) === null, 'ohne Treffer keine Region');
+    ok(R.regionVon(bk('a', 'Egal', { auswahl: { regionName: 'Teneriffa' } })).name === 'Kanarische Inseln' && R.regionVon(bk('a', 'Egal', { auswahl: { regionName: 'Hessen' } })).name === 'Hessen' && R.regionVon(bk('a', 'Allgäu', { auswahl: { regionName: 'Alle Regionen' } })).name === 'Allgäu', 'Auswahl (Eigener Wanderführer) zuerst; „Alle Regionen“ zählt nicht');
+    const buecher = [bk('1', 'Rother Teneriffa'), bk('2', 'Rother Gran Canaria'), bk('3', 'Allgäu'), bk('4', 'Wanderbuch', pos(47.5, 10.3)), bk('5', 'Dolomiten'), bk('6', 'Pyrenäen'), bk('7', 'Lieblingstouren'), bk('8', 'Mallorca', { ordner: 'Urlaub' }), bk('9', 'Harz'), bk('10', 'Korsika')];
+    const p = R.plane(buecher, ['Kanarische Insel', 'Leerer Ordner']), nm = g => g.ordner + ':' + g.buecher.map(b => b.id).join('+');
+    ok(p.gruppen.map(nm).join('|') === 'Allgäu:3+4|Kanarische Insel:1+2|Weitere:5+6+9+10', 'Plan: ein vorhandener Ordner (ähnlicher Name) wird benutzt, Regionen ab 2 Büchern bekommen einen Ordner, kleine sammelt „Weitere“ (zuletzt): ' + p.gruppen.map(nm).join('|'));
+    ok(p.ordnerNeu.join() === 'Allgäu,Weitere' && p.zahl === 8 && p.geordnet === 1 && p.unbekannt.map(b => b.id).join() === '7' && p.einzeln.length === 0, 'Plan: neue Ordner, Zahl, schon geordnete bleiben außen, Unbekannte bleiben ohne Ordner');
+    ok(p.gruppen.every(g => g.buecher.every(b => b.id !== '8')), 'ein Buch in einem Ordner wird nie angefasst');
+    { const q = R.plane([bk('1', 'Allgäu'), bk('2', 'Harz')], []); ok(q.gruppen.length === 1 && q.gruppen[0].ordner === 'Weitere' && q.gruppen[0].buecher.length === 2, 'zwei Bücher aus kleinen Regionen landen in „Weitere“'); }
+    { const q = R.plane([bk('1', 'Allgäu')], []); ok(q.gruppen.length === 0 && q.einzeln.length === 1, 'ein einzelnes Buch einer kleinen Region bleibt ohne Ordner'); }
+    ok(R.plane([bk('1', 'Allgäu')], ['allgäu']).gruppen[0].ordner === 'allgäu' && R.plane([bk('1', 'Allgäu')], ['Allgäu']).gruppen[0].neu === false, 'vorhandener Ordner gleichen Namens (auch andere Schreibweise) wird benutzt, nicht doppelt angelegt');
+    ok(R.plane([], []).gruppen.length === 0 && R.plane(null, null).zahl === 0 && R.plane([{ nix: 1 }, null], []).zahl === 0, 'leere und kaputte Eingaben');
+    ok(JSON.stringify(R.plane(buecher, ['Kanarische Insel'])) === JSON.stringify(R.plane(buecher, ['Kanarische Insel'])) && buecher.every(b => b.id !== '8' || b.ordner === 'Urlaub'), 'deterministisch, ändert die Bücher nicht');
+    { const sz = R.merke(p), bl = buecher.map(b => { const g = p.gruppen.find(x => x.buecher.some(y => y.id === b.id)); return g ? Object.assign({}, b, { ordner: g.ordner }) : b; });
+      const z = R.zurueck(sz, bl); ok(z.entfernen.length === 8 && z.ordnerWeg.join() === 'Allgäu,Weitere', 'Zurücknehmen: alle gesetzten Zuordnungen, die neuen (nun leeren) Ordner, den vorhandenen Ordner nicht');
+      bl.find(b => b.id === '3').ordner = 'Meine Berge'; bl.find(b => b.id === '5').ordner = 'Meine Berge'; bl.push(bk('x', 'Von Hand', { ordner: 'allgäu' }));
+      const z2 = R.zurueck(sz, bl); ok(!z2.entfernen.includes('3') && !z2.entfernen.includes('5') && z2.entfernen.length === 6 && z2.ordnerWeg.join() === 'Weitere', 'Zurücknehmen lässt Bücher, die inzwischen anderswo liegen, und Ordner, die noch (andere) Bücher tragen: ' + JSON.stringify(z2));
+      ok(R.zurueck(null, bl).entfernen.length === 0 && R.zurueck({ ids: 'x', ordnerNeu: 5 }, bl).ordnerWeg.length === 0, 'kaputter Satz richtet nichts an'); }
+    ok(R.REGIONEN.every(r => r[0] && r[1].length && r[2].length === 4 && r[2][0] < r[2][1] && r[2][2] < r[2][3] && r[1].every(w => w === R.norm(w))) && new Set(R.REGIONEN.map(r => FO.schluessel(r[0]))).size === R.REGIONEN.length, 'Tabelle: Namen eindeutig, Wörter normalisiert, Rechtecke gültig');
+  }
   // 2.46.0: Ordner für Wanderführer-Bücher (calc-fuehrer-ordner.js) und Austausch mit Meine Touren (Datei: je Buch „ordner“, optional „ordnerListe“)
   { const FO = require(W + 'calc-fuehrer-ordner.js'), FD = require(W + 'calc-fuehrer-datei.js'), FuL = require(W + 'calc-fuehrer.js');
     ok(FO.schluessel('  ALPEN   Touren ') === 'alpen touren' && FO.OHNE === 'Ohne Ordner', 'Ordnername-Schlüssel: ohne Groß-/Kleinschreibung und doppelte Leerzeichen (wie _key in Meine Touren)');

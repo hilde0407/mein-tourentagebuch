@@ -18,8 +18,8 @@ const Buecher = {
   ui: { filter: 'alle', suche: '', suchOffen: false, tab: 'buecher', sort: 'buch', offen: new Set(), karte: new Set(), ordnerZu: new Set() },      // Zustand der Seite (nur im Speicher)
 
   /* ---------- 2.52.0: Reiter der Seite ---------- */
-  TABS: ['buecher', 'entdecken', 'ordner'],
-  /** Zuletzt gewählter Reiter (Bücher · Entdecken · Ordner); nur auf diesem Gerät gemerkt (localStorage „fu_tab“), nicht in der Sicherung. */
+  TABS: ['buecher', 'entdecken'],      // 2.63.0: der Reiter „Ordner“ ist im Reiter Bücher aufgegangen (ein gemerkter Wert „ordner“ fällt auf Bücher zurück)
+  /** Zuletzt gewählter Reiter (Bücher · Entdecken); nur auf diesem Gerät gemerkt (localStorage „fu_tab“), nicht in der Sicherung. */
   tabLies() { let t = null; try { t = localStorage.getItem('fu_tab'); } catch (e) { /* ohne Speicher */ } return Buecher.TABS.includes(t) ? t : 'buecher'; },
   tabMerk(t) { try { localStorage.setItem('fu_tab', t); } catch (e) { /* ohne Speicher */ } },
 
@@ -132,6 +132,64 @@ const Buecher = {
       await Buecher.aendere(bl => { const sel = bl.filter(b => ids.includes(b.id)); sel.forEach(b => { if (ziel) b.ordner = ziel; else delete b.ordner; }); namen = sel.length === 1 ? '„' + sel[0].name + '“' : sel.length + ' Bücher'; return sel.length ? bl : undefined; });
     } catch (e) { toastFehler(ziel ? 'Verschieben' : 'Entfernen', e); return false; }
     toast(ziel ? namen + ' in „' + ziel + '“ verschoben' : namen + ' aus dem Ordner entfernt'); return true;
+  },
+  /* ---------- 2.63.0: Bücher nach Region ordnen (Rechnung in js/calc-fuehrer-region.js, ohne Netz) ---------- */
+  /** Vorschlag aus dem aktuellen Stand (nur Rechnung, ändert nichts). */
+  async regionPlan() { const bl = await Buecher.liste(); return { plan: FuehrerRegion.plane(bl, await Buecher.ordnerAlle(bl)), buecher: bl }; },
+  /** Vorschlag anwenden: neue Ordner anlegen, Bücher ohne Ordner einsortieren – nie ein Buch, das schon in einem Ordner liegt, nie löschen. Gibt { nOrdner, nBuecher } zurück; merkt sich zum Zurücknehmen (kv „guideFolderAuto“, nur dieses Gerät). */
+  async regionOrdnen(plan) {
+    const l = await Buecher.ordnerAlle(), ids = {}, neu = [];
+    await Buecher.aendere(bl => {
+      let ch = false;
+      for (const g of plan.gruppen) {
+        const name = l.find(x => FuehrerOrdner.schluessel(x) === FuehrerOrdner.schluessel(g.ordner)) || FuehrerOrdner.bereinige(g.ordner), hat = new Set(g.buecher.map(x => x.id));
+        for (const b of bl) if (hat.has(b.id) && !b.ordner) { b.ordner = name; ids[b.id] = name; ch = true; }
+        if (Object.values(ids).includes(name) && !l.includes(name) && !neu.includes(name)) neu.push(name);
+      }
+      return ch ? bl : undefined;
+    });
+    if (neu.length) await Buecher.ordnerSpeichere(l.concat(neu));
+    await DB.kvSet('guideFolderAuto', { ts: Date.now(), ids, ordnerNeu: neu });
+    return { nOrdner: neu.length, nBuecher: Object.keys(ids).length };
+  },
+  async regionAuto() { const a = await DB.kvGet('guideFolderAuto', null); return a && typeof a === 'object' && a.ids && Object.keys(a.ids).length ? a : null; },
+  /** Die letzte automatische Ordnung zurücknehmen: Bücher, die noch im gesetzten Ordner liegen, kommen zurück nach „Ohne Ordner“, die dabei angelegten und nun leeren Ordner verschwinden. Was du seither selbst verschoben hast, bleibt. */
+  async regionZurueck() {
+    const a = await Buecher.regionAuto(); if (!a) return 0;
+    const z = FuehrerRegion.zurueck(a, await Buecher.liste());
+    await Buecher.aendere(bl => { let ch = false; for (const b of bl) if (z.entfernen.includes(b.id)) { delete b.ordner; ch = true; } return ch ? bl : undefined; });
+    let l = await Buecher.ordnerListe(); for (const n of z.ordnerWeg) l = FuehrerOrdner.entfernt(l, n);
+    await Buecher.ordnerSpeichere(l);
+    await DB.del('kv', 'guideFolderAuto');
+    return z.entfernen.length;
+  },
+  /** Blatt „Bücher nach Region ordnen“: Vorschau „Das wird angelegt: …“, erst „Ordnen“ ändert etwas; danach „Rückgängig“ in der Meldung. o: { nachher } */
+  async regionBlatt(o) {
+    o = o || {};
+    const { plan } = await Buecher.regionPlan(), nm = n => '„' + n + '“';
+    const teile = [];
+    if (plan.gruppen.length) {
+      teile.push(h('p', { id: 'fu-rg-kopf' }, plan.ordnerNeu.length ? 'Das wird angelegt:' : 'Das wird einsortiert:'));
+      teile.push(h('ul', { class: 'fu-rg', id: 'fu-rg-liste' }, plan.gruppen.map((g, i) => h('li', { 'data-ordner': g.ordner },
+        h('b', null, g.ordner), h('span', { class: 'muted' }, ' · ' + anz(g.buecher.length, 'Buch', 'Bücher') + (g.neu ? ' · neu' : ' · Ordner ist schon da')),
+        h('small', { class: 'muted fu-rg-b' }, g.buecher.slice(0, 6).map(b => b.name).join(', ') + (g.buecher.length > 6 ? ' … und ' + (g.buecher.length - 6) + ' weitere' : ''))))));
+    } else teile.push(h('p', { id: 'fu-rg-leer' }, 'Es gibt nichts zu ordnen.' + (plan.geordnet ? ' Alle erkannten Bücher liegen schon in Ordnern.' : ' Zu keinem Buch ist eine Region erkennbar.')));
+    if (plan.geordnet && plan.gruppen.length) teile.push(h('p', { class: 'muted small', id: 'fu-rg-fest' }, anz(plan.geordnet, 'Buch liegt', 'Bücher liegen') + ' schon in einem Ordner und bleibt dort.'));
+    if (plan.einzeln.length) teile.push(h('p', { class: 'muted small', id: 'fu-rg-einzeln' }, 'Bleibt ohne Ordner (zu wenige Bücher in dieser Region): ' + plan.einzeln.map(b => b.name).slice(0, 8).join(', ') + (plan.einzeln.length > 8 ? ' …' : '')));
+    if (plan.unbekannt.length) teile.push(h('p', { class: 'muted small', id: 'fu-rg-unbekannt' }, 'Region nicht erkennbar, bleibt ohne Ordner: ' + plan.unbekannt.map(b => b.name).slice(0, 8).join(', ') + (plan.unbekannt.length > 8 ? ' …' : '')));
+    teile.push(h('p', { class: 'muted small' }, 'Die Region kommt aus dem Namen des Buchs oder aus der Lage seiner Buchtouren; es wird nichts aus dem Netz geladen. Bücher in Ordnern werden nie verschoben, kein Buch wird gelöscht. Gleich danach lässt sich alles mit „Rückgängig“ zurücknehmen.'));
+    const go = h('button', { class: 'btn pri', id: 'fu-rg-go', disabled: !plan.gruppen.length, onclick: async () => {
+      go.disabled = true; let r;
+      try { r = await Buecher.regionOrdnen(plan); } catch (e) { go.disabled = false; toastFehler('Ordnen', e, 6000); return; }
+      s.close();
+      toast((r.nOrdner ? anz(r.nOrdner, 'Ordner', 'Ordner') + ' gespeichert · ' : 'Zuordnung gespeichert · ') + anz(r.nBuecher, 'Buch', 'Bücher') + ' einsortiert', 10000, { text: 'Rückgängig', fn: async () => {
+        try { await Buecher.regionZurueck(); toast('Ordnung zurückgenommen'); } catch (e) { toastFehler('Rückgängig', e, 6000); }
+        if (o.nachher) o.nachher();
+      } });
+      if (o.nachher) o.nachher();
+    } }, 'Ordnen');
+    const s = sheet('Bücher nach Region ordnen', h('div', { id: 'fu-rg' }, ...teile, h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'fu-rg-abbruch', onclick: () => s.close() }, 'Abbrechen'), go)));
+    return s;
   },
   /** Blatt „In Ordner verschieben“: vorhandene Ordner und „Neuer Ordner …“. Gibt true zurück, wenn verschoben wurde. */
   ordnerWaehle(b) {
@@ -869,14 +927,14 @@ Views['/fuehrer'] = async root => {
     U.tab = t; Buecher.tabMerk(t); drawTabs(); zeigeTab();
   }
   function drawTabs() {
-    const neu = UI.reiter([['buecher', 'Bücher'], ['entdecken', 'Entdecken'], ['ordner', 'Ordner']], U.tab, k => { if (k === U.tab) return; setzeTab(k); const b = document.getElementById('fu-tabs-' + k); if (b) b.focus(); }, { id: 'fu-tabs', label: 'Wanderführer', cls: 'drei' });
+    const neu = UI.reiter([['buecher', 'Bücher'], ['entdecken', 'Entdecken']], U.tab, k => { if (k === U.tab) return; setzeTab(k); const b = document.getElementById('fu-tabs-' + k); if (b) b.focus(); }, { id: 'fu-tabs', label: 'Wanderführer', cls: 'drei' });
     if (reiter && reiter.isConnected) reiter.replaceWith(neu); reiter = neu;
   }
   /** 2.52.0: Inhalt des gewählten Reiters aufbauen. */
   function zeigeTab() {
     const t = U.tab; kartenAb();
     panel.setAttribute('aria-labelledby', 'fu-tabs-' + t); panel.dataset.tab = t;
-    panel.replaceChildren(...(t === 'entdecken' ? [entdecken()] : t === 'ordner' ? [ordKopf, ctl, list] : [nextBox, nm, dp, sum, ctl, list, addRow, bsz]));
+    panel.replaceChildren(...(t === 'entdecken' ? [entdecken()] : [nextBox, nm, dp, sum, ordKopf, ctl, list, addRow, bsz]));
     drawAll(); if (t === 'buecher') drawBsz();
   }
   function drawSum() {
@@ -998,7 +1056,7 @@ Views['/fuehrer'] = async root => {
     kartenAb(); list.innerHTML = '';
     addRow.hidden = !buecher.length;      // 2.58.2: ohne Buch steht „Buch anlegen“ schon im Leerzustand – nicht zweimal derselbe gelbe Knopf
     if (U.tab === 'entdecken') return;
-    if (!buecher.length && U.tab !== 'ordner') { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
+    if (!buecher.length) { list.append(UI.empty({ icon: 'book', title: 'Noch kein Wanderführer', text: 'Lege ein Buch an und wähle die GPX-Dateien dazu (bei Rother im Download-Bereich zum Buch). Danach siehst du, welche Touren aus dem Buch du schon gewandert bist.',
       actions: [h('button', { class: 'btn pri', id: 'fu-add2', onclick: () => Buecher.anlegen(null, reload) }, 'Buch anlegen'), h('button', { class: 'btn', id: 'fu-eigen2', 'aria-haspopup': 'dialog', onclick: () => Buecher.eigenAnlegen(reload) }, 'Eigenen Wanderführer anlegen …')] })); return; }
     const sq = U.suche.trim(), FT = FuehrerText, bmap = new Map(buecher.map(b => [b.id, b])), tm = tourMap();      // 2.47.0: die Suche findet auch Beschreibungstexte (Buchtouren und Bücher)
     const v = Fuehrer.ansicht(buecher, st, { filter: U.filter, suche: U.suche, sort: U.sort,
@@ -1024,9 +1082,7 @@ Views['/fuehrer'] = async root => {
       }
       return sec;
     };
-    if (U.tab !== 'ordner') { v.forEach(e => list.append(buchSektion(e, true))); return; }      // 2.52.0: Reiter Bücher = eine flache Liste aller Bücher (Ordner stehen im Reiter Ordner)
-    if (!ordnerAlle.length) { list.append(UI.empty({ icon: 'folder', title: 'Noch keine Ordner', text: 'Wie in Meine Touren kannst du Bücher in Ordnern sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig.',
-      actions: [h('button', { class: 'btn pri', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } }, 'Neuer Ordner …')] })); return; }
+    if (!ordnerAlle.length) { v.forEach(e => list.append(buchSektion(e, false))); return; }      // 2.63.0: ohne Ordner bleibt die Liste flach, mit Ordnern zeigt der Reiter Bücher sie gruppiert (bis 2.62 nur im Reiter Ordner)
     /* 2.46.0: Ordner wie in Meine Touren – Ordner alphabetisch (auch leere), danach „Ohne Ordner“. Bei Suche oder Filter nur Ordner mit Treffern, und die bleiben offen (nichts Gefundenes steckt in einem zugeklappten Ordner);
        ein Zuklappen dort gilt nur, solange Suche und Filter gleich bleiben, und wird nicht gemerkt. */
     const gefiltert = suche || U.filter !== 'alle', alleGr = FuehrerOrdner.gruppen(ordnerAlle, buecher.map(b => ({ buch: b })));
@@ -1068,10 +1124,12 @@ Views['/fuehrer'] = async root => {
       }, null, 'fu-m-del']]);
   }
   function drawAll() { drawCtl(); drawOrdKopf(); drawSum(); drawList(); }
-  /** 2.52.0: Reiter Ordner: der Knopf „Neuer Ordner …“ steht über der Liste, sobald es einen Ordner gibt (ohne Ordner steht er im Leerzustand). */
+  /** 2.63.0: Zeile über der Liste mit „Neuer Ordner …“ und „Nach Region ordnen …“ (kleine Knöpfe, nie gelb) – sobald es einen Ordner oder mindestens drei Bücher gibt; sonst nur im Menü ⋯. */
   function drawOrdKopf() {
-    ordKopf.innerHTML = ''; if (!FuehrerOrdner.alle(olist, buecher).length) return;
-    ordKopf.append(h('div', { class: 'row wrap fu-obar' }, h('button', { class: 'btn sm', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', html: Ico.svg('plus', 16) + '<span>Neuer Ordner …</span>', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } })));
+    ordKopf.innerHTML = ''; if (!FuehrerOrdner.alle(olist, buecher).length && buecher.length < 3) return;
+    ordKopf.append(h('div', { class: 'row wrap fu-obar' },
+      h('button', { class: 'btn sm', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', html: Ico.svg('plus', 16) + '<span>Neuer Ordner …</span>', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } }),
+      h('button', { class: 'btn sm', id: 'fu-region', 'aria-haspopup': 'dialog', html: Ico.svg('spark', 16) + '<span>Nach Region ordnen …</span>', onclick: () => Buecher.regionBlatt({ nachher: ordnerNeu }) })));
   }
   /** 2.52.0: Karte „Als Nächstes“ (Reiter Bücher, ganz oben): die beste offene Buchtour nach der Rechnung der Vorschläge (Entfernung vom Ausgangsort, eigene Sterne, Jahreszeit; ohne Ziehung), ohne schon geplante.
       Zeigt Name, Buch, Strecke, Aufstieg und – mit Ausgangsort – die Entfernung; Hauptaktion „Planen“. Nur Berechnung und Anzeige. */
@@ -1103,9 +1161,12 @@ Views['/fuehrer'] = async root => {
         z('map', 'Alle Buchtouren auf der Karte', 'Gewanderte und offene Buchtouren aller Bücher', 'fu-allkarte', () => Buecher.alleKarte(buecher, st), true)], { cls: 'fu-ent' }));
   }
   /** 2.52.0: Menü ⋯ in der Kopfzeile: alles, was nicht die tägliche Hauptaktion ist – Ordner, Reihenfolge, Übertragen als Datei. */
-  function kopfMenue() {
+  async function kopfMenue() {
+    const auto = buecher.length ? await Buecher.regionAuto() : null;
     UI.menu('Wanderführer', [
-      ['folder', 'Neuer Ordner …', async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); }, 'Ordner sammeln Bücher (Reiter Ordner)', 'fu-mm-ordner'],
+      ['folder', 'Neuer Ordner …', async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); }, 'Ordner sammeln Bücher', 'fu-mm-ordner'],
+      buecher.length ? ['spark', 'Nach Region ordnen …', () => Buecher.regionBlatt({ nachher: ordnerNeu }), 'Legt Ordner an und sortiert Bücher ohne Ordner ein', 'fu-mm-region'] : null,
+      auto ? ['close', 'Ordnung nach Region zurücknehmen …', async () => { if (await confirmBox('Ordnung nach Region zurücknehmen?', 'Die ' + anz(Object.keys(auto.ids).length, 'Buch', 'Bücher') + ', die zuletzt einsortiert wurden, kommen zurück nach „Ohne Ordner“, soweit du sie nicht inzwischen selbst verschoben hast. Dabei angelegte leere Ordner verschwinden. Bücher werden nie gelöscht.', 'Zurücknehmen')) { try { const n = await Buecher.regionZurueck(); toast(anz(n, 'Buch', 'Bücher') + ' zurückgelegt'); } catch (e) { toastFehler('Zurücknehmen', e, 6000); } ordnerNeu(); } }, 'Nur was die letzte Ordnung gesetzt hat', 'fu-mm-regionweg'] : null,
       ['list', 'Reihenfolge …', () => sortMenue(), U.sort === 'laenge' ? 'Jetzt: Nach Strecke' : 'Jetzt: Buchreihenfolge', 'fu-mm-sort'],
       ['file', 'Wanderführer exportieren …', () => Buecher.exportBlatt(), 'Bücher als Datei sichern oder übertragen', 'fu-mm-export'],
       ['file', 'Wanderführer importieren …', () => Buecher.importieren(reload), 'Vorhandenes bleibt unverändert', 'fu-mm-import'],

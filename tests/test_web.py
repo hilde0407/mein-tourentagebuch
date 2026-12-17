@@ -3029,9 +3029,12 @@ def fuehrer(pg):
     fu_pick(pg, [("kaputt.png", "kein Bild")]); leise(); (pg.locator(f".fu-book[data-id='{nid}'] [data-a=manage]").click(), pg.click("#fu-m-cov")); assert "lässt sich nicht lesen" in toast_text(pg, "nicht lesen")
     assert pg.locator(f".fu-book[data-id='{nid}'] .fu-cov img").count() == 1, "ein unlesbares Bild lässt das alte stehen"
     shot("1-titelbilder")
-    # Verwalten, Titelbild entfernen (Nord), Menü prüfen
-    pg.locator(f".fu-book[data-id='{nid}'] [data-a=manage]").click(); pg.wait_for_selector("#fu-m-covdel"); assert pg.locator("#fu-m-ren").count() == 1 and pg.locator("#fu-m-add").count() == 1 and pg.locator("#fu-m-del").count() == 1
-    shot("5-verwalten"); pg.click("#fu-m-covdel"); pg.wait_for_selector(f".fu-book[data-id='{nid}'] .fu-cov svg"); assert pg.evaluate("id => DB.kvGet('guidecover:' + id, null)", nid) is None
+    # Verwalten, Menü prüfen: seit 2.63.0 gibt es kein „Titelbild entfernen“ mehr (das erste Titelbild bleibt, bis ein neues eingefügt wird)
+    pg.locator(f".fu-book[data-id='{nid}'] [data-a=manage]").click(); pg.wait_for_selector("#fu-m-cov"); assert pg.locator("#fu-m-ren").count() == 1 and pg.locator("#fu-m-add").count() == 1 and pg.locator("#fu-m-del").count() == 1
+    assert pg.locator("#fu-m-covdel").count() == 0 and "entfernen" not in pg.inner_text("#fu-m-cov"), "kein Weg, ein Titelbild nur zu entfernen"
+    shot("5-verwalten"); pg.keyboard.press("Escape"); pg.wait_for_selector(".sheet", state="detached")
+    pg.evaluate("async id => { await DB.del('kv', 'guidecover:' + id); Buecher.coverMem = {}; await Buecher.aendere(l => { l.find(b => b.id === id).cover = 0; return l; }); }", nid)      # nur Testaufbau: Buch ohne Titelbild (so, wie es der Weiterlauf braucht)
+    go(pg, "#/fuehrer", ".fu-book"); pg.wait_for_selector(f".fu-book[data-id='{nid}'] .fu-cov svg"); assert pg.evaluate("id => DB.kvGet('guidecover:' + id, null)", nid) is None
     bad += sheet_check(pg, "Buch verwalten", lambda: (go(pg, "#/fuehrer", ".fu-book"), pg.locator(f".fu-book[data-id='{bid}'] [data-a=manage]").click()))
     # Umbenennen
     pg.locator(f".fu-book[data-id='{nid}'] [data-a=manage]").click(); pg.click("#fu-m-ren"); pg.wait_for_selector(".sheet input"); pg.fill(".sheet input", "Fantasia Nord (2. Auflage)"); pg.get_by_role("button", name="Speichern", exact=True).click()
@@ -3871,8 +3874,8 @@ def fuehrer_2300(pg):
         b = buecher(); assert len(b) == 1 and b[0]["id"] == "fzbuch002" and b[0]["n"] == 10 and b[0]["cover"] == 1 and b[0]["ordner"] == "Wandern", b
         assert pg.evaluate("DB.kvGet('guidecover:fzbuch002', null)") == cover, "Titelbild des aufgegangenen Buchs übernommen, weil das Ziel keins hatte"
         go(pg, "#/fuehrer", ".fu-book"); sync_fertig(); pg.wait_for_function("document.querySelector('.fu-book .fu-sub').textContent.includes('2 von 10 gewandert')")
-        assert pg.locator(".fu-book").count() == 1 and "Ordner „Wandern“" in pg.inner_text(".fu-book .fu-sub") and pg.locator("#fu-dp-text").count() == 0, "kein Hinweis mehr; das Buch liegt im Ordner „Wandern“ (2.52.0: im Reiter Bücher steht der Ordner in der Zeile)"
-        fu_tab(pg, "ordner"); go(pg, "#/fuehrer", ".fu-ordner"); assert pg.locator(".fu-ordner[data-ordner='Wandern'] .fu-book").count() == 1, "im Reiter Ordner liegt das Buch im Ordner „Wandern“ (seit 2.46.0 als Ordner gezeigt)"; fu_tab(pg, "buecher"); go(pg, "#/fuehrer", ".fu-book")
+        assert pg.locator(".fu-book").count() == 1 and pg.locator("#fu-dp-text").count() == 0, "kein Hinweis mehr"
+        assert pg.locator(".fu-ordner[data-ordner='Wandern'] .fu-book").count() == 1, "im Reiter Bücher liegt das Buch im Ordner „Wandern“ (seit 2.63.0 zeigt der Reiter Bücher die Ordner)"
         leise(); pg.wait_for_function("() => !document.querySelector('#toast.on')")
         bad += ["Nach dem Zusammenführen: " + m for m in layout_check(pg, ["#/fuehrer"], widths=((360, 100), (360, 130)))]
         return bad
@@ -7025,11 +7028,9 @@ def fuehrer_ordner_2460(pg):
           for (const [id, , idx] of defs) await DB.kvSet('guidepts:' + id, Object.fromEntries(idx.map(i => ['t' + i, Fuehrer.packe(L(i))])));
           await Buecher.aendere(l => { defs.forEach(([id, name, idx], k) => l.push({ id, name, created: k + 1, next: 30, cover: 0, touren: idx.map(m) })); return l; });
           await DB.kvSet('guideFolders', []); await DB.kvSet('guideFolderZu', []); await DB.kvSet('folders', []); await DB.kvSet('folderZu', []); }""", FZ_LIN)
-        # 1. Ohne Ordner: Reiter Bücher = flache Liste aller Bücher; Reiter Ordner = Leerzustand mit „Neuer Ordner …“ (2.52.0; bis 2.51 stand der Knopf unter der Suche)
+        # 1. Ohne Ordner: der Reiter Bücher ist eine flache Liste aller Bücher; „Neuer Ordner …“ und „Nach Region ordnen …“ stehen als kleine Knöpfe darüber (ab drei Büchern; 2.63.0: den Reiter Ordner gibt es nicht mehr)
         fu_tab(p, "buecher"); geh("#/fuehrer", "#fu-list .fu-book")
-        assert p.locator(".fu-ordner").count() == 0 and p.locator(".fu-book").count() == 4 and p.locator("#fu-ordner-neu").count() == 0, "ohne Ordner: im Reiter Bücher eine flache Liste"
-        fu_tab(p, "ordner"); geh("#/fuehrer", "#fu-ordner-neu")
-        assert p.locator(".fu-ordner").count() == 0 and p.locator(".fu-book").count() == 0 and "Noch keine Ordner" in p.inner_text("#fu-list") and p.is_visible("#fu-ordner-neu"), "ohne Ordner: im Reiter Ordner der Leerzustand mit „Neuer Ordner …“"
+        assert p.locator(".fu-ordner").count() == 0 and p.locator(".fu-book").count() == 4 and p.is_visible("#fu-ordner-neu") and p.is_visible("#fu-region") and p.locator("#fu-tabs-ordner").count() == 0, "ohne Ordner: flache Liste, Knöpfe darüber, kein Reiter Ordner"
         # 2. Ordner anlegen (Enter), Fehler
         leise(); p.click("#fu-ordner-neu"); sheet_ok(); p.fill(".sheet input", "  Alpen  "); p.press(".sheet input", "Enter"); p.wait_for_selector(".sheet", state="detached")
         assert toast_text(p, "gespeichert") == "Ordner „Alpen“ gespeichert"
@@ -9123,24 +9124,23 @@ def fuehrer_seite_2520(pg):
         # 2. Menü ⋯: Neuer Ordner, Reihenfolge, Export, Import (Aus Meine Touren nur mit Konto)
         p.click("#fu-menu"); p.wait_for_selector("#fu-mm-ordner")
         ids = p.evaluate("() => [...document.querySelectorAll('.sheet .list.menu .li')].map(e => e.id)")
-        assert ids[:4] == ["fu-mm-ordner", "fu-mm-sort", "fu-mm-export", "fu-mm-import"], ids
+        assert ids[:5] == ["fu-mm-ordner", "fu-mm-region", "fu-mm-sort", "fu-mm-export", "fu-mm-import"], ids      # 2.63.0: dazu „Nach Region ordnen …"
         tx = p.evaluate("() => [...document.querySelectorAll('.sheet .list.menu .li')].map(e => e.innerText.replace(/\\u00a0/g, ' '))")
-        assert "Neuer Ordner" in tx[0] and "Reihenfolge" in tx[1] and "exportieren" in tx[2] and "importieren" in tx[3], tx
+        assert "Neuer Ordner" in tx[0] and "Nach Region ordnen" in tx[1] and "Reihenfolge" in tx[2] and "exportieren" in tx[3] and "importieren" in tx[4], tx
         gross(".sheet .list.menu .li", "Menü ⋯"); zu(p)
         p.click("#fu-menu"); p.click("#fu-mm-export"); p.wait_for_selector("#fu-ex"); zu(p)
         p.click("#fu-menu"); p.click("#fu-mm-sort"); p.wait_for_selector("#fu-sort-laenge"); zu(p)
-        # 3. Reiter: drei, Standard Bücher; Wechsel wird gemerkt, auch nach Neuladen
-        assert p.locator("#fu-tabs [role=tab]").all_inner_texts() == ["Bücher", "Entdecken", "Ordner"] and aktiv() == ["buecher"], p.locator("#fu-tabs [role=tab]").all_inner_texts()
+        # 3. Reiter: zwei (seit 2.63.0 ohne „Ordner“), Standard Bücher; Wechsel wird gemerkt, auch nach Neuladen
+        assert p.locator("#fu-tabs [role=tab]").all_inner_texts() == ["Bücher", "Entdecken"] and aktiv() == ["buecher"], p.locator("#fu-tabs [role=tab]").all_inner_texts()
         gross("#fu-tabs [role=tab]", "Reiter")
         p.click("#fu-tabs-entdecken"); p.wait_for_selector("#fu-ent"); assert aktiv() == ["entdecken"] and tab() == "entdecken" and p.locator(".fu-book").count() == 0
         p.reload(); p.wait_for_selector("#fu-tabs"); sync_fertig(); assert aktiv() == ["entdecken"] and p.locator("#fu-ent").count() == 1, "Reiter Entdecken bleibt nach Neuladen"
-        p.click("#fu-tabs-ordner"); p.wait_for_selector("#fu-ordner-neu, .fu-ordner"); assert aktiv() == ["ordner"] and tab() == "ordner"
-        p.reload(); p.wait_for_selector("#fu-tabs"); sync_fertig(); assert aktiv() == ["ordner"], "Reiter Ordner bleibt nach Neuladen"
-        p.click("#fu-tabs-buecher"); p.wait_for_selector(".fu-book"); assert aktiv() == ["buecher"] and tab() == "buecher"
+        p.evaluate("() => localStorage.setItem('fu_tab', 'ordner')"); p.reload(); p.wait_for_selector("#fu-tabs"); sync_fertig(); assert aktiv() == ["buecher"] and p.locator(".fu-ordner").count() >= 1, "ein gemerkter Reiter „ordner“ (bis 2.62) öffnet den Reiter Bücher, der die Ordner zeigt"
+        p.click("#fu-tabs-entdecken"); p.wait_for_selector("#fu-ent"); p.click("#fu-tabs-buecher"); p.wait_for_selector(".fu-book"); assert aktiv() == ["buecher"] and tab() == "buecher"
         p.evaluate("() => localStorage.setItem('fu_tab', 'unsinn')"); p.reload(); p.wait_for_selector("#fu-tabs"); sync_fertig(); assert aktiv() == ["buecher"], "unbekannter Wert fällt auf Bücher zurück"
         # 4. Bücher zugeklappt: Name, „x von y“, Prozent, Pfeil; Aufklappen zeigt die Zeilen
         p.wait_for_selector(".fu-book")
-        assert p.locator(".fu-book").count() == 3 and p.locator(".fu-book .fu-body").count() == 0, "alle Bücher zugeklappt"
+        assert p.locator(".fu-book").count() == 3 and p.locator(".fu-book .fu-body").count() == 0, "alle Bücher zugeklappt (in Ordnern gruppiert, seit 2.63.0)"
         ha = p.locator(f".fu-book[data-id='{A}'] .fu-head")
         assert "Testbuch Alpha" in ha.inner_text() and "1 von 5" in ha.locator(".fu-sub").inner_text().replace("\u00a0", " ") and ha.locator(".fu-pz").inner_text().replace("\u00a0", " ") == "20 %", ha.inner_text()
         assert ha.evaluate("e => e.getBoundingClientRect().height") <= 72 and ha.evaluate("e => e.getBoundingClientRect().height") >= 43.5, "schlanke Buchzeile"
@@ -9183,9 +9183,9 @@ def fuehrer_seite_2520(pg):
         for eid, sel, titel in (("fu-vorschlag", "#fu-vs", "Vorschläge"), ("fu-einkehr", "#fu-ek", "Einkehr und Rast"), ("fu-eigen", ".sheet", "Eigenen Wanderführer anlegen"), ("fu-allkarte", "#fu-akarte", "Alle Buchtouren auf der Karte")):
             p.click("#" + eid); p.wait_for_selector(sel); p.wait_for_function("document.querySelectorAll('.sheet').length === 1")
             assert p.get_attribute(".sheet", "aria-label") == titel, (eid, p.get_attribute(".sheet", "aria-label")); leise(); zu(p)
-        # 10. Reiter Ordner: Neuer Ordner aus dem Menü ⋯ und aus dem Reiter selbst
-        p.click("#fu-tabs-ordner"); p.wait_for_selector(".fu-ordner"); assert p.locator(".fu-ordner").count() >= 1 and "Wanderwege" in p.inner_text("#view")
-        shot("fuehrer-ordner"); bad += layout("Wanderführer, Reiter Ordner"); bad += dunkel("Wanderführer, Reiter Ordner")
+        # 10. Der Reiter Bücher zeigt die Ordner (Wanderwege, Ohne Ordner); den Reiter Ordner gibt es nicht mehr
+        p.click("#fu-tabs-buecher"); p.wait_for_selector(".fu-ordner"); assert p.locator(".fu-ordner").count() == 2 and "Wanderwege" in p.inner_text("#view") and p.locator("#fu-tabs-ordner").count() == 0
+        shot("fuehrer-ordner"); bad += layout("Wanderführer, Bücher in Ordnern"); bad += dunkel("Wanderführer, Bücher in Ordnern")
         # 11. Ohne Bücher: keine Karte „Als Nächstes“
         p.evaluate("async () => { await Buecher.aendere(() => []); }"); p.click("#fu-tabs-buecher"); geh("#/fuehrer", "#fu-tabs"); p.wait_for_selector("#fu-leer, #fu-add, #fu-add2")
         assert p.locator("#fu-next").count() == 0 or p.locator("#fu-next").is_hidden(), "ohne Bücher keine Karte"
