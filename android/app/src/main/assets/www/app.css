@@ -257,7 +257,7 @@ pre.log{font-size:var(--fs-1);white-space:pre-wrap;word-break:break-all;max-heig
 .map{width:100%;background:var(--soft);z-index:1}
 .tmap{height:46vh;min-height:270px}.fixmap{height:44vh;min-height:260px}.pmap{height:46vh;min-height:270px}.rmap{height:24vh;min-height:170px}
 .map.full{height:calc(100vh - var(--tab) - 118px);min-height:300px}
-.photos .map.full{height:calc(100vh - var(--tab) - 136px)}
+.photos .map.full{height:calc(100vh - var(--tab) - 120px)}      /* 2.62.1: Reiter statt Pillen-Umschalter, die Kopfzeile ist niedriger */
 .maptools{display:flex;align-items:center;gap:8px;padding:10px var(--gut);overflow-x:auto;scrollbar-width:none}
 .maptools select{flex:none;width:auto;min-height:var(--tipp);padding-top:4px;padding-bottom:4px;border-radius:999px;border-width:1px;font-size:var(--fs-6);font-weight:500}
 .mapbtn{display:grid;place-items:center;width:var(--tipp);height:var(--tipp);padding:0;border-radius:var(--r);border:0;background:#fff;color:#0c2526;box-shadow:var(--sh);font-size:1.2rem;cursor:pointer}
