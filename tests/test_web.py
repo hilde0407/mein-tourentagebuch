@@ -9198,6 +9198,151 @@ def fuehrer_seite_2520(pg):
     return bad
 
 
+def fuehrer_region_2630(pg):
+    """2.63.0: Wanderführer-Seite zeigt die Ordner im Reiter Bücher (kein Reiter Ordner mehr, Einklapp-Zustand bleibt), „Nach Region ordnen …“ (Vorschau „Das wird angelegt“, Abbrechen ändert nichts,
+    Ordnen legt Ordner an und sortiert Bücher ohne Ordner ein, vorhandene Zuordnungen bleiben, Rückgängig, Zurücknehmen aus dem Menü ⋯, keine Bücher gelöscht) und Titelbild bleibt erhalten
+    (kein Entfernen, leerer oder ungültiger Wert und fehlgeschlagenes Neuladen ändern nichts, nur ein neues gültiges Bild ersetzt, Import/Sicherung/Zusammenführen überschreiben nie, Merkmal wird nachgezogen).
+    Eigener Browser-Kontext, eigene Daten. Hell und dunkel, 360–430 px, 130 %. Gibt Layoutfehler zurück."""
+    basis = pg.url.split("#")[0]; browser = pg.context.browser; bad = []; fehler = []
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "net::" not in m.text and fehler.append("CONSOLE " + m.text))
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.abort())
+    p.route("**/api.github.com/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json", headers={"access-control-allow-origin": "*"}))
+    leise = lambda: p.wait_for_function(LEISE, timeout=ms(30000))
+    sync_fertig = lambda: p.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=ms(60000))
+    ruhig = lambda: p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    def geh(h, sel):
+        p.evaluate("h => { if (location.hash === h) Nav.render(); else location.hash = h; }", h); p.wait_for_function("() => !Nav._busy"); p.wait_for_selector(sel); sync_fertig(); p.wait_for_timeout(150)
+    def layout(label, widths=((360, 100), (390, 100), (430, 100), (360, 130))):
+        out = []
+        for w, fs in widths:
+            p.set_viewport_size({"width": w, "height": 800})
+            p.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
+            ruhig()
+            hoehe = p.evaluate("() => (document.querySelector('#view') || document.body).scrollHeight"); schritte = min(10, -(-hoehe // 400))
+            for k in range(max(1, schritte)):
+                p.evaluate("k => { const e = document.querySelector('#view'); if (e) e.scrollTop = k * 400 }", k); ruhig()
+                out += [f"{label} {w} px, {fs} %: " + m for m in p.evaluate(LAYOUT_JS)]
+        p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); ruhig()
+        return sorted(set(out))
+    def dunkel(label):
+        p.emulate_media(color_scheme="dark"); ruhig(); r = layout(label + " (dunkel)", widths=((360, 100), (390, 130))); p.emulate_media(color_scheme="light"); ruhig(); return r
+    def shot(n):      # nur zum Ansehen: TD_SHOTS=<Ordner> (hell, dunkel und 130 %)
+        if os.environ.get("TD_SHOTS"):
+            p.evaluate("() => { const t = document.getElementById('toast'); if (t) t.classList.remove('on', 'mit'); }")
+            for sch in ("light", "dark"):
+                p.emulate_media(color_scheme=sch); ruhig(); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], f"{n}-{'hell' if sch == 'light' else 'dunkel'}.png"))
+            p.emulate_media(color_scheme="light"); p.evaluate("() => { const s = document.createElement('style'); s.id = 'fs-shot'; s.textContent = 'html{font-size:130% !important}'; document.head.append(s); }"); ruhig()
+            p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], f"{n}-130.png")); p.evaluate("() => document.getElementById('fs-shot').remove()"); ruhig()
+    buecher = lambda: p.evaluate("Buecher.liste().then(l => Object.fromEntries(l.map(b => [b.id, b.ordner || null])))")
+    folders = lambda: p.evaluate("DB.kvGet('guideFolders', [])")
+    namen = lambda: p.evaluate("[...document.querySelectorAll('.fu-ordner')].map(e => e.dataset.ordner)")
+    fo = lambda n: p.locator(f".fu-ordner[data-ordner='{n}']")
+    cov = lambda bid: p.evaluate("id => DB.kvGet('guidecover:' + id, null)", bid)
+    try:
+        p.goto(basis); p.wait_for_selector("#tabs a"); nach_start(p)
+        c1 = p.evaluate("() => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; const g = c.getContext('2d'); g.fillStyle = '#c33'; g.fillRect(0, 0, 40, 30); return c.toDataURL('image/jpeg'); }")
+        c2 = p.evaluate("() => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; const g = c.getContext('2d'); g.fillStyle = '#36c'; g.fillRect(0, 0, 40, 30); return c.toDataURL('image/jpeg'); }")
+        p.evaluate("""async lin => { const L = eval(lin), m = (i, ohne) => { const q = L(i); return { id: 't' + i, ord: i, title: 'Regiontour ' + String(i).padStart(2, '0'), km: 4 + i, up: 100, la: ohne ? null : q[0].lat, lo: ohne ? null : q[0].lon, bb: Fuehrer.umrandung(q), n: q.length, f: '' }; };
+          const defs = [['rgb01', 'Rother Gran Canaria', [0, 1]], ['rgb02', 'Rother Teneriffa', [2, 3]], ['rgb03', 'Allgäu', [4]], ['rgb04', 'Oberstdorf und Umgebung', [5]], ['rgb05', 'Pyrenäen', [6]], ['rgb06', 'Harz', [7]],
+            ['rgb07', 'Lieblingstouren', [8], true], ['rgb08', 'Mallorca', [9], false, 'Urlaub'], ['rgb09', 'La Palma Ost', [10], false, 'Kanarische Insel']];
+          for (const [id, , idx] of defs) await DB.kvSet('guidepts:' + id, Object.fromEntries(idx.map(i => ['t' + i, Fuehrer.packe(L(i))])));
+          await Buecher.aendere(l => { defs.forEach(([id, name, idx, ohne, ordner], k) => { const b = { id, name, created: k + 1, next: 30, cover: 0, touren: idx.map(i => m(i, ohne)) }; if (ordner) b.ordner = ordner; l.push(b); }); return l; });
+          await DB.kvSet('guideFolders', ['Urlaub', 'Kanarische Insel']); await DB.kvSet('guideFolderZu', []); await DB.del('kv', 'guideFolderAuto'); }""", FZ_LIN)
+        fu_tab(p, "buecher"); geh("#/fuehrer", ".fu-ordner")
+        # 1. Reiter Bücher zeigt die Ordner (Kanarische Insel, Urlaub, Ohne Ordner); Köpfe mit Zahl; kein Reiter Ordner
+        assert p.locator("#fu-tabs [role=tab]").all_inner_texts() == ["Bücher", "Entdecken"], p.locator("#fu-tabs [role=tab]").all_inner_texts()
+        assert namen() == ["Kanarische Insel", "Urlaub", ""] and fo("Kanarische Insel").locator(".fu-anz").inner_text() == "1" and fo("").locator(".fu-anz").inner_text() == "7" and p.locator(".fu-book").count() == 9, namen()
+        assert "Ohne Ordner" in fo("").inner_text() and p.is_visible("#fu-ordner-neu") and p.is_visible("#fu-region"), "Ordnerköpfe, „Ohne Ordner“ am Ende, Knöpfe darüber"
+        # Einklappen merken (auch nach Neuladen), Suche findet in allen Ordnern
+        fo("Urlaub").locator(".fu-ot").tap(); p.wait_for_function("() => DB.kvGet('guideFolderZu', []).then(l => l.includes('urlaub'))")
+        p.reload(); p.wait_for_selector(".fu-ordner"); sync_fertig(); assert fo("Urlaub").locator(".fu-ot").get_attribute("aria-expanded") == "false" and fo("Kanarische Insel").locator(".fu-ot").get_attribute("aria-expanded") == "true", "Einklapp-Zustand bleibt"
+        fo("Urlaub").locator(".fu-ot").tap(); p.wait_for_function("() => DB.kvGet('guideFolderZu', []).then(l => !l.includes('urlaub'))")
+        fu_suche(p, "palma"); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 1"); assert namen() == ["Kanarische Insel"]; fu_suche(p, ""); p.wait_for_function("() => document.querySelectorAll('.fu-book').length === 9")
+        shot("fuehrer-ordner-buecher"); bad += layout("Wanderführer, Bücher mit Ordnern"); bad += dunkel("Wanderführer, Bücher mit Ordnern")
+        vorher = buecher()
+        # 2. Nach Region ordnen …: Vorschau, Abbrechen ändert nichts
+        p.click("#fu-menu"); p.wait_for_selector("#fu-mm-region"); assert p.locator("#fu-mm-regionweg").count() == 0, "ohne vorherige Ordnung kein „zurücknehmen“"; p.click("#fu-mm-region"); p.wait_for_selector("#fu-rg-liste")
+        txt = p.inner_text("#fu-rg").replace("\u00a0", " ")
+        assert "Das wird angelegt:" in txt and p.locator("#fu-rg-liste li").count() == 3, txt
+        assert p.evaluate("() => [...document.querySelectorAll('#fu-rg-liste li')].map(e => e.dataset.ordner)") == ["Allgäu", "Kanarische Insel", "Weitere"], "alphabetisch, „Weitere“ zuletzt"
+        assert "Kanarische Insel" in p.inner_text("#fu-rg-liste li:nth-child(2)") and "schon da" in p.inner_text("#fu-rg-liste li:nth-child(2)") and "2 Bücher" in p.inner_text("#fu-rg-liste li:nth-child(1)") and "neu" in p.inner_text("#fu-rg-liste li:nth-child(1)"), txt
+        assert "Lieblingstouren" in p.inner_text("#fu-rg-unbekannt") and "2 Bücher liegen schon in einem Ordner" in p.inner_text("#fu-rg-fest"), txt
+        knoepfe = p.locator("#fu-rg .row.end .btn").all_inner_texts(); assert knoepfe == ["Abbrechen", "Ordnen"] and "pri" in p.get_attribute("#fu-rg-go", "class"), ("Abbrechen links, Hauptaktion rechts benannt", knoepfe)
+        shot("fuehrer-region-vorschau")
+        p.click("#fu-rg-abbruch"); p.wait_for_selector(".sheet", state="detached"); assert buecher() == vorher and folders() == ["Urlaub", "Kanarische Insel"], "Abbrechen ändert nichts"
+        # 3. Ordnen: legt an, sortiert nur Bücher ohne Ordner ein, Rückmeldung mit Rückgängig
+        leise(); p.click("#fu-region"); p.wait_for_selector("#fu-rg-go"); p.click("#fu-rg-go"); p.wait_for_selector(".sheet", state="detached")
+        t = toast_text(p, "gespeichert"); assert t.startswith("2 Ordner gespeichert · 6 Bücher einsortiert") and p.locator("#toast-a").inner_text() == "Rückgängig", t
+        p.wait_for_function("() => [...document.querySelectorAll('.fu-ordner')].map(e => e.dataset.ordner).join() === 'Allgäu,Kanarische Insel,Urlaub,Weitere,'")
+        nach = buecher()
+        assert nach == {"rgb01": "Kanarische Insel", "rgb02": "Kanarische Insel", "rgb03": "Allgäu", "rgb04": "Allgäu", "rgb05": "Weitere", "rgb06": "Weitere", "rgb07": None, "rgb08": "Urlaub", "rgb09": "Kanarische Insel"}, nach
+        assert folders() == ["Allgäu", "Kanarische Insel", "Urlaub", "Weitere"] and p.locator(".fu-book").count() == 9 and fo("").locator(".fu-book").count() == 1, "kein Buch gelöscht, vorhandene Zuordnungen (Mallorca, La Palma Ost) unverändert"
+        p.evaluate("() => { document.querySelector('#view').scrollTop = 330; }"); ruhig(); shot("fuehrer-region-fertig"); p.evaluate("() => { document.querySelector('#view').scrollTop = 0; }"); p.evaluate("() => { const t = document.getElementById('toast'); if (t) t.classList.remove('on', 'mit'); }"); bad += layout("Wanderführer, nach Region geordnet")      # die Meldung mit „Rückgängig“ deckt sonst Zeilen ab
+        # 4. Rückgängig: alles wie vorher, die neuen Ordner sind weg
+        p.evaluate("() => document.getElementById('toast-a').click()"); toast_text(p, "Ordnung zurückgenommen"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 3")
+        assert buecher() == vorher and folders() == ["Kanarische Insel", "Urlaub"] and p.evaluate("DB.kvGet('guideFolderAuto', null)") is None, (buecher(), folders())
+        # 5. Noch einmal ordnen; ein Buch von Hand verschieben; „Ordnung nach Region zurücknehmen …“ lässt es dort
+        leise(); p.click("#fu-region"); p.wait_for_selector("#fu-rg-go"); p.click("#fu-rg-go"); p.wait_for_selector(".sheet", state="detached"); toast_text(p, "gespeichert"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 5")
+        p.evaluate("async () => { await Buecher.ordnerVerschiebe(['rgb03'], 'Urlaub'); }"); leise()
+        p.click("#fu-menu"); p.wait_for_selector("#fu-mm-regionweg"); p.click("#fu-mm-regionweg"); p.wait_for_selector(".sheet .btn.pri")
+        assert [x.strip() for x in p.locator(".sheet .row.end .btn").all_inner_texts()] == ["Abbrechen", "Zurücknehmen"], "Abbrechen links, Hauptaktion rechts benannt"
+        leise(); p.click(".sheet .btn.pri"); p.wait_for_selector(".sheet", state="detached"); toast_text(p, "zurückgelegt"); p.wait_for_function("() => [...document.querySelectorAll('.fu-ordner')].map(e => e.dataset.ordner).join() === 'Kanarische Insel,Urlaub,'")
+        z = buecher(); assert z["rgb03"] == "Urlaub" and z["rgb04"] is None and z["rgb05"] is None and z["rgb08"] == "Urlaub" and z["rgb01"] is None and z["rgb09"] == "Kanarische Insel" and "Allgäu" not in folders() and "Weitere" not in folders(), z
+        # 6. Nichts zu ordnen / Sicherung / keine Netzzugriffe
+        assert p.evaluate("Backup.collect().then(d => d.kv.map(k => k.k).includes('guideFolderAuto'))") is False, "die Merkliste zum Zurücknehmen gehört nicht in die Sicherung (nur dieses Gerät)"
+        p.evaluate("async () => { await Buecher.aendere(l => { l.forEach(b => { b.ordner = 'X'; }); return l; }); }"); p.click("#fu-menu") if False else None
+        geh("#/fuehrer", ".fu-ordner"); p.click("#fu-region"); p.wait_for_selector("#fu-rg-leer"); assert "nichts zu ordnen" in p.inner_text("#fu-rg-leer").lower() and p.locator("#fu-rg-go").is_disabled(); p.click("#fu-rg-abbruch"); p.wait_for_selector(".sheet", state="detached")
+        # 7. Titelbild bleibt erhalten
+        r = p.evaluate("""async ([c1, c2]) => {
+          const id = 'rgb01', o = {};
+          await Buecher.aendere(l => { l.find(b => b.id === id).cover = 0; return l; }); await DB.del('kv', 'guidecover:' + id); Buecher.coverMem = {};
+          o.erst = await Buecher.setzeCover(id, c1); o.flag = (await Buecher.liste()).find(b => b.id === id).cover;
+          o.leer = [await Buecher.setzeCover(id, ''), await Buecher.setzeCover(id, null), await Buecher.setzeCover(id, 'kein bild'), await Buecher.setzeCover(id, 5)];
+          o.nachLeer = (await DB.kvGet('guidecover:' + id, null)) === c1 && (await Buecher.liste()).find(b => b.id === id).cover === 1;
+          o.erg = await Buecher.ergaenzeCover(id, c2); o.nachErg = (await DB.kvGet('guidecover:' + id, null)) === c1;
+          await Buecher.aendere(l => { l.find(b => b.id === id).cover = 0; return l; }); Buecher.coverMem = {};      // Merkmal fehlt, Bild da (z. B. nach einer Sicherung)
+          o.erg2 = await Buecher.ergaenzeCover(id, c2); o.nachErg2 = (await DB.kvGet('guidecover:' + id, null)) === c1;
+          o.abgl = await Buecher.coverAbgleich(); o.flag2 = (await Buecher.liste()).find(b => b.id === id).cover;
+          o.neu = await Buecher.setzeCover(id, c2); o.nachNeu = (await DB.kvGet('guidecover:' + id, null)) === c2;
+          o.ohneAbgl = await Buecher.coverAbgleich();
+          return o; }""", [c1, c2])
+        assert r["erst"] is True and r["flag"] == 1 and r["leer"] == [False] * 4 and r["nachLeer"] and r["erg"] is False and r["nachErg"] and r["erg2"] is False and r["nachErg2"], r
+        assert r["abgl"] is True and r["flag2"] == 1 and r["neu"] is True and r["nachNeu"] and r["ohneAbgl"] is False, r
+        # Menü: kein „Titelbild entfernen“; Datei-Import und Sicherung überschreiben nie; Zusammenführen behält das Bild des Ziels
+        geh("#/fuehrer", ".fu-book"); p.click(".fu-ordner .fu-book[data-id='rgb01'] .fu-head, .fu-book[data-id='rgb01'] .fu-head"); p.click(".fu-book[data-id='rgb01'] [data-a=manage]"); p.wait_for_selector("#fu-m-cov")
+        assert p.locator("#fu-m-covdel").count() == 0 and "ändern" in p.inner_text("#fu-m-cov"); zu(p)
+        r = p.evaluate("""async ([c1, c2]) => {
+          const o = {}; await Buecher.setzeCover('rgb01', c1); await Buecher.setzeCover('rgb02', c2);
+          const sich = await Backup.collect(); await Buecher.aendere(l => { l.find(b => b.id === 'rgb01').cover = 0; return l; }); Buecher.coverMem = {};
+          sich.kv.forEach(k => { if (k.k === 'guidecover:rgb01') k.v = c2; });      // die Sicherung trägt ein anderes Bild
+          await Backup.restoreKv(sich.kv); Buecher.coverMem = {};
+          o.rest = (await DB.kvGet('guidecover:rgb01', null)) === c1; o.flag = (await Buecher.liste()).find(b => b.id === 'rgb01').cover;
+          await DB.del('kv', 'guidecover:rgb02'); await Buecher.aendere(l => { l.find(b => b.id === 'rgb02').cover = 0; return l; }); Buecher.coverMem = {};
+          await Backup.restoreKv(sich.kv); Buecher.coverMem = {}; o.zurueck = (await DB.kvGet('guidecover:rgb02', null)) === c2; o.flag2 = (await Buecher.liste()).find(b => b.id === 'rgb02').cover;
+          await Backup.restoreKv([{ k: 'guidecover:rgb03', v: 'kein Bild' }]); o.kaputt = (await DB.get('kv', 'guidecover:rgb03')) === undefined;
+          await Buecher.aendere(l => { l.find(b => b.id === 'rgb01').cover = 1; l.find(b => b.id === 'rgb02').cover = 1; return l; });
+          const lok = await Buecher.liste(), ziel = lok.find(b => b.id === 'rgb01'), quelle = lok.find(b => b.id === 'rgb02');
+          const pm = {}; for (const b of [ziel, quelle]) pm[b.id] = await Buecher.punkte(b.id);
+          const plan = FuehrerDatei.planeZusammen(ziel, [quelle], (b, t) => (pm[b.id] || {})[t.id] || null); o.coverVon = plan.coverVon || null;
+          await Buecher.aendere(l => { l.find(b => b.id === 'rgb01').cover = 0; return l; });      // Merkmal am Ziel fehlt, das Bild ist aber da: das Bild bleibt trotzdem
+          const plan2 = FuehrerDatei.planeZusammen((await Buecher.liste()).find(b => b.id === 'rgb01'), [quelle], (b, t) => (pm[b.id] || {})[t.id] || null); o.coverVon = plan2.coverVon || null;
+          const snap = await Buecher.zusammenfuehrenBuecher(plan2); o.zielBleibt = (await DB.kvGet('guidecover:rgb01', null)) === c1; o.quelleWeg = (await DB.get('kv', 'guidecover:rgb02')) === undefined;
+          await Buecher.zusammenRueckgaengig(snap); o.undo1 = (await DB.kvGet('guidecover:rgb01', null)) === c1; o.undo2 = (await DB.kvGet('guidecover:rgb02', null)) === c2;
+          return o; }""", [c1, c2])
+        assert r == {"rest": True, "flag": 1, "zurueck": True, "flag2": 1, "kaputt": True, "coverVon": "rgb02", "zielBleibt": True, "quelleWeg": True, "undo1": True, "undo2": True}, r
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2500])
+        raise
+    finally:
+        ctx.close()
+    assert not fehler, "\n".join(fehler)
+    return bad
+
+
 def gleitschirm_2510(pg):
     """2.51.0: Flug-Ansicht der Gleitschirmflüge (eigener Browser-Kontext, eigene Daten, Nominatim, Kacheln und GitHub nachgestellt mit CORS-Köpfen, kein echtes Netz, keine festen Wartezeiten).
     (a) Einstiegskarte „Flug“ nur bei Sportart Gleitschirm mit Zeit und Höhe, sonst nicht; Tourseite sonst unverändert, nichts wird vorgeladen; (b) Seite: Kennzahlen, 3D-Flug mit Gelände (WebGL),

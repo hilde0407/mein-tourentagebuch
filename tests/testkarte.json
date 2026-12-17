@@ -21,6 +21,7 @@
     {"muster": "tests/test_wartung.py", "tests": ["tests/test_wartung.py"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*skitag*", "tests": ["tests/test_skitag.js", "tests/test_web.py::skitag_2580"], "stopp": true},
     {"muster": "tests/test_skitag.js", "tests": ["tests/test_skitag.js"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/calc-fuehrer-region.js", "tests": ["tests/test_web.py::fuehrer_region_2630", "tests/test_web.py::fuehrer_ordner_2460", "tests/test_web.py::fuehrer_seite_2520"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*ski*", "tests": ["tests/test_ski.js", "tests/test_web.py::ski_2560"], "stopp": true},
     {"muster": "tests/ski_fixture.js", "tests": ["tests/test_ski.js", "tests/test_web.py::ski_2560"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*gleitschirm*", "tests": ["tests/test_gleitschirm.js", "tests/test_web.py::gleitschirm_2510", "tests/test_web.py::ski_2560"], "stopp": true},

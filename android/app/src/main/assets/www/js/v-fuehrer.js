@@ -174,7 +174,7 @@ const Buecher = {
         h('b', null, g.ordner), h('span', { class: 'muted' }, ' · ' + anz(g.buecher.length, 'Buch', 'Bücher') + (g.neu ? ' · neu' : ' · Ordner ist schon da')),
         h('small', { class: 'muted fu-rg-b' }, g.buecher.slice(0, 6).map(b => b.name).join(', ') + (g.buecher.length > 6 ? ' … und ' + (g.buecher.length - 6) + ' weitere' : ''))))));
     } else teile.push(h('p', { id: 'fu-rg-leer' }, 'Es gibt nichts zu ordnen.' + (plan.geordnet ? ' Alle erkannten Bücher liegen schon in Ordnern.' : ' Zu keinem Buch ist eine Region erkennbar.')));
-    if (plan.geordnet && plan.gruppen.length) teile.push(h('p', { class: 'muted small', id: 'fu-rg-fest' }, anz(plan.geordnet, 'Buch liegt', 'Bücher liegen') + ' schon in einem Ordner und bleibt dort.'));
+    if (plan.geordnet && plan.gruppen.length) teile.push(h('p', { class: 'muted small', id: 'fu-rg-fest' }, anz(plan.geordnet, 'Buch liegt', 'Bücher liegen') + (plan.geordnet === 1 ? ' schon in einem Ordner und bleibt dort.' : ' schon in einem Ordner und bleiben dort.')));
     if (plan.einzeln.length) teile.push(h('p', { class: 'muted small', id: 'fu-rg-einzeln' }, 'Bleibt ohne Ordner (zu wenige Bücher in dieser Region): ' + plan.einzeln.map(b => b.name).slice(0, 8).join(', ') + (plan.einzeln.length > 8 ? ' …' : '')));
     if (plan.unbekannt.length) teile.push(h('p', { class: 'muted small', id: 'fu-rg-unbekannt' }, 'Region nicht erkennbar, bleibt ohne Ordner: ' + plan.unbekannt.map(b => b.name).slice(0, 8).join(', ') + (plan.unbekannt.length > 8 ? ' …' : '')));
     teile.push(h('p', { class: 'muted small' }, 'Die Region kommt aus dem Namen des Buchs oder aus der Lage seiner Buchtouren; es wird nichts aus dem Netz geladen. Bücher in Ordnern werden nie verschoben, kein Buch wird gelöscht. Gleich danach lässt sich alles mit „Rückgängig“ zurücknehmen.'));
@@ -1129,7 +1129,7 @@ Views['/fuehrer'] = async root => {
     ordKopf.innerHTML = ''; if (!FuehrerOrdner.alle(olist, buecher).length && buecher.length < 3) return;
     ordKopf.append(h('div', { class: 'row wrap fu-obar' },
       h('button', { class: 'btn sm', id: 'fu-ordner-neu', 'aria-haspopup': 'dialog', html: Ico.svg('plus', 16) + '<span>Neuer Ordner …</span>', onclick: async () => { if (await Buecher.ordnerAnlegen()) ordnerNeu(); } }),
-      h('button', { class: 'btn sm', id: 'fu-region', 'aria-haspopup': 'dialog', html: Ico.svg('spark', 16) + '<span>Nach Region ordnen …</span>', onclick: () => Buecher.regionBlatt({ nachher: ordnerNeu }) })));
+      h('button', { class: 'btn sm', id: 'fu-region', 'aria-haspopup': 'dialog', html: '<span>Nach Region ordnen …</span>', onclick: () => Buecher.regionBlatt({ nachher: ordnerNeu }) })));
   }
   /** 2.52.0: Karte „Als Nächstes“ (Reiter Bücher, ganz oben): die beste offene Buchtour nach der Rechnung der Vorschläge (Entfernung vom Ausgangsort, eigene Sterne, Jahreszeit; ohne Ziehung), ohne schon geplante.
       Zeigt Name, Buch, Strecke, Aufstieg und – mit Ausgangsort – die Entfernung; Hauptaktion „Planen“. Nur Berechnung und Anzeige. */

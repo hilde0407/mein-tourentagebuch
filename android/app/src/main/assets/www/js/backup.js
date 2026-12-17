@@ -107,7 +107,7 @@ const Backup = {
             if (FuehrerText.zeichen(ok) !== FuehrerText.zeichen(alt)) { await Buecher._seriell(() => Buecher._schreibeBilder(id, ok)); n++; }
           }
         }
-        else if (e.k.startsWith('guidepts:') || e.k.startsWith('guidecover:') || e.k.startsWith('guidefoto:')) { if ((await DB.get('kv', e.k)) === undefined && (!e.k.startsWith('guidecover:') || Buecher.coverOk(e.v))) { await DB.kvSet(e.k, e.v); n++; if (e.k.startsWith('guidecover:')) cov = true; } }      // 2.63.0: ein vorhandenes Titelbild bleibt, ein unbrauchbares kommt nicht dazu
+        else if (e.k.startsWith('guidepts:') || e.k.startsWith('guidecover:') || e.k.startsWith('guidefoto:')) { if (e.k.startsWith('guidecover:')) cov = true; if ((await DB.get('kv', e.k)) === undefined && (!e.k.startsWith('guidecover:') || Buecher.coverOk(e.v))) { await DB.kvSet(e.k, e.v); n++; } }      // 2.63.0: ein vorhandenes Titelbild bleibt, ein unbrauchbares kommt nicht dazu
         else if (Backup.RESTORE_PREFIX.some(p => e.k.startsWith(p))) { await DB.kvSet(e.k, e.v); n++; }
         else if (e.k === 'comments') { await DB.kvSet('comments', FotoKommentarCalc.vereinigeListen(await DB.kvGet('comments', {}), e.v)); n++; }      // 2.41.0: alte Kommentar-Listen aus einer Sicherung: vereinigen, Tours.migrate übernimmt sie in das Feld „note“ der Fotos
         else if (Backup.RESTORE_KEYS.includes(e.k) && (await DB.get('kv', e.k)) === undefined) { await DB.kvSet(e.k, e.v); n++; }
