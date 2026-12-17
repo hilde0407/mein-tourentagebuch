@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.64.1**
+**Für Anwenderinnen und Anwender · Stand: Version 2.64.2**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -844,6 +844,17 @@ Mit **Fotos an Meine Touren senden …** schickst du **genau die Fotos, die du a
 Vor dem Senden fragt die App nach („3 Fotos senden?“ mit Ziel, Konto und Größe), zeigt den Fortschritt mit **Abbrechen** und meldet „3 Fotos an Meine Touren gesendet“. Kommentare der gesendeten Fotos gehen mit; die Fotos werden auf 2200 Pixel verkleinert, und schon vorhandene werden nicht doppelt angelegt.
 
 **Senden oder Abgleichen?** **Senden** schickt nur die gewählten Fotos in eine Richtung. **Abgleichen** vergleicht beide Seiten und überträgt alles Neue in beide Richtungen, auch Notizen. Beide benutzen denselben Übertragungsweg.
+
+### Tour mit Meine Touren verbinden
+
+Dieselbe Wanderung kann an beiden Stellen vorkommen, **ohne dass es dieselbe Aufzeichnung ist**: zum Beispiel mit dem Handy im Tagebuch und mit der Uhr in Meine Touren. Die App sorgt dafür, dass daraus keine zwei Touren in Meine Touren werden. Beide Aufzeichnungen bleiben getrennt, jede Seite behält ihre eigene Strecke; abgeglichen werden nur Notizen und Fotos.
+
+* **Beim Senden:** Liegt in Meine Touren am selben Tag schon eine Tour, die zeitlich überlappt, ähnlich beginnt, ähnlich lang ist und dieselbe Sportart hat, legt die App nichts an, sondern fragt: **Mit Meine Touren verbinden** zeigt die Kandidaten mit Name, Datum, Uhrzeit, Länge und **Herkunft** (Uhr oder Handy, wenn bekannt). **Verbinden** (rechts) verknüpft die Tour, **Trotzdem senden** legt eine neue Tour an, **Abbrechen** lässt alles, wie es ist. Beim Senden mehrerer Touren und beim automatischen Senden sendet die App so eine Tour nicht, sondern meldet **Zuordnung nötig**; du ordnest sie dann auf der Tourseite unter **An Meine Touren senden …** zu.
+* **Bei Fotos:** Gehört ein Foto zu so einer Tour, steht im Blatt **Fotos an Meine Touren senden** statt „Tour mitsenden“ der Knopf **Mit Meine Touren verbinden …**.
+* **Wenn die Tour in Meine Touren gelöscht wurde:** Wurde die verbundene Tour dort gelöscht und später wiederhergestellt (Sicherung, Zepp), hat sie dort meist eine andere Kennung und oft eine andere Aufzeichnung. Meldet Meine Touren beim Abgleich oder beim Fotos-Senden eindeutig „Tour nicht gefunden“, bietet die App **Mit Meine Touren neu verbinden …** an: im Blatt „Fotos an Meine Touren senden“, im Abgleich-Blatt und unter **Teilen & Export** (erst, wenn die App es bemerkt hat; ein Netzfehler zählt nicht). Das Blatt zeigt die Touren vom selben Tag (die passendste ist vorgewählt, wenn sie klar vorn liegt); **Verbinden** setzt nur die Verknüpfung in der App. Fotos, die an der alten Verbindung hingen, gelten danach wieder als noch nicht in Meine Touren. Passt nichts, steht dort **Tour neu an Meine Touren senden …** (mit Rückfrage; die alte Verbindung wird erst nach dem Senden gelöst).
+* In Meine Touren wird beim Verbinden **nichts angelegt, geändert oder gelöscht**.
+
+> **Was geprüft ist:** Erkennung und Ablauf sind im Browser-Test mit einem **nachgestellten Server** geprüft, nicht gegen den echten Meine Touren und nicht auf einem Handy. Die Bewertung ist eine Faustregel; bei Zweifeln zeigt das Blatt die Kandidaten und du entscheidest.
 
 ### Wanderführer aus Meine Touren
 

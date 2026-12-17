@@ -188,7 +188,7 @@
     frageVerbinden: (name, k, host) => 'Die Tour „' + name + '“ wird mit „' + k.e.name + '“ in ' + host + ' verbunden. Danach laufen Abgleich und „Fotos an Meine Touren senden“ wie sonst. Die Tour in Meine Touren bleibt unverändert; die Strecke hier auch. ' + 'Beide Aufzeichnungen bleiben getrennt, abgeglichen werden nur Notizen und Fotos.',
     frageNeu: (name, host, n) => 'Die Tour „' + name + '“ wird als neue Tour an ' + host + ' gesendet. Die alte Verbindung wird gelöst.'
       + (n ? ' Am selben Tag gibt es dort ' + anz(n, 'Tour', 'Touren') + ' – ist darunter dieselbe Wanderung, wählst du sie besser zum Verbinden, sonst entsteht sie doppelt.' : '')
-      + ' Gibt es dort schon eine Tour mit fast gleichem Start und gleicher Länge, wird keine zweite angelegt.',
+      + ' Gibt es dort schon eine Tour mit fast gleichem Start und ähnlicher Strecke, wird keine zweite angelegt.',
   };
   /** Zeile je Kandidat unter dem Namen: „Uhr · passt gut: Zeit überschneidet sich fast ganz, Strecke fast gleich lang“. */
   function begruendung(k) {
