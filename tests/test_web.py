@@ -1957,7 +1957,7 @@ def kein_null_und_plural_2271(pg):
     ids = pg.evaluate("async () => (await Tours.list()).filter(t => t.status !== 'planned' && !t.hidden).slice(0, 2).map(t => t.id)")
     assert len(ids) == 2, ids
     pg.evaluate("""async ids => { for (const [i, id] of ids.entries()) { const t = await DB.get('tours', id); t.tags = i === 0 ? ['Z-Eins-2271', 'Z-Zwei-2271'] : ['Z-Zwei-2271']; await DB.put('tours', t); } Tours.invalidate(); }""", ids)
-    pg.evaluate("location.hash = '#/reisen'"); pg.wait_for_selector(".seg"); pg.click(".seg button:has-text('Alben')"); pg.wait_for_selector("a.li[href*='Z-Eins-2271']")
+    pg.evaluate("location.hash = '#/reisen'"); pg.wait_for_selector("#rs-tabs"); pg.click("#rs-tabs-alben"); pg.wait_for_selector("a.li[href*='Z-Eins-2271']")
     ein = pg.inner_text("a.li[href*='Z-Eins-2271'] small"); zwei = pg.inner_text("a.li[href*='Z-Zwei-2271'] small")
     assert re.match(r"^1 Tour · ", ein) and re.match(r"^2 Touren · ", zwei), (ein, zwei)
     pg.evaluate("""async ids => { for (const id of ids) { const t = await DB.get('tours', id); t.tags = (t.tags || []).filter(g => !/-2271$/.test(g)); if (!t.tags.length) delete t.tags; await DB.put('tours', t); } Tours.invalidate(); }""", ids)
@@ -4976,7 +4976,7 @@ def flug_2160(pg):
     assert k1 == k2, (k1, k2)
     c = json.loads(k2); mc = pg.evaluate("[window.__flug.getCenter().lng, window.__flug.getCenter().lat, window.__flug.getBearing()]")
     assert abs(mc[0] - c["center"][0]) < 1e-6 and abs(mc[1] - c["center"][1]) < 1e-6 and abs(((mc[2] - c["bearing"] + 540) % 360) - 180) < 0.01, (mc, c)
-    assert "Weiter" in pg.inner_text("#fp") and pg.evaluate("Flug.aktiv.dauer") == 100
+    assert "Abspielen" in pg.inner_text("#fp") and pg.evaluate("Flug.aktiv.dauer") == 100
     # Layout der Steuerleiste bei 360 px / 130 %: kein Querrollen
     for w, fs in ((360, 130), (390, 100)):
         pg.set_viewport_size({"width": w, "height": 800}); pg.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)
@@ -10670,9 +10670,9 @@ def main():
         }""")
         assert rz["n"] == 1 and rz["tours"] == 5 and rz["days"] == 5 and rz["none"] == 0 and "Juni 2025" in rz["rng"], rz
         pg.evaluate("location.hash='#/reisen'"); pg.wait_for_selector("text=Reise 10.–14. Juni 2025"); assert "5 Touren an 5 Tagen" in pg.inner_text("#view")
-        pg.get_by_role("button", name="Alben", exact=True).click(); pg.wait_for_selector("text=Südtirol 2025")
+        pg.get_by_role("tab", name="Alben", exact=True).click(); pg.wait_for_selector("text=Südtirol 2025")
         pg.get_by_text("Südtirol 2025").first.click(); pg.wait_for_selector("text=Reisetour 3"); assert "Tage" in pg.inner_text("#view") and pg.locator(".map path").count() >= 1
-        pg.evaluate("location.hash='#/reisen'"); pg.wait_for_selector(".seg"); pg.locator("a.li", has_text="Reise 10.").first.click(); pg.wait_for_selector("text=Als Album speichern")
+        pg.evaluate("location.hash='#/reisen'"); pg.wait_for_selector("#rs-tabs"); pg.locator("a.li", has_text="Reise 10.").first.click(); pg.wait_for_selector("text=Als Album speichern")
 
         # Komoot: der Wert von Komoot wird nicht mehr übernommen, sondern nur aufbewahrt (neue und schon vorhandene Touren); der Aufstieg kommt aus der eigenen Rechnung
         ko = pg.evaluate("""async () => {

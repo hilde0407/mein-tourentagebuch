@@ -176,7 +176,7 @@ def start(pw, port, dark=False, width=390):
     ctx = b.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, locale="de-DE", timezone_id="Europe/Berlin", color_scheme="dark" if dark else "light",
                         permissions=["geolocation"], geolocation={"latitude": 47.5, "longitude": 10.3})
     ctx.add_init_script(TW.MOCK)
-    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.62.0'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
+    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.62.1'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
       const fest = { mediaStatus: { anzahl: 15, bytes: 38 * 1048576, neu: 4, neuBytes: 9 * 1048576, last: Date.now() - 6 * 86400000 }, mediaFolder: { tree: 'x', name: 'Sicherung (SD-Karte)', ok: true } };
       window.MTApp.call = (id, m, a) => { if (m in fest) { setTimeout(() => window.__mtcb(+id, true, JSON.stringify(fest[m])), 5); return; } return c0.call(window.MTApp, id, m, a); }; })();""")
     ctx.clock.install(time=FEST)            # feste Startzeit (die Uhr läuft von dort an normal weiter; eine stehende Uhr würde Leaflets Einblenden der Kacheln anhalten): Bilder mit Tagesdatum („heute“, Wochen-Serie, Jahr) sind reproduzierbar
@@ -493,7 +493,7 @@ def szenen(pg, nur):
         pg.click(".pgrid .pt >> nth=0"); pg.wait_for_selector(".lb"); pg.wait_for_timeout(900); S("foto-vollbild")
         pg.evaluate("window.mtBack()"); pg.wait_for_timeout(300)
         pg.click("text=Karte >> nth=0") if False else None
-        pg.evaluate("document.querySelectorAll('.seg button')[2].click()"); pg.wait_for_timeout(1500); S("fotos-karte")
+        pg.evaluate("document.querySelector('#fo-tabs-map').click()"); pg.wait_for_timeout(1500); S("fotos-karte")
         go(pg, "#/sources", ".list", 800); S("fotoquellen")
         pg.click("text=Fotos hinzufügen"); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500); S("fotoquellen-hinzu"); sheet_zu(pg)
         pg.evaluate("async () => { const ps = await DB.all('photos'); for (const p of ps.filter(x => x.id.startsWith('frei'))) await DB.del('photos', p.id); Photos.invalidate && Photos.invalidate(); }")
@@ -543,7 +543,7 @@ def szenen(pg, nur):
           const n = await DB.kvGet('tripNames', {}); for (const r of tr) n[r.id] = 'Beispielinsel im Mai'; await DB.kvSet('tripNames', n); }""")
         go(pg, "#/reisen", ".list", 1800); S("reisen")
         rollen(pg, 500); S("reisen-unten"); rollen(pg, 0)
-        pg.evaluate("document.querySelectorAll('.seg button')[1].click()"); pg.wait_for_timeout(600); S("alben")
+        pg.evaluate("document.querySelector('#rs-tabs-alben').click()"); pg.wait_for_timeout(600); S("alben")
         pg.evaluate("document.querySelector('a.li[href^=\"#/reise/\"]') && 0")
         go(pg, "#/reisen", ".list", 800)
         pg.click("a.li[href^='#/reise/'] >> nth=0"); pg.wait_for_selector(".kpis", timeout=15000); pg.wait_for_timeout(2500); S("reise")
@@ -794,7 +794,7 @@ def szenen(pg, nur):
           Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 }); Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });      // erfundenes, übliches Handy statt der Messwerte dieses Rechners
           for (const K of [WebGLRenderingContext, WebGL2RenderingContext]) { const g = K.prototype.getParameter; K.prototype.getParameter = function (n) { return n === 37446 ? 'Mali-G715 (Beispiel)' : n === 37445 ? 'ARM' : n === 3379 ? 8192 : g.call(this, n); }; }
           window.GC_MESS = { dauerMs: 100, szene: async () => ({ abstaende: Array.from({ length: 120 }, (_, i) => 8.3 + (i % 17 === 0 ? 1.2 : 0)) }) };
-          if (!window.__nj) { window.__nj = Native.json; Native.json = async (m, a) => m === 'info' ? { version: '2.62.0', device: 'Pixel 8', android: '15 (API 35)', webview: '126.0.6478.122', textZoom: 100, fontScale: 1.0 } : window.__nj.call(Native, m, a); } }""")
+          if (!window.__nj) { window.__nj = Native.json; Native.json = async (m, a) => m === 'info' ? { version: '2.62.1', device: 'Pixel 8', android: '15 (API 35)', webview: '126.0.6478.122', textZoom: 100, fontScale: 1.0 } : window.__nj.call(Native, m, a); } }""")
         pg.click("#gc-open"); pg.wait_for_selector("#gcgo"); pg.click("#gcgo"); pg.wait_for_selector("#gcres:not([hidden]) .gczeile", timeout=60000); pg.wait_for_timeout(600)
         S("geraetecheck-ergebnis")
         pg.evaluate("() => { Native.json = window.__nj; window.__nj = null; delete window.GC_MESS; }")

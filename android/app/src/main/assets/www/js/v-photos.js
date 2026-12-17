@@ -841,14 +841,13 @@ const PhotoSources = {
 Views['/photos'] = async root => {
   let mode = 'all';
   const body = h('div', { class: 'photos' });
-  const seg = h('div', { class: 'seg' });
+  const seg = h('div', { class: 'pad rtabs' });      // 2.62.1: Reiter mit Unterstrich wie überall, wo man zwischen Ansichten einer Seite wechselt
   root.append(topbar('Fotos', { actions: [h('button', { class: 'ico', id: 'pshow', 'aria-label': 'Diashow aller Fotos', onclick: async () => { const all = await Photos.all(), tours = Object.fromEntries((await Tours.list()).map(t => [t.id, t])); Show.open(all.map(p => Object.assign({ tourName: p.tour && tours[p.tour] ? tours[p.tour].name : '' }, p)), { shuffle: true }); } }, '▶'), h('button', { class: 'ico', 'aria-label': 'Fotos hinzufügen', onclick: () => PhotoSources.sheet(null, null) }, '＋')] }), seg, body);
   let map = null;
   const draw = async () => {
     const all = await Photos.all(); const tours = Object.fromEntries((await Tours.list()).map(t => [t.id, t]));
     all.forEach(p => { p.tourName = p.tour && tours[p.tour] ? tours[p.tour].name : ''; });
-    seg.innerHTML = '';
-    [['all', `Alle (${all.length})`], ['free', `Ohne Tour (${all.filter(p => !p.tour).length})`], ['map', 'Karte']].forEach(([k, l]) => seg.append(h('button', { class: mode === k ? 'on' : '', 'aria-pressed': mode === k ? 'true' : 'false', onclick: () => { mode = k; draw(); } }, l)));
+    seg.replaceChildren(UI.reiter([['all', `Alle (${all.length})`], ['free', `Ohne Tour (${all.filter(p => !p.tour).length})`], ['map', 'Karte']], mode, k => { mode = k; draw(); }, { id: 'fo-tabs', label: 'Fotos', cls: 'drei' }));
     if (map) { MapKit.abbauen(map); map = null; }
     body.innerHTML = '';
     const list = (mode === 'free' ? all.filter(p => !p.tour) : all).slice().reverse();

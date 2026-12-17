@@ -39,7 +39,7 @@ const WA_ENDE = {pause: "Pause", gipfel: "Gipfel", wende: "Wendepunkt", tag: "Ta
 const WA_LOOKS = [
   ["sommer", "Sommer"],
   ["schnee", "Winter"],
-  ["karte", "Karte"],
+  ["karte", "Kartenbild"],      // 2.62.1: „Karte“ meint sonst die Kartenart (Straße / Topografisch / Satellit)
 ];
 const WA_HINT = "Ziehen dreht, zwei Finger oder das Mausrad zoomen. Eine Etappe antippen hebt sie hervor, ein Doppeltipp setzt die Ansicht zurück.";
 const WA_MARK = {kreis: 8, ring: 7, gipfel: 7};
@@ -643,7 +643,7 @@ function waStage() {
     inst.setStartansicht(Q.start);
     const e = Q.sel >= 0 ? A.etappen[Q.sel] : null;
     inst.setUebersicht({ sel: e ? [e.a, e.e] : null, fliegen: false });
-    $$('walook').disabled = !ok;      // Sommer, Winter oder Karte gibt es nur mit Gelände
+    $$('walook').disabled = !ok;      // Sommer, Winter oder Kartenbild gibt es nur mit Gelände
   };
   const einfach = (grund, retry) => {
     gl.hidden = true;

@@ -204,7 +204,7 @@ Views['/reisen'] = async root => {
   let tab = 'reisen';
   const draw = () => {
     body.innerHTML = '';
-    body.append(UI.seg([['reisen', 'Reisen'], ['alben', 'Alben']], tab, k => { tab = k; draw(); }, { label: 'Ansicht' }));
+    body.append(UI.reiter([['reisen', 'Reisen'], ['alben', 'Alben']], tab, k => { tab = k; draw(); }, { id: 'rs-tabs', label: 'Ansicht', cls: 'drei' }));      // 2.62.1: Reiter wie Statistik und Wanderführer
     if (tab === 'reisen') {
       const trips = Reisen.applyPeriod(Reisen.detect(all, home, cfg), all, ed.period).filter(r => !ed.hidden[r.id]), gone = Reisen.applyPeriod(Reisen.detect(all, home, cfg), all, ed.period).filter(r => ed.hidden[r.id]);
       if (!Reisen._busy) { Reisen._busy = true; (async () => { let ch = false; for (const r of trips) { if (names[r.id] || r.id in places) continue; try { places[r.id] = await Reisen.place(r); ch = true; await new Promise(k => setTimeout(k, 1100)); } catch (e) { break; } } Reisen._busy = false; if (ch && tab === 'reisen' && body.isConnected) draw(); })(); }

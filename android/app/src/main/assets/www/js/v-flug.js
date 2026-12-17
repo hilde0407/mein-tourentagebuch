@@ -133,12 +133,13 @@ Views['/flug'] = async (root, [id]) => {
   const recB = h('button', { class: 'btn sm', id: 'frec', title: 'Schnellaufnahme: den Flug so aufnehmen, wie er gerade läuft (Echtzeit, kann ruckeln)' }, '⏺ Schnellaufnahme');
   const vidB = h('button', { class: 'btn sm', id: 'fvid', title: 'Video erzeugen: Bild für Bild, ruckelfrei und in hoher Auflösung' }, '🎬 Video erzeugen');
   let style = 'osm'; try { style = Set_.get('style3d') || (Set_.get('tiles') === 'topo' ? 'topo' : 'osm'); } catch (e) { /* egal */ }
+  /* 2.62.1: jede Auswahl nennt sichtbar, was sie ist (wie schon „Qualität: Flüssig“); Gelb nur für „Video erzeugen“ */
   const ctl = h('div', { class: 'fctl' }, pp, slider,
     sel('fv', 'Tempo', [[0.5, '0,5×'], [1, '1×'], [2, '2×'], [4, '4×'], [8, '8×']], 1),
     sel('fc', 'Blick', [['follow', 'Blick folgt'], ['free', 'Blick frei']], 'follow'),
-    sel('fz', 'Flughöhe', [[16, 'nah'], [14.8, 'mittel'], [13.4, 'weit']], 14.8),
-    sel('fpi', 'Neigung', [['auto', 'automatisch'], [55, 'flach'], [68, 'schräg'], [78, 'sehr schräg']], 'auto'),
-    sel('fb', 'Karte', [['osm', 'Straßenkarte'], ['topo', 'Topografisch'], ['sat', 'Satellit']], style),
+    sel('fz', 'Flughöhe', [[16, 'nah'], [14.8, 'mittel'], [13.4, 'weit']].map(([v, l]) => [v, 'Flughöhe: ' + l]), 14.8),
+    sel('fpi', 'Neigung', [['auto', 'automatisch'], [55, 'flach'], [68, 'schräg'], [78, 'sehr schräg']].map(([v, l]) => [v, 'Neigung: ' + l]), 'auto'),
+    sel('fb', 'Karte', [['osm', 'Straßenkarte'], ['topo', 'Topografisch'], ['sat', 'Satellit']].map(([v, l]) => [v, 'Karte: ' + l]), style),
     sel('fst', 'Qualität', FlugCalc.WAHL.map(([v, l]) => [v, 'Qualität: ' + l.replace(/ \(.*\)$/, '')]), st),
     vidB, sel('fq', 'Qualität der Schnellaufnahme', [[1280, 'Schnell: Standard'], [1600, 'Schnell: Hoch'], [1920, 'Schnell: Sehr hoch']], 1600), recB);
   root.append(h('div', { class: 'flight', id: 'fl' }, mapEl, h('div', { class: 'fbar' }, h('button', { class: 'ico', 'aria-label': 'Zurück', onclick: () => Nav.back() }, '←'), h('b', { class: 'ft' }, t.name)), hud, ph, ctl, msg));
@@ -373,7 +374,7 @@ Views['/flug'] = async (root, [id]) => {
   /* Schnittstelle für Tests und den späteren Video-Export (Bild für Bild): Zeit t (Sekunden bei Tempo 1×) → Position → Kamera. */
   Flug.aktiv = {
     dauer: Ttot,
-    stelleZeit(sec) { playing = false; pp.textContent = '▶ Weiter'; u = Math.max(0, Math.min(1, sec / Ttot)); prevU = u; blend = null; if (exp) follow = true; draw(performance.now(), true); return FlugCalc.kamera(u, bahn, { neigung: pitchMode, basis: S_.neig, zBase, set: SET, rec: !!rec || !!exp }); },
+    stelleZeit(sec) { playing = false; pp.textContent = '▶ Abspielen'; u = Math.max(0, Math.min(1, sec / Ttot)); prevU = u; blend = null; if (exp) follow = true; draw(performance.now(), true); return FlugCalc.kamera(u, bahn, { neigung: pitchMode, basis: S_.neig, zBase, set: SET, rec: !!rec || !!exp }); },
     kameraBei: sec => FlugCalc.kamera(Math.max(0, Math.min(1, sec / Ttot)), bahn, { neigung: pitchMode, basis: S_.neig, zBase, set: SET, rec: !!rec || !!exp }),
     fuelleNeigung() { fuelleNeig(0, true); return bahn.neig.w.filter(x => x == null).length; },
     stufe: () => st,
@@ -398,7 +399,7 @@ Views['/flug'] = async (root, [id]) => {
     setzeStufe(neu) { setStufe(neu, true); demNeu(FlugCalc.STUFEN[neu].dem); },
     /** Export beginnt: Flug anhalten, Kamera folgt, Punkt als Kartenebene. abbruch() wird gerufen, wenn der Flug verlassen wird. */
     beginne(abbruch) {
-      exp = { abbruch }; playing = false; follow = true; blend = null; pp.textContent = '▶ Weiter';
+      exp = { abbruch }; playing = false; follow = true; blend = null; pp.textContent = '▶ Abspielen';
       const fc = root.querySelector('#fc'); if (fc) fc.value = 'follow';
       try { m.setLayoutProperty('pos', 'visibility', 'visible'); } catch (e) { /* egal */ }
       fl.classList.remove('idle');
@@ -421,7 +422,7 @@ Views['/flug'] = async (root, [id]) => {
     aktiv: () => !stopped && mapEl.isConnected,
   };
   vidB.onclick = () => { if (rec || preparing || exp) return; FlugVideo.dialog(videoKontext); };
-  pp.onclick = () => { if (u >= 1) { u = 0; playing = true; } else playing = !playing; pp.textContent = playing ? '❚❚ Pause' : '▶ Weiter'; if (playing) last = performance.now(); };
+  pp.onclick = () => { if (u >= 1) { u = 0; playing = true; } else playing = !playing; pp.textContent = playing ? '❚❚ Pause' : '▶ Abspielen'; if (playing) last = performance.now(); };
   slider.oninput = () => { u = +slider.value / 1000; };
   // Bedienelemente blenden sich beim Abspielen nach ein paar Sekunden aus; ein Tipp auf die Karte bringt sie zurück
   const fl = root.querySelector('#fl'); let hideT = null;

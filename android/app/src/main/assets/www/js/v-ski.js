@@ -90,7 +90,7 @@ const SkiAnsicht = {
     return li;
   },
   modusHtml: () => `<div class="skimodus" id="skimodus" role="group" aria-label="Färben nach"><span class="skiml">Färben nach</span>${SkiAnsicht.MODI.map(([k, l]) => `<button type="button" class="chip gstb skimb" data-m="${k}" aria-pressed="false">${l}</button>`).join('')}</div>`,
-  lookHtml: () => '<label class="gsol skilook"><span>Darstellung</span><select id="skilook"><option value="schnee">Schnee</option><option value="karte">Karte</option></select></label>',
+  lookHtml: () => '<label class="gsol skilook"><span>Darstellung</span><select id="skilook"><option value="schnee">Schnee</option><option value="karte">Kartenbild</option></select></label>',
 
   /** Schalter „Pistennamen aus OpenStreetMap laden“ (Standard an) mit Zustand und Quelle */
   osmHtml: () => `<div class="skiosmb" id="skiosmb"><label class="sw skiosmt"><input type="checkbox" id="skiosm" checked> <span>Pistennamen aus OpenStreetMap laden</span></label>
@@ -717,7 +717,7 @@ const SkiAnsicht = {
       attr();
       inst.setStartansicht(Q.start);
       inst.setUebersicht({ sel: Q.sel >= 0 ? [A.abfahrten[Q.sel].a, A.abfahrten[Q.sel].e] : null, fliegen: false });
-      $('skilook').disabled = !ok;      // Schnee oder Karte gibt es nur mit Gelände
+      $('skilook').disabled = !ok;      // Schnee oder Kartenbild gibt es nur mit Gelände
     };
     const einfach = (grund, retry) => {
       gl.hidden = true;

@@ -193,6 +193,20 @@ for (const f of fs.readdirSync(path.join(WWW, 'js')).filter(x => x.endsWith('.js
     if (s.trim() === 'Fertig' && !['v-tours.js', 'v-flugvideo.js', 'import.js', 'v-geraetecheck.js'].includes(f)) fehler.push(`www/js/${f}:${line}  „Fertig“ nur im Filter, sonst „Schließen“ (2.62.0)`);
   }
 }
+/* 2.62.1: Reiter (Wechsel zwischen Ansichten einer Seite) sind immer `UI.reiter` mit Unterstrich – Fotos, Reisen & Alben, Wanderführer, Statistik; der Pillen-Umschalter `UI.seg` bleibt für Auswahlen
+   (Beste/Beste drei, Format, Zeitraum …). „Karte“ meint die Kartenart (Straße / Topografisch / Satellit); das Kartenbild auf dem Gelände in Ski und Tagesübersicht heißt „Kartenbild“. */
+{
+  const q = f => fs.readFileSync(path.join(WWW, 'js', f), 'utf8');
+  if (/class: 'seg'/.test(q('v-photos.js'))) fehler.push('www/js/v-photos.js  Fotos: Reiter mit UI.reiter statt Pillen-Umschalter (2.62.1)');
+  if (/UI\.seg\(\[\['reisen'/.test(q('v-reisen.js'))) fehler.push('www/js/v-reisen.js  Reisen & Alben: Reiter mit UI.reiter statt UI.seg (2.62.1)');
+  if (/\.tabbar\.drei\{[^}]*border-radius:999px/.test(fs.readFileSync(path.join(WWW, 'app.css'), 'utf8'))) fehler.push('www/app.css  .tabbar.drei darf kein Pillen-Aussehen haben (2.62.1)');
+  if (/<option value="karte">Karte</.test(q('v-ski.js'))) fehler.push('www/js/v-ski.js  Darstellung: „Kartenbild“ statt „Karte“ (2.62.1)');
+  if (/\["karte", "Karte"\]/.test(q('v-wander.js'))) fehler.push('www/js/v-wander.js  Darstellung: „Kartenbild“ statt „Karte“ (2.62.1)');
+  /* Schriftskala: keine Zwischenwerte mehr (0,72–0,98 rem ohne Variable), Meine Touren und Tagebuch nutzen --fs-1 … --fs-8 */
+  const css = fs.readFileSync(path.join(WWW, 'app.css'), 'utf8');
+  const lose = (css.match(/font-size:\.(7\d*|8[0-9]*|9[0-9]*)rem/g) || []);
+  if (lose.length) fehler.push('www/app.css  Schriftgrößen von .7 bis .99 rem stehen als Variable --fs-1 … --fs-8 (2.62.1): ' + [...new Set(lose)].join(', '));
+}
 if (process.argv.includes('-v')) console.log('Ausnahmen:\n' + ausnahmen.join('\n'));
 if (gezaehlt < 3000) { console.error('Zu wenige Textstücke gefunden (' + gezaehlt + ') – Leser kaputt?'); process.exit(1); }
 if (fehler.length) {
