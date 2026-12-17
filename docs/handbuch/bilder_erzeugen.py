@@ -11,6 +11,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HIER, "..", ".."))
 WWW = os.path.join(REPO, "android", "app", "src", "main", "assets", "www")
 OUT = os.path.join(HIER, "bilder")
+VERSION = re.search(r"versionName\s+'([^']+)'", open(os.path.join(REPO, "android", "app", "build.gradle"), encoding="utf-8").read()).group(1)      # die Bilder zeigen immer die Version der App
 sys.path.insert(0, os.path.join(REPO, "tests"))
 import test_web as TW           # nur MOCK (simulierte Hülle) wird übernommen
 
@@ -172,11 +173,11 @@ FEST = datetime.datetime(2026, 12, 16, 12, 0, tzinfo=datetime.timezone(datetime.
 FREMD = []         # Adressen, die der Browser angefragt hat und die abgewiesen wurden (sollte leer bleiben, außer Kacheln u. Ä., die oben nachgestellt werden)
 
 def start(pw, port, dark=False, width=390):
-    b = pw.chromium.launch()
+    b = pw.chromium.launch(args=["--lang=de"], env=dict(os.environ, LANGUAGE="de", LANG="de_DE.UTF-8"))      # deutsche Datums- und Zeitfelder (16.12.2026, 09:00)
     ctx = b.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, locale="de-DE", timezone_id="Europe/Berlin", color_scheme="dark" if dark else "light",
                         permissions=["geolocation"], geolocation={"latitude": 47.5, "longitude": 10.3})
     ctx.add_init_script(TW.MOCK)
-    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '2.64.0'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
+    ctx.add_init_script("""(() => { const c0 = window.MTApp.call; window.MTApp.version = () => '""" + VERSION + """'; window.MTApp.resumeInterrupted = () => true; window.MTApp.batteryUnrestricted = () => false;
       const fest = { mediaStatus: { anzahl: 15, bytes: 38 * 1048576, neu: 4, neuBytes: 9 * 1048576, last: Date.now() - 6 * 86400000 }, mediaFolder: { tree: 'x', name: 'Sicherung (SD-Karte)', ok: true } };
       window.MTApp.call = (id, m, a) => { if (m in fest) { setTimeout(() => window.__mtcb(+id, true, JSON.stringify(fest[m])), 5); return; } return c0.call(window.MTApp, id, m, a); }; })();""")
     ctx.clock.install(time=FEST)            # feste Startzeit (die Uhr läuft von dort an normal weiter; eine stehende Uhr würde Leaflets Einblenden der Kacheln anhalten): Bilder mit Tagesdatum („heute“, Wochen-Serie, Jahr) sind reproduzierbar
@@ -475,7 +476,7 @@ def szenen(pg, nur):
     def fuehrer_ordner():
         ids = pg.evaluate("""async () => {
           const fremd = (titel, la, lo, k) => { const pts = []; for (let i = 0; i < 60; i++) { const u = i / 59; pts.push({ lat: la + u * 0.03 + 0.004 * Math.sin(u * 8 + k), lon: lo + u * 0.04 + 0.005 * Math.cos(u * 6 + k), ele: 900 + 200 * Math.sin(u * 3) }); } return { name: 'T' + k + '.gpx', text: Geo.gpx(titel, 'hike', pts) }; };
-          const defs = [['Rother Wanderführer Gran Canaria', 3], ['Rother Wanderführer Teneriffa', 3], ['Allgäuer Genusstouren', 3], ['Oberstdorf und Umgebung', 2], ['Wandern im Harz', 2], ['Lieblingstouren', 2], ['Wandern auf Mallorca', 3]];
+          const defs = [['Wanderführer Gran Canaria', 3], ['Wanderführer Teneriffa', 3], ['Allgäuer Genusstouren', 3], ['Oberstdorf und Umgebung', 2], ['Wandern im Harz', 2], ['Lieblingstouren', 2], ['Wandern auf Mallorca', 3]];
           const ids = [];
           for (const [n, anz] of defs) { const ok = []; for (let k = 0; k < anz; k++) ok.push(fremd('Tour ' + (k + 1) + ' · ' + n.split(' ').pop() + ' ' + (k + 1), 28 + ids.length * 2, 10 + k * 0.05, k + ids.length)); await Buecher.speichere(null, n, { ok, bad: [] }); ids.push((await Buecher.liste()).find(b => b.name === n).id); }
           await DB.kvSet('guideFolders', ['Urlaub']); await DB.kvSet('guideFolderZu', []);
@@ -847,7 +848,7 @@ def szenen(pg, nur):
           Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 }); Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });      // erfundenes, übliches Handy statt der Messwerte dieses Rechners
           for (const K of [WebGLRenderingContext, WebGL2RenderingContext]) { const g = K.prototype.getParameter; K.prototype.getParameter = function (n) { return n === 37446 ? 'Mali-G715 (Beispiel)' : n === 37445 ? 'ARM' : n === 3379 ? 8192 : g.call(this, n); }; }
           window.GC_MESS = { dauerMs: 100, szene: async () => ({ abstaende: Array.from({ length: 120 }, (_, i) => 8.3 + (i % 17 === 0 ? 1.2 : 0)) }) };
-          if (!window.__nj) { window.__nj = Native.json; Native.json = async (m, a) => m === 'info' ? { version: '2.64.0', device: 'Pixel 8', android: '15 (API 35)', webview: '126.0.6478.122', textZoom: 100, fontScale: 1.0 } : window.__nj.call(Native, m, a); } }""")
+          if (!window.__nj) { window.__nj = Native.json; Native.json = async (m, a) => m === 'info' ? { version: '""" + VERSION + """', device: 'Pixel 8', android: '15 (API 35)', webview: '126.0.6478.122', textZoom: 100, fontScale: 1.0 } : window.__nj.call(Native, m, a); } }""")
         pg.click("#gc-open"); pg.wait_for_selector("#gcgo"); pg.click("#gcgo"); pg.wait_for_selector("#gcres:not([hidden]) .gczeile", timeout=60000); pg.wait_for_timeout(600)
         S("geraetecheck-ergebnis")
         pg.evaluate("() => { Native.json = window.__nj; window.__nj = null; delete window.GC_MESS; }")
