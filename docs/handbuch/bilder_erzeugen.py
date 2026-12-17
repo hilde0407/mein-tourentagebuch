@@ -471,6 +471,23 @@ def szenen(pg, nur):
             pg.evaluate("id => Buecher.entferne(id)", bid)
     szene(fuehrer_eigen)
 
+    # ---- 6c. Wanderführer ab 2.63.0: Ordner im Reiter Bücher, Nach Region ordnen ----
+    def fuehrer_ordner():
+        ids = pg.evaluate("""async () => {
+          const fremd = (titel, la, lo, k) => { const pts = []; for (let i = 0; i < 60; i++) { const u = i / 59; pts.push({ lat: la + u * 0.03 + 0.004 * Math.sin(u * 8 + k), lon: lo + u * 0.04 + 0.005 * Math.cos(u * 6 + k), ele: 900 + 200 * Math.sin(u * 3) }); } return { name: 'T' + k + '.gpx', text: Geo.gpx(titel, 'hike', pts) }; };
+          const defs = [['Rother Wanderführer Gran Canaria', 3], ['Rother Wanderführer Teneriffa', 3], ['Allgäuer Genusstouren', 3], ['Oberstdorf und Umgebung', 2], ['Wandern im Harz', 2], ['Lieblingstouren', 2], ['Wandern auf Mallorca', 3]];
+          const ids = [];
+          for (const [n, anz] of defs) { const ok = []; for (let k = 0; k < anz; k++) ok.push(fremd('Tour ' + (k + 1) + ' · ' + n.split(' ').pop() + ' ' + (k + 1), 28 + ids.length * 2, 10 + k * 0.05, k + ids.length)); await Buecher.speichere(null, n, { ok, bad: [] }); ids.push((await Buecher.liste()).find(b => b.name === n).id); }
+          await DB.kvSet('guideFolders', ['Urlaub']); await DB.kvSet('guideFolderZu', []);
+          await Buecher.aendere(l => { l.find(b => b.name === 'Wandern auf Mallorca').ordner = 'Urlaub'; return l; });
+          return ids; }""")
+        go(pg, "#/fuehrer", ".fu-book", 800); pg.wait_for_function("() => !Buecher._run && document.querySelector('#fu-sync') && document.querySelector('#fu-sync').hidden", timeout=60000)
+        reiter(pg, "buecher"); pg.wait_for_selector(".fu-ordner"); rollen(pg, 0); S("fuehrer-ordner-vorher")
+        pg.click("#fu-region"); pg.wait_for_selector("#fu-rg-liste"); pg.wait_for_timeout(600); S("fuehrer-region")
+        pg.click("#fu-rg-go"); pg.wait_for_selector("#fu-rg", state="detached"); pg.wait_for_timeout(900); leise(pg); rollen(pg, 0); S("fuehrer-ordner")
+        pg.evaluate("async ids => { for (const i of ids) await Buecher.entferne(i); await DB.kvSet('guideFolders', []); await DB.kvSet('guideFolderZu', []); await DB.del('kv', 'guideFolderAuto'); }", ids)
+    szene(fuehrer_ordner)
+
     # ---- 7. Karte und Offline-Karten ----
     def karte():
         go(pg, "#/map", ".leaflet-container", 2500); S("karte")
@@ -631,6 +648,42 @@ def szenen(pg, nur):
         go(pg, "#/mehr", "#m-settings", 800); S("mehr-mt")
         pg.evaluate("""async () => { Set_.v.mtAktiv = false; await Set_.set('mtWahl', 'nein'); await DB.del('kv', 'mt'); }""")
     szene(mt)
+
+    # ---- 7a. Fotos an Meine Touren senden (ab 2.64.0): Blatt an der Tour und Auswahlmodus auf der Fotos-Seite ----
+    def fotosenden():
+        T = 1782892800
+        cfg = {"tours": {"g2640": {"notiz": {"text": "Dort", "geaendert": 3}, "videos": [], "fotos": [{"id": 701, "taken_ts": T, "lat": 47.5, "lng": 11.25, "size": 400000, "v": "a", "video": False, "fp": None, "sha1": None, "ref": "s1aaaaaaaaaaaaaaaaaa", "name": "s1.jpg"}]}}, "geloescht": ["s4aaaaaaaaaaaaaaaaaa"]}
+        pg.evaluate(TW.NETZ_WACHE); pg.evaluate(TW.AB_SERVER, cfg)
+        ids = pg.evaluate("""async (T) => {
+          Set_.v.mtAktiv = true; await Set_.set('mtWahl', 'ja'); await Set_.set('mtFotoAuto', false);
+          await DB.kvSet('mt', { base: 'https://mt.test', name: 'beispiel', role: 'user', token: 'SITZUNG-2180', since: Date.now() });
+          const pts = (t0, n) => Array.from({ length: n }, (_, i) => ({ lat: 47.5 + i * 0.0002, lon: 11.25 + i * 0.0002, ele: 900 + i, t: t0 + i * 30000 }));
+          const X = (await Tours.add({ name: 'Gipfelrunde Probekopf', sport: 'hike', pts: pts(T * 1000, 80), src: 'file', force: true })).tour; Object.assign(X, { mtId: 'g2640' }); await Tours.save(X);
+          const Y = (await Tours.add({ name: 'Seeumrundung Beispielsee', sport: 'hike', pts: pts((T + 86400 * 2) * 1000, 60), src: 'file', force: true })).tour;
+          const ph = (id, n, tour, extra) => DB.put('photos', Object.assign({ id, name: id + '.jpg', ts: T * 1000 + n * 600000, lat: 47.5, lon: 11.25, w: 4000, h: 3000, src: 'galerie', tour, pos: 'exif', note: '', size: 2500000 }, extra || {}));
+          await ph('s1aaaaaaaaaaaaaaaaaa', 0, X.id, { name: 's1.jpg' }); await ph('s2aaaaaaaaaaaaaaaaaa', 1, X.id); await ph('s3aaaaaaaaaaaaaaaaaa', 2, X.id); await ph('s6aaaaaaaaaaaaaaaaaa', 3, X.id);
+          await ph('s4aaaaaaaaaaaaaaaaaa', 4, X.id, { mtGeloescht: true }); await ph('s5aaaaaaaaaaaaaaaaaa', 5, X.id, { video: true, name: 'v.mp4', dur: 4000 });
+          await ph('y1aaaaaaaaaaaaaaaaaa', 200, Y.id); await ph('y2aaaaaaaaaaaaaaaaaa', 201, Y.id); await ph('f1aaaaaaaaaaaaaaaaaa', 300, null);
+          Tours.invalidate(); return { X: X.id, Y: Y.id }; }""", T)
+        try:
+            go(pg, "#/tour/" + ids["X"], ".tourp h1", 1500)
+            pg.click("#tw-teilen"); pg.wait_for_selector(".sheet .menu"); pg.wait_for_timeout(500); pg.evaluate("document.querySelector('.sheet').scrollTop = 99999"); pg.wait_for_timeout(300); S("tour-menue-mt"); sheet_zu(pg)
+            pg.click("#tw-teilen"); pg.wait_for_selector(".sheet .menu"); pg.click("#mt-fotos-senden")
+            try: pg.wait_for_selector("#fs-go")
+            except Exception: print("SHEET:", pg.evaluate("[document.querySelector('#toast') && document.querySelector('#toast').innerText, [...document.querySelectorAll('.sheet')].map(e => e.getAttribute('aria-label') + ': ' + e.innerText.slice(0, 300))]")); raise
+            pg.wait_for_timeout(1200)
+            for i in ("s2", "s3"): pg.click(f".fs-t[data-id='{i}aaaaaaaaaaaaaaaaaa']", force=True)
+            pg.wait_for_timeout(400); S("fotos-senden-tour"); sheet_zu(pg)
+            go(pg, "#/photos", "#fo-wahl", 1500); pg.click("#fo-wahl"); pg.wait_for_selector("#fo-wbar:not([hidden])")
+            for i in ("s2", "y1", "f1"): pg.click(f".fo-wt[data-id='{i}aaaaaaaaaaaaaaaaaa']")
+            pg.wait_for_timeout(400); S("fotos-auswaehlen")
+            pg.click("#fo-senden"); pg.wait_for_selector("#fs-go"); pg.wait_for_timeout(1200); S("fotos-senden-seite"); sheet_zu(pg)
+        finally:
+            pg.evaluate(TW.AB_SERVER_AUS); pg.evaluate(TW.NETZ_WACHE_AUS)
+            pg.evaluate("""async ids => { for (const k of ['X', 'Y']) await Tours.remove(ids[k], { stein: false });
+              for (const p of await DB.all('photos')) if (/^(s\\d|y\\d|f1)aaaaaaaaaaaaaaaaaa$/.test(p.id)) await DB.del('photos', p.id);
+              Set_.v.mtAktiv = false; await Set_.set('mtWahl', 'nein'); await DB.del('kv', 'mt'); Photos.invalidate && Photos.invalidate(); Tours.invalidate(); }""", ids)
+    szene(fotosenden)
 
     # ---- 7b. Gleitschirm: Karte „Flug“ auf der Tourseite und die Seite Flug (ab 2.51.0), 3D-Strecke (Name seit 2.51.0) ----
     def flug():
