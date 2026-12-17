@@ -1093,6 +1093,44 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
   ok(zAus.up === 300 && zAus.dist === 5000 && zAus.upSrc === undefined && zAus.upMt === 333 && zAus.zMt === 1 && zAus.mtId === '7', 'Zusammenführen bei Aus: eigene Rechnung, Werte gespeichert');
 }
 
+/* ---------- Mit Meine Touren neu verbinden (calc-neuverbinden.js, 2.64.2) ---------- */
+{
+  const NV = require(W + 'calc-neuverbinden.js'), AB = require(W + 'calc-abgleich.js');
+  const acc = { base: 'https://mt.test', token: 'k', role: 'user' }, t0 = new Date(2026, 7, 12, 9, 10).getTime();      // Ortszeit (Europe/Berlin)
+  const tr = x => Object.assign({ id: 'a', name: 'Wanderung Hochalm', status: 'done', timed: true, start: t0, end: t0 + 4 * 3600000, dur: 14400, dist: 11000, sport: 'hike', mtId: 'g111', src: 'file' }, x);
+  const sv = (id, x) => Object.assign({ id, name: 'Wanderung Hochalm', sport: 'hike', start_ts: t0 / 1000 + 300, end_ts: t0 / 1000 + 300 + 4 * 3600 - 600, dur_s: 14400, dist_m: 11400 }, x);
+  const o = { sportGleich: AB.sportGleich };
+  // Sichtbarkeit: nur bei Verbindung, eigener Kennung und nachgewiesen toter Verknüpfung (zur selben Kennung)
+  const tot = { a: { id: 'g111', ts: 1 } };
+  A.strictEqual(NV.sichtbar(tr(), acc, tot), true); A.strictEqual(NV.sichtbar(tr(), acc, {}), false, 'nicht nachgewiesen'); A.strictEqual(NV.sichtbar(tr(), acc, { a: { id: 'g999' } }), false, 'Marke einer früheren Kennung');
+  A.strictEqual(NV.sichtbar(tr(), null, tot), false); A.strictEqual(NV.sichtbar(tr({ mtId: null }), acc, tot), false); A.strictEqual(NV.sichtbar(tr({ src: 'mt', srcId: 'mt:g111' }), acc, tot), false); A.strictEqual(NV.sichtbar(tr({ status: 'planned' }), acc, tot), false); n += 7;
+  // Beweis nur bei „Tour nicht gefunden“ (tot), nie bei Netzfehler, abgelaufener Anmeldung, 403, altem Server (404 ohne Text)
+  A.strictEqual(NV.beweistTot({ tot: true, dauerhaft: true }), true); A.strictEqual(NV.beweistTot({ message: 'Netz', wieder: true }), false); A.strictEqual(NV.beweistTot({ dauerhaft: true }), false);
+  A.strictEqual(NV.beweistTot({ tot: true, relogin: true }), false); A.strictEqual(NV.beweistTot({ tot: true, verboten: true }), false); A.strictEqual(NV.beweistTot(null), false); n += 6;
+  // Herkunft aus der Kennung
+  A.strictEqual(NV.herkunft({ id: 'z8812' }), 'Uhr'); A.strictEqual(NV.herkunft({ id: 'g1786000000' }), 'Handy'); A.strictEqual(NV.herkunft({ id: 4711 }), null); A.strictEqual(NV.herkunft({ id: 'komoot1' }), null); n += 4;
+  // Bewertung: Uhr-Aufzeichnung (Start 5 min später, 400 m länger) passt gut
+  { const r = NV.bewerte(tr(), sv('z1'), o); ok(r.gut && r.punkte >= 85, 'Uhr-Track passt gut: ' + r.punkte); ok(r.gruende.includes('gleiche Sportart') && r.gruende.includes('gleicher Name'), r.gruende.join()); }
+  // anderer Tag: nie; derselbe Tag, aber andere Tageszeit ohne Überlappung: schwach
+  A.strictEqual(NV.bewerte(tr(), sv('z2', { start_ts: t0 / 1000 + 86400 * 2, end_ts: t0 / 1000 + 86400 * 2 + 3600 }), o).moeglich, false); n++;
+  { const abend = NV.bewerte(tr({ name: 'Anders' }), sv('z3', { name: 'Abendrunde', start_ts: t0 / 1000 + 9 * 3600, end_ts: t0 / 1000 + 10 * 3600, dist_m: 2000, sport: 'run' }), o); ok(!abend.gut && !abend.moeglich, 'Abendrunde passt nicht: ' + abend.punkte); }
+  // Kandidaten: beste zuerst; alte Kennung und von anderer Tour belegte ausgeschlossen
+  { const liste = [sv('z1'), sv('g111'), sv('z5', { name: 'Kurze Runde', dist_m: 3000, start_ts: t0 / 1000 + 1800, end_ts: t0 / 1000 + 4000 }), sv('z6'), sv('z7', { start_ts: t0 / 1000 + 86400 * 3 })];
+    const lokal = [tr(), { id: 'b', mtId: 'z6' }], k = NV.kandidaten(tr(), liste, lokal, o);
+    A.deepStrictEqual(k.map(x => x.id), ['z1', 'z5'], 'Kandidaten: ' + k.map(x => x.id + ':' + x.punkte)); A.strictEqual(k[0].herkunft, 'Uhr'); A.strictEqual(k[0].gut, true); n += 3;
+    A.strictEqual(NV.vorauswahl(k), 'z1', 'klarer Favorit vorgewählt'); n++;
+    A.strictEqual(NV.vorauswahl(NV.kandidaten(tr(), [sv('z1'), sv('z9')], [tr()], o)), null, 'zwei gleich gute: keine Vorauswahl'); n++;
+    A.strictEqual(NV.vorauswahl([]), null); A.deepStrictEqual(NV.kandidaten(tr(), [], [tr()], o), []); A.strictEqual(NV.amTag(tr(), liste), 4); A.strictEqual(NV.amTag(tr({ start: 0 }), liste), 0); n += 3; }
+  // über Mitternacht: Nachttour, die am Vortag begann
+  { const nacht = tr({ start: new Date(2026, 7, 11, 23, 0).getTime(), end: new Date(2026, 7, 12, 2, 0).getTime(), dur: 10800 });
+    ok(NV.gleicherTag(NV.spanne(nacht), NV.spanneMt(sv('z1'))), 'Nachttour reicht in den Tag'); }
+  // Fotos der alten Verbindung: mtPid, das es in der neuen Tour nicht gibt, entfällt; gleiche Kennung bleibt; ohne Kennung unberührt
+  { const lokal = [{ id: 'p1', mtPid: 5 }, { id: 'p2', mtPid: 6, mtGeloescht: true }, { id: 'p3' }, { id: 'v1', video: true, mtPid: 5 }, { id: 'p4', mtGeloescht: true }];
+    A.deepStrictEqual(NV.verwaist(lokal, { fotos: [{ id: 5 }], videos: [] }).map(p => p.id), ['p2', 'v1', 'p4']); A.deepStrictEqual(NV.verwaist(lokal, { fotos: [], videos: [{ id: 5 }] }).map(p => p.id), ['p1', 'p2', 'p4']); n += 2; }
+  // Texte
+  ok(/nichts geändert/.test(NV.TEXT.erklaerung('X', 'mt.test')) && /^Mit Meine Touren neu verbinden/.test(NV.TEXT.eintrag) && /doppelt/.test(NV.TEXT.frageNeu('X', 'h', 2)) && !/doppelt/.test(NV.TEXT.frageNeu('X', 'h', 0)), 'Texte');
+}
+
 /* ---------- Fotos an Meine Touren senden (calc-fotosenden.js, 2.64.0) ---------- */
 {
   const FS = require(W + 'calc-fotosenden.js'), MC = require(W + 'calc-abgleich-medien.js');

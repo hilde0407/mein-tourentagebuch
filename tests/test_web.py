@@ -4288,7 +4288,7 @@ AB_SERVER = """(cfg) => {
       else if (cur.includes(neu)) st = 'schon_enthalten'; else if (neu.includes(cur)) { st = 'uebernommen'; text = neu; } else { st = 'zusammengefuehrt'; text = cur + '\\n\\n——— Aus Mein Tourentagebuch, 22.11.2026 14:05 ———\\n' + neu; }
       if (text != null) t.notiz = { text, geaendert: (t.notiz.geaendert || 0) + 1000 };
       return json(200, { status: st, konflikt: st === 'zusammengefuehrt', notiz: t.notiz }); }
-    if (m === 'GET' && path === '/api/tours') return json(200, []);
+    if (m === 'GET' && path === '/api/tours') return json(200, A.liste || []);
     if (m === 'POST' && path === '/api/record/upload') { const b = JSON.parse(o.body); A.uploads.push(b); return json(200, { id: 'g' + (7000 + A.uploads.length), dup: false }); }
     if (m === 'POST' && /\\/(note|rating)$/.test(path)) return json(200, { ok: true });
     return json(404, { detail: 'Not Found' });
@@ -4869,6 +4869,134 @@ def fotosenden_2640(pg):
           for (const p of await DB.all('photos')) if (/^(s\\d|y\\d|f1)aaaaaaaaaaaaaaaaaa$/.test(p.id)) await DB.del('photos', p.id);
           if (vor.mt == null) await DB.del('kv', 'mt'); else await DB.kvSet('mt', vor.mt); await Set_.set('mtWlan', vor.wlan); await Set_.set('mtFotoAuto', vor.auto === undefined ? true : vor.auto); Set_.v.mtAktiv = true; await DB.kvSet('mtAbgleichLog', vor.log || []); Tours.invalidate();
           document.querySelectorAll('.sheet-back').forEach(e => e.remove()); sheet.stack = []; }""", [ids, vor])
+    return bad
+
+
+def neuverbinden_2642(pg):
+    """2.64.2: Mit Meine Touren neu verbinden (Server und Hülle nachgestellt wie in fotosenden_2640 – nur eine Attrappe, kein echtes Meine Touren).
+    A Tote Verknüpfung (Server: „Tour nicht gefunden“) wird beim Öffnen von „Fotos an Meine Touren senden“ bemerkt: Meldung + Knopf „Mit Meine Touren neu verbinden …“; Tourmenü zeigt den Eintrag erst dann
+      (nicht bei lebender Tour); Blatt: Kandidaten desselben Tages (Uhr-Track vorgewählt, Herkunft, Begründung; andere Tage und von anderer Tour belegte fehlen), Abbrechen ändert nichts und ruft
+      nichts schreibend auf; Verbinden setzt mtId/mtSent, entfernt alte Foto-Kennungen, löscht die Marke, legt nichts in Meine Touren an; danach gilt die Tour als verbunden (Fotos „neu“).
+    B Kein Kandidat: Hinweis, „Tour neu senden …“ erst nach Rückfrage (Abbrechen = nichts), dann Upload und neue Kennung. Abgleich-Blatt bietet denselben Weg.
+    C Netzfehler (HTTP 500) und alter Server (404 ohne Text) beweisen nichts: kein Knopf, keine Marke. Zusammenarbeit aus: kein Eintrag, kein Netzaufruf. Layout hell/dunkel, 360 px, 130 %."""
+    leise = lambda: pg.wait_for_function(LEISE, timeout=ms(30000))
+    bad = []
+    vor = pg.evaluate("async () => ({ mt: await DB.kvGet('mt', null), wlan: Set_.get('mtWlan'), auto: Set_.get('mtFotoAuto') })")
+    pg.evaluate("() => Set_.set('mtFotoAuto', false)")
+    T = 1782892800
+    cfg = {"tours": {"g7777": {"notiz": {"text": "", "geaendert": None}, "videos": [], "fotos": []},
+                     "z8812": {"notiz": {"text": "Uhr-Notiz", "geaendert": 5}, "videos": [], "fotos": []}}, "geloescht": []}
+    pg.evaluate(NETZ_WACHE); pg.evaluate(AB_SERVER, cfg)
+    ids = pg.evaluate("""async (T) => {
+      await DB.kvSet('mt', { base: 'https://mt.test', name: 'Volker', role: 'user', token: 'SITZUNG-2180', since: Date.now() }); await Set_.set('mtWlan', true);
+      const pts = (t0, n) => Array.from({ length: n }, (_, i) => ({ lat: 47.5 + i * 0.0002, lon: 11.25 + i * 0.0002, ele: 900 + i, t: t0 + i * 30000 }));
+      const X = (await Tours.add({ name: 'Wanderung Hochalm', sport: 'hike', pts: pts(T * 1000, 80), src: 'file', force: true })).tour;
+      Object.assign(X, { mtId: 'g1001', mtSent: 5, mtStand: 's1', note: 'Hier', noteMt: 'Alt', mtNotizBasis: 3 }); await Tours.save(X);
+      const Y = (await Tours.add({ name: 'Lebende Tour', sport: 'hike', pts: pts((T + 86400 * 5) * 1000, 40), src: 'file', force: true })).tour; Object.assign(Y, { mtId: 'g7777' }); await Tours.save(Y);
+      const B = (await Tours.add({ name: 'Andere Tour mit z9', sport: 'hike', pts: pts((T + 86400 * 9) * 1000, 40), src: 'file', force: true })).tour; Object.assign(B, { mtId: 'z9999' }); await Tours.save(B);
+      const ph = (id, n, extra) => DB.put('photos', Object.assign({ id, name: id + '.jpg', ts: T * 1000 + n * 120000, lat: 47.5, lon: 11.25, w: 4000, h: 3000, src: 'galerie', tour: X.id, pos: 'exif', note: '', size: 2500000 }, extra || {}));
+      await ph('n1aaaaaaaaaaaaaaaaaa', 0, { mtPid: 77 }); await ph('n2aaaaaaaaaaaaaaaaaa', 1, { mtGeloescht: true }); await ph('n3aaaaaaaaaaaaaaaaaa', 2);
+      Tours.invalidate(); const x = await DB.get('tours', X.id); return { X: X.id, Y: Y.id, dist: x.dist, end: x.end }; }""", T)
+    liste = lambda extra=(): [
+        {"id": "z8812", "name": "Wanderung Hochalm", "sport": "hike", "start_ts": T + 240, "end_ts": T + 2520, "dur_s": 2280, "dist_m": round(ids["dist"] * 1.05)},
+        {"id": "g1001", "name": "Wanderung Hochalm", "sport": "hike", "start_ts": T, "dist_m": ids["dist"]},      # die tote Kennung, falls der Server sie doch führt: wird nie angeboten
+        {"id": "z9999", "name": "Wanderung Hochalm", "sport": "hike", "start_ts": T + 60, "end_ts": T + 2400, "dist_m": ids["dist"]},      # gehört schon einer anderen Tour der App
+        {"id": "z4000", "name": "Wanderung Hochalm", "sport": "hike", "start_ts": T + 86400 * 2, "end_ts": T + 86400 * 2 + 2400, "dist_m": ids["dist"]},      # anderer Tag
+        {"id": "g3000", "name": "Abendrunde", "sport": "run", "start_ts": T + 3 * 3600, "end_ts": T + 4 * 3600, "dist_m": 900}, *extra]      # selber Tag, passt aber nicht
+    pg.evaluate("l => { window.__ab.liste = l; }", liste())
+    tour = lambda k: pg.evaluate("id => DB.get('tours', id)", ids[k])
+    foto = lambda i: pg.evaluate("id => DB.get('photos', id)", i)
+    tot = lambda: pg.evaluate("async () => (await DB.kvGet('mtTot', {})) || {}")
+    netz = lambda: pg.evaluate("window.__netlog.filter(u => !/\\/api\\/repeats/.test(u)).length")
+    schreibend = lambda: pg.evaluate("window.__ab.log.filter(l => /^POST /.test(l))")
+    menue = lambda k: (pg.evaluate("id => { location.hash = '#/tour/' + id; return Nav.render(); }", ids[k]), pg.wait_for_selector(".tourp h1"), pg.click("#tw-teilen"), pg.wait_for_selector(".sheet .menu"))
+    def shot(n):
+        if os.environ.get("TD_SHOTS"): pg.wait_for_timeout(400); pg.screenshot(path=os.path.join(os.environ["TD_SHOTS"], n + ".png"))
+    try:
+        # --- A. tot bemerken, Blatt, Verbinden ---
+        menue("X"); assert pg.locator("#mt-neu-verbinden").count() == 0, "vor dem Nachweis kein Eintrag"; zu(pg)
+        menue("X"); pg.click("#mt-fotos-senden"); pg.wait_for_selector("#fs-grund-0")
+        assert "Nicht möglich: Diese Tour gibt es in Meine Touren nicht mehr." in pg.inner_text("#fs-grund-0") and pg.inner_text("#fs-neu-0") == "Mit Meine Touren neu verbinden …"
+        assert pg.evaluate("document.querySelector('#fs-neu-0').getBoundingClientRect().height") >= 44
+        assert tot() == {ids["X"]: {"id": "g1001", "ts": tot()[ids["X"]]["ts"]}}, tot()
+        shot("nv-fotos-tot"); bad += sheet_check_open(pg, "Fotos senden, tote Tour")
+        pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Fotos senden, tote Tour dunkel"); pg.emulate_media(color_scheme="light")
+        pg.click("#fs-neu-0"); pg.wait_for_selector("#nv-liste")
+        k = pg.evaluate("[...document.querySelectorAll('.nv-k')].map(b => [b.dataset.id, b.getAttribute('aria-checked')])")
+        assert k == [["z8812", "true"], ["g3000", "false"]] or k == [["z8812", "true"]], k      # Uhr-Track vorgewählt; Abendrunde nur, wenn sie genug Punkte hat
+        txt = pg.inner_text(".nv-k[data-id=z8812]"); assert "Wanderung Hochalm" in txt and "Herkunft: Uhr" in txt and "passt gut" in txt and " km" in txt or " m" in txt, txt
+        assert not pg.is_disabled("#nv-go") and pg.inner_text("#nv-go") == "Verbinden" and pg.locator("#nv-neu").count() == 1
+        assert pg.evaluate("document.querySelector('#nv-abbr').compareDocumentPosition(document.querySelector('#nv-go')) & Node.DOCUMENT_POSITION_FOLLOWING"), "Abbrechen links, Aktion rechts"
+        shot("nv-blatt-hell"); bad += sheet_check_open(pg, "Neu verbinden"); pg.emulate_media(color_scheme="dark"); shot("nv-blatt-dunkel"); bad += sheet_check_open(pg, "Neu verbinden dunkel"); pg.emulate_media(color_scheme="light")
+        pg.evaluate("() => { const s = document.createElement('style'); s.id = 'fs-test'; s.textContent = 'html{font-size:130% !important}'; document.head.append(s); }"); shot("nv-blatt-130"); pg.evaluate("document.getElementById('fs-test').remove()")
+        pg.evaluate("window.__ab.log.length = 0")
+        pg.click("#nv-abbr"); pg.wait_for_selector(".sheet", state="detached")
+        assert (tour("X"))["mtId"] == "g1001" and schreibend() == [], "Abbrechen ändert nichts"
+        menue("X"); assert pg.locator("#mt-neu-verbinden").count() == 1 and "Die Tour gibt es dort nicht mehr" in pg.inner_text("#mt-neu-verbinden"); pg.click("#mt-neu-verbinden"); pg.wait_for_selector("#nv-go")
+        pg.click("#nv-go"); pg.wait_for_selector(".sheet[aria-label='Mit dieser Tour verbinden?']"); txt = pg.inner_text(".sheet[aria-label='Mit dieser Tour verbinden?']")
+        assert "bleibt unverändert" in txt and "mt.test" in txt, txt
+        assert (tour("X"))["mtId"] == "g1001", "vor der Rückfrage ändert sich nichts"
+        pg.click(".sheet[aria-label='Mit dieser Tour verbinden?'] .btn.pri")
+        m = toast_text(pg, "Verbindung zu Meine Touren gespeichert"); assert "2 Fotos der alten Verbindung gelten wieder als noch nicht in Meine Touren" in m, m
+        t = tour("X"); assert t["mtId"] == "z8812" and t["mtSent"] > 1000 and "mtStand" not in t and "noteMt" not in t and "mtNotizBasis" not in t and t["note"] == "Hier", t
+        assert foto("n1aaaaaaaaaaaaaaaaaa").get("mtPid") is None and not foto("n2aaaaaaaaaaaaaaaaaa").get("mtGeloescht") and tot() == {}
+        assert schreibend() == [] and pg.evaluate("window.__ab.uploads.length") == 0 and pg.evaluate("window.__ab.calls.length") == 0, "in Meine Touren nichts angelegt, geändert, gelöscht"
+        # 
+        # Fotos senden: jetzt verbunden, alle drei Fotos neu
+        leise(); menue("X"); pg.click("#mt-fotos-senden"); pg.wait_for_selector("#fs-go"); zs = pg.evaluate("[...document.querySelectorAll('.fs-t')].map(b => b.dataset.z)"); assert zs == ["neu", "neu", "neu"], zs
+        pg.click("#fs-abbr"); pg.wait_for_selector(".sheet", state="detached"); leise()
+        menue("X"); assert pg.locator("#mt-neu-verbinden").count() == 0 and pg.locator("#mt-abgleich-tour").count() == 1; zu(pg)
+        menue("Y"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#ab-go"); zu(pg)
+        menue("Y"); assert pg.locator("#mt-neu-verbinden").count() == 0, "lebende Tour: kein Eintrag"; zu(pg)
+        assert tot() == {}, "lebende Tour wird nicht markiert"
+
+        # --- B. kein Kandidat: Hinweis, neu senden nach Rückfrage; Einstieg über das Abgleich-Blatt ---
+        pg.evaluate("async id => { const t = await DB.get('tours', id); t.mtId = 'g1002'; await Tours.save(t); Tours.invalidate(); }", ids["X"])
+        pg.evaluate("l => { window.__ab.liste = l.filter(e => e.id === 'z4000'); window.__ab.log.length = 0; }", liste())
+        menue("X"); pg.click("#mt-abgleich-tour"); pg.wait_for_selector("#nv-los")
+        assert pg.inner_text("#nv-tot") == "Diese Tour gibt es in Meine Touren nicht mehr." and pg.locator("#ab-go").count() == 0
+        pg.click("#nv-los"); pg.wait_for_selector("#nv-keine"); assert "keine passende Tour" in pg.inner_text("#nv-keine") and pg.locator(".nv-k").count() == 0 and pg.is_disabled("#nv-go")
+        shot("nv-keine"); bad += sheet_check_open(pg, "Neu verbinden ohne Treffer")
+        pg.click("#nv-neu"); pg.wait_for_selector(".sheet[aria-label='Tour neu senden?']"); txt = pg.inner_text(".sheet[aria-label='Tour neu senden?']")
+        assert "als neue Tour" in txt and "Die alte Verbindung wird gelöst" in txt and "Am selben Tag gibt es dort" not in txt or "1 Tour" in txt, txt
+        pg.click(".sheet[aria-label='Tour neu senden?'] .btn:not(.pri)"); pg.wait_for_selector(".sheet[aria-label='Tour neu senden?']", state="detached")
+        assert pg.evaluate("window.__ab.uploads.length") == 0 and (tour("X"))["mtId"] == "g1002", "Abbrechen: nichts gesendet, Verknüpfung bleibt"
+        pg.click("#nv-neu"); pg.wait_for_selector(".sheet[aria-label='Tour neu senden?']"); pg.click(".sheet[aria-label='Tour neu senden?'] .btn.pri")
+        m = toast_text(pg, "an Meine Touren gesendet"); assert "„Wanderung Hochalm“" in m, m
+        ups = pg.evaluate("window.__ab.uploads"); assert len(ups) == 1 and ups[0]["name"] == "Wanderung Hochalm", ups
+        t = tour("X"); assert t["mtId"] == "g7001" and tot() == {} and foto("n1aaaaaaaaaaaaaaaaaa").get("mtPid") is None, t
+        leise()
+
+        # --- C. kein Beweis: Netzfehler und alter Server ---
+        for was, antwort in (("500", "json(500, { detail: 'Interner Fehler' })"), ("404 ohne Text", "json(404, { detail: 'Not Found' })")):
+            pg.evaluate("async id => { const t = await DB.get('tours', id); t.mtId = 'g1003'; await Tours.save(t); Tours.invalidate(); }", ids["X"])
+            pg.evaluate("""a => { const s0 = window.__mtStub, json = (st, o) => ({ status: st, headers: {}, body: JSON.stringify(o) }); window.__stub0 = s0;
+              window.__mtStub = o => /\\/tagebuch$/.test(new URL(o.url).pathname) ? eval(a) : s0(o); }""", antwort)
+            menue("X"); pg.click("#mt-fotos-senden")
+            try: pg.wait_for_selector("#fs-go, #fs-grund-0", timeout=ms(8000))
+            except Exception: pass
+            assert pg.locator("#fs-neu-0").count() == 0 and tot() == {}, (was, "kein Knopf, keine Marke")
+            zu(pg); leise()
+            menue("X"); assert pg.locator("#mt-neu-verbinden").count() == 0, was; pg.click("#mt-abgleich-tour")
+            pg.wait_for_function("() => !document.querySelector('#ab-laden')", timeout=ms(8000)); assert pg.locator("#nv-los").count() == 0 and tot() == {}, was
+            zu(pg) if pg.locator(".sheet").count() else None; leise()
+            pg.evaluate("() => { window.__mtStub = window.__stub0; }")
+        # direkt: Code-Ebene mit dem Fehler-Merkmal
+        assert pg.evaluate("[NeuVerbindenCalc.beweistTot({ message: 'x', wieder: true }), NeuVerbindenCalc.beweistTot({ tot: true, dauerhaft: true })]") == [False, True]
+
+        # --- D. Zusammenarbeit aus: kein Eintrag, kein Netzaufruf, nichts auf Code-Ebene ---
+        pg.evaluate("async id => { const t = await DB.get('tours', id); t.mtId = 'g1004'; await Tours.save(t); await DB.kvSet('mtTot', { [id]: { id: 'g1004', ts: 1 } }); Set_.v.mtAktiv = false; Tours.invalidate(); }", ids["X"])
+        n0 = netz(); menue("X"); assert pg.locator("#mt-neu-verbinden").count() == 0 and mt_spuren(pg) == [], mt_spuren(pg); zu(pg)
+        r = pg.evaluate("async id => [await NeuVerbinden.dialog(await DB.get('tours', id), null), NeuVerbinden.sichtbar({ id: 'x', mtId: 'g' }, { token: 'k' }, { x: { id: 'g' } })]", ids["X"])
+        assert r == [None, False] and netz() == n0 and pg.locator(".sheet").count() == 0, r
+        pg.evaluate("() => { Set_.v.mtAktiv = true; }"); leise()
+    finally:
+        pg.evaluate(AB_SERVER_AUS); pg.evaluate(NETZ_WACHE_AUS)
+        pg.evaluate("""async ([ids, vor]) => { for (const k of ['X', 'Y']) await Tours.remove(ids[k], { stein: false });
+          for (const t of await DB.all('tours')) if (['Andere Tour mit z9'].includes(t.name)) await Tours.remove(t.id, { stein: false });
+          for (const p of await DB.all('photos')) if (/^n\\daaaaaaaaaaaaaaaaaa$/.test(p.id)) await DB.del('photos', p.id);
+          await DB.del('kv', 'mtTot'); if (vor.mt == null) await DB.del('kv', 'mt'); else await DB.kvSet('mt', vor.mt); await Set_.set('mtWlan', vor.wlan); await Set_.set('mtFotoAuto', vor.auto === undefined ? true : vor.auto); Set_.v.mtAktiv = true;
+          document.querySelectorAll('.sheet-back').forEach(e => e.remove()); sheet.stack = []; Tours.invalidate(); }""", [ids, vor])
     return bad
 
 
@@ -11431,7 +11559,7 @@ def main():
         fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg) + fuehrer_2380(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
-        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg)
+        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg)
         kp_bad = komootpaket_2180(pg) + personen_2281(pg)      # 2.28.1: Personen-Erkennung nachgestellt, Korrektur von Hand, Diagnose
         sg_bad = statgruppen_2190(pg) + aktivitaeten_2190(pg)
         up_bad = update_2210(pg)
