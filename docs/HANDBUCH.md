@@ -1,14 +1,14 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.64.0 (Text; Bilder von 2.62.1 bis 2.64.0)**
+**Für Anwenderinnen und Anwender · Stand: Version 2.64.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
-* Die Installation steht kurz auch in der [README](../README.md); verbindliche Namen und Bedienmuster in [LEITFADEN-BEGRIFFE.md](LEITFADEN-BEGRIFFE.md); was sich in welcher Version geändert hat, in [docs/versionen](versionen/).
+* Die Installation steht kurz auch in der [README](../README.md); verbindliche Namen und Bedienmuster in [LEITFADEN-BEGRIFFE.md](LEITFADEN-BEGRIFFE.md); die Prüfstände der Funktionen in [docs/versionen](versionen/).
 * Dieses Handbuch gibt es auch als **PDF**: [Handbuch-Mein-Tourentagebuch.pdf](Handbuch-Mein-Tourentagebuch.pdf).
 * Alle Bilder zeigen **erfundene Beispieldaten** (Tourennamen, Orte, Zahlen und Fotos sind ausgedacht). Die Texte auf den Knöpfen stehen so da, wie du sie in der App siehst.
 
-> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt. Die Aufnahmen entstanden mit Version 2.62.1, die zu 2.63.0 und 2.64.0 geänderten (Wanderführer, Fotos an Meine Touren senden) mit Version 2.64.0; die Uhr des Testbrowsers stand zu Beginn auf dem 16. Dezember 2026, deshalb stimmen „heute“, Wochen-Serie und Jahreszahlen zu den erfundenen Touren.
+> **Hinweis zu den Bildern:** Die Aufnahmen stammen aus der Oberfläche der App in einem Testbrowser mit nachgestellter Android-Hülle. Die Kartenkacheln (OpenStreetMap) sind darin künstlich gezeichnet, deshalb sieht der Kartenhintergrund anders aus als auf deinem Handy; die Fotos sind einfache Farbverläufe mit Bergsilhouette; Gelände und Satellitenbild der Seite „Flug“ sind künstlich erzeugt. Funktionen, die nur auf dem Handy selbst laufen (GPS-Aufzeichnung, Kamera, Sprachansagen, Ordner und Netzwerkfreigaben), sind hier mit nachgestellten Werten gezeigt. Die Aufnahmen zeigen den Stand von Version 2.64.0; die Uhr des Testbrowsers stand zu Beginn auf dem 16. Dezember 2026, deshalb stimmen „heute“, Wochen-Serie und Jahreszahlen zu den erfundenen Touren.
 
 > **Hinweis zur Prüfung:** Die Versionsnotizen halten fest, was auf einem echten Handy und gegen echte Dienste geprüft wurde und was bisher nur im Browser-Test mit nachgestellter Hülle. Das betrifft vor allem neuere Funktionen (zum Beispiel Offline-Karten, Panorama, Video zuschneiden, 3D-Strecke als Video, den Abgleich mit Meine Touren, die Wanderführer-Namen, die Erkennung von Personen auf Fotos und das Zählen gleicher Strecken). Wo du sie nutzt, sieh sie bitte zuerst an einer Test-Tour an und prüfe das Ergebnis.
 
@@ -36,7 +36,6 @@ Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch*
 18. [Datenschutz und Berechtigungen](#k18)
 19. [Fehlerbehebung und häufige Fragen](#k19)
 20. [Glossar](#glossar)
-21. [Versionsübersicht](#k21)
 
 ---
 
@@ -94,7 +93,7 @@ Ein ausführliches [Glossar](#glossar) steht am Ende.
 3. **Google Play Protect** kann die App prüfen oder warnen, weil sie nicht aus dem Play Store kommt. Lass die Prüfung zu und fahre nach eigener Abwägung fort.
 4. Starte die App „Mein Tourentagebuch“.
 
-Die App braucht Android mit WebView (auf aktuellen Handys vorhanden). Seit 2.61.0 ist sie für **Android 16** gebaut (Zielniveau 36, wie Google es für neue Apps und Updates verlangt); sie läuft weiter auch auf älteren Android-Versionen. Auf Android 15 und 16 zeichnet das System Fenster bis an den Rand des Bildschirms: Die App lässt deshalb oben und unten einen Rand für Statusleiste, Kamera-Ausschnitt, Navigationsleiste und Tastatur frei und färbt den Streifen oben in Petrol, damit nichts unter den Leisten verschwindet. Die **Zurück-Geste** (Wischen vom Rand) und die Zurück-Taste tun dasselbe wie bisher. Version 2.61.0 ist auf einem Xiaomi-Handy mit Android 17 getestet: Fotos aufnehmen, Querformat und die Aufzeichnung bei gesperrtem Bildschirm laufen, Status- und Navigationsleiste zeigen keine Streifen. Auf anderen Geräten und Android-Versionen ist es noch nicht geprüft (siehe Versionsnotiz 2.61.0). Einige Funktionen unterscheiden sich nach Android-Version: Videos in die Galerie kopieren und Bilder „In Galerie speichern“ gibt es ab Android 10; Benachrichtigungen (laufende Aufzeichnung) brauchen auf neueren Android-Versionen deine Erlaubnis.
+Die App braucht Android mit WebView (auf aktuellen Handys vorhanden). Sie ist für **Android 16** gebaut (Zielniveau 36, wie Google es für neue Apps und Updates verlangt); sie läuft weiter auch auf älteren Android-Versionen. Auf Android 15 und 16 zeichnet das System Fenster bis an den Rand des Bildschirms: Die App lässt deshalb oben und unten einen Rand für Statusleiste, Kamera-Ausschnitt, Navigationsleiste und Tastatur frei und färbt den Streifen oben in Petrol, damit nichts unter den Leisten verschwindet. Die **Zurück-Geste** (Wischen vom Rand) und die Zurück-Taste tun dasselbe wie bisher. Getestet ist sie auf einem Xiaomi-Handy mit Android 17: Fotos aufnehmen, Querformat und die Aufzeichnung bei gesperrtem Bildschirm laufen, Status- und Navigationsleiste zeigen keine Streifen. Auf anderen Geräten und Android-Versionen ist es noch nicht geprüft. Einige Funktionen unterscheiden sich nach Android-Version: Videos in die Galerie kopieren und Bilder „In Galerie speichern“ gibt es ab Android 10; Benachrichtigungen (laufende Aufzeichnung) brauchen auf neueren Android-Versionen deine Erlaubnis.
 
 ### Prüfsumme und Signatur (optional, empfohlen)
 
@@ -105,7 +104,7 @@ Die App braucht Android mit WebView (auf aktuellen Handys vorhanden). Seit 2.61.
 
 Die App prüft beim Start **höchstens alle 12 Stunden** bei github.com (öffentliche Release-Seite des Projekts), ob es eine neue Version gibt. Übertragen wird nur diese Anfrage, ohne Anmeldung und ohne Daten von dir.
 
-* Gibt es eine neuere Version, erscheint auf **Start** ein ruhiger Hinweis: „Neue Version 2.28.0 verfügbar (installiert: 2.27.0)“ mit den Knöpfen **Herunterladen** (öffnet die Release-Seite im Browser; nichts wird von selbst geladen oder installiert) und **Später** (bis eine noch neuere Version erscheint).
+* Gibt es eine neuere Version, erscheint auf **Start** ein ruhiger Hinweis: „Neue Version verfügbar“ mit der neuen und der installierten Version mit den Knöpfen **Herunterladen** (öffnet die Release-Seite im Browser; nichts wird von selbst geladen oder installiert) und **Später** (bis eine noch neuere Version erscheint).
 * Unter **Mehr → Einstellungen → Über die App → Updates** schaltest du die Prüfung mit **Auf neue Version prüfen** ab (Vorgabe: an) oder prüfst mit **Jetzt prüfen** von Hand; dort stehen auch die ersten Zeilen der Änderungsliste.
 * Offline, Fehler und Rate-Limit bleiben still.
 * Ein Update installierst du, indem du die neue **Tourentagebuch.apk** öffnest und die Frage „Aktualisieren?“ bestätigst. Deine Daten bleiben erhalten (sie liegen in der App). Mach trotzdem vor jedem Update eine Sicherung.
@@ -131,7 +130,7 @@ Solange noch keine Tour im Tagebuch steht, zeigt **Start** ein Willkommen mit de
 
 ![Willkommen, solange noch keine Tour da ist](handbuch/bilder/start-leer.png)
 
-Beim ersten Start fragt die App außerdem ruhig: „Nutzt du auch „Meine Touren“ (eigener Server)?“ – **Nein, nur das Tagebuch** (Vorgabe) oder **Ja, mit Meine Touren**. Bei „Nein“ gibt es in der ganzen App keine Knöpfe, Hinweise und Texte zu Meine Touren und keinen einzigen Netzaufruf dorthin. Ändern kannst du das jederzeit unter **Mehr → Einstellungen → Zusammenarbeit** ([Kapitel 10](#k10)). Wer die Verbindung schon früher genutzt hat, wird beim Update automatisch auf „Ja“ gestellt.
+Beim ersten Start fragt die App außerdem ruhig: „Nutzt du auch „Meine Touren“ (eigener Server)?“ – **Nein, nur das Tagebuch** (Vorgabe) oder **Ja, mit Meine Touren**. Bei „Nein“ gibt es in der ganzen App keine Knöpfe, Hinweise und Texte zu Meine Touren und keinen einzigen Netzaufruf dorthin. Ändern kannst du das jederzeit unter **Mehr → Einstellungen → Zusammenarbeit** ([Kapitel 10](#k10)).
 
 ### Die fünf Reiter
 
@@ -184,7 +183,7 @@ Die App benutzt überall dieselben Muster:
 ![Start](handbuch/bilder/start.png)
 
 1. **Aufmacher:** die letzte Tour groß – mit einem Foto der Tour, sonst mit einem Kartenausschnitt, ohne Netz als Zeichnung aus Strecke und Höhenprofil. Ein Tipp öffnet die Tour.
-2. **Ein Hinweis** (nur, wenn etwas zu sagen ist; ruhig, nie als Dialog). Seit 2.43.0 steht hier **höchstens ein Hinweiskasten** – der wichtigste zuerst; ist er erledigt oder weggetippt, erscheint der nächste an derselben Stelle. Die Rangfolge:
+2. **Ein Hinweis** (nur, wenn etwas zu sagen ist; ruhig, nie als Dialog). Hier steht **höchstens ein Hinweiskasten** – der wichtigste zuerst; ist er erledigt oder weggetippt, erscheint der nächste an derselben Stelle. Die Rangfolge:
    1. **Aufzeichnung unterbrochen** mit **Fortsetzen**, **Als Tour speichern**, **Verwerfen** – oder **Aufzeichnung noch nicht gespeichert** mit **Aufzeichnung öffnen** ([Kapitel 5](#k5)).
    2. **Neue Version verfügbar** mit **Herunterladen** und **Später** ([Kapitel 2](#k2)).
    3. **Sicherung fällig** („Noch keine Sicherung gemacht“ bzw. „Letzte Sicherung vor 20 Tagen“) mit **Jetzt sichern** und **Später** (7 Tage Ruhe); die Schwelle (7, 14, 30 Tage oder aus) stellst du unter **Einstellungen → Sicherung** ein.
@@ -194,7 +193,7 @@ Die App benutzt überall dieselben Muster:
 3. **Aktionen:** **Tour planen**, **Importieren** und **Touren holen** stehen als drei gleich große Knöpfe in einer Zeile (Symbol über dem Wort). **Touren holen** erscheint, sobald eine Quelle verbunden ist (Komoot, Strava, Zepp, Meine Touren …); es ist nicht gelb, und der Stand des letzten Abgleichs steht klein darunter. Ohne verbundene Quelle bleiben zwei Knöpfe, dann mit dem vollen Namen **Tour planen** und **Touren importieren**. Aufgezeichnet wird über den gelben Knopf **Aufzeichnen** in der unteren Leiste – der große gelbe Knopf **Aufzeichnung starten** steht nur noch im Willkommen, solange es keine Tour gibt. **Läuft eine Aufzeichnung**, steht hier das rote Schild **Aufzeichnung läuft – öffnen**.
 4. **Dieses Jahr:** Strecke, Touren und Aufstieg des laufenden Jahres, die Monate als Säulen, darunter deine **Ziele** mit Balken. Die Chips darüber (Sportarten) filtern Zahlen und Ziele; ein Vergleich nennt, wie das Jahr gegen das Vorjahr zum gleichen Tag steht („50 % mehr Strecke als 2025 um diese Zeit“). **Im Dezember** steht darunter der Knopf **Jahresrückblick ansehen**.
 5. **Wochen-Serie** und **Fitness-Einordnung** (beide standardmäßig aus, einschaltbar).
-6. **Letzter Skitag** (seit 2.58.0, nur wenn es etwas zu zeigen gibt, siehe unten).
+6. **Letzter Skitag** (nur wenn es etwas zu zeigen gibt, siehe unten).
 7. **Letzte Touren:** die nächsten vier nach der letzten; **Alle 12** führt zur Liste.
 8. **An diesem Tag:** Touren vom gleichen Kalendertag früherer Jahre (nur wenn es welche gibt).
 9. **Wanderführer:** eine ruhige Zeile „Wanderführer: 4 von 11 gewandert“, sobald es ein Buch gibt.
@@ -204,7 +203,7 @@ Die App benutzt überall dieselben Muster:
 
 ![Start mit verbundener Quelle: drei gleich große Knöpfe](handbuch/bilder/start-holen.png)
 
-**Letzter Skitag (seit 2.58.0):** Die Karte steht zwischen **Wochen-Serie** und **Letzte Touren**. Sie zeigt Titel und Datum der jüngsten Tour mit der Sportart **Ski alpin**, vier Kennzahlen (**Abfahrten**, **Abstieg**, **Höchste Geschwindigkeit**, **Dauer**) und darunter eine schmale Leiste der **Zeitverteilung** mit **Auf der Piste**, **Im Lift**, **Warten am Lift** und **Übrige Zeit** (jeweils mit der Zeit).
+**Letzter Skitag:** Die Karte steht zwischen **Wochen-Serie** und **Letzte Touren**. Sie zeigt Titel und Datum der jüngsten Tour mit der Sportart **Ski alpin**, vier Kennzahlen (**Abfahrten**, **Abstieg**, **Höchste Geschwindigkeit**, **Dauer**) und darunter eine schmale Leiste der **Zeitverteilung** mit **Auf der Piste**, **Im Lift**, **Warten am Lift** und **Übrige Zeit** (jeweils mit der Zeit).
 
 ![Start: Karte „Letzter Skitag“ (erfundener Skitag)](handbuch/bilder/start-skitag.png)
 
@@ -232,7 +231,7 @@ Die Aufzeichnung läuft in einem **Vordergrunddienst**: Sie schreibt auch bei au
 
 ![Alle Sportarten nach Kategorien](handbuch/bilder/aufzeichnen-sportarten.png)
 
-Unter dem Startknopf stehen zwei **Zeilen mit Zustand** und der Abschnitt **Außerdem** (Planen, Letzte Aufzeichnungen, Akku-Einstellungen). Seit 2.43.0 passt die Seite damit fast ganz auf einen Bildschirm:
+Unter dem Startknopf stehen zwei **Zeilen mit Zustand** und der Abschnitt **Außerdem** (Planen, Letzte Aufzeichnungen, Akku-Einstellungen). Damit passt die Seite fast ganz auf einen Bildschirm:
 
 * **Route: keine gewählt** – oder, sobald eine Route gewählt ist, **Route: Hüttenrunde · 12,3 km**. Ein Tipp öffnet das Blatt **Route mit Ansagen** (nächster Abschnitt).
 * **Karte vorladen** – oder **Karte geladen (12.09.2026)**, wenn für die gewählte Route (sonst für deinen Heimatort bzw. Standort) schon eine Offline-Karte vorliegt; das Datum ist das der neuesten passenden Karte. Ein Tipp öffnet das Blatt **Karte vorladen**: Es lädt die Wanderkarte für unterwegs ohne Netz – um die gewählte Route, sonst um deinen Ort. Ein Hinweis sagt, ob dort schon eine Offline-Karte vorliegt und wie viel Speicher alle Offline-Karten belegen. **Karte vorladen** öffnet die Seite Offline-Karten mit dem passenden Ausschnitt (Größe und Kachelzahl siehst du vor dem Laden, das Laden lässt sich abbrechen), **Offline-Karten verwalten** führt zum Löschen (siehe [Kapitel 11](#k11)).
@@ -300,7 +299,7 @@ Danach speichert die App die Aufzeichnung als Tour („Tour gespeichert“), ord
 
 ![Aufzeichnung unterbrochen](handbuch/bilder/aufzeichnen-unterbrochen.png)
 
-* **Letzte Aufzeichnungen** (Aufzeichnen → Außerdem; bis 2.61 „Gesicherte Aufzeichnungen“): die Rettungskopien der letzten zehn beendeten Aufzeichnungen; antippen und **Wiederherstellen** holt eine als neue Tour zurück. Das Wort „Sicherung“ meint in der App nur die Kopie aller Daten ([Kapitel 16](#k16)).
+* **Letzte Aufzeichnungen** (Aufzeichnen → Außerdem): die Rettungskopien der letzten zehn beendeten Aufzeichnungen; antippen und **Wiederherstellen** holt eine als neue Tour zurück. Das Wort „Sicherung“ meint in der App nur die Kopie aller Daten ([Kapitel 16](#k16)).
 * **Akku-Einstellungen** (Aufzeichnen → Außerdem oder Einstellungen): Manche Handys beenden Apps im Hintergrund, um Akku zu sparen – dann bricht eine lange Aufzeichnung ab. Öffne die Akku-Einstellungen, suche „Tourentagebuch“ und wähle „Nicht eingeschränkt“ (je nach Handy auch „Nicht optimieren“; bei Xiaomi/HyperOS „Autostart“ und „Keine Einschränkungen“). Die App kann das nicht selbst einstellen; sie zeigt nur den Stand.
 * **Noch nicht gespeicherte Aufzeichnung:** Eine beendete, aber nicht gespeicherte Aufzeichnung wird beim Öffnen angeboten (**Als Tour speichern** / **Verwerfen**). Läuft eine Aufzeichnung, springt die App beim Öffnen zu **Aufzeichnen**.
 
@@ -334,7 +333,7 @@ Mit **Lieblingstour** (Stern oben auf der Tourseite) markierst du Touren, die du
 
 ### Die Tourseite
 
-Ein Tipp auf eine Tour öffnet die **Tourseite**. Oben liegt die **Karte** mit der Strecke (Start „S“ grün, Ziel „Z“ rot, Fotos als runde Bilder); darauf **＋ −** zum Zoomen. Über der Karte schweben **Zurück** und der **Stern** (Lieblingstour). Alle Aktionen liegen seit 2.43.0 hinter den drei Knöpfen **Ansehen**, **Bearbeiten** und **Teilen & Export** unter dem Namen der Tour ([Die drei Wege](#wege)); das frühere Menü „⋮“ gibt es nicht mehr.
+Ein Tipp auf eine Tour öffnet die **Tourseite**. Oben liegt die **Karte** mit der Strecke (Start „S“ grün, Ziel „Z“ rot, Fotos als runde Bilder); darauf **＋ −** zum Zoomen. Über der Karte schweben **Zurück** und der **Stern** (Lieblingstour). Alle Aktionen liegen hinter den drei Knöpfen **Ansehen**, **Bearbeiten** und **Teilen & Export** unter dem Namen der Tour ([Die drei Wege](#wege)).
 
 ![Tourseite oben](handbuch/bilder/tour.png)
 
@@ -344,7 +343,7 @@ Von oben nach unten:
 2. **Sterne:** gleich unter der Datumszeile fünf Sterne in einer Zeile. Du bewertest die Tour selbst mit 1 bis 5 Sternen; ein erneuter Tipp auf denselben Stern nimmt die Bewertung zurück. Stammt die Bewertung aus Meine Touren, steht „aus Meine Touren“ dahinter.
 3. **Ansehen, Bearbeiten, Teilen & Export:** die drei Wege zu allen Aktionen ([unten](#wege)). Darunter die **Schlagwörter** der Tour als Chips (siehe [Kapitel 13](#k13)) und Hinweise zur Tour.
 4. **Kennzahlen:** **Strecke**, **Aufstieg**, **Dauer**; darunter **Abstieg**, **Bewegungszeit** (Dauer ohne Pausen), **Ø Tempo**, **Höchster Punkt**, **Tiefster Punkt**, **Ø Puls** und **Höchster Puls** – was nicht vorhanden ist, bleibt weg. **Ø Tempo** ist überall in der App die Strecke geteilt durch die Bewegungszeit.
-   * **Einstiegszeile (seit 2.60.0):** Gleich unter den Kennzahlen steht, wo es eine Sonderansicht gibt, eine schmale Zeile wie „Notiz hinzufügen“: **Flug ansehen** (Gleitschirm), **Ski: Abfahrten ansehen** (Ski alpin) oder **Tagesübersicht ansehen** (Wandern, Rad und andere Touren mit Zeit und Höhe). Dieselbe Ansicht steht auch im Blatt **Ansehen** als erster Punkt ([Kapitel 11](#k11)).
+   * **Einstiegszeile:** Gleich unter den Kennzahlen steht, wo es eine Sonderansicht gibt, eine schmale Zeile wie „Notiz hinzufügen“: **Flug ansehen** (Gleitschirm), **Ski: Abfahrten ansehen** (Ski alpin) oder **Tagesübersicht ansehen** (Wandern, Rad und andere Touren mit Zeit und Höhe). Dieselbe Ansicht steht auch im Blatt **Ansehen** als erster Punkt ([Kapitel 11](#k11)).
 5. **Notiz:** eine schmale Zeile gleich unter den Kennzahlen – **Notiz hinzufügen** oder, wenn es schon eine gibt, ihr Anfang. Ein Tipp klappt das Feld auf („Was war besonders an dieser Tour?“); ein zweiter Tipp auf die Zeile, **Speichern** oder das Verlassen der Seite speichert und klappt wieder zu. Die Notiz steht auch im PDF der Tour, auf Wunsch im Komoot-Paket, und die Suche in der Tourenliste findet sie.
 6. **Höhenprofil:** Wenn du das Profil mit dem Finger berührst, wandert ein Punkt auf der Karte mit. Bei Touren mit Puls liegt die Pulskurve in Rot darüber.
 7. **Puls:** Durchschnitt, Höchst- und Mindestwert und die Zeit je **Pulszone** (Zone 1 ruhig bis Zone 5). Der Schalter **Strecke nach Puls einfärben** färbt die Strecke auf der Karte nach der Zone. Die Zonen richten sich nach deinem **Maximalpuls** ([Kapitel 17](#k17)).
@@ -369,13 +368,13 @@ Das Tagebuch erkennt, wenn zwei gemachte Touren **dieselbe Strecke** sind, und z
 * **Tourseite:** „Diese Strecke hast du 3-mal gemacht“. Ein Tipp öffnet das Blatt **Diese Strecke: 3-mal gemacht** mit allen Touren der Strecke, neueste zuerst (Datum, Name, Dauer, Strecke). Die gezeigte Tour steht als **Diese Tour** darin, jede andere Zeile öffnet ihre Tour. Darunter der kleine Vergleich **Kürzeste Dauer** und **Längste Dauer**; er erscheint, wenn mindestens zwei Touren **derselben Sportart** eine Dauer haben.
 * **Tourenliste:** das Kennzeichen **3×** an der Zeile (ab zwei), der Chip **Mehrfach gelaufen**, die Sortierung **Häufigkeit** und das **Bündeln** der Wiederholungen ([Die Tourenliste](#k6)).
 * **Statistik:** **Bestwerte → Lieblingsstrecken** zeigt die zehn meistgemachten Strecken ([Kapitel 14](#k14)).
-* **Warum zählt eine Tour nicht?** (seit 2.44.1) Wurde die Strecke nur einmal gefunden, gibt es aber ähnliche Touren, steht unter dem Hinweis eine ruhige Zeile: „Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: … – zählt nicht: …“ mit dem Grund je Tour (ohne Zeiten – nur, wenn auch kein Datum da ist –, ausgeblendet, Strecke weicht ab, Start oder Ziel der kürzeren Tour zu weit weg, nur n % deckungsgleich, dieselbe Aufzeichnung bzw. am selben Tag). Mit verbundenem Meine Touren nennt sie auch Läufe, die es dort gibt und im Tagebuch fehlen.
+* **Warum zählt eine Tour nicht?** Wurde die Strecke nur einmal gefunden, gibt es aber ähnliche Touren, steht unter dem Hinweis eine ruhige Zeile: „Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: … – zählt nicht: …“ mit dem Grund je Tour (ohne Zeiten – nur, wenn auch kein Datum da ist –, ausgeblendet, Strecke weicht ab, Start oder Ziel der kürzeren Tour zu weit weg, nur n % deckungsgleich, dieselbe Aufzeichnung bzw. am selben Tag). Mit verbundenem Meine Touren nennt sie auch Läufe, die es dort gibt und im Tagebuch fehlen.
 
 ![Hinweis auf der Tourseite](handbuch/bilder/tour-strecke.png)
 
 ![Blatt „Diese Strecke“](handbuch/bilder/tour-strecke-blatt.png)
 
-**Wann ist es dieselbe Strecke?** Beide Touren müssen sich in beide Richtungen mindestens zu **90 %** decken (die Punkte liegen höchstens **40 m** von der anderen Tour), Start und Ziel der **kürzeren** Tour müssen höchstens **150 m** von der längeren Tour liegen (seit 2.44.2; vorher musste jede Tour am Start und Ziel der anderen liegen, eine Anfahrt oder Abkürzung von 200 bis 400 m am Anfang oder Ende machte aus derselben Strecke zwei), und die Touren müssen ähnlich lang sein (höchstens das 1,25-Fache plus 300 m). Die **Gegenrichtung zählt**, ein **Teilstück nicht**. Eine Aufzeichnung, die du zweimal importiert hast (die Zeiten überlappen oder beginnen höchstens fünf Minuten nacheinander), zählt **einmal**; zwei getrennte Touren am selben Tag zählen zweimal. Gezählt werden gemachte Touren (nicht geplant, nicht ausgeblendet, mindestens 500 m) aller Sportarten, **mit Zeiten oder – seit 2.44.2 – ohne Zeitstempel, wenn sie ein Datum haben** (z. B. aus Meine Touren geholt: Datum und Dauer kommen vom Server). Eine Tour ohne Zeitstempel hat keine echte Dauer; mehrere solcher Touren derselben Strecke **am selben Kalendertag** (auch mit einer Tour mit Zeiten) zählen als **ein** Lauf, damit ein doppelter Import nicht doppelt zählt. Eine GPX-Datei ohne Zeitstempel bekommt beim Import nur den Zeitpunkt des Imports als Start; das ist kein Datum der Tour, sie zählt nicht (die Zeile unter dem Hinweis nennt dann „ohne Zeiten“).
+**Wann ist es dieselbe Strecke?** Beide Touren müssen sich in beide Richtungen mindestens zu **90 %** decken (die Punkte liegen höchstens **40 m** von der anderen Tour), Start und Ziel der **kürzeren** Tour müssen höchstens **150 m** von der längeren Tour liegen (eine Anfahrt oder Abkürzung von 200 bis 400 m am Anfang oder Ende macht also aus derselben Strecke nicht zwei), und die Touren müssen ähnlich lang sein (höchstens das 1,25-Fache plus 300 m). Die **Gegenrichtung zählt**, ein **Teilstück nicht**. Eine Aufzeichnung, die du zweimal importiert hast (die Zeiten überlappen oder beginnen höchstens fünf Minuten nacheinander), zählt **einmal**; zwei getrennte Touren am selben Tag zählen zweimal. Gezählt werden gemachte Touren (nicht geplant, nicht ausgeblendet, mindestens 500 m) aller Sportarten, **mit Zeiten oder ohne Zeitstempel, wenn sie ein Datum haben** (z. B. aus Meine Touren geholt: Datum und Dauer kommen vom Server). Eine Tour ohne Zeitstempel hat keine echte Dauer; mehrere solcher Touren derselben Strecke **am selben Kalendertag** (auch mit einer Tour mit Zeiten) zählen als **ein** Lauf, damit ein doppelter Import nicht doppelt zählt. Eine GPX-Datei ohne Zeitstempel bekommt beim Import nur den Zeitpunkt des Imports als Start; das ist kein Datum der Tour, sie zählt nicht (die Zeile unter dem Hinweis nennt dann „ohne Zeiten“).
 
 > **Grenzen:** Die App vergleicht Linien, nicht Wege. Zwei verschiedene Pfade, die auf 90 % der Länge dicht nebeneinander liegen, gelten als dieselbe Strecke; sehr ungenaue GPS-Spuren (über 40 m Streuung) werden nicht erkannt. Das Bündel zählt die **sichtbaren Touren**: Dieselbe Aufzeichnung zweimal importiert zählt dort zweimal; solche Fälle zeigt **Doppelte Touren prüfen** ([Kapitel 8](#k8)).
 
@@ -385,7 +384,7 @@ Das Tagebuch erkennt, wenn zwei gemachte Touren **dieselbe Strecke** sind, und z
 
 ### Die drei Wege: Ansehen, Bearbeiten, Teilen & Export
 
-Unter dem Namen der Tour stehen drei Knöpfe. Jeder öffnet ein kurzes Blatt; Punkte, die ein weiteres Fenster öffnen, enden auf „ …“. (Bis 2.42.0 lagen alle diese Einträge in einem langen Menü hinter „⋮“ über der Karte.)
+Unter dem Namen der Tour stehen drei Knöpfe. Jeder öffnet ein kurzes Blatt; Punkte, die ein weiteres Fenster öffnen, enden auf „ …“.
 
 ![Ansehen](handbuch/bilder/tour-ansehen.png)
 
@@ -412,11 +411,11 @@ Unter dem Namen der Tour stehen drei Knöpfe. Jeder öffnet ein kurzes Blatt; Pu
 | **Teilen & Export** | **Als Bild teilen …** | Bildkarte im Hoch- oder Quadratformat ([Kapitel 15](#k15)) |
 | | **Diashow teilen** | baut aus den Fotos der Tour eine Diashow als HTML-Datei und gibt sie über das Teilen-Menü weiter (erscheint, wenn die Tour Fotos hat; [Kapitel 15](#k15)) |
 | | **Zusammenfassung teilen** | Name, Datum, Strecke, Aufstieg und Dauer als Text |
-| | **Als PDF exportieren** | A4-Seite mit Karte, Profil, Notiz und Fotos; mit zugehöriger Buchtour-Beschreibung folgen die Seiten „Beschreibung aus dem Wanderführer“ (ab 2.50.0) |
+| | **Als PDF exportieren** | A4-Seite mit Karte, Profil, Notiz und Fotos; mit zugehöriger Buchtour-Beschreibung folgen die Seiten „Beschreibung aus dem Wanderführer“ |
 | | **Als GPX exportieren** | GPX-Datei der Strecke |
 | | **Komoot-Paket …** | ZIP zum Selbst-Hochladen bei Komoot |
 
-Bei einer Tour aus einem Wanderführer kommt unter **Bearbeiten** **Name aus Wanderführer übernehmen …** hinzu, nach dem Angleichen auch **Alten Namen wiederherstellen** ([Kapitel 9](#k9)). Mit eingeschalteter Zusammenarbeit gibt es unter **Teilen & Export** zusätzlich **An Meine Touren senden …**, fürs gezielte Senden einzelner Fotos **Fotos an Meine Touren senden …** (seit 2.64.0) und, bei verbundenen Touren, **Mit Meine Touren abgleichen …** ([Kapitel 10](#k10)).
+Bei einer Tour aus einem Wanderführer kommt unter **Bearbeiten** **Name aus Wanderführer übernehmen …** hinzu, nach dem Angleichen auch **Alten Namen wiederherstellen** ([Kapitel 9](#k9)). Mit eingeschalteter Zusammenarbeit gibt es unter **Teilen & Export** zusätzlich **An Meine Touren senden …**, fürs gezielte Senden einzelner Fotos **Fotos an Meine Touren senden …** und, bei verbundenen Touren, **Mit Meine Touren abgleichen …** ([Kapitel 10](#k10)).
 
 ![Teilen & Export](handbuch/bilder/tour-menue2.png)
 
@@ -428,7 +427,7 @@ Bei einer Tour aus einem Wanderführer kommt unter **Bearbeiten** **Name aus Wan
 
 ## 7. Planen: Tour planen und geplante Touren
 
-Seit 2.44.0 gibt es **eine** Seite **Planen** (**Mehr → Planen**, auch **Aufzeichnen → Außerdem → Planen** und der Chip **Geplant ›** oben in der Tourenliste). Oben steht der gelbe Knopf **Neue Tour planen**, darunter die Liste der geplanten Touren ([unten](#planen-liste)). Geplante Touren stehen nur dort, nicht mehr zusätzlich als Filter in der Tourenliste. **Tour planen** auf Start und im Blatt **Neue Tour** (＋) öffnet wie bisher gleich den Editor.
+Es gibt **eine** Seite **Planen** (**Mehr → Planen**, auch **Aufzeichnen → Außerdem → Planen** und der Chip **Geplant ›** oben in der Tourenliste). Oben steht der gelbe Knopf **Neue Tour planen**, darunter die Liste der geplanten Touren ([unten](#planen-liste)). Geplante Touren stehen nur dort, nicht mehr zusätzlich als Filter in der Tourenliste. **Tour planen** auf Start und im Blatt **Neue Tour** (＋) öffnet gleich den Editor.
 
 ### Tour planen
 
@@ -488,7 +487,7 @@ Die Seite **Planen** sammelt unter dem Knopf **Neue Tour planen** alle geplanten
 
 Die Ordner liegen in deiner Sicherung; die Ordner einer Sicherung und die vorhandenen werden beim Wiederherstellen vereinigt. Ob ein Ordner eingeklappt ist, merkt sich die App nur auf diesem Handy.
 
-**Ordner ein- und ausklappen** (seit 2.45.0): Der Kopf eines Ordners (auch von „Ohne Ordner“) ist ein Knopf mit Pfeil und Zähler, zum Beispiel „Heimat 7“. Tippen, Enter oder Leertaste klappt ihn auf oder zu; der Pfeil zeigt den echten Zustand (› zu, ⌄ auf). Stift (Umbenennen) und Papierkorb (Löschen) am Kopf klappen nicht. Neue Ordner sind aufgeklappt; die App merkt sich den Zustand je Ordner, auch nach Verschieben, Neustart der App und beim Neuzeichnen. Ist der Filter **Noch nie gelaufen** an, steht am Kopf die Trefferzahl („1 von 2“), damit nichts in einem zugeklappten Ordner unsichtbar bleibt.
+**Ordner ein- und ausklappen:** Der Kopf eines Ordners (auch von „Ohne Ordner“) ist ein Knopf mit Pfeil und Zähler, zum Beispiel „Heimat 7“. Tippen, Enter oder Leertaste klappt ihn auf oder zu; der Pfeil zeigt den echten Zustand (› zu, ⌄ auf). Stift (Umbenennen) und Papierkorb (Löschen) am Kopf klappen nicht. Neue Ordner sind aufgeklappt; die App merkt sich den Zustand je Ordner, auch nach Verschieben, Neustart der App und beim Neuzeichnen. Ist der Filter **Noch nie gelaufen** an, steht am Kopf die Trefferzahl („1 von 2“), damit nichts in einem zugeklappten Ordner unsichtbar bleibt.
 
 <a id="k8"></a>
 
@@ -500,7 +499,7 @@ Die Ordner liegen in deiner Sicherung; die Ordner einer Sicherung und die vorhan
 
 ![Weitere Wege](handbuch/bilder/import-unten.png)
 
-Unter den Quellen steht eine Zeile **Aufräumen ›**; sie führt zur eigenen Seite **Mehr → Aufräumen** (siehe unten). Dort – und nur dort – stehen seit 2.44.0 auch **Doppelte Touren prüfen**, **Doppelte Fotos prüfen**, **Beim Import übersprungen** und **Vorhandene Videos umwandeln**.
+Unter den Quellen steht eine Zeile **Aufräumen ›**; sie führt zur eigenen Seite **Mehr → Aufräumen** (siehe unten). Dort – und nur dort – stehen auch **Doppelte Touren prüfen**, **Doppelte Fotos prüfen**, **Beim Import übersprungen** und **Vorhandene Videos umwandeln**.
 
 Bei eingeschalteter Zusammenarbeit mit Meine Touren steht oben der große Knopf **Touren holen** (holt aus allen verbundenen Quellen nacheinander) und der Schalter **Beim Öffnen automatisch Touren holen** ([Kapitel 10](#k10)).
 
@@ -598,7 +597,7 @@ Dieselbe Tour dreimal (Uhr, Komoot, Strava) ist **eine** Karte „Dieselbe Tour 
 
 ![Wanderführer](handbuch/bilder/fuehrer.png)
 
-**Aufbau der Seite (ab 2.52.0):** Die Kopfzeile hat die **Suche** (Lupe) und das Menü **⋮** mit **Neuer Ordner …**, **Reihenfolge …**, **Wanderführer exportieren …**, **Wanderführer importieren …** und (mit eingeschalteter Zusammenarbeit) **Aus Meine Touren holen …**. Darunter wählst du den Reiter **Bücher** (die Liste, auch mit den Ordnern), **Entdecken** (Vorschläge, Einkehr, Eigener Wanderführer, Alle Buchtouren auf der Karte) (seit 2.63.0 gibt es nur diese beiden Reiter, mit Unterstrich wie in der Statistik; die Ordner stehen im Reiter Bücher); die Wahl bleibt auf diesem Gerät gemerkt. Ganz oben im Reiter Bücher steht die Karte **Als Nächstes**: die beste offene Buchtour nach der Rechnung der Vorschläge (Entfernung vom Ausgangsort, deine Sterne, Jahreszeit; ohne Zufall und ohne schon geplante Touren) mit Strecke, Aufstieg, Entfernung und dem Knopf **Planen**. Darunter stehen bei Bedarf die ruhigen Hinweise zu Tournamen und doppelten Büchern, die Zeile „2 Bücher · 4 von 11 Buchtouren gewandert“, die Filter **Alle**, **Offen**, **Gewandert** und die Bücher. Unter der Liste steht **＋ Buch**.
+**Aufbau der Seite:** Die Kopfzeile hat die **Suche** (Lupe) und das Menü **⋮** mit **Neuer Ordner …**, **Reihenfolge …**, **Wanderführer exportieren …**, **Wanderführer importieren …** und (mit eingeschalteter Zusammenarbeit) **Aus Meine Touren holen …**. Darunter wählst du den Reiter **Bücher** (die Liste, auch mit den Ordnern), **Entdecken** (Vorschläge, Einkehr, Eigener Wanderführer, Alle Buchtouren auf der Karte) (nur diese beiden Reiter, mit Unterstrich wie in der Statistik; die Ordner stehen im Reiter Bücher); die Wahl bleibt auf diesem Gerät gemerkt. Ganz oben im Reiter Bücher steht die Karte **Als Nächstes**: die beste offene Buchtour nach der Rechnung der Vorschläge (Entfernung vom Ausgangsort, deine Sterne, Jahreszeit; ohne Zufall und ohne schon geplante Touren) mit Strecke, Aufstieg, Entfernung und dem Knopf **Planen**. Darunter stehen bei Bedarf die ruhigen Hinweise zu Tournamen und doppelten Büchern, die Zeile „2 Bücher · 4 von 11 Buchtouren gewandert“, die Filter **Alle**, **Offen**, **Gewandert** und die Bücher. Unter der Liste steht **＋ Buch**.
 
 ![Reiter Entdecken](handbuch/bilder/fuehrer-entdecken.png)
 
@@ -617,10 +616,10 @@ Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und dem 
 ![Aufgeklapptes Buch](handbuch/bilder/fuehrer-buch.png)
 
 * **Gewanderte Buchtouren** tragen einen Haken und zeigen „gewandert am 22.11.2026“; ein Tipp führt zu deiner Tour. Gibt es mehrere, zählt die jüngste („+1 weitere“).
-* **Offene Buchtouren** („offen · 5,0 km · ↑ 189 m“) haben rechts den Knopf **Planen**; ein Tipp auf die Zeile zeigt die **Strecke auf einer Karte** mit dem Knopf **Als Planung übernehmen**. Daraus wird eine geplante Tour (Herkunft „Wanderführer“). Bei jeder Buchtour steht außerdem das Menü **⋮** (ab 2.52.0) mit den weiteren Aktionen: **Beschreibung**, **Bewertung und Notiz bearbeiten …**, **Notiz zeigen**, **Strecke auf der Karte** und **Name aus Wanderführer übernehmen**.
-* **Buchtouren auf der Karte** (ab 2.38.0, Knopf im aufgeklappten Buch) zeigt alle Buchtouren des Buchs als Punkte am Startpunkt (**Alle Buchtouren auf der Karte** im Reiter **Entdecken**, ab 2.52.0, zeigt die aller Bücher): **gewandert** gefüllt grün, **offen** als grauer Umriss. Darüber stehen „4 von 7 gewandert“ und die Legende. Ein Tipp auf einen gewanderten Punkt öffnet deine Tour, ein Tipp auf einen offenen die Buchtour (mit **Als Planung übernehmen**). Die Karte passt sich dem Buch an. Hat eine Buchtour keine Position (zum Beispiel aus einer alten Sicherung), fehlt sie auf der Karte und „n ohne Position“ steht darunter.
+* **Offene Buchtouren** („offen · 5,0 km · ↑ 189 m“) haben rechts den Knopf **Planen**; ein Tipp auf die Zeile zeigt die **Strecke auf einer Karte** mit dem Knopf **Als Planung übernehmen**. Daraus wird eine geplante Tour (Herkunft „Wanderführer“). Bei jeder Buchtour steht außerdem das Menü **⋮** mit den weiteren Aktionen: **Beschreibung**, **Bewertung und Notiz bearbeiten …**, **Notiz zeigen**, **Strecke auf der Karte** und **Name aus Wanderführer übernehmen**.
+* **Buchtouren auf der Karte** (Knopf im aufgeklappten Buch) zeigt alle Buchtouren des Buchs als Punkte am Startpunkt (**Alle Buchtouren auf der Karte** im Reiter **Entdecken** zeigt die aller Bücher): **gewandert** gefüllt grün, **offen** als grauer Umriss. Darüber stehen „4 von 7 gewandert“ und die Legende. Ein Tipp auf einen gewanderten Punkt öffnet deine Tour, ein Tipp auf einen offenen die Buchtour (mit **Als Planung übernehmen**). Die Karte passt sich dem Buch an. Hat eine Buchtour keine Position (zum Beispiel aus einer alten Sicherung), fehlt sie auf der Karte und „n ohne Position“ steht darunter.
 * **Filter** **Alle**, **Offen**, **Gewandert**; die **Suche** (Lupe in der Kopfzeile) über Buch- und Tourtitel und die Reihenfolge **Buchreihenfolge** oder **Nach Strecke** (Menü ⋮ der Kopfzeile → **Reihenfolge …**).
-* **Titelbild ändern** wählt ein Bild aus der Galerie oder aus einer Datei und ersetzt das alte. Das Titelbild **bleibt immer erhalten** (seit 2.63.0 gibt es kein „Titelbild entfernen“ mehr): Ein unlesbares Bild ändert nichts, und Import, Sicherung, Zusammenführen und „GPX-Dateien hinzufügen …“ füllen es nur, wenn noch keines da ist; nur **Buch löschen …** nimmt es mit. Die App lädt keine Titelbilder aus dem Netz (Rechte der Verlage); das Bild wird auf etwa 400 Pixel verkleinert.
+* **Titelbild ändern** wählt ein Bild aus der Galerie oder aus einer Datei und ersetzt das alte. Das Titelbild **bleibt immer erhalten** (ein „Titelbild entfernen“ gibt es nicht): Ein unlesbares Bild ändert nichts, und Import, Sicherung, Zusammenführen und „GPX-Dateien hinzufügen …“ füllen es nur, wenn noch keines da ist; nur **Buch löschen …** nimmt es mit. Die App lädt keine Titelbilder aus dem Netz (Rechte der Verlage); das Bild wird auf etwa 400 Pixel verkleinert.
 * **Aktionen …** (am aufgeklappten Buch) bietet **Umbenennen …**, **In Ordner verschieben …**, **Beschreibung des Buchs …**, **Titelbild ändern …**, **GPX-Dateien hinzufügen …**, **Mit anderem Buch zusammenführen …** und **Buch löschen …** (rot; deine Touren bleiben).
 
 ![Buchtouren und Strecke](handbuch/bilder/fuehrer-buch2.png)
@@ -629,7 +628,7 @@ Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und dem 
 
 ![Aktionen eines Buches](handbuch/bilder/fuehrer-verwalten.png)
 
-### Beschreibung und Bilder (ab 2.47.0)
+### Beschreibung und Bilder
 
 Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne Netz.
 
@@ -641,7 +640,7 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 
 ![Beschreibung bearbeiten](handbuch/bilder/fuehrer-beschr-bearbeiten.png)
 
-* Im Menü **⋮** einer Buchtour steht **Beschreibung hinzufügen** (hat sie schon eine: **Beschreibung**, mit Zahl der Bilder; bis 2.51 war es ein Knopf unter der Zeile). Der Text zeigt zuerst die Einleitung; Abschnitte mit Überschriften in Großbuchstaben (zum Beispiel „WEGVERLAUF“) klappen auf Tipp auf, **Quellen** ist immer offen. Adressen mit `http://` oder `https://` öffnen erst auf deinen Tipp im Browser.
+* Im Menü **⋮** einer Buchtour steht **Beschreibung hinzufügen** (hat sie schon eine: **Beschreibung**, mit Zahl der Bilder). Der Text zeigt zuerst die Einleitung; Abschnitte mit Überschriften in Großbuchstaben (zum Beispiel „WEGVERLAUF“) klappen auf Tipp auf, **Quellen** ist immer offen. Adressen mit `http://` oder `https://` öffnen erst auf deinen Tipp im Browser.
 * Darunter steht der Hinweis: **GPX-Werte gelten, nur privater Gebrauch** – Länge und Aufstieg kommen aus der GPX-Datei, nicht aus dem Text.
 * **Bearbeiten:** Text ändern (bis 20 000 Zeichen), Bilder **hinzufügen**, mit den Pfeilen **nach oben/unten** verschieben oder **entfernen** (mit Rückfrage). Das erste Bild ist das Titelbild. Ein Tipp auf ein Bild vergrößert es; mit den Knöpfen oder den Pfeiltasten blätterst du.
 * Hast du einen importierten Text geändert, steht **von dir geändert** daneben. **Aus Import wiederherstellen** holt die Fassung aus der Datei zurück (mit Rückfrage, weil deine Änderung verloren geht).
@@ -649,10 +648,10 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 * Das **Suchfeld** der Seite findet auch Wörter aus den Beschreibungen.
 * Bei einer geplanten Tour aus dem Wanderführer führt ein kleiner Knopf zur Beschreibung (Tourseite und Fenster der Buchtour).
 * **ZIP-Datei:** Beim **Buch anlegen** darf eine ZIP-Datei Ordner `01 - Tourname/` mit `Beschreibung.txt`, einer GPX-Datei und `Titelbild.jpg` enthalten. Eine Datei `00-Übersicht.txt` im Hauptordner wird der Buchtext, ein Bild im Hauptordner das Titelbild des Buchs.
-* **Austausch mit Meine Touren (ab Version 3.101.0):** Beim **Wanderführer exportieren** nimmt der Schalter **Bilder der Buchtouren mitnehmen** die Bilder (verkleinert auf 400 px) mit; Texte gehen immer mit. Beim Importieren werden nur **leere** Felder gefüllt, nichts wird überschrieben; die Vorschau nennt „n Beschreibungen, n Bilder“. Dateien ohne diese Felder gehen wie bisher.
+* **Austausch mit Meine Touren:** Beim **Wanderführer exportieren** nimmt der Schalter **Bilder der Buchtouren mitnehmen** die Bilder (verkleinert auf 400 px) mit; Texte gehen immer mit. Beim Importieren werden nur **leere** Felder gefüllt, nichts wird überschrieben; die Vorschau nennt „n Beschreibungen, n Bilder“. Dateien ohne diese Felder lassen sich ebenso importieren.
 * **Sicherung:** Texte und Bilder sind in der Sicherung (.mtl). Bilder machen sie größer; die Seite zeigt, wie viele Beschreibungen und Bilder du hast.
 
-### Bewertung, Notiz, Vergleich und Einkehr bei Buchtouren (ab 2.49.0)
+### Bewertung, Notiz, Vergleich und Einkehr bei Buchtouren
 
 ![Bewertung und Notiz](handbuch/bilder/fuehrer-bewertung.png)
 
@@ -663,10 +662,10 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 * **Suche:** Das Suchfeld findet auch die Notiz („Notiz · Treffer“).
 * **Buch und deine Tour im Vergleich:** In der Beschreibung einer gewanderten Buchtour zeigt eine kleine Tabelle Strecke, Aufstieg und Dauer **laut Buch** (nur eindeutige Angaben im Text; „k. A.“ oder widersprüchliche Angaben zählen nicht), **deine Tour** und die **Abweichung** in Prozent. Es gelten immer die Werte deiner Tour; die Tabelle ändert nichts. Bücher mit Auswahl (Eigener Wanderführer) haben sie nicht.
 * **Einkehr und Rast** (Reiter **Entdecken**) öffnet **Einkehr und Rast**: alle Abschnitte der Beschreibungen, deren Überschrift „Einkehr“ enthält oder mit „Rast“ beginnt. Filter nach Buch oder Ordner, Suche, „Mehr anzeigen“ ab 40 Einträgen; der Name der Buchtour führt zu ihrer Beschreibung. Hinweis: Öffnungszeiten prüfen, Angaben aus dem Buch.
-* **Austausch mit Meine Touren (ab 3.103.0):** Im Export steht je Buchtour optional `meineSterne` (ganze Zahl 1–5) und `meineNotiz` (höchstens 1.000 Zeichen), und zwar die **eigenen** Felder der Buchtour, nie die der Tour. Der Import füllt nur Leeres, ignoriert Ungültiges und nennt in der Vorschau „n eigene Bewertungen oder Notizen“. Ältere Dateien bleiben lesbar; das Format bleibt Version 1.
+* **Austausch mit Meine Touren:** Im Export steht je Buchtour optional `meineSterne` (ganze Zahl 1–5) und `meineNotiz` (höchstens 1.000 Zeichen), und zwar die **eigenen** Felder der Buchtour, nie die der Tour. Der Import füllt nur Leeres, ignoriert Ungültiges und nennt in der Vorschau „n eigene Bewertungen oder Notizen“. Ältere Dateien bleiben lesbar; das Format bleibt Version 1.
 * **Sicherung:** Die Felder stehen in der Bücherliste (kv `guides`) und kommen beim Wiederherstellen nur dorthin, wo sie fehlen.
 
-### Vorschläge und Beschreibung im Tour-PDF (ab 2.50.0)
+### Vorschläge und Beschreibung im Tour-PDF
 
 ![Vorschläge: Drei Touren für Samstag](handbuch/bilder/fuehrer-vorschlaege.png)
 
@@ -679,7 +678,7 @@ Zu jeder Buchtour kannst du einen **Text** und bis zu **6 Bilder** ablegen, ohne
 * **Tour-PDF mit Beschreibung:** Hat eine Tour eine zugehörige Buchtour mit Beschreibung (bei einer gemachten Tour die Buchtour, der sie nach dem Streckenabgleich folgt; bei einer geplanten Tour die Buchtour, aus der sie übernommen wurde), hängt **Als PDF exportieren** hinten die Seiten **Beschreibung aus dem Wanderführer** an: Buchtour, Buch, Strecke und Aufstieg laut GPX des Buchs, der Hinweis **Nur für den privaten Gebrauch**, ein kleines Titelbild (höchstens 400 Pixel), alle Abschnitte und **immer** der Abschnitt **Quellen** (steht keiner im Text, nennt eine Zeile Buch und Buchtour). Die Beschreibung kann mehrere Seiten füllen; bei einem extrem langen Text bricht sie nach zwölf Seiten mit einem Hinweis ab. Ohne Beschreibung und beim **eigenen Wanderführer** (dort ist der Text deine eigene Tour) bleibt das PDF unverändert.
 * **Austausch mit Meine Touren:** unverändert, keine neuen Felder; die Vorschläge und das PDF lesen nur, was schon da ist.
 
-### Eigener Wanderführer (ab 2.48.0)
+### Eigener Wanderführer
 
 Aus deinen **am besten bewerteten Touren** einer **Region** und **Sportart** entsteht ein eigener Wanderführer mit Strecke, Eckdaten und Bildern. Es sind alle gelaufenen Touren dabei, egal ob aufgezeichnet, importiert oder aus Büchern übernommen.
 
@@ -698,11 +697,11 @@ Aus deinen **am besten bewerteten Touren** einer **Region** und **Sportart** ent
 * **Ergebnis:** ein ganz normales Buch (Strecke, **gewandert**, Ordner, Export). Die Beschreibung jeder Buchtour ist mit **Eckdaten** (Strecke, Aufstieg, Dauer, Bewertung, Datum) und deiner **Notiz** vorbelegt und gilt nicht als „von dir geändert“. Bis zu 6 **Bilder** kommen aus den Fotos der Tour (Titelfoto ohne Person zuerst).
 * **Aus Tourfotos wählen …** (in der Beschreibung einer Buchtour mit Tour) zeigt die Fotos der Tour; schon verwendete sind markiert. Die **Bilder** lassen sich am Griff ziehen; die Pfeil-Knöpfe bleiben.
 * **Neue Touren hinzufügen …** (am Buch, es zeigt „Auswahl: Region · Sportart · ab 4 Sternen“) schlägt nur Touren vor, die noch nicht im Buch sind und noch nie vorgeschlagen wurden. Abgewählte kommen nicht wieder; es wird nie etwas gelöscht oder überschrieben.
-* **Austausch mit Meine Touren (ab 3.102.0):** Im Wanderführer-Export steht je Buch optional `auswahl` (`region`, `regionName`, `sports`, `minSterne`, `erstellt`). Region: `g:<Gebiet>` (Inseln gleich benannt), `s|<Land>|<Bundesland>`, `c|<Land>`. Der Import setzt die Auswahl nur bei Büchern ohne eine; Ungültiges wird ignoriert. Ein **Gebiet**, das nur Meine Touren kennt (zum Beispiel Pfälzerwald), bleibt erhalten und geht unverändert zurück; **Neue Touren hinzufügen …** findet dafür im Tagebuch nichts und sagt es.
+* **Austausch mit Meine Touren:** Im Wanderführer-Export steht je Buch optional `auswahl` (`region`, `regionName`, `sports`, `minSterne`, `erstellt`). Region: `g:<Gebiet>` (Inseln gleich benannt), `s|<Land>|<Bundesland>`, `c|<Land>`. Der Import setzt die Auswahl nur bei Büchern ohne eine; Ungültiges wird ignoriert. Ein **Gebiet**, das nur Meine Touren kennt (zum Beispiel Pfälzerwald), bleibt erhalten und geht unverändert zurück; **Neue Touren hinzufügen …** findet dafür im Tagebuch nichts und sagt es.
 
-### Bücher in Ordnern (ab 2.46.0)
+### Bücher in Ordnern
 
-Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig: Solange du keinen angelegt hast, bleibt die Liste so flach wie bisher. **Seit 2.63.0** stehen die Ordner im Reiter **Bücher** (einen Reiter „Ordner“ gibt es nicht mehr): je Ordner ein einklappbarer Kopf mit der Zahl der Bücher, ganz unten **Ohne Ordner**.
+Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispiel „Kanaren“ oder „Alpen“. Ordner sind freiwillig: Solange du keinen angelegt hast, bleibt die Liste flach. Die Ordner stehen im Reiter **Bücher** (einen eigenen Reiter „Ordner“ gibt es nicht): je Ordner ein einklappbarer Kopf mit der Zahl der Bücher, ganz unten **Ohne Ordner**.
 
 ![Bücher in Ordnern](handbuch/bilder/fuehrer-ordner.png)
 
@@ -712,7 +711,7 @@ Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispi
 * Ein Tipp auf den Ordnerkopf **klappt** den Ordner zu (Pfeil ›) oder auf (Pfeil ⌄); mit der Tastatur geht es mit Enter oder Leertaste. Die App merkt sich den Zustand je Gerät; neue Ordner sind aufgeklappt.
 * **Suche und Filter** zeigen nur Ordner, in denen es Treffer gibt, und lassen sie aufgeklappt – ein Treffer steckt nie in einem zugeklappten Ordner. Am Kopf steht bei der Suche die Trefferzahl („2 Treffer“). Klappst du einen Ordner während der Suche zu, gilt das nur, bis du Suche oder Filter änderst; gemerkt wird es nicht.
 
-**Nach Region ordnen … (ab 2.63.0):** Menü ⋮ der Kopfzeile oder der kleine Knopf über der Liste. Die App schlägt vor, Bücher ohne Ordner nach Region zu sortieren, zum Beispiel „Kanarische Inseln“ oder „Allgäu“. Das Blatt zeigt zuerst eine **Vorschau** („Das wird angelegt:“ mit Ordnern, Zahl und Buchnamen); erst **Ordnen** legt die Ordner an. Danach kannst du mit **Rückgängig** zurück, später mit **Ordnung nach Region zurücknehmen …** im Menü ⋮.
+**Nach Region ordnen …:** Menü ⋮ der Kopfzeile oder der kleine Knopf über der Liste. Die App schlägt vor, Bücher ohne Ordner nach Region zu sortieren, zum Beispiel „Kanarische Inseln“ oder „Allgäu“. Das Blatt zeigt zuerst eine **Vorschau** („Das wird angelegt:“ mit Ordnern, Zahl und Buchnamen); erst **Ordnen** legt die Ordner an. Danach kannst du mit **Rückgängig** zurück, später mit **Ordnung nach Region zurücknehmen …** im Menü ⋮.
 
 ![Nach Region ordnen](handbuch/bilder/fuehrer-region.png)
 
@@ -737,7 +736,7 @@ Auf **Start** steht eine ruhige Zeile „Wanderführer: 4 von 11 gewandert“ (a
 
 Heißen deine gemachten Touren anders als ihre Buchtouren, meldet die Seite: „4 Touren heißen anders als ihre Buchtour“. **Tournamen angleichen …** öffnet eine Vorschau mit „Alt: …“ und „Neu: …“ je Tour; **nichts ist vorgewählt**. Wähle mit **Alle** oder **Keine** und einzelnen Haken, dann **Umbenennen** (erst dann ändert sich etwas).
 
-**Nur teilweise gelaufene Touren (ab 2.34.0):** Deckt eine Tour die Buchtour zu weniger als 85 % ab, heißt der Vorschlag „Titel der Buchtour (gekürzt)“; die Zeile sagt „nur teilweise – Name mit „(gekürzt)““ und ist nie vorgewählt (auch nicht bei einer einzelnen Tour). Ab 85 % (genau 85 % zählt als voll) bekommt die Tour den reinen Titel. Heißt die Tour schon so (Groß-/Kleinschreibung egal), erscheint sie nicht in der Liste; eine volle Tour mit „… (gekürzt)“ bekommt den reinen Titel vorgeschlagen. Der Zusatz wird immer deutsch „(gekürzt)“ gespeichert. Welche Buchtour zur Tour gehört und was „schon gelaufen“ ist, richtet sich nach der Strecke, nicht nach dem Namen. „Rückgängig“ stellt den alten Namen wieder her. Nach dem Update vergleicht die App Touren und Bücher einmal neu (im Hintergrund), weil sie jetzt auch die Abdeckung merkt.
+**Nur teilweise gelaufene Touren:** Deckt eine Tour die Buchtour zu weniger als 85 % ab, heißt der Vorschlag „Titel der Buchtour (gekürzt)“; die Zeile sagt „nur teilweise – Name mit „(gekürzt)““ und ist nie vorgewählt (auch nicht bei einer einzelnen Tour). Ab 85 % (genau 85 % zählt als voll) bekommt die Tour den reinen Titel. Heißt die Tour schon so (Groß-/Kleinschreibung egal), erscheint sie nicht in der Liste; eine volle Tour mit „… (gekürzt)“ bekommt den reinen Titel vorgeschlagen. Der Zusatz wird immer deutsch „(gekürzt)“ gespeichert. Welche Buchtour zur Tour gehört und was „schon gelaufen“ ist, richtet sich nach der Strecke, nicht nach dem Namen. „Rückgängig“ stellt den alten Namen wieder her.
 
 ![Hinweis und Knopf](handbuch/bilder/fuehrer-namen.png)
 
@@ -755,12 +754,12 @@ Heißen deine gemachten Touren anders als ihre Buchtouren, meldet die Seite: „
 
 ### Austausch
 
-Im Menü **⋮** der Kopfzeile (bis 2.51 im Abschnitt **Übertragen** unter der Liste) sicherst du Bücher als Datei oder holst sie auf ein anderes Gerät:
+Im Menü **⋮** der Kopfzeile sicherst du Bücher als Datei oder holst sie auf ein anderes Gerät:
 
 * **Wanderführer exportieren** schreibt alle Bücher mit Buchtouren und Strecken als Datei (Download-Ordner); Titelbilder nur auf Wunsch (Schalter, Vorgabe aus). Auch der **Ordner** eines Buches (Gruppierung aus Meine Touren) wird mitgeschrieben. Keine Spuren deiner Touren, keine Fotos, keine Zugangsdaten.
 * **Wanderführer importieren** wählt eine solche Datei. Die App zeigt vorher, was passiert („1 neues Buch · 3 neue Buchtouren in vorhandenen Büchern · 2 Buchtouren sind schon da“) und die Unterschiede. **Nichts wird überschrieben**: Es kommen nur neue Bücher und neue Buchtouren dazu.
-* **Mögliche Doppelte** (ab 2.37.0): Hat ein Buch aus der Datei schon ein Gegenstück (gleiche Kennung, gleicher Name oder überwiegend dieselben Buchtouren), steht es in der Vorschau unter „Mögliche Doppelte“, mit „Schon vorhanden als „…“ (3 von 5 Buchtouren schon da)“. Je Buch wählst du **Überspringen** (Vorgabe: nichts ändert sich), **Zusammenführen** (nur Fehlendes kommt dazu: neue Buchtouren, Titelbild und Ordner, falls dein Buch keins hat; dein Name, deine Buchtouren, dein Titelbild und dein Ordner bleiben) oder **Trotzdem neu anlegen** (zweites Buch mit allen Buchtouren der Datei). Die Vorschau zählt mit, z. B. „Bücher: 3 übersprungen, 1 zusammengeführt, 2 neu“; dieselbe Zeile steht danach in der Meldung. Gleicher Titel mit anderer Länge wird auch beim Zusammenführen nicht übernommen, steht aber ausdrücklich unter „Unterschiede“. Das gilt für die Datei und für „Aus Meine Touren holen“.
-* **Zuordnung nach Inhalt:** Ein Buch aus der Datei kommt in ein vorhandenes Buch, wenn die Kennung gleich ist, der Name gleich ist (ohne Rücksicht auf Groß- und Kleinschreibung, Akzente, Satzzeichen und Leerzeichen) oder seine Buchtouren schon überwiegend da sind. Die Vorschau sagt dann „Schon vorhanden als „Rother Gran Canaria“ (12 von 14 Buchtouren schon da)“ und lässt dich wählen (siehe „Mögliche Doppelte“; ab 2.37.0 ist die Vorgabe immer Überspringen). Unter 50 % Überdeckung ist es ohne Frage ein neues Buch. Dieselbe Datei zweimal zu importieren ergibt nichts Neues.
+* **Mögliche Doppelte:** Hat ein Buch aus der Datei schon ein Gegenstück (gleiche Kennung, gleicher Name oder überwiegend dieselben Buchtouren), steht es in der Vorschau unter „Mögliche Doppelte“, mit „Schon vorhanden als „…“ (3 von 5 Buchtouren schon da)“. Je Buch wählst du **Überspringen** (Vorgabe: nichts ändert sich), **Zusammenführen** (nur Fehlendes kommt dazu: neue Buchtouren, Titelbild und Ordner, falls dein Buch keins hat; dein Name, deine Buchtouren, dein Titelbild und dein Ordner bleiben) oder **Trotzdem neu anlegen** (zweites Buch mit allen Buchtouren der Datei). Die Vorschau zählt mit, z. B. „Bücher: 3 übersprungen, 1 zusammengeführt, 2 neu“; dieselbe Zeile steht danach in der Meldung. Gleicher Titel mit anderer Länge wird auch beim Zusammenführen nicht übernommen, steht aber ausdrücklich unter „Unterschiede“. Das gilt für die Datei und für „Aus Meine Touren holen“.
+* **Zuordnung nach Inhalt:** Ein Buch aus der Datei kommt in ein vorhandenes Buch, wenn die Kennung gleich ist, der Name gleich ist (ohne Rücksicht auf Groß- und Kleinschreibung, Akzente, Satzzeichen und Leerzeichen) oder seine Buchtouren schon überwiegend da sind. Die Vorschau sagt dann „Schon vorhanden als „Rother Gran Canaria“ (12 von 14 Buchtouren schon da)“ und lässt dich wählen (siehe „Mögliche Doppelte“; die Vorgabe ist immer Überspringen). Unter 50 % Überdeckung ist es ohne Frage ein neues Buch. Dieselbe Datei zweimal zu importieren ergibt nichts Neues.
 * **Aus Meine Touren holen** (nur mit eingeschalteter Zusammenarbeit): holt Bücher aus dem Server ([Kapitel 10](#k10)).
 
 ![Menü der Kopfzeile: Übertragen](handbuch/bilder/fuehrer-uebertragen.png)
@@ -816,12 +815,12 @@ Für Touren, die mit Meine Touren verbunden sind, gleicht die App auf Wunsch **N
 * **Notizen:** Die Vorschau sagt, wo die Notiz steht (nur hier, nur in Meine Touren, hier geändert, dort geändert, beide verschieden). Mit **Senden**, **Holen** oder **Beides** geht nichts verloren: Haben sich beide Fassungen geändert, werden sie mit einer Trennzeile („——— Aus Mein Tourentagebuch, TT.MM.JJJJ hh:mm ———“) zusammengefügt. Ein leerer Text löscht nie etwas; höchstens 20.000 Zeichen.
 * **Fotos:** „N neue Fotos dort · M neu hier · K schon vorhanden“. Geholt werden Fotos verkleinert (1600 Pixel) mit Aufnahmezeit und Ort; schon vorhandene werden übersprungen.
 
-* **Kommentare zu Fotos** (2.42.0, Meine Touren ab 3.94.0): Jedes Foto hat im Tagebuch einen Kommentar; in Meine Touren entspricht ihm der **neueste eigene Kommentar** des Fotos. Die Vorschau sagt „Kommentare zu Fotos: 3 Kommentare hier ändern · 3 in Meine Touren ändern.“ und die Wahl bei den Fotos (Holen, Senden, Beides, Nichts) gilt auch für sie. Die Fotos werden über den Foto-Abgleich zugeordnet. **Nichts wird stillschweigend überschrieben:** Hat sich seit dem letzten Abgleich nur eine Seite geändert, gilt deren Fassung. Haben sich beide geändert, stehen **beide Texte** untereinander (erst Meine Touren, dann das Tagebuch) an beiden Stellen. Wäre das Ergebnis länger als 500 Zeichen, bleibt alles unverändert („zu lang“ – bitte an einer Stelle kürzen). **Gelöscht** wird nur, wenn es eindeutig ist: Der Kommentar fehlt auf der einen Seite und steht auf der anderen noch genau so wie beim letzten Abgleich. **Kommentare von Gästen** bleiben in Meine Touren. Mit einem älteren Meine Touren (vor 3.94.0) werden keine Kommentare abgeglichen, und es wird nichts gelöscht.
-* **Von selbst abgleichen** (2.42.0): Bei eingeschalteter Zusammenarbeit gibt es unter **Mehr → Einstellungen → Zusammenarbeit** den Schalter **Fotos und Kommentare automatisch abgleichen** (Vorgabe: an). Beim Öffnen der App gleicht sie dann **neue Fotos in beide Richtungen** und die Kommentare ab – **nur im WLAN**, höchstens **alle 6 Stunden**, nicht während einer Aufzeichnung, **höchstens 60 MB Fotos je Lauf** (der Rest folgt beim nächsten Mal), **nie Videos und nie Notizen** (die gleichst du wie bisher von Hand ab). Schon vorhandene Fotos werden nicht doppelt angelegt; in Meine Touren gelöschte oder ausgeblendete Fotos kommen nicht ins Tagebuch. Beim **ersten Mal fragt die App einmal**, was ansteht („Abgleichen“ oder „Nicht automatisch“). Fortschritt und **Abbrechen** gibt es wie beim Abgleich von Hand. Was abgeglichen wurde, steht in **Zuletzt abgeglichen** unter dem Schalter. Ist die Zusammenarbeit oder der Schalter aus, passiert nichts und es geht kein Netzaufruf nach Meine Touren.
+* **Kommentare zu Fotos:** Jedes Foto hat im Tagebuch einen Kommentar; in Meine Touren entspricht ihm der **neueste eigene Kommentar** des Fotos. Die Vorschau sagt „Kommentare zu Fotos: 3 Kommentare hier ändern · 3 in Meine Touren ändern.“ und die Wahl bei den Fotos (Holen, Senden, Beides, Nichts) gilt auch für sie. Die Fotos werden über den Foto-Abgleich zugeordnet. **Nichts wird stillschweigend überschrieben:** Hat sich seit dem letzten Abgleich nur eine Seite geändert, gilt deren Fassung. Haben sich beide geändert, stehen **beide Texte** untereinander (erst Meine Touren, dann das Tagebuch) an beiden Stellen. Wäre das Ergebnis länger als 500 Zeichen, bleibt alles unverändert („zu lang“ – bitte an einer Stelle kürzen). **Gelöscht** wird nur, wenn es eindeutig ist: Der Kommentar fehlt auf der einen Seite und steht auf der anderen noch genau so wie beim letzten Abgleich. **Kommentare von Gästen** bleiben in Meine Touren. Mit einer Meine-Touren-Version ohne Kommentare zu Fotos werden keine Kommentare abgeglichen, und es wird nichts gelöscht.
+* **Von selbst abgleichen:** Bei eingeschalteter Zusammenarbeit gibt es unter **Mehr → Einstellungen → Zusammenarbeit** den Schalter **Fotos und Kommentare automatisch abgleichen** (Vorgabe: an). Beim Öffnen der App gleicht sie dann **neue Fotos in beide Richtungen** und die Kommentare ab – **nur im WLAN**, höchstens **alle 6 Stunden**, nicht während einer Aufzeichnung, **höchstens 60 MB Fotos je Lauf** (der Rest folgt beim nächsten Mal), **nie Videos und nie Notizen** (die gleichst du wie bisher von Hand ab). Schon vorhandene Fotos werden nicht doppelt angelegt; in Meine Touren gelöschte oder ausgeblendete Fotos kommen nicht ins Tagebuch. Beim **ersten Mal fragt die App einmal**, was ansteht („Abgleichen“ oder „Nicht automatisch“). Fortschritt und **Abbrechen** gibt es wie beim Abgleich von Hand. Was abgeglichen wurde, steht in **Zuletzt abgeglichen** unter dem Schalter. Ist die Zusammenarbeit oder der Schalter aus, passiert nichts und es geht kein Netzaufruf nach Meine Touren.
 
 Der Abgleich läuft auch bei gesperrtem Bildschirm weiter.
 
-### Fotos gezielt senden (ab 2.64.0)
+### Fotos gezielt senden
 
 Mit **Fotos an Meine Touren senden …** schickst du **genau die Fotos, die du antippst**, an Meine Touren – nur in diese Richtung, ohne Notiz und ohne etwas zu holen. Diesen Weg gibt es nur, wenn die Zusammenarbeit eingeschaltet und die Verbindung mit Schreibrechten besteht.
 
@@ -850,7 +849,7 @@ Vor dem Senden fragt die App nach („3 Fotos senden?“ mit Ziel, Konto und Gr�
 
 ![Mehr mit Meine Touren](handbuch/bilder/mehr-mt.png)
 
-> **Was geprüft ist:** Der Abgleich mit Meine Touren ist im Browser-Test mit einem **nachgestellten Server** und mit Java-Prüfungen getestet, nicht gegen den echten Server und nicht auf einem Handy. Dasselbe gilt für **Fotos an Meine Touren senden …** (2.64.0). Probiere beides zuerst mit einer **Test-Tour** aus.
+> **Was geprüft ist:** Der Abgleich mit Meine Touren ist im Browser-Test mit einem **nachgestellten Server** und mit Java-Prüfungen getestet, nicht gegen den echten Server und nicht auf einem Handy. Dasselbe gilt für **Fotos an Meine Touren senden …**. Probiere beides zuerst mit einer **Test-Tour** aus.
 
 <a id="k11"></a>
 
@@ -907,11 +906,11 @@ Gut zu wissen:
 
 ### 3D-Strecke
 
-**Tour → Ansehen → 3D-Strecke über die Tour** (bis Version 2.50 hieß sie „3D-Flug“; der Name „3D-Flug“ gehört seit 2.51.0 der Seite **Flug** der Gleitschirmflüge, siehe unten): Die Kamera fliegt die Strecke über das Gelände ab (3D-Höhendaten; Straßen-, Wander- oder Satellitenkarte). Du stellst Tempo (0,5 bis 8-fach), Flughöhe, Neigung und Karte ein; die Auswahlfelder nennen ihren Namen („Flughöhe: mittel“, „Neigung: automatisch“, „Karte: Straßenkarte“, „Qualität: Flüssig“), springst mit dem Schieber an eine Stelle und kannst mit **Blick frei** (der Schalter heißt sonst **Blick folgt**) selbst drehen, kippen und zoomen. Oben stehen Strecke, Höhe, Aufstieg und Puls; Fotos tauchen auf, wenn du an ihnen vorbeifliegst. Der Pausenknopf heißt **Pause** und beim Anhalten **Abspielen** (am Ende **Nochmal**); gelb ist nur **Video erzeugen**, **Pause** und **Schnellaufnahme** sind dezent. Die Bedienelemente blenden sich beim Abspielen aus; ein Tipp auf die Karte bringt sie zurück. Die 3D-Strecke braucht Internet und ein Handy mit WebGL.
+**Tour → Ansehen → 3D-Strecke über die Tour** (nicht zu verwechseln mit dem **3D-Flug** der Seite **Flug** bei Gleitschirmflügen, siehe unten): Die Kamera fliegt die Strecke über das Gelände ab (3D-Höhendaten; Straßen-, Wander- oder Satellitenkarte). Du stellst Tempo (0,5 bis 8-fach), Flughöhe, Neigung und Karte ein; die Auswahlfelder nennen ihren Namen („Flughöhe: mittel“, „Neigung: automatisch“, „Karte: Straßenkarte“, „Qualität: Flüssig“), springst mit dem Schieber an eine Stelle und kannst mit **Blick frei** (der Schalter heißt sonst **Blick folgt**) selbst drehen, kippen und zoomen. Oben stehen Strecke, Höhe, Aufstieg und Puls; Fotos tauchen auf, wenn du an ihnen vorbeifliegst. Der Pausenknopf heißt **Pause** und beim Anhalten **Abspielen** (am Ende **Nochmal**); gelb ist nur **Video erzeugen**, **Pause** und **Schnellaufnahme** sind dezent. Die Bedienelemente blenden sich beim Abspielen aus; ein Tipp auf die Karte bringt sie zurück. Die 3D-Strecke braucht Internet und ein Handy mit WebGL.
 
 ![3D-Strecke mit Blick folgt und Qualität](handbuch/bilder/strecke-3d.png)
 
-* **Qualität:** Unter **Einstellungen → Karte und Planung → 3D-Strecke → Qualität** (bis 2.61 „Darstellung“) und in der 3D-Strecke selbst („Qualität: Flüssig“) wählst du **Flüssig (empfohlen)** (weniger Bildpunkte, einfacheres Gelände), **Normal** oder **Schön** (schärfer, mit Geländeschatten; braucht ein starkes Handy). Ruckelt die 3D-Strecke, schaltet die App selbst eine Stufe herunter.
+* **Qualität:** Unter **Einstellungen → Karte und Planung → 3D-Strecke → Qualität** und in der 3D-Strecke selbst („Qualität: Flüssig“) wählst du **Flüssig (empfohlen)** (weniger Bildpunkte, einfacheres Gelände), **Normal** oder **Schön** (schärfer, mit Geländeschatten; braucht ein starkes Handy). Ruckelt die 3D-Strecke, schaltet die App selbst eine Stufe herunter.
 * **Video erzeugen:** In der 3D-Strecke erzeugt **Video erzeugen** ein ruckelfreies Video, Bild für Bild gerechnet. Du wählst Auflösung (720p bis 4K), Format (quer, hoch, quadratisch), Dauer, Bilder je Sekunde, Qualität der Karte und Einblendungen; vor dem Start stehen geschätzte Dateigröße und Rechenzeit. Das Erzeugen dauert länger als das Video selbst; es läuft mit Benachrichtigung und lässt sich abbrechen. Das Ergebnis liegt als `Flug_<Tourname>_<Datum>.mp4` in Movies/Tourentagebuch (Galerie, ab Android 10). **Schnellaufnahme** filmt die Fahrt der Kamera in Echtzeit mit (schnell, kann ruckeln). Ton gibt es keinen.
 * **Reiseflug:** Auf der Seite einer Reise oder eines Albums ([Kapitel 13](#k13)) fliegt die Kamera nacheinander über alle Touren.
 
@@ -944,7 +943,7 @@ Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Stre
 
 **Gelände und Internet:** Das Gelände braucht **WebGL** und **Höhenkacheln** (AWS Terrain Tiles) sowie Kartenkacheln. Die App lädt sie nur, wenn du die Seite **Flug** öffnest (innen höchstens 25 Höhen- und 144 Kartenkacheln, dazu die gröbere Umgebung mit höchstens 16 Höhen- und 64 Kartenkacheln und, dicht am Piloten, scharfe Bodenbilder aus je 16 Kacheln; höchstens 4 gleichzeitig; die Straßenkarte nie vorab), und merkt sie sich: Ein zweiter Besuch braucht für die Höhen kein Netz mehr. Satellitenkacheln (Esri) kommen erst, wenn du **Satellit** wählst. Geht das Gelände nicht (kein WebGL, Höhenserver nicht erreichbar, Flug über ein sehr großes Gebiet), zeigt die Seite die **einfache Ansicht** ohne Gelände mit einer Meldung, nie einen leeren Bildschirm; **Noch einmal versuchen** holt das Gelände nach. Kamera, Pilotensicht und Kino gibt es nur im Gelände.
 
-**Standardname:** Ändert du die Sportart einer Tour mit **Sportart ändern …** auf der Tourseite und trägt sie noch ihren Standardnamen („Wandern am Mittag · 04.07.2026“), folgt der Name der neuen Sportart („Gleitschirmflug am Mittag · 04.07.2026“ – im Namen steht das Wort „Gleitschirmflug“ wie in Meine Touren, die Sportart selbst heißt weiter „Gleitschirm“); das Blatt meldet „Name angepasst: …“. Auch ein Name „Gleitschirm am Mittag · …“ aus Version 2.51.0 gilt noch als Standardname und wird bei einem Sportwechsel angepasst. Eigene Namen und Namen aus Komoot bleiben immer.
+**Standardname:** Ändert du die Sportart einer Tour mit **Sportart ändern …** auf der Tourseite und trägt sie noch ihren Standardnamen („Wandern am Mittag · 04.07.2026“), folgt der Name der neuen Sportart („Gleitschirmflug am Mittag · 04.07.2026“ – im Namen steht das Wort „Gleitschirmflug“ wie in Meine Touren, die Sportart selbst heißt weiter „Gleitschirm“); das Blatt meldet „Name angepasst: …“. Eigene Namen und Namen aus Komoot bleiben immer.
 
 **Originalhöhen:** Kennzahlen, Höhenprofil, Thermiken, 3D-Flug und Steigen/Sinken der Seite **Flug** rechnen mit den **Höhen der Aufzeichnung** (Barometer oder GPS der Uhr), nicht mit Geländehöhen. Die Korrektur mit dem Geländemodell macht aus einem Flug einen Bodenverlauf; die gemessene Flughöhe ist die richtige. Wurde ein Flug früher mit dem Geländemodell korrigiert, nutzt die Seite trotzdem die gemerkten Originalhöhen (fehlen sie, gelten die vorhandenen Höhen). Höhen aus der Uhr (Zepp, Barometer) bleiben. In **Tour → Bearbeiten → Höhe korrigieren …** wird das Geländemodell bei Gleitschirmflügen nicht angeboten; **Originalhöhen wiederherstellen** gibt es nach einer früheren Korrektur weiterhin.
 
@@ -1045,9 +1044,9 @@ Fotos auf dem Handy, die du mit der Kamera-App aufgenommen hast, braucht die App
 
 Wo es auf Personen ankommt (Auswahl für das **Komoot-Paket**, Titelfoto der Kacheln, Startseite, Jahresrückblick, PDF, **Tour als Bild**), sucht das Handy **Gesichter** auf den Fotos – nur auf dem Gerät, nichts geht ins Netz. Das Ergebnis ist immer ein **Vorschlag**, nie eine Sperre:
 
-* Seit **2.39.0** sucht die App mit **Google ML Kit Face Detection**; das Modell steckt in der App, es wird nichts nachgeladen und nichts geht ins Netz. Sie prüft die gespeicherte Kopie des Fotos (lange Seite bis 2.400 Pixel): erst das ganze Bild, dann überlappende Ausschnitte für weiter entfernte Gesichter, bis zu acht Sekunden je Foto, im Hintergrund. Gesichter, die zu mehr als etwa 2 % der Bildbreite zu sehen sind, werden gefunden; Gruppen und Gesichter von der Seite (bis etwa 60 Grad Kopfdrehung) gehören dazu.
+* Die App sucht mit **Google ML Kit Face Detection**; das Modell steckt in der App, es wird nichts nachgeladen und nichts geht ins Netz. Sie prüft die gespeicherte Kopie des Fotos (lange Seite bis 2.400 Pixel): erst das ganze Bild, dann überlappende Ausschnitte für weiter entfernte Gesichter, bis zu acht Sekunden je Foto, im Hintergrund. Gesichter, die zu mehr als etwa 2 % der Bildbreite zu sehen sind, werden gefunden; Gruppen und Gesichter von der Seite (bis etwa 60 Grad Kopfdrehung) gehören dazu.
 * **Gegen Falschtreffer** (Fels, Wolken, Laub) prüft die App jeden Treffer nach: Augen und Nase oder Mund müssen gefunden sein (im Profil genügt ein Auge), die Gesichtsform darf nicht zu schmal oder zu breit sein, das Gesicht muss mindestens 28 Pixel breit sein, der Kopf darf nicht stärker als 60 Grad zur Seite oder 45 Grad zur Schulter geneigt sein, und die Lage von Augen, Nase und Mund muss zur Gesichtsbox passen. Zu strenge Regeln würden echte Gesichter verwerfen: Ein kleines Gesicht im Gegenlicht oder mit Sonnenbrille fällt deshalb gelegentlich durch.
-* **Nach dem Wechsel:** Fotos mit einem Ergebnis des alten Gesichtsfinders (Stand 2) werden einmal neu geprüft, auch frühere Treffer (viele davon waren Falschtreffer). Das passiert im Hintergrund, wenn die App die Fotos braucht (Komoot-Paket, Titelfoto), je Durchgang höchstens 120 Fotos. Deine Handwahl („Person markieren“, „Keine Person“) bleibt dabei unberührt.
+* **Neu prüfen:** Fotos mit einem Ergebnis eines älteren Gesichtsfinders werden einmal neu geprüft. Das passiert im Hintergrund, wenn die App die Fotos braucht (Komoot-Paket, Titelfoto), je Durchgang höchstens 120 Fotos. Deine Handwahl („Person markieren“, „Keine Person“) bleibt dabei unberührt.
 * **Grenzen:** Gefunden werden Gesichter von vorn und leicht von der Seite. **Wanderer von hinten, mit Hut oder Sonnenbrille, im Gegenlicht oder ganz klein im Bild (unter etwa 2 % der Bildbreite) erkennt die Erkennung oft nicht.** Auf Geräten, auf denen ML Kit nicht läuft, meldet die Diagnose „Gesichtssuche auf diesem Gerät nicht möglich“; die Fotos behalten dann ihren bisherigen Stand und werden später wieder versucht. Ein fehlender Hinweis heißt darum nie „keine Person“ – sieh die Fotos selbst an.
 * **Korrektur von Hand:** Im Komoot-Paket hat jede Kachel den Knopf **Person markieren** bzw. **Keine Person**. Deine Wahl gilt vor der Erkennung, wird von ihr nie überschrieben und wirkt auch auf **Alle ohne Personen wählen**, das Titelfoto und **Als Bild teilen**. Die Kachel nennt den Grund: „Gesicht erkannt – Rechte der Personen beachten“ bzw. „Von dir als Person markiert – Rechte der Personen beachten“.
 * **Gesichtserkennung testen …** (**Mehr → Einstellungen → Über die App**): Tippe eines der letzten 36 Fotos an; die App prüft es vollständig und zeigt Kreise an den Fundstellen, die Zahl, die Breite und Kopfdrehung je Gesicht, ob das ganze Bild oder ein Ausschnitt getroffen hat, wie viele Treffer der Filter als unplausibel verworfen hat (und warum), die geprüfte Größe und die Zeit. So siehst du, was gefunden wird und was nicht.
@@ -1060,9 +1059,9 @@ Im Vollbild blätterst du durch Wischen. Oben stehen die Nummer („1 / 17“), 
 
 **Diashow:** Die Fotos laufen im Vollbild mit weicher Überblendung und langsamem Zoom, unten stehen Tour und Zeit. Wischen oder links/rechts tippen blättert; ein Tipp in die Mitte zeigt Pause, Tempo (3, 6, 10, 15 Sekunden) und Schließen. Du startest sie im Reiter Fotos, in einer Tour und in Reisen und Alben.
 
-**Auf Fernseher streamen (seit 2.36.0):** Hat dein Handy Google Play Services, steht in der Diashow der Knopf **Auf Fernseher streamen** (ein Fernseher-Symbol, auf schmalen Handys in einer zweiten Zeile unter **Schließen**). Handy und Fernseher (Chromecast oder Fernseher mit Google Cast) müssen **im selben WLAN** sein, nicht im Gast-WLAN. Tippe auf den Knopf, wähle den Fernseher, und die Diashow läuft auf beiden: Jedes Foto, das du auf dem Handy siehst, zeigt auch der Fernseher; Blättern, Pause und Tempo gelten für beide. Mit **Streamen beenden** (derselbe Knopf, gelbes Symbol) oder beim Schließen der Diashow endet die Verbindung. Die Fotos liegen auf dem Handy: Dafür öffnet die App nur während des Streamens einen kleinen Server in deinem Heimnetz. Er gibt ausschließlich das gezeigte Foto und einige seiner Nachbarn in der Diashow heraus (auch bei Tausenden Fotos), unter zufälligen Adressen, verkleinert (höchstens 2000 Pixel) und ohne Ort und Aufnahmedaten; nach dem Streamen sind die Adressen gesperrt. Videos werden nicht gestreamt. Meldet die App „Kein Heimnetz-WLAN gefunden“, verbinde das Handy mit dem WLAN des Fernsehers. Steht bei einer Fehlermeldung „(Code: …)“, nenne ihn bei Rückfragen; er steht auch im Protokoll (Zeilen „Cast: …“).
+**Auf Fernseher streamen:** Hat dein Handy Google Play Services, steht in der Diashow der Knopf **Auf Fernseher streamen** (ein Fernseher-Symbol, auf schmalen Handys in einer zweiten Zeile unter **Schließen**). Handy und Fernseher (Chromecast oder Fernseher mit Google Cast) müssen **im selben WLAN** sein, nicht im Gast-WLAN. Tippe auf den Knopf, wähle den Fernseher, und die Diashow läuft auf beiden: Jedes Foto, das du auf dem Handy siehst, zeigt auch der Fernseher; Blättern, Pause und Tempo gelten für beide. Mit **Streamen beenden** (derselbe Knopf, gelbes Symbol) oder beim Schließen der Diashow endet die Verbindung. Die Fotos liegen auf dem Handy: Dafür öffnet die App nur während des Streamens einen kleinen Server in deinem Heimnetz. Er gibt ausschließlich das gezeigte Foto und einige seiner Nachbarn in der Diashow heraus (auch bei Tausenden Fotos), unter zufälligen Adressen, verkleinert (höchstens 2000 Pixel) und ohne Ort und Aufnahmedaten; nach dem Streamen sind die Adressen gesperrt. Videos werden nicht gestreamt. Meldet die App „Kein Heimnetz-WLAN gefunden“, verbinde das Handy mit dem WLAN des Fernsehers. Steht bei einer Fehlermeldung „(Code: …)“, nenne ihn bei Rückfragen; er steht auch im Protokoll (Zeilen „Cast: …“).
 
-**Kommentar zum Foto (seit 2.41.0):** Unter dem Foto steht **Kommentar hinzufügen**; hat das Foto schon einen Kommentar, steht er dort (antippen zum Ändern). Du schreibst bis zu 500 Zeichen (der Zähler zeigt „12 / 500“) und tippst auf **Speichern**; **Löschen** fragt zurück. Beim Weiterblättern und Schließen speichert die App einen angefangenen Kommentar von selbst. Pro Foto gibt es einen Kommentar; ein früher in der Erzählung geschriebener Kommentar wurde übernommen, ebenso der Text von **Foto mit Text**. Er gehört zum Foto, die **Notiz** zur Tour. Der Kommentar steht in der Sicherung, und beim Aufräumen doppelter Fotos bleiben die Kommentare beider Fotos erhalten. Auch in der **Erzählung** (siehe unten) lässt er sich bearbeiten. **Panoramafotos** tragen ein kleines Panorama-Zeichen; breite Bilder lassen sich im Vollbild seitlich schieben.
+**Kommentar zum Foto:** Unter dem Foto steht **Kommentar hinzufügen**; hat das Foto schon einen Kommentar, steht er dort (antippen zum Ändern). Du schreibst bis zu 500 Zeichen (der Zähler zeigt „12 / 500“) und tippst auf **Speichern**; **Löschen** fragt zurück. Beim Weiterblättern und Schließen speichert die App einen angefangenen Kommentar von selbst. Pro Foto gibt es einen Kommentar. Er gehört zum Foto, die **Notiz** zur Tour. Der Kommentar steht in der Sicherung, und beim Aufräumen doppelter Fotos bleiben die Kommentare beider Fotos erhalten. Auch in der **Erzählung** (siehe unten) lässt er sich bearbeiten. **Panoramafotos** tragen ein kleines Panorama-Zeichen; breite Bilder lassen sich im Vollbild seitlich schieben.
 
 ### Doppelte Fotos aufräumen
 
@@ -1116,15 +1115,7 @@ Ein **Schlagwort** ist ein Stichwort an einer Tour. **Tour → Bearbeiten → Sc
 
 ## 14. Statistik und Auswertungen
 
-**Mehr → Statistik.** Oben wählst du das **Jahr** („Gesamte Zeit“ oder ein Jahr) und die **Sportart** (Chips). Vier Reiter wechseln die Sicht, alle vier passen ohne Wischen auf den Bildschirm: **Übersicht**, **Bestwerte**, **Auswertung**, **Kalender**. Bis 2.43.0 waren es sieben; **Vergleich** und **Ziele** sind jetzt Abschnitte unter der Übersicht, **Fitness** ein Abschnitt der Auswertung. Die alten Adressen funktionieren weiter und springen zum richtigen Reiter und Abschnitt.
-
-| Bis 2.43.0 | Seit 2.44.0 |
-| --- | --- |
-| Reiter **Vergleich** | **Übersicht** → Abschnitt **Vergleich zweier Jahre** |
-| Reiter **Ziele** (auch „Ziele ändern“ auf Start) | **Übersicht** → Abschnitt **Ziele** |
-| Reiter **Fitness** | **Auswertung** → Abschnitt **Fitness-Einordnung** (am Ende) |
-| **Mehr → Jahresrückblick** | Knopf **Jahresrückblick** oben in der **Übersicht**, neben der Jahresauswahl (im Dezember und Januar weiter auch auf Start) |
-| Reiter Bestwerte, Auswertung, Kalender | unverändert |
+**Mehr → Statistik.** Oben wählst du das **Jahr** („Gesamte Zeit“ oder ein Jahr) und die **Sportart** (Chips). Vier Reiter wechseln die Sicht, alle vier passen ohne Wischen auf den Bildschirm: **Übersicht**, **Bestwerte**, **Auswertung**, **Kalender**. **Vergleich** und **Ziele** sind Abschnitte unter der Übersicht, **Fitness** ein Abschnitt der Auswertung.
 
 ![Statistik: Übersicht](handbuch/bilder/statistik.png)
 
@@ -1247,7 +1238,7 @@ Alle deine Daten liegen **nur auf dem Handy**. Geht es verloren oder wird die Ap
 
 ### Sicherung wiederherstellen
 
-**Sicherung wiederherstellen** (bis 2.58.1 „Sicherung einspielen“) wählt eine `.mtl`-Datei. Die App nennt vorher, wie viele Touren und Foto-Einträge hinzukommen („Sicherung wiederherstellen?“, Hauptaktion **Wiederherstellen**, danach „Sicherung wiederhergestellt“), und fügt sie **hinzu**: **Vorhandene Daten bleiben erhalten.** Ältere Sicherungen aus früheren Versionen lassen sich weiter wiederherstellen. Danach prüft die App, ob dabei mögliche doppelte Touren entstanden sind.
+**Sicherung wiederherstellen** wählt eine `.mtl`-Datei. Die App nennt vorher, wie viele Touren und Foto-Einträge hinzukommen („Sicherung wiederherstellen?“, Hauptaktion **Wiederherstellen**, danach „Sicherung wiederhergestellt“), und fügt sie **hinzu**: **Vorhandene Daten bleiben erhalten.** Danach prüft die App, ob dabei mögliche doppelte Touren entstanden sind.
 
 ### Fotos und Videos sichern
 
@@ -1274,7 +1265,7 @@ Darüber steht, wie viele Dateien es gibt und wie viele neu sind („15 Dateien 
 
 ### Alle Daten löschen
 
-**Mehr → Einstellungen → Sicherung → Alle Daten löschen** (die letzte Karte der Seite; bis 2.61 unter „Über die App“) entfernt Touren, Strecken und Foto-Einträge unwiderruflich von diesem Handy. Mach vorher eine Sicherung.
+**Mehr → Einstellungen → Sicherung → Alle Daten löschen** (die letzte Karte der Seite) entfernt Touren, Strecken und Foto-Einträge unwiderruflich von diesem Handy. Mach vorher eine Sicherung.
 
 <a id="k17"></a>
 
@@ -1334,7 +1325,7 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 
 * **Heimatort:** Gib einen Ort ein und tippe **Suchen** (Internet nötig); er dient als Kartenmitte der Planung, für Wetter und Vorschläge und als Zuhause für die Erkennung von Reisen. ✕ entfernt ihn.
 * **Puls und Fitness:** **Maximalpuls (bpm)** – danach richten sich die fünf Pulszonen; ohne Angabe rechnet die App mit 190 bpm, und Pulswerte aus den importierten Dateien oder von Zepp gelten selbst. **Geburtsjahr** für die Fitness-Einordnung (nur das Jahr). Beides bleibt auf dem Handy und kommt in keine Diashow und keinen Export.
-* **Startseite:** Schalter für **Dieses Jahr und Ziele**, **Wochen-Serie**, **Fitness-Einordnung**, **Letzter Skitag** (seit 2.58.0), **Letzte Touren**, **Jahresrückblick**, **Wanderführer**, **An diesem Tag** ([Kapitel 4](#k4)).
+* **Startseite:** Schalter für **Dieses Jahr und Ziele**, **Wochen-Serie**, **Fitness-Einordnung**, **Letzter Skitag**, **Letzte Touren**, **Jahresrückblick**, **Wanderführer**, **An diesem Tag** ([Kapitel 4](#k4)).
 
 ![Persönliches](handbuch/bilder/einstellungen-persoenlich.png)
 
@@ -1372,7 +1363,7 @@ Ordner (Sicherungsordner, überwachter Ordner, Foto-Ordner) wählst du über die
 
 ### Sicherheit und Wartung in einfachen Worten
 
-* **Fremde Dateien:** GPX-, TCX-, KML- und Wanderführer-Dateien liest die App strenger als früher. Kaputte oder sehr große Dateien werden abgelehnt, statt die App einzufrieren. Ein Link, den eine andere App an das Tagebuch schickt, wird erst nach Rückfrage geladen.
+* **Fremde Dateien:** GPX-, TCX-, KML- und Wanderführer-Dateien liest die App streng. Kaputte oder sehr große Dateien werden abgelehnt, statt die App einzufrieren. Ein Link, den eine andere App an das Tagebuch schickt, wird erst nach Rückfrage geladen.
 * **Verbindungen:** Die App vertraut nur den Zertifikaten, die zum Handy gehören, nicht selbst installierten. Server im Heimnetz mit „http“ (zum Beispiel dein Meine-Touren-Server) bleiben erreichbar.
 * **Nur eigene Seiten:** Die App steuert sich nur über ihre eigenen Seiten. Wechselt das Fenster auf eine fremde Adresse, werden die Verbindungen zu Handy-Funktionen abgeschaltet.
 * **Namen und Texte** aus deinen Daten (Tournamen, Orte, Pistennamen) werden immer als Text gezeigt, nie als Befehl.
@@ -1527,163 +1518,3 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 | **Wanderführer** | Buch mit GPX-Touren, zum Abhaken |
 | **Wochen-Serie** | Wochen in Folge mit mindestens einer Tour |
 | **Zusammenarbeit** | optionale Verbindung zur Server-App „Meine Touren“ |
-
-<a id="k21"></a>
-
-## 21. Versionsübersicht
-
-Die Tabelle nennt je Version, was neu ist. Ausführliche Beschreibungen mit Ehrlichkeitshinweisen („auf dem Gerät noch nicht geprüft“) stehen in [docs/versionen](versionen/) (eine Datei je Version).
-
-| Version | Neu |
-| --- | --- |
-| **1.3.0** | Puls |
-| **1.3.1** | Zepp / Amazfit mit Token |
-| **1.3.2** | Zepp-Anmeldung direkt in der App |
-| **1.3.3** | Puls auch bei schon importierten Zepp-Touren |
-| **1.3.4** | Puls auch bei Komoot- und Datei-Touren |
-| **1.3.5** | Lesbarkeit |
-| **1.4.0** | Aufstieg wie bei Komoot |
-| **1.4.1** | Neue Startseite |
-| **1.5.0** | Reisen und Alben |
-| **1.6.0** | Tour verbessern |
-| **1.6.1** | Reisen bleiben zusammen und haben aussagekräftige Namen |
-| **1.6.2** | Namensvorschläge für Touren |
-| **1.7.0** | Diashow und Streckenfarbe |
-| **1.7.1** | 3D-Flug |
-| **1.7.2** | Mehrtagestouren in „Reisen & Alben“ |
-| **1.7.3** | Mehrtagestouren: Tag und Etappe |
-| **1.7.4** | Etappen-Kennzeichnung auch in der Tourenliste |
-| **1.7.5** | Reisen in der unteren Leiste |
-| **1.7.6** | Fotos vom Rechner im WLAN empfangen |
-| **1.7.7** | Neuer, geheimer Signierschlüssel |
-| **1.7.8** | Reisen wie in „Meine Touren“ erkannt (Heimatgebiet, 60-km-Regel) |
-| **1.7.9** | Reisen heißen nach Regionen und Jahreszeit |
-| **1.7.10** | 3D-Flug: Foto unter der Titelleiste |
-| **1.8.0** | Reiseflug; Video-Aufnahme im 3D-Flug |
-| **1.8.1** | 3D-Flug-Video: Kacheln vorladen (nicht ausgeliefert, in 1.8.3 enthalten) |
-| **1.8.2** | nicht ausgeliefert, in 1.8.3 enthalten |
-| **1.8.3** | 3D-Flug-Video verbessert, Kartenfehler behoben |
-| **1.8.4** | Anzeige „Karte wird geladen“ im Video |
-| **1.8.5** | Version unter „Über“ korrekt (nicht ausgeliefert) |
-| **1.8.6** | Version unter „Über“ korrekt |
-| **1.8.8** | Doppelte Aufzeichnung verhindert, gesicherte Aufzeichnungen (heute „Letzte Aufzeichnungen“), Pins |
-| **1.8.9** | 3D-Flug: Bedienelemente blenden sich aus |
-| **1.8.10** | 3D-Flug: Foto verdeckt die Anzeige nicht mehr |
-| **1.8.11** | Aufräumen; doppelte Startseite behoben |
-| **1.8.12** | Empfang vom Rechner im WLAN: Fehler behoben |
-| **1.8.13** | WLAN-Empfang zuverlässiger, Ordner-Upload, auch bei ausgeschaltetem Bildschirm |
-| **1.8.14** | WLAN-Empfang: Fotos werden vor dem Senden verkleinert |
-| **1.8.15** | Diashow im Vollbild, Tourenkacheln, Karte, Fotozuordnung, Jahresziele |
-| **1.8.16** | Höhe aus der Uhr (Zepp) übernehmen |
-| **1.8.17** | Höhe für alle Touren aus der Uhr abgleichen |
-| **1.8.18** | Diashow: Vollbild wieder zuverlässig |
-| **2.0.0** | Neue Oberfläche, neue Funktionen |
-| **2.0.1** | Aufstieg wie in „Meine Touren“ |
-| **2.0.2** | FIT-Dateien westlich von Greenwich |
-| **2.0.3** | Zurück an dieselbe Stelle |
-| **2.0.4** | Namen von Komoot |
-| **2.1.0** | Aus „Meine Touren“ holen, Uhr-Höhen automatisch, doppelte Touren finden |
-| **2.2.0** | Wintersportarten, eigene Sterne, „Alles abgleichen“ |
-| **2.3.0** | Jahresrückblick |
-| **2.3.1** | Fehler behoben: Fotos fehlten manchmal in den Tourenkacheln |
-| **2.4.0** | Wanderführer |
-| **2.5.0** | Als PDF und an Meine Touren senden |
-| **2.5.1** | PDF per WhatsApp teilen |
-| **2.6.0** | Karte im Tour-PDF |
-| **2.6.1** | Ziele auf der Startseite passen zur Sportart |
-| **2.6.2** | Von außen geöffnete Strecke: gemacht oder geplant? |
-| **2.6.3** | Ziele nennen ihre Sportart |
-| **2.6.4** | Video in der Tour: Rückfall auf die Video-App |
-| **2.7.0** | Aufzeichnen: Beenden durch Schieben, Pause durch Halten, Abstieg, Route bleibt gemerkt |
-| **2.7.1** | Videos: HEVC wird in H.264 umgewandelt |
-| **2.7.2** | Video-Fehlersuche: technische Angaben |
-| **2.7.3** | Video spielt in der Tour ab (Rückfall über die ganze Datei) |
-| **2.8.0** | Panoramafotos während der Aufzeichnung |
-| **2.8.1** | Die Karte zeigt alle Touren, auch auf der Weltkarte |
-| **2.9.0** | Videos: eigener Player, bessere Vorschau, Video-Aufnahme einstellbar |
-| **2.9.1** | Video-Player: Hochformat und Vollbild |
-| **2.10.0** | Fotos und Videos sichern, Erinnerung, automatische Sicherung |
-| **2.11.0** | Offline-Karten |
-| **2.12.0** | Aufzeichnung absichern, Orte für Fotos, Videos zuschneiden |
-| **2.13.0** | Tour als Bild, Jahresvergleich, Wanderführer als Datei |
-| **2.14.0** | Doppelte Fotos |
-| **2.15.0** | Mein Tourentagebuch auch ganz ohne Meine Touren |
-| **2.16.0** | 3D-Flug flüssiger, Notizen ganz sichtbar |
-| **2.17.0** | 3D-Flug als Video (Bild für Bild, hohe Auflösung) |
-| **2.18.0** | Notizen und Fotos mit Meine Touren abgleichen, Komoot-Paket |
-| **2.18.1** | Abgleich mit Meine Touren läuft bei gesperrtem Bildschirm weiter |
-| **2.19.0** | Jede Sportart für sich: Sportarten-Katalog, eigene Statistik-Gruppen, Favoriten-Sportarten |
-| **2.19.1** | Statistik-Gruppen eindeutig, Sportart-Chips auf der Karte, Begriff „Sportart“ |
-| **2.20.0** | Pflegedurchgang: einheitliche Begriffe und Bedienlogik |
-| **2.20.1** | Statistik-Gruppen nur mit Namen, Zahl und Einheit nie getrennt |
-| **2.20.2** | Statistik-Gruppen mit kurzem Namen |
-| **2.21.0** | Hinweis auf neue Version |
-| **2.21.1** | Update-Prüfung funktioniert auf dem Handy |
-| **2.22.0** | Einstellungen aufgeräumt: Übersicht und Unterseiten |
-| **2.23.0** | Hinweis auf mögliche doppelte Touren nach Importen, Gruppen, Stand unter „Aufräumen“ |
-| **2.24.0** | Prüfdurchgang: Fehler behoben, Bedienung vereinheitlicht |
-| **2.24.1** | Geplante Touren löschen, doppelte Importe verhindern |
-| **2.24.2** | Karten sicher abbauen (sporadischer Seitenfehler) |
-| **2.24.3** | Geplante Touren: doppelter Import und Löschen |
-| **2.25.0** | Geplante Touren: Ordner und Umbenennen |
-| **2.26.0** | Wanderführer: Bild in der ZIP-Datei wird das Titelbild |
-| **2.27.0** | Tournamen an den Wanderführer angleichen |
-| **2.27.1** | Fehler behoben: „null“ auf „Geplante Touren“, „1 Touren“ |
-| **2.27.2** | Fehler behoben: Geburtsjahr in den Einstellungen |
-| **2.28.0** | „Schon gelaufen?“ für geplante Touren |
-| **2.28.1** | Personen auf Fotos: gründlichere Erkennung, Korrektur von Hand, Gesichtserkennung testen |
-| **2.29.0** | Wie oft gemacht? Hinweis auf der Tourseite, Kennzeichen „3×“, „Mehrfach gelaufen“, Lieblingsstrecken |
-| **2.30.0** | Wanderführer: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen |
-| **2.31.0** | Wiederholungen in der Tourenliste bündeln |
-| **2.32.0** | Bündel und Zeilen nennen Touren, die durch Suche oder Filter nicht in der Liste stehen („weitere nicht in der Liste“) |
-| **2.33.0** | Kennzahlen-Kacheln laufen bei großen Zahlen nicht mehr über |
-| **2.34.0** | Tournamen angleichen: Teiltouren bekommen „(gekürzt)“ |
-| **2.35.0** | Symbole in Schaltflächen sitzen mittig (gezeichnet statt Text-Zeichen), Bedienknöpfe der Diashow einheitlich und schlicht |
-| **2.35.1** | Nur Veröffentlichung nachgeholt (Inhalt wie 2.35.0) |
-| **2.35.2** | Nur Messtest robuster (App unverändert) |
-| **2.36.0** | Diashow auf einen Chromecast oder Fernseher streamen („Auf Fernseher streamen“) |
-| **2.36.1** | Streamen auch bei Diashows mit Tausenden Fotos (die App gibt nur ein Fenster um das gezeigte Foto frei) |
-| **2.36.2** | Streamen nur auf Geräte mit Bildschirm (keine Lautsprecher in der Auswahl) |
-| **2.36.3** | Streamen: kein „Telefon“ mehr in der Geräteauswahl (nur echte Fernseher) |
-| **2.37.0** | Wanderführer importieren: Vorschau „Mögliche Doppelte“ mit Überspringen, Zusammenführen oder Trotzdem neu anlegen |
-| **2.38.0** | Wanderführer: Karte „Buchtouren auf der Karte“ je Buch (gewandert gefüllt grün, offen Umriss grau, mit Legende und Zähler) |
-| **2.39.0** | Gesichtssuche mit Google ML Kit statt des alten Android-Gesichtsfinders: weniger Falschtreffer in Landschaft, mehr kleine und seitliche Gesichter; ältere Ergebnisse werden einmal neu gesucht |
-| **2.40.0** | Aufzeichnen: Karte groß stellen (Knopf „Karte groß“, kompakte Leiste mit Dauer, Strecke, Pause und Beenden) und Karte für unterwegs ohne Netz vorladen |
-| **2.41.0** | Kommentar zum Foto: ein Kommentar je Foto (bis 500 Zeichen) in der Vollbild-Ansicht und der Erzählung, speichert beim Weiterblättern und Schließen, Löschen mit Rückfrage; alte Kommentar-Listen werden übernommen |
-| **2.42.0** | Kommentare zu Fotos mit Meine Touren abgleichen; bei eingeschalteter Zusammenarbeit werden Fotos von selbst in beide Richtungen abgeglichen |
-| **2.43.0** | Oberfläche aufgeräumt (Paket 1): Startseite mit höchstens einem Hinweiskasten und ohne doppelte Jahreszahlen, „Aufzeichnung starten“ nur im Willkommen; Tourseite mit den drei Wegen Ansehen, Bearbeiten, Teilen & Export statt des Menüs „⋮“, Sterne und Notiz kompakt; Aufzeichnen vor dem Start mit zwei Zeilen „Route: …“ und „Karte vorladen“ |
-| **2.44.0** | Oberfläche aufgeräumt (Paket 2): eine Seite **Planen** (Knopf „Neue Tour planen“ und die Liste der geplanten Touren) statt zwei; Statistik mit vier Reitern (Übersicht mit Vergleich und Ziele, Bestwerte, Auswertung mit Fitness, Kalender), Jahresrückblick als Knopf in der Übersicht; eine Seite **Aufräumen** (Mehr → Daten) für doppelte Touren und Fotos, beim Import Übersprungenes und Videos umwandeln |
-| **2.44.1** | Tourseite: Zeile „Diese Strecke wurde nur einmal gefunden. Ähnliche Touren: … zählt nicht: …“ (Grund je Tour); Strecken-Rechnung merkt Ladefehler und versucht sie später erneut |
-| **2.44.2** | Strecke mehrfach gemacht, zwei Lockerungen: Start und Ziel müssen nur für die kürzere Tour auf der längeren liegen (Anfahrt oder Abkürzung von 200 bis 400 m ist dieselbe Strecke), und Touren ohne Zeitstempel mit Datum (z. B. aus Meine Touren) zählen mit; derselbe Kalendertag ist ein Lauf |
-| **2.45.0** | Planen: Ordner lassen sich ein- und ausklappen (Knopf mit Pfeil, Tastatur, Zustand bleibt; Trefferzahl am Kopf bei aktivem Filter) |
-| **2.46.0** | Wanderführer: Bücher in Ordnern (wie in Meine Touren) |
-| **2.46.1** | Nur Test stabilisiert (Inhalt wie 2.46.0, Wanderführer: Bücher in Ordnern) |
-| **2.47.0** | Wanderführer: Beschreibung und bis zu 6 Bilder je Buchtour (offline, Abschnitte, Vergrößerung), Buchtext, Suche findet Texte, ZIP-Import mit Beschreibung.txt, Austausch mit Meine Touren 3.101.0 (nur leere Felder werden gefüllt) |
-| **2.48.0** | Eigener Wanderführer: aus den besten Touren einer Region und Sportart ein Buch (Eckdaten und Notiz als Beschreibung, Bilder aus Tourfotos, „Neue Touren hinzufügen“), Bilder ziehbar, Austausch mit Meine Touren 3.102.0 (Feld `auswahl`) |
-| **2.49.0** | Wanderführer: eigene Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr-Liste, Austausch mit Meine Touren 3.103.0 (`meineSterne`, `meineNotiz`) |
-| **2.50.0** | Wanderführer: Vorschläge („Drei Touren für Samstag“, wie Meine Touren 3.104.0), Tour-PDF mit der Beschreibung der Buchtour (Quellen immer, Titelbild höchstens 400 px); Austauschformat unverändert |
-| **2.51.0** | Gleitschirm: Seite **Flug** (Kennzahlen, 3D-Flug mit Gelände und Pilotensicht, Höhenprofil, Thermiken, Streckenwertung und Wind, Tempo 1× bis 480×) wie in Meine Touren 3.105; „3D-Flug“ heißt jetzt „3D-Strecke“; der Standardname folgt „Sportart ändern“ |
-| **2.51.1** | Gleitschirm: Standardname „Gleitschirmflug am Mittag · …“; die Flug-Seite nutzt die Originalhöhen der Aufzeichnung; „Höhe korrigieren“ bietet bei Gleitschirm kein Geländemodell an |
-| **2.52.0** | Wanderführer aufgeräumt: Kopfzeile mit Suche und Menü ⋯, Reiter Bücher / Entdecken / Ordner, Karte „Als Nächstes“, schlanke Bücher, je Buchtour nur „Planen“ und das Menü ⋮, „Alle Buchtouren auf der Karte“ (neu) |
-| **2.52.1** | Sicherheitskorrekturen: Namen in der Flug-Kopfzeile und auf Kartenmarkern werden als Text gezeigt, Release-Bau, gerundete Koordinaten bei der Ortssuche, WLAN-Empfang mit längerem Kennwort, nur im Heimnetz und mit Sperre nach Fehlversuchen, Grenzen für sehr große Importdateien, Content-Security-Policy |
-| **2.53.0** | 3D-Flug der Seite Flug wie in der App Flugbuch: größere Landschaft (feines Netz und gröbere Umgebung), schärferer Boden nahe am Piloten, Kamera Umkreisen / Verfolger / Pilotensicht / **Kino** (mit gezeichnetem Gleitschirm), **Vollbild** ohne Systemleisten mit Bedienung über dem Bild (Tipp blendet sie ein und aus), Höher / Flach. |
-| **2.54.0** | Ski-Ansicht für Skitage (Sportart Ski alpin, wie Meine Touren 3.108.0): Karte „Ski“ mit „Abfahrten ansehen ›“, Seite mit Kennzahlen, Karte mit Einfärbung nach Gefälle / Geschwindigkeit / Abfahrt, Liste der Abfahrten, 3D-Abfahrten (Umkreisen / Verfolger / Skifahrer-Sicht / Kino mit Skifahrer, Vollbild), Höhenprofil, Tagesbilanz und Lifte |
-| **2.54.1** | Ski-Ansicht am Boden: Winterlook (Schnee mit Schattierung, steile Flanken als Fels, Himmel und Dunst; Auswahl „Gelände“: Schnee, Karte, Satellit), Kamera nie im oder hinter dem Gelände (Umkreisen, Verfolger, Skifahrer-Sicht, Kino, Vollbild), Skifahrer fährt auf dem Gelände (Hocke bei Tempo, Kurvenlage, im Lift am Seil), keine Flugwörter; die Flug-Ansicht bleibt unverändert |
-| **2.54.2** | Lifte in der Ski-Ansicht: Seil und Masten werden gegen das Gelände geprüft und verschwinden hinter Geländekanten (nichts schimmert mehr durch den Berg), das Seil liegt auf der ganzen Strecke mindestens 6 m über dem Gelände, die Masten stehen auf dem Gelände und ragen bis zum Seil (höchstens 18 m); bei grober Aufzeichnung (z. B. alle 14 s) liegen Spur und Figur sauber auf dem Gelände bzw. am Seil. |
-| **2.55.0** | Ski: Tagesübersicht und Tagesfilm (wie Meine Touren 3.109.0). Die Seite „Ski“ hat drei Reiter: **Tagesübersicht** (Standard: der ganze Tag im Schneegelände, Abfahrten nach Geschwindigkeit gefärbt mit Legende, Lifte dünn gestrichelt, Antippen einer Abfahrt hebt sie hervor und zeigt Geschwindigkeit, Höhe, Gefälle, Strecke und Dauer, frei drehbar, Doppeltipp setzt zurück), **Tagesfilm** (45 bis 60 s: Titelkarte, vier bis fünf Highlights im Zeitraffer, Lift-Schwenks, Schluss-Bilanz; feste Einblendung mit Geschwindigkeit, Höhe, Gefälle und Mini-Profil; Abspielen/Pause, Vor/Zurück, Zeitleiste, Vollbild) und **Einzelne Abfahrt** (die bisherige Echtzeit-Ansicht). Ohne WebGL: einfache Übersicht, Film nicht verfügbar. Siehe docs/versionen/2.55.0.md. |
-| **2.56.0** | Ski: nur noch die Tagesübersicht (wie Meine Touren 3.110.0). **Tagesfilm** und **Einzelne Abfahrt** (Skifahrer, Sessel, Kabine, Kameras) sind entfernt. Die Übersicht zeigt oben sechs Kennzahlen und das Gelände im Winterlook (weiche Schattierung, Fels nach Steilheit, Waldhauch, Höhenlinien), die Startansicht passt alle Abfahrten und Lifte ein; Spuren mit Schatten, Start- und Zielnummern, Lifte L1, L2 …, verdeckte Teile dunkler. **Färben nach** Geschwindigkeit, Gefälle oder Tageszeit mit Legende (wird gemerkt). Abfahrtsliste mit Geschwindigkeits-Balken (Antippen hebt hervor, die Kamera fliegt hin), Wertekarte mit Höhenprofil, Tagesbilanz, Lifte. Gefälle nur über Stücke ab 100 m, Werte über 80 % zählen nicht. |
-| **2.56.1** | Ski: Ein Finger dreht und neigt die Tagesübersicht wieder; Schalter „Färben nach“ und Kennzahlen passen auch bei großer Schrift (Text läuft nicht mehr aus dem Knopf, kein Umbruch mitten im Wort). |
-| **2.57.0** | Ski: Pistennamen und Pistenfarben aus OpenStreetMap (Schalter, Speicher je Tour, offline nutzbar), Zeitverteilung, Bild und Video der Tagesübersicht (wie Meine Touren 3.111.0). Neue **Tagesübersicht** für Wandern, Rad und andere Touren mit Spur (3.112.0). **Gerätecheck** im Entwicklermodus (Einstellungen › Über die App). |
-| **2.57.1** | Ski: Pistennamen aus OpenStreetMap kommen zuverlässiger (vier Overpass-Server, Wiederholung bei Überlastung, Abbruchmeldungen als Fehler erkannt); bei Störung steht die Ursache unter der Meldung, „Neu laden“ versucht es sofort noch einmal. |
-| **2.57.2** | Sicherheit (Prüfung 2026-12): Fremddateien (GPX, TCX, KML, Wanderführer-Datei) werden strenger gelesen (keine ungültigen Koordinaten, Höhen und Zeiten, kein Einfrieren bei defekten Dateien), ein über „Teilen“ geschickter Link wird erst nach Rückfrage geladen, die App gibt vom Zwischenspeicher nur noch ihre Import-Ordner heraus, der Cast-Server hat eine feste Frist für Anfragen. |
-| **2.57.3** | Sicherheit: Die App vertraut nur noch den Zertifikaten des Systems, nicht mehr selbst installierten (Benutzer-)Zertifikaten. Heimnetz-Server mit http bleiben erreichbar. |
-| **2.57.4** | Pistennamen: leichtere Abfrage, zwei weitere Server, bei Störung steht der Anfang der Serverantwort in der Ursache. |
-| **2.58.0** | Startseite: Karte **Letzter Skitag** (Abfahrten, Abstieg, Höchste Geschwindigkeit, Dauer und Leiste der Zeitverteilung; nur wenn die jüngste Ski-alpin-Tour höchstens 12 Monate alt ist und Skidaten hat; Antippen öffnet die Seite Ski; unter Einstellungen › Startseite ein- und ausschaltbar). |
-| **2.58.1** | Sicherheit: Die Brücke zwischen App-Seiten und Handy-Funktionen gilt nur für die eigenen Seiten der App, strengere Prüfung von Dateinamen und Adressen (Versionsnotiz 2.58.1). |
-| **2.58.2** | Bedienkonzept-Prüfung: „Sicherung einspielen“ heißt jetzt **Sicherung wiederherstellen**, Wegangaben mit „→“, Symbole der Tour-Blätter, Wanderführer-Hinweise nicht mehr gelb, „Einstellungen“ als eigene Zeile unter Mehr. |
-| **2.59.0 / 2.61.0** | Android 16 (Zielniveau 36): Rand-zu-Rand mit freigehaltenen Rändern für Leisten, Kamera-Ausschnitt und Tastatur, Zurück-Geste, Zeitgrenze für lange Hintergrundarbeiten (Import, Senden, Video); auf einem Xiaomi (Android 17) mit 2.61.0 getestet: Fotos aufnehmen, Querformat, Aufzeichnung bei gesperrtem Bildschirm, Leisten ohne Streifen. |
-| **2.60.0** | Tourseite: eine einheitliche Zeile **Flug ansehen** / **Ski: Abfahrten ansehen** / **Tagesübersicht ansehen** (auch als erster Punkt im Blatt **Ansehen**; den Knopf „3D-Strecke“ neben den Sonderansichten gibt es nicht mehr). **Ø Tempo** (Strecke durch Bewegungszeit) und **Höchster Punkt** als einheitliche Wörter; die Köpfe von Ski und Tagesübersicht zeigen nur je drei Kennzahlen. |
-| **2.62.0** | Bedienkonzept, zweiter Teil: Startseite mit drei gleich großen Knöpfen (**Tour planen**, **Importieren**, **Touren holen**); **Qualität** (Flüssig / Normal / Schön) statt „Darstellung“ und **Blick folgt / frei** in der 3D-Strecke; Gelb nur für die Hauptaktion; **Schließen** statt „Fertig“; **Letzte Aufzeichnungen** statt „Gesicherte Aufzeichnungen“; **Alle Daten löschen** unter Einstellungen → Sicherung; eigenes Symbol für Offline-Karten; Gerätecheck mit Abschnitt **Messung** und Schalter **Entwicklermodus einschalten**. |
-| **2.62.1** | Bedienkonzept, dritter Teil: Reiter mit Unterstrich auch in **Fotos** (Alle / Ohne Tour / Karte), **Reisen & Alben** und **Wanderführer** (der Pillen-Umschalter bleibt für Auswahlen); acht feste Schriftstufen; Gelände-Auswahl in Ski und Tagesübersicht **Schnee / Kartenbild** bzw. **Sommer / Winter / Kartenbild**; 3D-Strecke mit benannten Feldern („Flughöhe: mittel“, „Neigung: automatisch“, „Karte: Straßenkarte“), **Abspielen** statt „Weiter“, Gelb nur für **Video erzeugen**. |
-| **2.63.0** | Wanderführer: die **Ordner** stehen im Reiter **Bücher** (der Reiter Ordner entfällt; Köpfe einklappbar, **Ohne Ordner** am Ende); **Nach Region ordnen …** mit Vorschau, Rückgängig und **Ordnung nach Region zurücknehmen …**; das **Titelbild bleibt immer erhalten** (kein „Titelbild entfernen“ mehr). |
-| **2.64.0** | **Fotos an Meine Touren senden …**: gezielt einzelne Fotos senden, an der Tour (Teilen & Export) oder auf der Fotos-Seite (**Auswählen**); nur bei eingeschalteter Zusammenarbeit; Foto ohne Tour nicht möglich, Tour auf Wunsch mitsenden; **Senden** (nur die gewählten Fotos, eine Richtung) ist etwas anderes als **Abgleichen** (beide Richtungen). |
