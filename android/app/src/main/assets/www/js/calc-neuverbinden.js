@@ -18,12 +18,28 @@
   function neuVerbindbar(t) {
     return !!(t && t.status !== 'planned' && t.mtId && t.src !== 'mt' && !/^mt:/.test(t.srcId || ''));
   }
+  /** Kann die Tour erstmals mit einer Tour aus Meine Touren verbunden werden (noch keine Kennung)? Gemachte Tour des Tagebuchs mit Zeitstempeln, nicht aus Meine Touren. */
+  function zuordenbar(t) {
+    return !!(t && t.status !== 'planned' && !t.mtId && t.timed && t.start > 0 && t.src !== 'mt' && !/^mt:/.test(t.srcId || ''));
+  }
+  /** Herkunft der Aufzeichnung im Tagebuch, soweit bekannt: eigene Aufzeichnung der App = Handy, aus Zepp = Uhr; sonst null. */
+  function herkunftHier(t) {
+    if (!t) return null;
+    if (t.src === 'rec') return 'Handy';
+    if (t.src === 'zepp' || /^zepp:/.test(t.srcId || '')) return 'Uhr';
+    return null;
+  }
   /** Zeigt die App „Mit Meine Touren neu verbinden …“? Nur bei bestehender Verbindung, verbindbarer Tour und nachgewiesen toter Verknüpfung.
       tot: Eintrag aus der Liste der toten Verknüpfungen { tourId → { id, ts } } (kv „mtTot“); er gilt nur, solange die Tour noch dieselbe Kennung hat. */
   function sichtbar(t, acc, tot) {
     if (!AKTIV(acc) || !neuVerbindbar(t)) return false;
     const e = tot && tot[t.id];
     return !!(e && String(e.id) === String(t.mtId));
+  }
+  /** Sendet das Tagebuch eine Tour ohne Kennung: Tour(en) aus Meine Touren, die schon dieselbe Wanderung sein dürften (nur gute Treffer, damit nie blind doppelt angelegt wird;
+      schwächere Treffer zeigt das Blatt „Mit Meine Touren verbinden“, wenn man es selbst öffnet). Gibt die Kandidaten zurück (leer = unbedenklich hochladen). */
+  function zuordnung(t, liste, lokal, o) {
+    return kandidaten(t, liste, lokal, o).filter(k => k.gut);
   }
   /** Ein Fehler des Foto-Abgleichs beweist eine tote Verknüpfung nur, wenn der Server „Tour nicht gefunden“ gemeldet hat (404 mit Text) – nicht bei Netzfehler,
       Anmeldung abgelaufen, fehlendem Recht oder altem Server (404 ohne Text). */
@@ -161,8 +177,15 @@
     neuSenden: 'Tour neu an Meine Touren senden …',
     nichtNoetig: 'Die Tour ist in Meine Touren vorhanden. Neu verbinden ist nicht nötig.',
     verbunden: 'Verbindung zu Meine Touren gespeichert',
+    titelZuordnen: 'Mit Meine Touren verbinden',
+    eintragZuordnen: 'Mit Meine Touren verbinden …',
+    zuordnenInfo: (name, k, host) => 'Das scheint dieselbe Tour zu sein: In ' + host + ' liegt am selben Tag ' + (k.length === 1 ? '„' + k[0].e.name + '“' : anz(k.length, 'ähnliche Tour', 'ähnliche Touren')) + (k.length === 1 && k[0].herkunft ? ' (' + k[0].herkunft + ')' : '')
+      + '. Hast du „' + name + '“ hier und dort getrennt aufgezeichnet (zum Beispiel mit dem Handy und mit der Uhr), verbinde sie – dann entsteht keine zweite Tour.',
+    getrennt: 'Beide Aufzeichnungen bleiben getrennt: Jede Seite behält ihre eigene Strecke. Abgeglichen werden nur Notizen und Fotos.',
+    zuordnungNoetig: k => 'Zuordnung nötig: In Meine Touren liegt am selben Tag eine ähnliche Tour' + (k && k[0] && k[0].herkunft ? ' (' + k[0].herkunft + ')' : '') + '. Bitte auf der Tourseite unter „An Meine Touren senden …“ zuordnen',
+    verbindenFotos: 'Es scheint dieselbe Tour in Meine Touren zu geben. Verbinde sie, dann gehen die Fotos dorthin – eine zweite Tour wird nicht angelegt.',
     fotosHinweis: n => n ? anz(n, 'Foto', 'Fotos') + ' der alten Verbindung ' + (n === 1 ? 'gilt' : 'gelten') + ' wieder als noch nicht in Meine Touren.' : '',
-    frageVerbinden: (name, k, host) => 'Die Tour „' + name + '“ wird mit „' + k.e.name + '“ in ' + host + ' verbunden. Danach laufen Abgleich und „Fotos an Meine Touren senden“ wie sonst. Die Tour in Meine Touren bleibt unverändert; die Strecke hier auch.',
+    frageVerbinden: (name, k, host) => 'Die Tour „' + name + '“ wird mit „' + k.e.name + '“ in ' + host + ' verbunden. Danach laufen Abgleich und „Fotos an Meine Touren senden“ wie sonst. Die Tour in Meine Touren bleibt unverändert; die Strecke hier auch. ' + 'Beide Aufzeichnungen bleiben getrennt, abgeglichen werden nur Notizen und Fotos.',
     frageNeu: (name, host, n) => 'Die Tour „' + name + '“ wird als neue Tour an ' + host + ' gesendet. Die alte Verbindung wird gelöst.'
       + (n ? ' Am selben Tag gibt es dort ' + anz(n, 'Tour', 'Touren') + ' – ist darunter dieselbe Wanderung, wählst du sie besser zum Verbinden, sonst entsteht sie doppelt.' : '')
       + ' Gibt es dort schon eine Tour mit fast gleichem Start und gleicher Länge, wird keine zweite angelegt.',
@@ -173,6 +196,6 @@
     return kopf + (k.gruende.length ? ': ' + k.gruende.join(', ') : '');
   }
 
-  const api = { AKTIV, mtId, neuVerbindbar, sichtbar, beweistTot, tag, spanne, spanneMt, gleicherTag, ueberlappung, herkunft, namenAehnlich, bewerte, kandidaten, vorauswahl, amTag, verwaist, TEXT, begruendung, GUT, MIN };
+  const api = { AKTIV, mtId, neuVerbindbar, zuordenbar, herkunftHier, zuordnung, sichtbar, beweistTot, tag, spanne, spanneMt, gleicherTag, ueberlappung, herkunft, namenAehnlich, bewerte, kandidaten, vorauswahl, amTag, verwaist, TEXT, begruendung, GUT, MIN };
   if (node) module.exports = api; else root.NeuVerbindenCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

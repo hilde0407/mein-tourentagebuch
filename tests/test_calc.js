@@ -1099,7 +1099,7 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
   const acc = { base: 'https://mt.test', token: 'k', role: 'user' }, t0 = new Date(2026, 7, 12, 9, 10).getTime();      // Ortszeit (Europe/Berlin)
   const tr = x => Object.assign({ id: 'a', name: 'Wanderung Hochalm', status: 'done', timed: true, start: t0, end: t0 + 4 * 3600000, dur: 14400, dist: 11000, sport: 'hike', mtId: 'g111', src: 'file' }, x);
   const sv = (id, x) => Object.assign({ id, name: 'Wanderung Hochalm', sport: 'hike', start_ts: t0 / 1000 + 300, end_ts: t0 / 1000 + 300 + 4 * 3600 - 600, dur_s: 14400, dist_m: 11400 }, x);
-  const o = { sportGleich: AB.sportGleich };
+  const o = { sportGleich: AB.sportGleich }, AB2 = x => ({ touringbicycle: 'bike' }[x] || x);
   // Sichtbarkeit: nur bei Verbindung, eigener Kennung und nachgewiesen toter Verknüpfung (zur selben Kennung)
   const tot = { a: { id: 'g111', ts: 1 } };
   A.strictEqual(NV.sichtbar(tr(), acc, tot), true); A.strictEqual(NV.sichtbar(tr(), acc, {}), false, 'nicht nachgewiesen'); A.strictEqual(NV.sichtbar(tr(), acc, { a: { id: 'g999' } }), false, 'Marke einer früheren Kennung');
@@ -1124,6 +1124,21 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
   // über Mitternacht: Nachttour, die am Vortag begann
   { const nacht = tr({ start: new Date(2026, 7, 11, 23, 0).getTime(), end: new Date(2026, 7, 12, 2, 0).getTime(), dur: 10800 });
     ok(NV.gleicherTag(NV.spanne(nacht), NV.spanneMt(sv('z1'))), 'Nachttour reicht in den Tag'); }
+  // 2.64.2: dieselbe Wanderung, zwei Aufzeichnungen (Handy hier, Uhr dort): Start 7 min später, Ende 12 min später, Strecke durch GPS-Abweichung 8 % länger, anderer Name
+  { const hier = tr({ id: 'h', mtId: null, src: 'rec', name: 'Wanderung 12.08.2026', end: t0 + 4 * 3600000, dist: 11000 });
+    const uhr = sv('z77', { name: 'Hochalm-Runde', start_ts: t0 / 1000 + 7 * 60, end_ts: t0 / 1000 + 4 * 3600 + 12 * 60, dist_m: 11880 });
+    const r = NV.bewerte(hier, uhr, o); ok(r.gut && r.punkte >= 70, 'zwei Tracks derselben Wanderung erkannt: ' + r.punkte + ' ' + r.gruende.join());
+    A.deepStrictEqual(NV.zuordnung(hier, [uhr], [hier], o).map(k => k.id), ['z77']); A.strictEqual(NV.zuordnung(hier, [uhr], [hier], o)[0].herkunft, 'Uhr'); n += 2;
+    // auch mit 15 % Streckenabweichung und ohne Namensähnlichkeit noch „gut“; mit 40 % Abweichung nicht mehr sicher
+    A.strictEqual(NV.bewerte(hier, sv('z77', { name: 'Ganz anders', start_ts: t0 / 1000 + 420, end_ts: t0 / 1000 + 4 * 3600 + 720, dist_m: 12650 }), o).gut, true);
+    A.strictEqual(NV.bewerte(hier, sv('z77', { name: 'Ganz anders', start_ts: t0 / 1000 + 420, end_ts: t0 / 1000 + 4 * 3600 + 720, dist_m: 15400 }), o).gut, false); n += 2;
+    // andere Touren am selben Tag: Abendrunde ohne Überschneidung; kurze Runde mitten in der langen Tour; Radtour zur gleichen Zeit mit anderer Länge – nie gut
+    const abend = sv('g1', { name: 'Abendrunde', start_ts: t0 / 1000 + 8 * 3600, end_ts: t0 / 1000 + 9 * 3600, dist_m: 5000 }), mitten = sv('g2', { name: 'Kaffee', start_ts: t0 / 1000 + 3600, end_ts: t0 / 1000 + 5400, dist_m: 1500 }), rad = sv('g3', { name: 'Radtour', sport: 'touringbicycle', dist_m: 40000, start_ts: t0 / 1000 + 600 });
+    for (const x of [abend, mitten, rad]) ok(!NV.bewerte(hier, x, Object.assign({ sportVon: AB2 }, o)).gut, 'nicht dieselbe Tour: ' + x.name + ' ' + NV.bewerte(hier, x, Object.assign({ sportVon: AB2 }, o)).punkte);
+    A.deepStrictEqual(NV.zuordnung(hier, [abend, mitten], [hier], o), []); n++; }
+  A.strictEqual(NV.herkunftHier({ src: 'rec' }), 'Handy'); A.strictEqual(NV.herkunftHier({ srcId: 'zepp:5' }), 'Uhr'); A.strictEqual(NV.herkunftHier({ src: 'file' }), null);
+  A.strictEqual(NV.zuordenbar(tr({ mtId: null })), true); A.strictEqual(NV.zuordenbar(tr()), false); A.strictEqual(NV.zuordenbar(tr({ mtId: null, timed: false })), false); A.strictEqual(NV.zuordenbar(tr({ mtId: null, src: 'mt' })), false); n += 7;
+  ok(/Zuordnung nötig/.test(NV.TEXT.zuordnungNoetig([{ herkunft: 'Uhr' }])) && /Uhr/.test(NV.TEXT.zuordnungNoetig([{ herkunft: 'Uhr' }])) && /getrennt/.test(NV.TEXT.getrennt) && /Notizen und Fotos/.test(NV.TEXT.frageVerbinden('X', { e: { name: 'Y' } }, 'h')), 'Texte 2.64.2');
   // Fotos der alten Verbindung: mtPid, das es in der neuen Tour nicht gibt, entfällt; gleiche Kennung bleibt; ohne Kennung unberührt
   { const lokal = [{ id: 'p1', mtPid: 5 }, { id: 'p2', mtPid: 6, mtGeloescht: true }, { id: 'p3' }, { id: 'v1', video: true, mtPid: 5 }, { id: 'p4', mtGeloescht: true }];
     A.deepStrictEqual(NV.verwaist(lokal, { fotos: [{ id: 5 }], videos: [] }).map(p => p.id), ['p2', 'v1', 'p4']); A.deepStrictEqual(NV.verwaist(lokal, { fotos: [], videos: [{ id: 5 }] }).map(p => p.id), ['p1', 'p2', 'p4']); n += 2; }

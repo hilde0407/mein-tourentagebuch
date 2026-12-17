@@ -4984,6 +4984,50 @@ def neuverbinden_2642(pg):
         # direkt: Code-Ebene mit dem Fehler-Merkmal
         assert pg.evaluate("[NeuVerbindenCalc.beweistTot({ message: 'x', wieder: true }), NeuVerbindenCalc.beweistTot({ tot: true, dauerhaft: true })]") == [False, True]
 
+        # --- E. dieselbe Wanderung, Handy hier / Uhr dort (Tour ohne Kennung): nie blind eine zweite Tour ---
+        W = pg.evaluate("""async (T) => {
+          const pts = Array.from({ length: 80 }, (_, i) => ({ lat: 47.6 + i * 0.0002, lon: 11.3 + i * 0.0002, ele: 900 + i, t: (T + 86400 * 20) * 1000 + i * 30000 }));
+          const w = (await Tours.add({ name: 'Wanderung Handy', sport: 'hike', pts, src: 'rec', force: true })).tour;
+          await DB.put('photos', { id: 'n8aaaaaaaaaaaaaaaaaa', name: 'n8.jpg', ts: w.start + 600000, lat: 47.6, lon: 11.3, w: 4000, h: 3000, src: 'galerie', tour: w.id, pos: 'exif', note: '', size: 2500000 });
+          Tours.invalidate(); return { id: w.id, start: w.start, dist: w.dist }; }""", T)
+        ids["W"] = W["id"]
+        uhr = {"id": "z5555", "name": "Hochalm Uhr", "sport": "hike", "start_ts": round(W["start"] / 1000) + 420, "end_ts": round(W["start"] / 1000) + 2800, "dur_s": 2380, "dist_m": round(W["dist"] * 1.06)}
+        abend = {"id": "g3001", "name": "Abendrunde", "sport": "run", "start_ts": round(W["start"] / 1000) + 7 * 3600, "end_ts": round(W["start"] / 1000) + 8 * 3600, "dist_m": 800}
+        pg.evaluate("([l, c]) => { window.__ab.liste = l; window.__ab.tours.z5555 = c; window.__ab.log.length = 0; }", [[uhr, abend], {"notiz": {"text": "", "geaendert": None}, "videos": [], "fotos": []}])
+        u0 = pg.evaluate("window.__ab.uploads.length")
+        erg = pg.evaluate("async id => { try { await Senden.eine(await DB.kvGet('mt', null), await DB.get('tours', id), {}); return 'gesendet'; } catch (e) { return [e.zuordnung, e.dauerhaft, e.message, e.kand.map(k => [k.id, k.herkunft])]; } }", ids["W"])
+        assert erg[0] is True and erg[1] is True and erg[2].startswith("Zuordnung nötig") and erg[3] == [["z5555", "Uhr"]], erg
+        assert pg.evaluate("window.__ab.uploads.length") == u0, "ohne Nutzer wird nichts angelegt (Auto-/Sammel-Senden melden nur)"
+        # Sammel-Senden meldet „Zuordnung nötig“ und legt nichts an
+        r = pg.evaluate("async id => Senden.mehrere(await DB.kvGet('mt', null), [await DB.get('tours', id)], {})", ids["W"])
+        assert r["gesendet"] == 0 and len(r["fehler"]) == 1 and r["fehler"][0]["text"].startswith("Zuordnung nötig") and pg.evaluate("window.__ab.uploads.length") == u0, r
+        # Einzeln senden: Frage mit Kandidat; Trotzdem senden / Verbinden / Abbrechen
+        menue("W"); pg.click("#mt-senden-tour"); pg.wait_for_selector("#send-ja"); pg.click("#send-ja"); pg.wait_for_selector("#nv-go")
+        assert pg.locator(".sheet[aria-label='Mit Meine Touren verbinden']").count() == 1 and "dieselbe Tour" in pg.inner_text("#nv-info") and "Uhr" in pg.inner_text("#nv-info")
+        assert "Herkunft: Uhr" in pg.inner_text(".nv-k[data-id=z5555]") and "Herkunft: Handy" in pg.inner_text("#nv-diese") and "getrennt" in pg.inner_text("#nv-getrennt") and pg.locator("#nv-neu").count() == 0
+        assert pg.locator(".nv-k").count() == 1, "die Abendrunde ist keine Kandidatin"
+        ordn = pg.evaluate("['#nv-abbr', '#nv-trotzdem', '#nv-go'].map(s => document.querySelector(s).getBoundingClientRect()).map(r => [Math.round(r.top), Math.round(r.left)])")
+        assert pg.evaluate("document.querySelector('#nv-abbr').compareDocumentPosition(document.querySelector('#nv-go')) & Node.DOCUMENT_POSITION_FOLLOWING"), ordn
+        shot("nv-zuordnen"); bad += sheet_check_open(pg, "Neu verbinden: Zuordnung"); pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Zuordnung dunkel"); pg.emulate_media(color_scheme="light")
+        pg.click("#nv-abbr"); pg.wait_for_selector(".sheet", state="detached"); assert pg.evaluate("window.__ab.uploads.length") == u0 and "mtId" not in tour("W")
+        # Fotos senden: kein „Tour mitsenden“, stattdessen Verbinden
+        menue("W"); pg.click("#mt-fotos-senden"); pg.wait_for_selector("#fs-verbinden-0")
+        assert pg.locator("#fs-mit-0").count() == 0 and "scheint dieselbe Tour" in pg.inner_text("#fs-zuordnen-0") and pg.inner_text("#fs-verbinden-0") == "Mit Meine Touren verbinden …"
+        bad += sheet_check_open(pg, "Fotos senden, Zuordnung")
+        pg.click("#fs-verbinden-0"); pg.wait_for_selector("#nv-go"); assert pg.locator("#nv-trotzdem").count() == 0
+        pg.click("#nv-go"); pg.wait_for_selector(".sheet[aria-label='Mit dieser Tour verbinden?']"); pg.click(".sheet[aria-label='Mit dieser Tour verbinden?'] .btn.pri")
+        toast_text(pg, "Verbindung zu Meine Touren gespeichert"); t = tour("W"); assert t["mtId"] == "z5555" and t["src"] == "rec", t
+        pg.wait_for_selector("#fs-go"); assert pg.evaluate("[...document.querySelectorAll('.fs-t')].map(b => b.dataset.z)") == ["neu"], "danach wie eine verbundene Tour"
+        assert pg.evaluate("window.__ab.uploads.length") == u0 and schreibend() == [], "keine zweite Tour, nichts in Meine Touren verändert"
+        pg.click("#fs-abbr"); pg.wait_for_selector(".sheet", state="detached"); leise()
+        # Einzeln senden, „Trotzdem senden“ (zweite Tour W2 ohne Kennung)
+        pg.evaluate("async id => { const t = await DB.get('tours', id); delete t.mtId; delete t.mtSent; await Tours.save(t); Tours.invalidate(); }", ids["W"])
+        pg.evaluate("window.__ab.log.length = 0")
+        menue("W"); pg.click("#mt-senden-tour"); pg.wait_for_selector("#send-ja"); pg.click("#send-ja"); pg.wait_for_selector("#nv-trotzdem"); pg.click("#nv-trotzdem")
+        m = toast_text(pg, "an Meine Touren gesendet"); assert "„Wanderung Handy“" in m, m
+        assert pg.evaluate("window.__ab.uploads.length") == u0 + 1 and tour("W")["mtId"] == "g7002", "ausdrücklich gewollt: dann wird gesendet"
+        leise()
+
         # --- D. Zusammenarbeit aus: kein Eintrag, kein Netzaufruf, nichts auf Code-Ebene ---
         pg.evaluate("async id => { const t = await DB.get('tours', id); t.mtId = 'g1004'; await Tours.save(t); await DB.kvSet('mtTot', { [id]: { id: 'g1004', ts: 1 } }); Set_.v.mtAktiv = false; Tours.invalidate(); }", ids["X"])
         n0 = netz(); menue("X"); assert pg.locator("#mt-neu-verbinden").count() == 0 and mt_spuren(pg) == [], mt_spuren(pg); zu(pg)
@@ -4992,7 +5036,7 @@ def neuverbinden_2642(pg):
         pg.evaluate("() => { Set_.v.mtAktiv = true; }"); leise()
     finally:
         pg.evaluate(AB_SERVER_AUS); pg.evaluate(NETZ_WACHE_AUS)
-        pg.evaluate("""async ([ids, vor]) => { for (const k of ['X', 'Y']) await Tours.remove(ids[k], { stein: false });
+        pg.evaluate("""async ([ids, vor]) => { for (const k of ['X', 'Y', 'W']) if (ids[k]) await Tours.remove(ids[k], { stein: false });
           for (const t of await DB.all('tours')) if (['Andere Tour mit z9'].includes(t.name)) await Tours.remove(t.id, { stein: false });
           for (const p of await DB.all('photos')) if (/^n\\daaaaaaaaaaaaaaaaaa$/.test(p.id)) await DB.del('photos', p.id);
           await DB.del('kv', 'mtTot'); if (vor.mt == null) await DB.del('kv', 'mt'); else await DB.kvSet('mt', vor.mt); await Set_.set('mtWlan', vor.wlan); await Set_.set('mtFotoAuto', vor.auto === undefined ? true : vor.auto); Set_.v.mtAktiv = true;

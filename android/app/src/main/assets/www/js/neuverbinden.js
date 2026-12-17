@@ -19,6 +19,9 @@ const NeuVerbinden = {
   /** Eintrag im Tourmenü? */
   sichtbar(t, acc, tot) { return MT.aktiv() && NeuVerbindenCalc.sichtbar(t, acc, tot); },
 
+  /** Sportart-Vergleich für die Bewertung (Sportart des Servers → Sportart der App). */
+  opt() { return { sportVon: Import.MT.sport, sportGleich: Abgleich.sportGleich }; },
+
   /** Im Blatt „Mit Meine Touren abgleichen“ statt der Fehlermeldung. */
   ersatz(s, body, t, acc, after) {
     body.innerHTML = '';
@@ -49,14 +52,24 @@ const NeuVerbinden = {
       liste = await Import.MT.tours(acc);
       if (zu) return null;
       const lokal = await Tours.list();
-      kand = C.kandidaten(t, liste, lokal, { sportVon: Import.MT.sport, sportGleich: Abgleich.sportGleich });
+      kand = C.kandidaten(t, liste, lokal, NeuVerbinden.opt());
     } catch (e) { if (!zu) { s.close(); toastFehler('Neu verbinden', e, 8000); } if (e.relogin && after) after(); return null; }
-    NeuVerbinden.blatt(s, body, t, acc, host, liste, kand, after);
+    NeuVerbinden.blatt(s, body, t, acc, host, liste, kand, after, { modus: 'tot' });
     return s;
   },
 
-  blatt(s, body, t, acc, host, liste, kand, after) {
-    const C = NeuVerbindenCalc, T = C.TEXT;
+  /** Tour ohne Kennung, in Meine Touren liegt am selben Tag schon eine ähnliche (z. B. Handy hier, Uhr dort): Blatt mit den Kandidaten statt blind hochzuladen.
+      o.modus: 'zuordnen' (Verbinden / Trotzdem senden: o.trotzdem()) oder 'fotos' (nur Verbinden). Gibt das Blatt zurück. */
+  zuordnen(t, kand, liste, acc, after, o) {
+    if (!MT.aktiv()) return null;
+    o = Object.assign({ modus: 'zuordnen' }, o || {});
+    const body = h('div', { id: 'nv-sheet' }), s = sheet(NeuVerbindenCalc.TEXT.titelZuordnen, body);
+    NeuVerbinden.blatt(s, body, t, acc, Senden.host(acc.base), liste, kand, after, o);
+    return s;
+  },
+
+  blatt(s, body, t, acc, host, liste, kand, after, o) {
+    const C = NeuVerbindenCalc, T = C.TEXT, tot = !o || o.modus === 'tot';
     let wahl = C.vorauswahl(kand);
     const go = h('button', { class: 'btn pri', id: 'nv-go', disabled: true }, 'Verbinden'), box = h('div', { class: 'nv-liste', id: 'nv-liste', role: 'radiogroup', 'aria-label': 'Touren in Meine Touren' });
     const zeichne = () => {
@@ -71,15 +84,19 @@ const NeuVerbinden = {
       });
       go.disabled = !wahl;
     };
-    const neu = h('button', { class: 'btn', id: 'nv-neu' }, T.neuSenden);
+    const neu = tot ? h('button', { class: 'btn', id: 'nv-neu' }, T.neuSenden) : null;
+    const trotz = !tot && o.modus === 'zuordnen' && o.trotzdem ? h('button', { class: 'btn', id: 'nv-trotzdem' }, 'Trotzdem senden') : null;
+    const hier = C.herkunftHier(t);
     body.innerHTML = '';
-    body.append(h('p', { id: 'nv-info' }, T.erklaerung(t.name, host)),
-      h('p', { class: 'muted small', id: 'nv-diese' }, [F.date(t.start), t.timed ? F.time(t.start) + '–' + F.time(t.end) : null, F.km(t.dist), 'aufgezeichnet im Tagebuch'].filter(Boolean).join(' · ')),
+    body.append(h('p', { id: 'nv-info' }, tot ? T.erklaerung(t.name, host) : T.zuordnenInfo(t.name, kand, host)),
+      h('p', { class: 'muted small', id: 'nv-diese' }, [F.date(t.start), t.timed ? F.time(t.start) + '–' + F.time(t.end) : null, F.km(t.dist), hier ? 'Herkunft: ' + hier : 'hier aufgezeichnet'].filter(Boolean).join(' · ')),
       kand.length ? box : h('p', { id: 'nv-keine' }, T.keine),
-      h('p', { class: 'muted small', id: 'nv-neu-t' }, T.nichtsPasst), neu,
-      h('div', { class: 'row end wrap fu-nbar' }, h('button', { class: 'btn', id: 'nv-abbr', onclick: () => s.close() }, 'Abbrechen'), go));
+      h('p', { class: 'muted small', id: 'nv-getrennt' }, T.getrennt),
+      tot ? h('p', { class: 'muted small', id: 'nv-neu-t' }, T.nichtsPasst) : null, neu,
+      h('div', { class: 'row end wrap fu-nbar' }, h('button', { class: 'btn', id: 'nv-abbr', onclick: () => s.close() }, 'Abbrechen'), trotz, go));
     go.onclick = () => NeuVerbinden.verbinde(s, t, kand.find(k => k.id === wahl), acc, host, after);
-    neu.onclick = () => NeuVerbinden.neuSenden(s, t, acc, host, liste, after);
+    if (neu) neu.onclick = () => NeuVerbinden.neuSenden(s, t, acc, host, liste, after);
+    if (trotz) trotz.onclick = () => { s.close(); o.trotzdem(); };
     zeichne();
   },
 
@@ -121,7 +138,7 @@ const NeuVerbinden = {
     let r = null, err = null;
     try {
       const kopie = Object.assign({}, (await DB.get('tours', t.id)) || t); delete kopie.mtId; delete kopie.mtSent;      // so lehnt Senden.eine sie nicht als „schon vorhanden“ ab; erst bei Erfolg wird die DB-Tour umgehängt
-      r = await PhotoSources.progress('Tour neu an Meine Touren senden', async upd => { let k = 0; return Senden.eine(acc, kopie, { upd: text => upd(Math.min(++k, 3), 4, null, text) }); }, { note: 'Bitte die App geöffnet lassen, bis das Senden fertig ist.' });
+      r = await PhotoSources.progress('Tour neu an Meine Touren senden', async upd => { let k = 0; return Senden.eine(acc, kopie, { trotzdem: true, upd: text => upd(Math.min(++k, 3), 4, null, text) }); }, { note: 'Bitte die App geöffnet lassen, bis das Senden fertig ist.' });
     } catch (e) { err = e; }
     finally { NeuVerbinden._busy = false; Senden._busy = false; }
     if (err) { toastFehler('Senden', err, 9000); if (err.relogin && after) after(); return; }

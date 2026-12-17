@@ -34,6 +34,10 @@ const Senden = {
     let id, neu = false, warn = null;
     if (m) id = String(m.id);
     else {
+      if (!o.trotzdem) {      // 2.64.2: dieselbe Wanderung, anders aufgezeichnet (Handy hier, Uhr dort)? Nie blind eine zweite Tour anlegen
+        const k = NeuVerbindenCalc.zuordnung(t, liste, lokal, NeuVerbinden.opt());
+        if (k.length) throw Senden.fehler(NeuVerbindenCalc.TEXT.zuordnungNoetig(k), { zuordnung: true, kand: k, liste, dauerhaft: true });
+      }
       upd('Tour wird gesendet …');
       const sp = SendenCalc.sport(t), body = { gpx: Senden.gpx(t, sp, pts, Senden.mitNotiz(o)), name: t.name };
       if (sp) body.sport = sp;
@@ -126,22 +130,23 @@ const Senden = {
     return Senden.frage('Unverschlüsselt senden?', h('p', null, 'Die Adresse von Meine Touren beginnt mit http. Die Tour geht dann unverschlüsselt durch das Netz und kann mitgelesen werden. Sicherer ist eine Adresse mit https.'), 'Trotzdem senden');
   },
   /** Tourseite: eine Tour senden – mit Rückfrage, Fortschritt und Ergebnis. after(): danach (z. B. Seite neu zeichnen). */
-  async dialog(t, after) {
+  async dialog(t, after, opt) {
     if (!MT.aktiv()) return null;      // 2.15.0: bei Aus gibt es kein Senden
     if (Senden._busy) { toast('Senden läuft schon'); return null; }
     const acc = await Senden.konto(t); if (!acc) return null;
     if (!await Senden.httpOk(acc)) return null;
     const bits = [F.date(t.start), F.km(t.dist), t.up ? '↑ ' + F.m(t.up) : null].filter(Boolean).join(' · ');
-    if (!await Senden.frage('An Meine Touren senden?', h('div', null,
+    if (!(opt && opt.trotzdem) && !await Senden.frage('An Meine Touren senden?', h('div', null,
       h('p', { id: 'send-name' }, h('b', null, t.name)), h('p', { class: 'muted', id: 'send-info' }, bits),
       h('p', null, 'Die Tour wird an ', h('b', null, Senden.host(acc.base)), ' gesendet' + (acc.name ? ' (Konto ' + acc.name + ')' : '') + '.'),
       Senden.schalter(),
       h('p', { class: 'muted small' }, 'Name, Sportart, Strecke mit Zeiten und Höhen und die Sterne gehen mit. Fotos nicht (die gleichst du danach mit „Mit Meine Touren abgleichen …“ ab). Ist die Tour dort schon vorhanden, wird nichts doppelt angelegt.')), 'Senden')) return null;
     Senden._busy = true; let r = null, err = null;
     try {
-      r = await PhotoSources.progress('An Meine Touren senden', async upd => { let k = 0; return Senden.eine(acc, t, { upd: text => upd(Math.min(++k, 3), 4, null, text) }); }, { note: 'Bitte die App geöffnet lassen, bis das Senden fertig ist.' });
+      r = await PhotoSources.progress('An Meine Touren senden', async upd => { let k = 0; return Senden.eine(acc, t, { trotzdem: !!(opt && opt.trotzdem), upd: text => upd(Math.min(++k, 3), 4, null, text) }); }, { note: 'Bitte die App geöffnet lassen, bis das Senden fertig ist.' });
     } catch (e) { err = e; }
     finally { Senden._busy = false; }
+    if (err && err.zuordnung) { NeuVerbinden.zuordnen(t, err.kand, err.liste, acc, after, { modus: 'zuordnen', trotzdem: () => Senden.dialog(t, after, { trotzdem: true }) }); return null; }      // 2.64.2
     if (err) { toastFehler('Senden', err, 9000); if (err.relogin && Nav.cur === '/import') Nav.render(); return null; }
     toast(r.status === 'gesendet' ? '„' + t.name + '“ an Meine Touren gesendet' + (r.warn ? ' · ' + r.warn : '') : '„' + t.name + '“ war schon in Meine Touren – nichts doppelt angelegt.', 7000);
     Tours.invalidate(); if (after) after();

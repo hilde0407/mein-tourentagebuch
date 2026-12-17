@@ -46,6 +46,14 @@ const FotoSenden = {
       }
     } catch (e) { s.close(); toastFehler('Senden', e, 8000); if (e.relogin && after) after(); return null; }
     if (fertig) return null;
+    // 2.64.2: gehört ein Foto zu einer Tour ohne Kennung, liegt dort aber am selben Tag eine ähnliche (Handy hier, Uhr dort)? Dann verbinden statt „Tour mitsenden“ (keine zweite Tour)
+    if (gr.some(g => g.art === 'neueTour')) {
+      try {
+        const liste = await Import.MT.tours(acc), lokal = await Tours.list();
+        for (const g of gr) if (g.art === 'neueTour') { g.kand = NeuVerbindenCalc.zuordnung(g.tour, liste, lokal, NeuVerbinden.opt()); g.liste = liste; }
+      } catch (e) { if (e.relogin) { s.close(); toastFehler('Senden', e, 8000); if (after) after(); return null; } }      // sonst: ohne Prüfung weiter, Senden.eine prüft noch einmal
+    }
+    if (fertig) return null;
     FotoSenden.blatt(s, body, gr, acc, host, o, after);
     return s;
   },
@@ -71,7 +79,9 @@ const FotoSenden = {
         const c = FotoSendenCalc.zaehle(Object.fromEntries(g.photos.map(p => [p.id, zust[p.id]])));
         const kopf = [h('h3', { class: 'sub fs-name', id: 'fs-g-' + gi }, g.tour ? g.tour.name : 'Ohne Tour'),
           h('p', { class: 'muted small fs-zeile' }, [g.tour ? F.dshort(g.tour.start) : '', FotoSendenCalc.zeile(c)].filter(Boolean).join(' · '))];
-        if (g.art === 'neueTour') kopf.push(UI.toggle('Tour „' + g.tour.name + '“ mitsenden', g.mit, v => { g.mit = !!v; zeichne(); }, { id: 'fs-mit-' + gi }),
+        if (g.art === 'neueTour' && g.kand && g.kand.length) kopf.push(h('p', { class: 'small', id: 'fs-zuordnen-' + gi }, NeuVerbindenCalc.TEXT.verbindenFotos),
+          h('button', { class: 'btn fs-neu', id: 'fs-verbinden-' + gi, onclick: () => { s.close(); NeuVerbinden.zuordnen(g.tour, g.kand, g.liste, acc, () => { FotoSenden.oeffne(o, after); }, { modus: 'fotos' }); } }, NeuVerbindenCalc.TEXT.eintragZuordnen));
+        else if (g.art === 'neueTour') kopf.push(UI.toggle('Tour „' + g.tour.name + '“ mitsenden', g.mit, v => { g.mit = !!v; zeichne(); }, { id: 'fs-mit-' + gi }),
           h('p', { class: 'muted small' }, 'Diese Tour ist noch nicht in Meine Touren. Ihre Fotos gehen erst, wenn die Tour mit Strecke, Name, Notiz und Sternen dort ist.'));
         else if (g.grund) {
           kopf.push(h('p', { class: 'small fs-grund', id: 'fs-grund-' + gi }, 'Nicht möglich: ' + g.grund));
