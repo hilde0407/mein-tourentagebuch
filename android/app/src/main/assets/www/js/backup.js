@@ -198,7 +198,7 @@ const Medien = {
     const stop = h('button', { class: 'btn', id: 'md-stop', onclick: async e => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Wird abgebrochen …'; try { await Native.call('mediaCancel'); } catch (x) { /* egal */ } } }, 'Abbrechen');
     let timer = null, fertig = false, titel = 'Fotos und Videos sichern';
     Medien._p = new Promise(res => {
-      const aus = () => { fertig = true; clearInterval(timer); Medien._s = null; };
+      const aus = () => { fertig = true; Takt.weg(timer); Medien._s = null; };
       const s = Medien._s = sheet(titel, h('div', null, txt, bar,
         h('p', { class: 'muted small' }, 'Läuft im Hintergrund weiter, auch bei ausgeschaltetem Bildschirm (siehe Benachrichtigung). Schließen bricht nicht ab.'),
         h('div', { class: 'row end' }, stop)), { onclose: () => { if (!fertig) { aus(); res(null); } } });
@@ -216,7 +216,7 @@ const Medien = {
         const p = SicherungCalc.fortschritt(j);
         txt.textContent = p.text; bar.firstChild.style.width = Math.round(p.anteil * 100) + '%';
       };
-      timer = setInterval(poll, 700); poll();
+      timer = Takt.alle(poll, 700); poll();
     });
     return Medien._p;
   },

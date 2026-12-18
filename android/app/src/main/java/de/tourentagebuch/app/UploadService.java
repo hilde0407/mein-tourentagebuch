@@ -61,7 +61,7 @@ public class UploadService extends Service {
         }
         if (Build.VERSION.SDK_INT >= 29) startForeground(NID, nt, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(NID, nt);
-        return START_STICKY;
+        return START_NOT_STICKY;      // 2.68.1: nach einem Prozessende nicht neu starten (der Empfangsserver liegt im Prozess und wäre weg, Wake-Lock und WLAN-Sperre liefen sonst bis zu 3 Stunden leer)
     }
 
     /** 2.61.0, Android 15+ (targetSdk 35): Zeitgrenze für dataSync-Vordergrunddienste (6 Stunden je 24 Stunden) erreicht. Der Dienst muss sich innerhalb weniger Sekunden

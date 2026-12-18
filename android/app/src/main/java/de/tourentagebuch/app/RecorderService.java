@@ -152,7 +152,7 @@ public class RecorderService extends Service implements LocationListener {
         r.onLocation(l);
         if (Recorder.RECORDING.equals(r.state())) Navi.onFix(this, l);
         long now = System.currentTimeMillis();
-        if (now - lastNotify > 15000) {
+        if (now - lastNotify > 30000) {      // 2.68.1: Anzeige nur in Minuten – alle 30 s genügt
             lastNotify = now;
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             nm.notify(NID, build(r));

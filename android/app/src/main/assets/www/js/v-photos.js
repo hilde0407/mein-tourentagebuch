@@ -369,7 +369,7 @@ const Videos = {
     let fertig = false, timer = null;
     return new Promise(res => {
       const ende = () => {
-        if (fertig) return; fertig = true; clearInterval(timer); window.removeEventListener('video-state', upd);
+        if (fertig) return; fertig = true; Takt.weg(timer); window.removeEventListener('video-state', upd);
         const l = Videos.bulk || []; Videos.bulk = null;
         const ok = l.filter(d => d.ok).length, bad = l.filter(d => !d.ok && !d.cancel && !d.skip).length, ab = l.some(d => d.cancel);
         if (l.length) toast((ok === 1 ? '1 Video umgewandelt' : ok + ' Videos umgewandelt') + (bad ? ' · ' + bad + ' nicht möglich (bleiben erhalten)' : '') + (ab ? ' · abgebrochen' : ''), 6000);
@@ -377,7 +377,7 @@ const Videos = {
       };
       const s = sheet('Videos umwandeln', h('div', null, txt, bar,
         h('p', { class: 'muted small' }, 'Läuft im Hintergrund weiter, auch wenn du die App verlässt (siehe Benachrichtigung). Schließen bricht nicht ab.'),
-        h('div', { class: 'row end' }, stop)), { onclose: () => { if (!fertig) { fertig = true; clearInterval(timer); window.removeEventListener('video-state', upd); Videos.bulk = null; res(null); } } });
+        h('div', { class: 'row end' }, stop)), { onclose: () => { if (!fertig) { fertig = true; Takt.weg(timer); window.removeEventListener('video-state', upd); Videos.bulk = null; res(null); } } });
       function upd(e) {
         const st = e.detail; if (fertig || !st) return;
         if (!st.running) { ende(); s.close(); return; }
@@ -386,7 +386,7 @@ const Videos = {
         bar.firstChild.style.width = Math.min(100, ((i - 1) + (st.pct || 0) / 100) / n * 100) + '%';
       }
       window.addEventListener('video-state', upd);
-      timer = setInterval(() => Videos.poll(), 1500);      // falls ein Ereignis der Hülle ausbleibt
+      timer = Takt.alle(() => Videos.poll(), 1500);      // falls ein Ereignis der Hülle ausbleibt
       Videos.poll();
     });
   },
@@ -405,11 +405,11 @@ const VideoJobUI = {
         let j;
         try { j = await Native.json('videoJob'); } catch (e) { j = null; }
         if (fertig) return;
-        if (!j || !j.running) { fertig = true; clearInterval(timer); if (offen) s.close(); res(j || { error: 'Kein Stand von der App' }); return; }
+        if (!j || !j.running) { fertig = true; Takt.weg(timer); if (offen) s.close(); res(j || { error: 'Kein Stand von der App' }); return; }
         txt.textContent = text(j);
         bar.firstChild.style.width = Math.max(0, Math.min(100, +j.pct || 0)) + '%';
       };
-      timer = setInterval(tick, 700); tick();
+      timer = Takt.alle(tick, 700); tick();
     });
   },
   belegt: 'Es läuft gerade schon eine andere längere Arbeit (Medien-Sicherung, Offline-Karte oder ein Video). Bitte danach noch einmal.',
@@ -715,7 +715,7 @@ const PhotoSources = {
     const s0 = Photos.skipCount, skip = () => Photos.skipCount - s0;
     const cnt = h('p', { class: 'recvcnt' }, ''), box = h('div', null, h('p', { class: 'muted' }, 'Starte …'));
     const s = sheet('Vom Rechner empfangen', box, { onclose: async () => {
-      closed = true; clearInterval(timer); try { await Native.json('uploadStop'); } catch (e) { /* egal */ }
+      closed = true; Takt.weg(timer); try { await Native.json('uploadStop'); } catch (e) { /* egal */ }
       if (total || skip()) { toast(FotoDoppeltCalc.importText(total, skip()), 4000); window.dispatchEvent(new Event('photos-changed')); }
       if (done) { try { await done(); } catch (e) { /* egal */ } }
     } });
@@ -729,14 +729,14 @@ const PhotoSources = {
       cnt, h('p', { class: 'muted small' }, 'Der Empfang läuft, solange dieses Fenster offen ist. Die Übertragung ist nicht verschlüsselt – nur im eigenen WLAN nutzen. Fotos werden den Touren nach Aufnahmezeit zugeordnet.'),
       h('p', { class: 'muted small' }, 'Meldet der Browser „nicht gefunden“: Tippfehler prüfen und die Adresse am besten mit „Adresse kopieren“ übernehmen, nicht abtippen.'));
     cnt.textContent = 'Wartet auf Fotos …';
-    timer = setInterval(async () => {
+    timer = Takt.alle(async () => {
       if (closed) return;
       try {
         const r = await Native.json('uploadPoll');
         if (r.photos && r.photos.length) { total += await Photos.addMeta(r.photos); window.dispatchEvent(new Event('photos-changed')); }
         cnt.textContent = total || skip() ? FotoDoppeltCalc.importText(total, skip(), 'empfangen') + (r.failed ? ' · ' + r.failed + ' nicht lesbar' : '') : (r.failed ? anz(r.failed, 'Datei', 'Dateien') + ' nicht lesbar' : 'Wartet auf Fotos …');
       } catch (e) { /* nächster Versuch */ }
-    }, 1500);
+    }, 1500, { verdeckt: 8000 });      // 2.68.1: im Hintergrund seltener fragen (Fotos liegen in der Hülle bereit)
   },
   /* ---- SMB ---- */
   smb() {

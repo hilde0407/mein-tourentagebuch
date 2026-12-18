@@ -35,7 +35,7 @@ const Offline = {
     const stop = h('button', { class: 'btn', id: 'off-stop', onclick: async e => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Wird abgebrochen …'; try { await Native.call('tilesCancel'); } catch (x) { /* egal */ } } }, 'Abbrechen');
     let timer = null, fertig = false;
     Offline._p = new Promise(res => {
-      const aus = () => { fertig = true; clearInterval(timer); Offline._s = null; };
+      const aus = () => { fertig = true; Takt.weg(timer); Offline._s = null; };
       const s = Offline._s = sheet('Offline-Karte laden', h('div', null, txt, bar,
         h('p', { class: 'muted small' }, 'Läuft im Hintergrund weiter, auch bei ausgeschaltetem Bildschirm (siehe Benachrichtigung). Schließen bricht nicht ab.'),
         h('div', { class: 'row end' }, stop)), { onclose: () => { if (!fertig) { aus(); res(null); } } });
@@ -52,7 +52,7 @@ const Offline = {
         const p = OfflineCalc.fortschritt(j);
         txt.textContent = p.text; bar.firstChild.style.width = Math.round(p.anteil * 100) + '%';
       };
-      timer = setInterval(poll, 700); poll();
+      timer = Takt.alle(poll, 700); poll();
     });
     return Offline._p;
   },
