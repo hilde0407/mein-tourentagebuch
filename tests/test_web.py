@@ -7864,7 +7864,7 @@ def oberflaeche_2430(pg):
         assert p.evaluate("(() => { const b = document.querySelector('#tour-del'), r = b.closest('.row'); return b.classList.contains('danger') && !r.nextElementSibling && b.innerText.trim() === 'Tour löschen …' && !!b.querySelector('svg') && getComputedStyle(r).borderTopWidth !== '0px'; })()"), "„Tour löschen …“ ganz unten, abgesetzt, rot, mit gezeichnetem Symbol"
         assert p.locator(".sheet .twblatt .li-t b", has_text="Höhe korrigieren").count() == 1, "EIN Eintrag für die Höhe"; blatt_zu(p)
         weg("teilen"); assert p.get_attribute(".sheet", "aria-label") == "Teilen & Export"
-        assert titel() == ["Als Bild teilen …", "Diashow teilen", "Zusammenfassung teilen", "Als PDF exportieren", "Als GPX exportieren", "Komoot-Paket …", "An Meine Touren senden …"], titel(); blatt_zu(p)
+        assert titel() == ["Als Bild teilen …", "Diashow teilen", "Zusammenfassung teilen", "Als PDF exportieren", "Als GPX exportieren", "Komoot-Paket …", "An Meine Touren senden …", "Fotos an Meine Touren senden …"], titel(); blatt_zu(p)
         # seltene Einträge: Name aus dem Wanderführer / alter Name / mit Meine Touren abgleichen
         p.evaluate("async id => { Buecher.fuerTour = async () => [{ title: 'Wankrunde aus dem Buch', teil: false, buch: 'Probebuch' }]; }", ids["a"]); geh(p, "#/tour/" + ids["a"], "#twege")
         weg("bearbeiten"); assert "Name aus Wanderführer übernehmen …" in titel() and "Alten Namen wiederherstellen" not in titel(), titel(); blatt_zu(p)
