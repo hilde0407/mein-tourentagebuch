@@ -1146,6 +1146,47 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
   ok(/nichts geändert/.test(NV.TEXT.erklaerung('X', 'mt.test')) && /^Mit Meine Touren neu verbinden/.test(NV.TEXT.eintrag) && /doppelt/.test(NV.TEXT.frageNeu('X', 'h', 2)) && !/doppelt/.test(NV.TEXT.frageNeu('X', 'h', 0)), 'Texte');
 }
 
+/* ---------- „Touren holen“: dieselbe Wanderung schon im Tagebuch (calc-neuverbinden.js holenKandidaten, 2.67.0) ---------- */
+{
+  const NV = require(W + 'calc-neuverbinden.js'), AB = require(W + 'calc-abgleich.js');
+  const t0 = new Date(2026, 7, 12, 9, 10).getTime(), o = { sportGleich: AB.sportGleich };      // Ortszeit
+  const hier = x => Object.assign({ id: 'h', name: 'Wanderung 12.08.2026', status: 'done', timed: true, start: t0, end: t0 + 3 * 3600000, dur: 10800, dist: 12000, sport: 'hike', src: 'rec' }, x);
+  const dort = x => Object.assign({ id: 'z1', name: 'Wandern', sport: 'hike', start_ts: t0 / 1000, end_ts: t0 / 1000 + 10800, dur_s: 10800, dist_m: 12000 }, x);
+  // Handy-1-s-Aufzeichnung gegen Uhr-Aufzeichnung: Start ±2–5 min, Dauer ±10 % (Pausen), Strecke ±1–3 %: immer gefunden und „gut“ (mit anderem Namen)
+  let treffer = 0, gut = 0, alle = 0;
+  for (const ds of [-300, -120, 0, 120, 300]) for (const du of [-0.1, 0, 0.1]) for (const dd of [-0.03, -0.01, 0.01, 0.03]) {
+    alle++;
+    const e = dort({ start_ts: t0 / 1000 + ds, end_ts: t0 / 1000 + ds + Math.round(10800 * (1 + du)), dur_s: Math.round(10800 * (1 + du)), dist_m: 12000 * (1 + dd) });
+    const k = NV.holenKandidaten(e, [hier()], new Set(), o);
+    if (k.length === 1) treffer++; if (k.length && k[0].gut) gut++;
+  }
+  A.strictEqual(treffer, alle, 'alle Paare gefunden'); A.strictEqual(gut, alle, 'alle Paare „gut“ (' + gut + '/' + alle + ')'); n += 2;
+  // Uhr startet 20 min später (die enge Zuordnung ±5 min greift nicht mehr): noch als Kandidat, „gut“ oder mindestens „möglich“
+  { const k = NV.holenKandidaten(dort({ start_ts: t0 / 1000 + 1200, end_ts: t0 / 1000 + 1200 + 9000, dur_s: 9000, dist_m: 11500 }), [hier()], new Set(), o); ok(k.length === 1 && k[0].punkte >= 25, 'Start 20 min später: ' + JSON.stringify(k.map(x => x.punkte))); n++; }
+  // zwei verschiedene Touren am selben Tag: keine Kandidaten (Abendrunde ohne Überschneidung, dreifache Länge, Hälfte der Länge, andere Tour mitten drin)
+  A.deepStrictEqual(NV.holenKandidaten(dort({ start_ts: t0 / 1000 + 9 * 3600, end_ts: t0 / 1000 + 10 * 3600, dur_s: 3600, dist_m: 12000 }), [hier()], new Set(), o), []);
+  A.deepStrictEqual(NV.holenKandidaten(dort({ dist_m: 36000 }), [hier()], new Set(), o), []);
+  A.deepStrictEqual(NV.holenKandidaten(dort({ dist_m: 6000 }), [hier()], new Set(), o), []);
+  A.deepStrictEqual(NV.holenKandidaten(dort({ id: 'z2', start_ts: t0 / 1000 + 3600, end_ts: t0 / 1000 + 5400, dur_s: 1800, dist_m: 2500, name: 'Kaffeerunde' }), [hier()], new Set(), o), []); n += 4;
+  // anderer Tag: nie
+  A.deepStrictEqual(NV.holenKandidaten(dort({ start_ts: t0 / 1000 + 86400 * 2, end_ts: t0 / 1000 + 86400 * 2 + 10800 }), [hier()], new Set(), o), []); n++;
+  // nur gemachte Touren mit Zeit, die noch zu keiner Tour in Meine Touren gehören und nicht schon zugeordnet sind
+  const e = dort({ start_ts: t0 / 1000 + 600, end_ts: t0 / 1000 + 600 + 10800 });
+  for (const x of [hier({ status: 'planned' }), hier({ timed: false }), hier({ mtId: 'g9' }), hier({ src: 'mt', srcId: 'mt:g9' }), hier({ srcId: 'mt:g9' }), hier({ alias: ['mt:z5'] }), hier({ start: 0 })]) A.deepStrictEqual(NV.holenKandidaten(e, [x], new Set(), o), [], JSON.stringify(x)); n += 7;
+  A.deepStrictEqual(NV.holenKandidaten(e, [hier()], new Set(['h']), o), []); n++;
+  // Uhr-Tour (Zepp) im Tagebuch und Handy-Eintrag in Meine Touren: Herkunft „Uhr“ bzw. „Handy“, beste zuerst
+  { const l = [hier({ id: 'a', name: 'Andere', start: t0 + 1500000, end: t0 + 1500000 + 9000000, dist: 9500 }), hier({ id: 'b', src: 'zepp', srcId: 'zepp:1' })], k = NV.holenKandidaten(dort({ id: 'g5', start_ts: t0 / 1000 + 120 }), l, new Set(), o);
+    A.strictEqual(k[0].tour.id, 'b'); A.strictEqual(k[0].herkunft, 'Uhr'); A.strictEqual(NV.herkunft(dort({ id: 'g5' })), 'Handy'); n += 3; }
+  // ohne Dauer in Meine Touren: nur bei Start höchstens 30 min auseinander und ähnlicher Strecke
+  { const x = dort({ start_ts: t0 / 1000 + 300, end_ts: undefined, dur_s: undefined });
+    A.strictEqual(NV.holenKandidaten(x, [hier()], new Set(), o).length, 1); A.deepStrictEqual(NV.holenKandidaten(dort({ start_ts: t0 / 1000 + 3600, end_ts: undefined, dur_s: undefined }), [hier()], new Set(), o), []); n += 2; }
+  // Zuordnung nötig: Zählung und Texte
+  A.strictEqual(AB.zuordnen([{ res: { zuordnen: [1, 2] } }, { res: {} }, { err: 1 }, null]), 2); A.strictEqual(AB.zuordnen(null), 0); n += 2;
+  ok(/^1 Zuordnung nötig/.test(NV.TEXT.holenNoetig(1)) && /^3 Zuordnungen nötig/.test(NV.TEXT.holenNoetig(3)) && /nichts doppelt angelegt/i.test(NV.TEXT.holenNoetig(2)), NV.TEXT.holenNoetig(1));
+  ok(/keine zweite Tour/.test(NV.TEXT.holenInfo({ name: 'Wandern', herkunft: 'Uhr', kand: [1] }, 'mt.test')) && /Uhr/.test(NV.TEXT.holenInfo({ name: 'Wandern', herkunft: 'Uhr', kand: [1] }, 'mt.test')));
+  A.strictEqual(NV.TEXT.holenTitel(1, 1), 'Dieselbe Wanderung?'); A.strictEqual(NV.TEXT.holenTitel(2, 3), 'Dieselbe Wanderung? (2 von 3)'); n += 2;
+}
+
 /* ---------- Fotos an Meine Touren senden (calc-fotosenden.js, 2.64.0) ---------- */
 {
   const FS = require(W + 'calc-fotosenden.js'), MC = require(W + 'calc-abgleich-medien.js');

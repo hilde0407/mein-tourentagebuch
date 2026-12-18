@@ -74,6 +74,8 @@
   }
   /** Zahl neuer Touren über alle Quellen. */
   function neue(items) { return (items || []).reduce((a, i) => a + ((i && i.res && i.res.added) || 0), 0); }
+  /** 2.67.0: Zahl der Einträge aus Meine Touren, die nicht angelegt wurden, weil sie wie eine vorhandene Tour aussehen („Zuordnung nötig“). */
+  function zuordnen(items) { return (items || []).reduce((a, i) => a + ((i && i.res && i.res.zuordnen && i.res.zuordnen.length) || 0), 0); }
   /** Zeile auf der Startseite: „Zuletzt abgeglichen: heute 08:12 · 2 neue Touren“. last = { t, neu, fehler }. */
   function zeile(last, nowMs) {
     if (!last || !last.t) return '';
@@ -106,6 +108,6 @@
     return true;
   }
 
-  const api = { NAMEN, REIHENFOLGE, MIN_ABSTAND, MIN_VERSUCH, sterne, sterneUebernehmen, sterneSetzen, sterneZusammen, skiOffen, BIS_2_18, sportGleich, wann, neue, zeile, fehlerText, quellZeile, faellig };
+  const api = { NAMEN, REIHENFOLGE, MIN_ABSTAND, MIN_VERSUCH, sterne, sterneUebernehmen, sterneSetzen, sterneZusammen, skiOffen, BIS_2_18, sportGleich, wann, neue, zuordnen, zeile, fehlerText, quellZeile, faellig };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Abgleich = api;
 })(typeof window !== 'undefined' ? window : globalThis);

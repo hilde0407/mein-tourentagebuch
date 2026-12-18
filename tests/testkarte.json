@@ -19,7 +19,7 @@
     {"muster": "tests/android/RandRegelnCheck.java", "tests": ["tests/test_sdk36_261.py"], "stopp": true},
     {"muster": "tools/wartung*", "tests": ["tests/test_wartung.py"], "stopp": true},
     {"muster": "tests/test_wartung.py", "tests": ["tests/test_wartung.py"], "stopp": true},
-    {"muster": "android/app/src/main/assets/www/js/*neuverbinden*", "tests": ["tests/test_calc.js", "tests/test_web.py::neuverbinden_2642", "tests/test_web.py::senden", "tests/test_web.py::fotosenden_2640"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/*neuverbinden*", "tests": ["tests/test_calc.js", "tests/test_web.py::neuverbinden_2642", "tests/test_web.py::holen_zuordnung_2670", "tests/test_web.py::senden", "tests/test_web.py::fotosenden_2640"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/senden.js", "tests": ["tests/test_web.py::neuverbinden_2642", "tests/test_web.py::senden", "tests/test_web.py::fotosenden_2640", "tests/test_web.py::abgleich_2180"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*fotosenden*", "tests": ["tests/test_web.py::fotosenden_2640", "tests/test_web.py::neuverbinden_2642", "tests/test_web.py::abgleich_2420"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/abgleich-medien.js", "tests": ["tests/test_web.py::fotosenden_2640", "tests/test_web.py::neuverbinden_2642", "tests/test_web.py::abgleich_2420"], "stopp": true},

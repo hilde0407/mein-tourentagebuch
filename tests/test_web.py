@@ -4872,6 +4872,78 @@ def fotosenden_2640(pg):
     return bad
 
 
+def holen_zuordnung_2670(pg):
+    """2.67.0: „Touren holen“ aus Meine Touren legt keine zweite Tour an, wenn die Wanderung schon als Handy-Aufzeichnung im Tagebuch ist (Attrappe von Meine Touren, kein echter Server).
+    A Lockere Treffer (Start 20 min später / zu wenig Überschneidung, aber dieselbe Wanderung) werden nicht angelegt, sondern als „Zuordnung nötig“ gemeldet (Rechnung wie „Verbinden“:
+      gut / könnte passen); enge Treffer (Start ±5 min, Länge ±10 %) werden wie bisher still zugeordnet; zwei verschiedene Touren (dreifache Länge, Abendrunde) werden wie bisher angelegt; wiederholbar ohne Doppelte.
+    B Blatt „Dieselbe Wanderung?“ je Eintrag: Später (bleibt offen), Als neue Tour holen (wird danach angelegt, merkt sich die Wahl), Verbinden (setzt nur die Kennung, legt nichts an); Schließen = Später;
+      in Meine Touren wird nichts geschrieben. Layout hell/dunkel, 360 px, 130 %."""
+    bad = []
+    vor = pg.evaluate("async () => ({ mt: await DB.kvGet('mt', null), getrennt: await DB.kvGet('mtGetrennt', null) })")
+    pg.evaluate("""async () => {
+      await DB.kvSet('mt', { base: 'https://mt.test', name: 'Volker', role: 'user', token: 'SITZUNG-2670', since: Date.now() }); await DB.kvSet('mtGetrennt', []);
+      window.__hz = { list: [], log: [], http0: Native.http };
+      const gpx = (id, lat0, t0, n) => '<?xml version="1.0"?><gpx version="1.1"><trk><name>' + id + '</name><trkseg>' + Array.from({ length: n }, (_, i) => '<trkpt lat="' + (lat0 + i * 0.0002) + '" lon="11.9"><ele>' + (800 + i) + '</ele><time>' + new Date(t0 * 1000 + i * 30000).toISOString() + '</time></trkpt>').join('') + '</trkseg></trk></gpx>';
+      Native.http = async o => {
+        const u = new URL(o.url); if (u.hostname !== 'mt.test') return window.__hz.http0(o);
+        window.__hz.log.push((o.method || 'GET') + ' ' + u.pathname);
+        if ((o.method || 'GET') !== 'GET') return { status: 405, headers: {}, body: '{"detail":"nicht erlaubt"}' };
+        if (u.pathname === '/api/tours') return { status: 200, headers: {}, body: JSON.stringify(window.__hz.list) };
+        const g = u.pathname.match(/^\\/api\\/tours\\/([^/]+)\\/gpx$/); if (g) { const e = window.__hz.list.find(x => x.id === g[1]); return { status: 200, headers: {}, body: gpx(g[1], e.lat, e.start_ts, 40) }; }
+        return { status: 404, headers: {}, body: '{"detail":"Not Found"}' }; };
+      Set_.v.mtAktiv = true; await Set_.set('mtWahl', 'ja'); }""")
+    ids = pg.evaluate("""async () => {
+      const T0 = Date.UTC(2026, 5, 20, 10, 0) / 1000;
+      const pts = (lat0, t0, n) => Array.from({ length: n }, (_, i) => ({ lat: lat0 + i * 0.0002, lon: 11.5, ele: 900 + i, t: t0 * 1000 + i * 30000 }));
+      const mk = async (name, lat0, t0, n) => (await Tours.add({ name, sport: 'hike', pts: pts(lat0, t0, n), src: 'rec', force: true })).tour;
+      const H = await mk('Hochalm Runde', 47.50, T0, 120), H2 = await mk('Nachmittag', 47.60, T0 + 4 * 3600, 120), H3 = await mk('Tag zwei', 47.70, T0 + 86400, 120), H4 = await mk('Tag drei', 47.80, T0 + 2 * 86400, 120);
+      const e = (id, h, dt, dur, f, extra) => Object.assign({ id, name: 'Wandern', sport: 'hike', start_ts: h.start / 1000 + dt, end_ts: h.start / 1000 + dt + dur, dur_s: dur, dist_m: h.dist * f, lat: 47.9, lng: 11.9, up_m: 100, down_m: 100, status: 'tour_recorded', source: 'local' }, extra || {});
+      window.__hz.list = [e('z8001', H, 1200, 3300, 1.02), e('z8002', H2, 2160, 3000, 0.8), e('z8003', H, 8 * 3600, 3600, 1), e('z8004', H3, 180, 3600, 1.05), e('z8005', H4, 0, 3600, 3)];
+      Tours.invalidate(); return { H: H.id, H2: H2.id, H3: H3.id, H4: H4.id, n: (await Tours.list()).length }; }""")
+    tour = lambda k: pg.evaluate("id => DB.get('tours', id)", ids[k])
+    anzahl = lambda: pg.evaluate("Tours.list().then(l => l.length)")
+    mtt = lambda: pg.evaluate("Tours.list().then(l => l.filter(t => /^mt:/.test(t.srcId || '')).map(t => t.srcId).sort())")
+    imp = lambda: pg.evaluate("async () => { const r = await Import.MT.importAll(await DB.kvGet('mt'), { zahlen: true }, null); return { added: r.added, dup: r.dup, fail: r.fail, zu: (r.zuordnen || []).map(z => [z.id, z.kand.map(k => [k.id, k.gut])]), res: r }; }")
+    try:
+        # --- A. nichts doppelt ---
+        r = imp()
+        assert r["zu"] == [["z8001", [[ids["H"], True]]], ["z8002", [[ids["H2"], False]]]], r["zu"]      # lockere Treffer: gut bzw. könnte passen
+        assert r["added"] == 2 and r["dup"] == 1 and r["fail"] == 0, r      # Abendrunde und dreifache Länge neu, enger Treffer (z8004) zugeordnet
+        assert mtt() == ["mt:z8003", "mt:z8005"], mtt()
+        assert (tour("H3"))["mtId"] == "z8004" and not (tour("H")).get("mtId") and not (tour("H2")).get("mtId"), "enger Treffer verbunden, lockere nicht"
+        n = anzahl(); r2 = imp(); assert r2["added"] == 0 and r2["zu"] == r["zu"] and anzahl() == n and mtt() == ["mt:z8003", "mt:z8005"], "wiederholbar ohne Doppelte"
+        assert "Zuordnung" in pg.evaluate("r => Import.describe(r)", r2["res"]) and "nichts doppelt angelegt" in pg.evaluate("r => Import.describe(r)", r2["res"]), pg.evaluate("r => Import.describe(r)", r2["res"])
+        # Automatik (Import.Alles.eine) legt nie ein Duplikat an und meldet die Zahl
+        a = pg.evaluate("async () => { const q = { id: 'mt', name: 'Meine Touren', acc: await DB.kvGet('mt') }; const r = await Import.Alles.eine(q, {}, () => {}); return { zu: Abgleich.zuordnen([{ res: r }]), added: r.added }; }"); assert a == {"zu": 2, "added": 0}, a
+        # --- B. Blatt ---
+        pg.evaluate("""() => { window.__f = async () => { const acc = await DB.kvGet('mt'), r = await Import.MT.importAll(acc, { zahlen: true }, null); return Import.frageZuordnung(r, () => Import.MT.importAll(acc, { zahlen: true }, null)); }; window.__fz = window.__f(); }""")
+        pg.wait_for_selector("#zu-sheet"); assert "Dieselbe Wanderung? (1 von 2)" in pg.inner_text(".sheet-h"), pg.inner_text(".sheet-h")
+        txt = pg.inner_text("#zu-sheet"); assert "keine zweite Tour" in txt and "Hochalm Runde" in txt and "passt gut" in pg.inner_text(".nv-k") and "Herkunft: Handy" in pg.inner_text(".nv-k"), txt
+        assert pg.evaluate("document.querySelector('#zu-neu').getBoundingClientRect().height") >= 44 and pg.inner_text("#zu-verbinden") == "Verbinden" and pg.inner_text("#zu-neu") == "Als neue Tour holen"
+        bad += sheet_check_open(pg, "Zuordnung nötig"); pg.emulate_media(color_scheme="dark"); bad += sheet_check_open(pg, "Zuordnung nötig dunkel"); pg.emulate_media(color_scheme="light")
+        pg.click("#zu-spaeter"); pg.wait_for_function("() => /\\(2 von 2\\)/.test(document.querySelector('.sheet-h').textContent)")
+        assert "könnte passen" in pg.inner_text(".nv-k"), pg.inner_text(".nv-k")
+        pg.click("#zu-neu"); res = pg.evaluate("window.__fz"); pg.wait_for_selector(".sheet", state="detached"); assert res["verbunden"] == 0 and res["neu"] == 1 and res["added"] == 1, res
+        assert mtt() == ["mt:z8002", "mt:z8003", "mt:z8005"] and pg.evaluate("DB.kvGet('mtGetrennt')") == ["z8002"], (mtt(), "als neue Tour geholt, Wahl gemerkt")
+        assert not (tour("H")).get("mtId"), "„Später“ ändert nichts"
+        # Schließen = Später; danach Verbinden (setzt nur die Kennung, legt nichts an)
+        pg.evaluate("() => { window.__fz = window.__f(); }"); pg.wait_for_selector("#zu-sheet"); assert "Dieselbe Wanderung?" == pg.inner_text(".sheet-h").strip().split("\n")[0].strip(), pg.inner_text(".sheet-h")
+        zu(pg); assert pg.evaluate("window.__fz") is None and not (tour("H")).get("mtId"), "Schließen: nichts geändert"
+        n = anzahl(); pg.evaluate("() => { window.__fz = window.__f(); }"); pg.wait_for_selector("#zu-sheet"); pg.click("#zu-verbinden")
+        res = pg.evaluate("window.__fz"); pg.wait_for_selector(".sheet", state="detached"); assert res["verbunden"] == 1 and res["neu"] == 0 and res["added"] == 0, res
+        assert (tour("H"))["mtId"] == "z8001" and anzahl() == n and "mt:z8001" not in mtt(), "verbunden, keine zweite Tour"
+        assert imp()["zu"] == [] , "nichts mehr offen"
+        assert not any(l.startswith("POST") or l.startswith("PUT") or l.startswith("DELETE") for l in pg.evaluate("window.__hz.log")), "in Meine Touren nichts geschrieben"
+    finally:
+        pg.evaluate("""async (vor) => { Native.http = window.__hz.http0; await DB.kvSet('mt', vor.mt); if (vor.getrennt == null) await DB.del('kv', 'mtGetrennt'); else await DB.kvSet('mtGetrennt', vor.getrennt);
+          for (const t of await Tours.list()) if (/^mt:/.test(t.srcId || '') || ['Hochalm Runde', 'Nachmittag', 'Tag zwei', 'Tag drei'].includes(t.name)) await Tours.remove(t.id, { stein: false });
+          Tours.invalidate(); delete window.__hz; }""", vor)
+        try: zu(pg)
+        except Exception: pass
+    print("Zuordnung beim Holen aus Meine Touren 2.67.0: keine Doppelten, Blatt Verbinden / Neu / Später ok")
+    return bad
+
+
 def neuverbinden_2642(pg):
     """2.64.2: Mit Meine Touren neu verbinden (Server und Hülle nachgestellt wie in fotosenden_2640 – nur eine Attrappe, kein echtes Meine Touren).
     A Tote Verknüpfung (Server: „Tour nicht gefunden“) wird beim Öffnen von „Fotos an Meine Touren senden“ bemerkt: Meldung + Knopf „Mit Meine Touren neu verbinden …“; Tourmenü zeigt den Eintrag erst dann
@@ -11729,7 +11801,7 @@ def main():
         fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg) + fuehrer_2380(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
-        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg)
+        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg) + holen_zuordnung_2670(pg)
         kp_bad = komootpaket_2180(pg) + personen_2281(pg)      # 2.28.1: Personen-Erkennung nachgestellt, Korrektur von Hand, Diagnose
         sg_bad = statgruppen_2190(pg) + aktivitaeten_2190(pg)
         up_bad = update_2210(pg)

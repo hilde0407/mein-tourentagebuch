@@ -28,6 +28,7 @@ const Import = {
     if (r.added) p.push(r.added + (r.added === 1 ? ' Tour importiert' : ' Touren importiert'));
     if (r.dup) p.push(ImportDup.textVorhanden(r.dup) + (r.dup === 1 && r.dupPlan && r.dupPlan.length === 1 ? ': „' + r.dupPlan[0] + '“' : ''));      // 2.24.1: „3 übersprungen, schon vorhanden“
     if (r.geloescht && r.geloescht.length) p.push(ImportDup.textGeloescht(r.geloescht.length));
+    if (r.zuordnen && r.zuordnen.length) p.push(NeuVerbindenCalc.TEXT.holenNoetig(r.zuordnen.length));      // 2.67.0
     if (r.schon && r.schon.length) p.push(SchonGelaufen.importSatz(r.schon, F.date));      // 2.28.0
     if (r.hr) p.push('Puls bei ' + r.hr + (r.hr === 1 ? ' Tour ergänzt' : ' Touren ergänzt'));
     if (r.names) p.push('Name bei ' + r.names + (r.names === 1 ? ' Tour' : ' Touren') + ' von Komoot übernommen');
@@ -374,7 +375,8 @@ const Import = {
         if (e.mtId) byMt.set(String(e.mtId), e);
         if (e.komootId) byK.set(String(e.komootId), e);
       }
-      const res = { added: 0, dup: 0, fail: 0, namesMt: 0, zahlen: 0, ohne: 0, geloescht: [] };
+      const res = { added: 0, dup: 0, fail: 0, namesMt: 0, zahlen: 0, ohne: 0, geloescht: [], zuordnen: [] };
+      const getrennt = new Set(((await DB.kvGet('mtGetrennt', [])) || []).map(String));      // 2.67.0: Einträge, die du ausdrücklich als eigene Tour holen wolltest
       const used = new Set(), pairs = [], rest = [], todo = [], steine = await Tours.steine();
       for (const t of list) {      // 1. sichere Zuordnung über Kennungen (auch die Komoot-Nummer, wenn die Tour am Server von Komoot stammt)
         const id = String(t.id), e = bySrc.get('mt:' + id) || byMt.get(id) || (t.source === 'komoot' && byK.get(id) && !byK.get(id).mtId ? byK.get(id) : null);
@@ -387,6 +389,14 @@ const Import = {
         if (e) { used.add(e.id); pairs.push([t, e]); continue; }
         const stn = ImportDup.geloescht({ kennungen: ['mt:' + t.id], zeit: !!t.start_ts, start: t.start_ts * 1000, dist: +t.dist_m || 0, dur: +t.dur_s || 0 }, steine);      // 2.24.1: früher gelöscht?
         if (stn) { res.geloescht.push({ stein: stn, name: t.name || '', start: t.start_ts * 1000, dist: +t.dist_m || 0 }); ImportLog.merkeStein(t.name, t.start_ts * 1000, +t.dist_m, 'mt'); continue; }
+        if (!getrennt.has(String(t.id))) {      // 2.67.0: dieselbe Wanderung, hier mit dem Handy, dort mit der Uhr aufgezeichnet (Start/Länge für die enge Zuordnung zu locker)? Nie eine zweite Tour anlegen, sondern „Zuordnung nötig“
+          const kd = NeuVerbindenCalc.holenKandidaten(t, mine, used, { sportVon: M.sport, sportGleich: Abgleich.sportGleich });
+          if (kd.length) {
+            res.zuordnen.push({ id: String(t.id), name: t.name || '', start: t.start_ts * 1000, end: t.end_ts > t.start_ts ? t.end_ts * 1000 : (t.dur_s > 0 ? (t.start_ts + t.dur_s) * 1000 : 0), dist: +t.dist_m || 0, herkunft: NeuVerbindenCalc.herkunft(t),
+              kand: kd.map(k => ({ id: k.tour.id, name: k.tour.name, start: k.tour.start, end: k.tour.end, dist: k.tour.dist, punkte: k.punkte, gut: k.gut, herkunft: k.herkunft, gruende: k.gruende })) });
+            continue;
+          }
+        }
         todo.push(t);
       }
       let batch = [], eigen = [];
@@ -808,4 +818,53 @@ Import.frageGeloeschte = async function (res, erneut) {
   Tours.invalidate(); await Photos.assignAll();
   await ImportLog.streiche(l);
   return { added };
+};
+
+/** 2.67.0: „Zuordnung nötig“ beim Holen aus Meine Touren: res.zuordnen = [{ id, name, start, end, dist, herkunft, kand: [{ id, name, start, end, dist, punkte, gut, herkunft, gruende }] }] – Einträge, die wie eine
+    schon im Tagebuch vorhandene Aufzeichnung derselben Wanderung aussehen (z. B. Handy hier, Uhr dort). Beim automatischen Holen wird nie gefragt und nie eine zweite Tour angelegt; bei „Touren holen“ von Hand
+    (und in der Zusammenfassung) fragt dieses Blatt je Eintrag: Verbinden (setzt nur die Kennung der Tour im Tagebuch), Als neue Tour holen (merkt den Eintrag in kv „mtGetrennt“) oder Später (bleibt offen).
+    Schließen des Blatts = Später für alle weiteren. erneut(): derselbe Import noch einmal (übernimmt Name/Zahlen verbundener Touren und holt die als neu gewünschten); gibt dessen Ergebnis zurück.
+    Gibt { verbunden, neu, added } zurück oder null, wenn nichts gefragt wurde. */
+Import.frageZuordnung = async function (res, erneut) {
+  const l = (res && res.zuordnen) || [];
+  if (!l.length || !MT.aktiv()) return null;
+  const C = NeuVerbindenCalc, T = C.TEXT, acc = await MT.konto(), host = acc && acc.base ? Senden.host(acc.base) : 'Meine Touren';
+  const zeit = x => F.date(x.start) + ' · ' + F.time(x.start) + (x.end > x.start ? '–' + F.time(x.end) : '');
+  const eine = (z, i) => new Promise(ok => {
+    let wahl = z.kand[0].id, fertig = false;
+    const box = h('div', { class: 'nv-liste', id: 'zu-liste', role: 'radiogroup', 'aria-label': 'Touren im Tagebuch' });
+    const zeichne = () => {
+      box.innerHTML = '';
+      z.kand.forEach(k => {
+        const an = wahl === k.id;
+        box.append(h('button', { class: 'nv-k' + (an ? ' on' : ''), 'data-id': k.id, role: 'radio', 'aria-checked': an ? 'true' : 'false', onclick: () => { wahl = k.id; zeichne(); } },
+          h('span', { class: 'nv-t' }, h('b', null, k.name || 'Tour'), h('small', null, [zeit(k), k.dist ? F.km(k.dist) : null, k.herkunft ? 'Herkunft: ' + k.herkunft : null].filter(Boolean).join(' · ')), h('small', { class: 'nv-w' }, C.begruendung(k))),
+          h('span', { class: 'nv-h', html: an ? Ico.svg('check', 18) : '' })));
+      });
+    };
+    const geh = v => () => { fertig = true; s.close(); ok(v === 'verbinden' ? { art: v, tour: wahl } : { art: v }); };
+    const s = sheet(T.holenTitel(i + 1, l.length), h('div', { id: 'zu-sheet' },
+      h('p', { id: 'zu-info' }, T.holenInfo(z, host)),
+      h('p', { class: 'muted small', id: 'zu-mt' }, [zeit(z), z.dist ? F.km(z.dist) : null, z.herkunft ? 'Herkunft: ' + z.herkunft : null].filter(Boolean).join(' · ')),
+      box, h('p', { class: 'muted small', id: 'zu-getrennt' }, T.holenGetrennt),
+      h('div', { class: 'row end wrap fu-nbar' }, h('button', { class: 'btn', id: 'zu-spaeter', onclick: geh('spaeter') }, T.holenSpaeter), h('button', { class: 'btn', id: 'zu-neu', onclick: geh('neu') }, T.holenNeu),
+        h('button', { class: 'btn pri', id: 'zu-verbinden', onclick: geh('verbinden') }, T.holenVerbinden))), { onclose: () => { if (!fertig) ok({ art: 'abbruch' }); } });
+    zeichne();
+  });
+  let verbunden = 0, neu = 0;
+  const getrennt = new Set(((await DB.kvGet('mtGetrennt', [])) || []).map(String));
+  for (let i = 0; i < l.length; i++) {
+    const w = await eine(l[i], i);
+    if (w.art === 'abbruch') break;
+    if (w.art === 'verbinden') {
+      const t = await DB.get('tours', w.tour);
+      if (t && !t.mtId) { t.mtId = String(l[i].id); await Tours.save(t); verbunden++; }
+    } else if (w.art === 'neu') { getrennt.add(String(l[i].id)); neu++; }
+  }
+  if (!verbunden && !neu) return null;
+  if (neu) await DB.kvSet('mtGetrennt', Array.from(getrennt).slice(-500));
+  Tours.invalidate();
+  const r2 = erneut ? await erneut() : null;
+  if (r2) { await Photos.assignAll(); Tours.invalidate(); }
+  return { verbunden, neu, added: (r2 && r2.added) || 0 };
 };

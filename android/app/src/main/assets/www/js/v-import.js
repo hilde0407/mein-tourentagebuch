@@ -15,13 +15,22 @@ const AllesUI = {
     const done = () => { if (after) after(); };
     if (err || !r) { toastFehler('Touren holen', err, 7000); done(); return; }
     const gel = r.items.reduce((a, i) => a.concat((i.res && i.res.geloescht) || []), []);      // 2.24.1: früher gelöscht, nicht wieder importiert
+    const zu = r.items.reduce((a, i) => a.concat((i.res && i.res.zuordnen) || []), []);      // 2.67.0: Zuordnung nötig (nichts doppelt angelegt)
     const kopf = r.stopped ? 'Abgebrochen – der Rest kommt beim nächsten Mal.' : r.neu ? (r.neu === 1 ? '1 neue Tour' : r.neu + ' neue Touren') + ' im Tagebuch.' : 'Das Tagebuch ist auf dem neuesten Stand.';
     const s = sheet(r.stopped ? 'Touren holen abgebrochen' : 'Touren geholt', h('div', { id: 'sum' },
       h('p', { id: 'sum-head' }, kopf),
       dup ? h('p', { id: 'sum-dup', class: 'muted' }, dup.text + ' unter den neuen Touren – du findest sie auf der Startseite und unter Mehr → Aufräumen → „Doppelte Touren prüfen“.') : null,
       UI.list(r.items.map(i => UI.row({ id: 'sum-' + i.id, title: i.name, sub: Abgleich.quellZeile(i, Import.describe), trail: i.err ? 'Fehler' : null }))),
+      zu.length ? h('p', { id: 'sum-zu' }, NeuVerbindenCalc.TEXT.holenNoetig(zu.length) + '. Mit „Zuordnen …“ entscheidest du je Tour.') : null,
       gel.length ? h('p', { id: 'sum-gel', class: 'muted' }, ImportDup.textGeloescht(gel.length) + '. Wenn du sie doch haben willst: „Gelöschte importieren …“. Alles Übersprungene steht unter Mehr → Aufräumen → „Beim Import übersprungen“.') : null,
       h('div', { class: 'row end wrap' },
+        zu.length ? h('button', { class: 'btn', id: 'sum-zu-go', onclick: async () => {
+          s.close();
+          const q = (await Import.Alles.quellen()).find(x => x.id === 'mt');
+          const x = await Import.frageZuordnung({ zuordnen: zu }, async () => { try { return await Import.Alles.eine(q, {}, () => {}); } catch (e) { toastFehler(q.name, e); return null; } });
+          if (x) toast((x.verbunden ? (x.verbunden === 1 ? '1 Tour verbunden' : x.verbunden + ' Touren verbunden') : '') + (x.verbunden && x.neu ? ' · ' : '') + (x.neu ? (x.neu === 1 ? '1 Tour als neue Tour geholt' : x.neu + ' Touren als neue Touren geholt') : ''), 6000);
+          done();
+        } }, 'Zuordnen …') : null,
         gel.length ? h('button', { class: 'btn', id: 'sum-gel-go', onclick: async () => {
           s.close();
           const qs = await Import.Alles.quellen(), ids = new Set(r.items.filter(i => i.res && i.res.geloescht && i.res.geloescht.length).map(i => i.id));
@@ -48,6 +57,11 @@ Views['/import'] = async root => {
       if (r && r.geloescht && r.geloescht.length) {
         const x = await Import.frageGeloeschte(r, () => PhotoSources.progress(title, (upd, txt) => fn(upd, txt), opts));
         if (x) toast(x.added === 1 ? '1 gelöschte Tour importiert' : x.added + ' gelöschte Touren importiert', 5000);
+      }
+      // 2.67.0: sieht ein Eintrag aus Meine Touren wie eine schon vorhandene Aufzeichnung derselben Wanderung aus, wird gefragt (Verbinden / Als neue Tour holen / Später) – nie still doppelt angelegt
+      if (r && r.zuordnen && r.zuordnen.length) {
+        const x = await Import.frageZuordnung(r, () => PhotoSources.progress(title, (upd, txt) => fn(upd, txt), opts));
+        if (x) toast((x.verbunden ? (x.verbunden === 1 ? '1 Tour verbunden' : x.verbunden + ' Touren verbunden') : '') + (x.verbunden && x.neu ? ' · ' : '') + (x.neu ? (x.neu === 1 ? '1 Tour als neue Tour geholt' : x.neu + ' Touren als neue Touren geholt') : ''), 6000);
       }
     } catch (e) { err = e; toastFehler(title, e, 8000); }
     if (opts && opts.after) opts.after(err);

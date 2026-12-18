@@ -146,7 +146,8 @@ async function autoAbgleich() {
     const last = await DB.kvGet('abgleich', null);
     const el = $('#lastsync'); if (el && last) el.textContent = Abgleich.zeile(last);
     const bad = r.items.filter(i => i.err);
-    if (r.neu || bad.length) toast('Touren geholt: ' + (r.neu ? (r.neu === 1 ? '1 neue Tour' : r.neu + ' neue Touren') : 'nichts Neues') + (bad.length ? ' · ' + bad.map(i => i.name).join(', ') + ': Fehler (Einzelheiten unter „Touren holen“)' : '') + (r.neu ? await Dup.satz() : ''), 6000);
+    const zu = Abgleich.zuordnen(r.items);      // 2.67.0: nichts doppelt angelegt – die Frage kommt erst bei „Touren holen“ von Hand
+    if (r.neu || bad.length || zu) toast('Touren geholt: ' + (r.neu ? (r.neu === 1 ? '1 neue Tour' : r.neu + ' neue Touren') : 'nichts Neues') + (zu ? ' · ' + NeuVerbindenCalc.TEXT.holenNoetig(zu) + ' (unter „Touren holen“)' : '') + (bad.length ? ' · ' + bad.map(i => i.name).join(', ') + ': Fehler (Einzelheiten unter „Touren holen“)' : '') + (r.neu ? await Dup.satz() : ''), 6000);
     if (r.neu && Nav.cur === '/start' && $('#view').scrollTop < 40) Nav.render();      // nicht mitten im Blättern
   } catch (e) { console.error('Automatischer Abgleich', e); }
 }
