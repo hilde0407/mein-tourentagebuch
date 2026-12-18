@@ -10,8 +10,8 @@ android {
         applicationId 'de.tourentagebuch.app'
         minSdk 26
         targetSdk 36        // 2.61.0: Google-Play-Vorgabe ab 31.08.2026; Verhaltensänderungen siehe docs/versionen/2.61.0.md
-        versionCode 160
-        versionName '2.66.0'
+        versionCode 161
+        versionName '2.66.1'
     }
 
     signingConfigs {
@@ -55,7 +55,7 @@ android {
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.hierynomus:smbj:0.13.0'
-    implementation 'org.bouncycastle:bcprov-jdk18on:1.78.1'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.85'
     implementation 'org.slf4j:slf4j-nop:1.7.36'
     // 2.36.0 Diashow auf den Fernseher streamen (Chromecast), Bauweise wie in Meine Touren 3.82.2: Cast-Framework mit Geräteauswahl (MediaRouter);
     // Empfänger = Standard-Medienempfänger von Google, keine Registrierung nötig
