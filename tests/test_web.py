@@ -9848,6 +9848,10 @@ def gleitschirm_2510(pg):
             assert p.evaluate("GS_STAGE.hasSurround") is True, p.evaluate("GS_STAGE.surroundError")
             mi = p.evaluate("GS_STAGE.meshInfo()"); assert mi["inner"] and mi["outer"], mi
             assert mi["outer"]["zd"] <= mi["inner"]["zd"] and mi["outer"]["gnx"] <= 180 and mi["inner"]["gnx"] <= 320 and len(mi["outer"]["hole"]) == 4 and mi["outer"]["hole"][2] > mi["outer"]["hole"][0], mi
+            # 2.64.3: Saum zwischen feinem Netz und Umgebung (vier Streifen); Loch = feines Netz plus Saum, ohne Überlappungsstreifen
+            assert mi["outer"]["saum"] == 4 and mi["outer"]["saumBreite"] > 0, mi
+            ih = mi["innen"]; ho = mi["outer"]["hole"]; sb_ = mi["outer"]["saumBreite"]
+            assert abs(ho[0] - (min(ih["x0"], ih["x1"]) - sb_)) < 1e-3 and abs(ho[2] - (max(ih["x0"], ih["x1"]) + sb_)) < 1e-3 and abs(ho[1] - (min(ih["y0"], ih["y1"]) - sb_)) < 1e-3 and abs(ho[3] - (max(ih["y0"], ih["y1"]) + sb_)) < 1e-3, (ho, ih, sb_)
             assert 1 <= zahl["dem"] <= 25 + 16 and zahl["dem"] >= 2, zahl
             assert p.evaluate("GS_STAGE.getView().zoom") == 1
             # (ii) vier Kameras in dieser Reihenfolge, Wahl gemerkt

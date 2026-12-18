@@ -29,6 +29,7 @@
     {"muster": "android/app/src/main/assets/www/js/*ski*", "tests": ["tests/test_ski.js", "tests/test_web.py::ski_2560"], "stopp": true},
     {"muster": "tests/ski_fixture.js", "tests": ["tests/test_ski.js", "tests/test_web.py::ski_2560"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*gleitschirm*", "tests": ["tests/test_gleitschirm.js", "tests/test_web.py::gleitschirm_2510", "tests/test_web.py::ski_2560"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/v-gelaende-pruefung.js", "tests": ["tests/test_gelaende.js", "tests/test_web.py::gleitschirm_2510", "tests/test_web.py::ski_2560"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/glider.js", "tests": ["tests/test_gleitschirm.js", "tests/test_web.py::gleitschirm_2510", "tests/test_web.py::ski_2560"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/calc-flug.js", "tests": ["tests/test_gleitschirm.js", "tests/test_web.py::gleitschirm_2510"], "stopp": true},
     {"muster": "android/app/src/main/java/de/tourentagebuch/app/Serve.java", "tests": ["tests/test_web.py"], "stopp": true},
