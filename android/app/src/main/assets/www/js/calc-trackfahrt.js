@@ -84,6 +84,36 @@
     const a = Math.max(0, r0 - 1), b = Math.min(pts.length - 1, r1 + 1), t0 = pts[a].t, t1 = pts[b].t;
     return { n: r1 - r0 + 1, m: weg(pts, a, b, dist), s: t0 && t1 ? Math.max(0, (t1 - t0) / 1000) : 0 };
   }
-  const api = { PARK_M, MIN_PUNKTE, weg, trimArt, plan, stueck, luecken, ausgeschlossene, anwenden, beschreibe, stueckInfo };
+  /* 2.69.0: Tempo-Warnung der Aufzeichnung und Vorschlag „Fahrt am Ende abschneiden“. Dauertempo-Grenzen je Sportart (km/h); dieselben Listen stehen in der Hülle
+     (TempoWache.java, Test tests/test_tempo.js vergleicht sie). Alle anderen Sportarten (Rad, Ski, Wasser, Skateboard, Inline, Reiten, Gleitschirm, Sonstiges) sind ausgenommen. */
+  const FUSS = 'hike,walk,mountaineering,climbing,nordicwalking,snowshoe', LAUF = 'run,trailrun', FUSS_KMH = 12, LAUF_KMH = 25;
+  const FAHRT_MIN_S = 120, FAHRT_MIN_M = 500, STAU_S = 300;
+  /** Grenze in km/h, über der bei dieser Sportart über längere Zeit ein Fahrzeug anzunehmen ist; 0 = ausgenommen. */
+  function dauertempo(sport) { return FUSS.split(',').includes(sport) ? FUSS_KMH : LAUF.split(',').includes(sport) ? LAUF_KMH : 0; }
+  /** Fahrt am Ende der Aufzeichnung (vergessenes Beenden): schnelle Schritte über dem Dauertempo, durch kurze langsame Stücke (Stau, Ampel, bis 5 Minuten) verbunden,
+      danach höchstens Parkplatz (< 300 m, wie trimArt). Mindestens 2 Minuten und 500 m, Mittel über dem Dauertempo. Gibt { from, to, t0, m, s, avg, max, n } (wie beschreibe) oder null. */
+  function endeFahrt(pts, sport, dist) {
+    const g = dauertempo(sport), n = pts ? pts.length : 0;
+    if (!g || n < MIN_PUNKTE + 2) return null;
+    const lauf = []; let r = null;
+    for (let i = 1; i < n; i++) {
+      const p = pts[i], q = pts[i - 1], dt = p.t && q.t ? (p.t - q.t) / 1000 : 0;
+      const schnell = !p.newSeg && !p.skip && dt > 0 && dist(q.lat, q.lon, p.lat, p.lon) / dt * 3.6 > g;
+      if (schnell) { if (!r) { r = { from: i - 1, to: i }; lauf.push(r); } else r.to = i; } else r = null;
+    }
+    if (!lauf.length) return null;
+    let cur = { from: lauf[lauf.length - 1].from, to: lauf[lauf.length - 1].to };
+    for (let k = lauf.length - 2; k >= 0; k--) {
+      const l = lauf[k], luecke = pts[cur.from].t && pts[l.to].t ? (pts[cur.from].t - pts[l.to].t) / 1000 : 1e9;
+      let seg = false; for (let i = l.to + 1; i <= cur.from; i++) if (pts[i].newSeg) seg = true;
+      if (luecke > STAU_S || seg) break;
+      cur = { from: l.from, to: cur.to };
+    }
+    if (trimArt(pts, cur, dist) !== 'end') return null;
+    const b = beschreibe(pts, cur, dist);
+    if (b.s < FAHRT_MIN_S || b.m < FAHRT_MIN_M || b.avg <= g) return null;
+    return Object.assign({ from: cur.from, to: cur.to }, b);
+  }
+  const api = { PARK_M, MIN_PUNKTE, FUSS, LAUF, FUSS_KMH, LAUF_KMH, weg, trimArt, plan, stueck, luecken, ausgeschlossene, anwenden, beschreibe, stueckInfo, dauertempo, endeFahrt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TrackFahrt = api;
 })(typeof window !== 'undefined' ? window : globalThis);

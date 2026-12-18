@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.68.1**
+**Für Anwenderinnen und Anwender · Stand: Version 2.69.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -291,6 +291,16 @@ Der Seitentitel sagt, was gerade läuft: **Aufzeichnung läuft** oder **Pause**.
 Unten steht die Leiste **Zum Beenden schieben**: Den roten Griff mit dem Finger nach rechts ziehen. Ab etwa 80 % des Wegs löst Loslassen das Beenden aus (das Handy ruckelt kurz); wer vorher loslässt, sieht den Griff zurückfedern, und nichts passiert. Mit Tastatur oder Bildschirmleser öffnet Enter bzw. Doppeltippen die Rückfrage „Aufzeichnung beenden?“.
 
 Danach speichert die App die Aufzeichnung als Tour („Tour gespeichert“), ordnet passende Fotos zu und öffnet die Tourseite. Ist dieselbe Spur schon gespeichert, meldet sie „Diese Tour war schon gespeichert“. Wurde die Aufzeichnung aus einer Planung gestartet, ist die Tour mit ihr verknüpft und zeigt **Planung und Ergebnis** ([Kapitel 7](#k7)).
+
+### Wenn du das Beenden vergisst: „Bei schneller Fahrt fragen“
+
+Am Ende einer Wanderung vergisst man leicht, die Aufzeichnung zu beenden – im Auto zeichnet das Handy dann weiter. Deshalb prüft die App, wie schnell du dich bewegst. Liegt das Tempo **länger als 2 Minuten ohne Unterbrechung** deutlich über dem Tempo zu Fuß, fragt sie: **Du bewegst dich schnell – Aufzeichnung beenden?** Die Grenze hängt von der Sportart ab: **12 km/h** bei Wandern, Spazieren / Gehen, Bergsteigen, Klettern, Nordic Walking und Schneeschuhwandern, **25 km/h** bei Laufen und Trailrunning. Bei allen anderen Sportarten (Rad, E-Bike, Ski, Wasser, Skateboard, Inline, Reiten, Gleitschirm, Sonstiges) fragt die App nie, weil dort schnelle Abschnitte normal sind.
+
+* **Beenden:** beendet die Aufzeichnung wie das Schieben unten. Danach öffnet sich (in der App) die Tourseite; endet die Tour mit einer schnellen Strecke, zeigt sie den Vorschlag **Fahrt am Ende abschneiden …** (Zeit, Länge und Tempo der Fahrt). Gekürzt wird **nie ohne Rückfrage**; **Behalten** merkt sich deine Antwort. Unter Tour → Bearbeiten → GPS-Track korrigieren lässt sich das mit **Original wiederherstellen** zurücknehmen. Beendest du über die Benachrichtigung bei gesperrtem Bildschirm, wartet die Aufzeichnung gesichert auf dem Handy; beim nächsten Öffnen der App speicherst du sie als Tour.
+* **Weiter aufzeichnen:** die App fragt bei dieser Fahrt nicht noch einmal.
+* **In 30 Minuten wieder fragen:** nach 30 Minuten fragt sie noch einmal, wenn du dann noch schnell bist. Schließt du das Fenster mit ✕, gilt dasselbe.
+
+Die Frage kommt **höchstens einmal je Fahrt**. Eine neue Fahrt zählt erst, wenn du zwischendurch mindestens 3 Minuten unter der Grenze warst (zum Beispiel zu Fuß). Kurze schnelle Stücke unter 2 Minuten (ein Bus, eine kurze Seilbahn) und Staus mitten in einer Fahrt lösen nichts Neues aus. Bei ausgeschaltetem Bildschirm erscheint dieselbe Frage als **Benachrichtigung** mit den drei Antworten. Eine lange Seilbahnfahrt über 12 km/h kann die Frage auslösen: dann **Weiter aufzeichnen** antippen. Ausschalten: **Mehr → Einstellungen → Aufzeichnung, Fotos und Videos → Bei schneller Fahrt fragen**. Die Berechnung nutzt nur die ohnehin eintreffenden Ortungen; sie fragt den Standort nicht zusätzlich ab und kostet keinen merklichen Akku.
 
 ### Wenn etwas dazwischenkommt
 

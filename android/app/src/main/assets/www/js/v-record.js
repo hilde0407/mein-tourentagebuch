@@ -179,15 +179,37 @@ const RecGest = {
   },
 };
 
+/** 2.69.0: Tempo-Frage. Die Hülle (TempoWache) rechnet aus den ohnehin eintreffenden Ortungen und meldet im Status `tempo_ask`; bei ausgeschaltetem Bildschirm zeigt sie dieselbe Frage als
+    Benachrichtigung mit drei Aktionen. Hier das Blatt dazu: „Beenden“ / „Weiter aufzeichnen“ (bei dieser Fahrt nicht noch einmal) / „In 30 Minuten wieder fragen“. Schließen ohne Wahl = später.
+    Gibt { antwort: Promise<'ende'|'weiter'|'spaeter'|null>, close } zurück (null = anderswo beantwortet, z. B. in der Benachrichtigung). */
+const RecTempo = {
+  AN: () => Set_.get('recTempo') !== false,
+  /** Schalter „Bei schneller Fahrt fragen“ an die Hülle geben (Standard an). */
+  sync() { try { if (window.MTApp && MTApp.setTempoAsk) MTApp.setTempoAsk(RecTempo.AN()); } catch (e) { /* ältere Hülle */ } },
+  frage(kmh) {
+    let fertig = false, sh = null, res = null;
+    const antwort = new Promise(r => { res = r; });
+    const gib = a => () => { fertig = true; res(a); sh.close(); };
+    const text = 'Du bewegst dich seit über 2 Minuten deutlich schneller als zu Fuß' + (kmh > 0 ? ' (etwa ' + Math.round(kmh) + '\u00a0km/h)' : '') + '. Sitzt du schon im Auto? Dann beende die Aufzeichnung: Danach lässt sich die Fahrt vom Ende der Tour abschneiden.';
+    sh = sheet('Du bewegst dich schnell – Aufzeichnung beenden?', h('div', { id: 'tempo-frage' }, h('p', null, text),
+      h('div', { class: 'row end wrap' },
+        h('button', { class: 'btn', id: 'tempo-spaeter', onclick: gib('spaeter') }, 'In 30 Minuten wieder fragen'),
+        h('button', { class: 'btn', id: 'tempo-weiter', onclick: gib('weiter') }, 'Weiter aufzeichnen'),
+        h('button', { class: 'btn pri', id: 'tempo-ende', onclick: gib('ende') }, 'Beenden'))), { onclose: () => { if (!fertig) { fertig = true; res('spaeter'); } } });
+    return { antwort, close: () => { if (!fertig) { fertig = true; res(null); sh.close(); } } };
+  },
+};
+
 const VORLADEN_UMKREIS_M = 5000;      // 2.40.0: Umkreis um den Ort, wenn keine Route gewählt ist
 
 Views['/rec'] = async root => {
   const box = h('div', { class: 'rec' }), head = topbar('Aufzeichnen');      // der Titel wechselt während der Aufzeichnung zu „Aufzeichnung läuft“ / „Pause“
   root.append(head, box);
   if (!window.MTApp) { box.append(UI.empty({ icon: 'rec', title: 'Nur in der Android-App', text: 'Die GPS-Aufzeichnung läuft im Hintergrund und braucht die installierte App.' })); return; }
-  let timer = null, map = null, line = null, me = null, lastPts = 0;
+  let timer = null, map = null, line = null, me = null, lastPts = 0, tempoBlatt = null;
+  RecTempo.sync();      // 2.69.0: Schalter „Bei schneller Fahrt fragen“ steht auch in der Hülle (sie fragt bei gesperrtem Bildschirm selbst)
   const stat = () => { try { return JSON.parse(MTApp.status()); } catch (e) { return { state: 'idle' }; } };
-  let stop_ = () => { Takt.weg(timer); timer = null; if (map) { MapKit.abbauen(map); map = null; } };
+  let stop_ = () => { Takt.weg(timer); timer = null; if (tempoBlatt) tempoBlatt.close(); if (map) { MapKit.abbauen(map); map = null; } };
 
   async function idle(st) {
     stop_(); box.innerHTML = '';
@@ -470,12 +492,23 @@ Views['/rec'] = async root => {
       fbTxt.textContent = F.clock(s.active_s) + ' · ' + F.km(s.dist_m);
       fbPause.textContent = s.state === 'paused' ? 'Weiter' : 'Pause';
       pruefeOffline(s);
+      if (s.tempo_ask && RecTempo.AN() && s.state === 'recording' && !tempoBlatt && !window.__saving) tempoFragen(s);      // 2.69.0
+      else if (!s.tempo_ask && tempoBlatt) tempoBlatt.close();      // in der Benachrichtigung beantwortet oder wieder langsam
       if (s.count !== lastPts && s.lat != null) {
         lastPts = s.count;
         try { const ps = JSON.parse(MTApp.points(800)); line.setLatLngs(ps); } catch (e) { /* ignorieren */ }
         me.setLatLng([s.lat, s.lon]).addTo(map);
         if (first) { map.setView([s.lat, s.lon], 16); first = false; } else if (!map.getBounds().pad(-0.2).contains([s.lat, s.lon])) map.panTo([s.lat, s.lon]);
       }
+    }
+    async function tempoFragen(s) {
+      const f = tempoBlatt = RecTempo.frage(s.tempo_kmh);
+      const a = await f.antwort;
+      tempoBlatt = null;
+      if (!a) return;
+      try { if (MTApp.tempoAnswer) MTApp.tempoAnswer(a); } catch (e) { /* ältere Hülle */ }
+      if (a === 'ende') { toast('Aufzeichnung wird beendet', 2500); finish(); }
+      else toast(a === 'weiter' ? 'Aufzeichnung läuft weiter' : 'Ich frage in 30 Minuten wieder', 3000);
     }
     await tick();
     timer = Takt.alle(tick, 1000);

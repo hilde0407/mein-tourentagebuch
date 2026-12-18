@@ -43,6 +43,9 @@ public final class Recorder {
     private RecoveryPlan.Meta meta;
     /** Zeitpunkt (elapsedRealtime) der letzten Startanfrage an den Dienst in diesem Prozess; 0 = keine. */
     private volatile long startAskedAt = 0;
+    /** 2.69.0: Tempo-Wache (Frage „Du bewegst dich schnell – Aufzeichnung beenden?“), gespeist aus den Ortungen; siehe TempoWache. */
+    private final TempoWache tempo = new TempoWache();
+    private volatile boolean tempoNeu = false;
 
     private Recorder(Context c) {
         ctx = c;
@@ -66,7 +69,9 @@ public final class Recorder {
             store.load();
             if (meta == null) { meta = newMeta(prefs.getLong("start", 0)); saveMeta(); }
             AppLog.log("Aufzeichnung geladen: " + store.count() + " Punkte (" + s + ")");
+            tempo.starte(sport());
         }
+        tempo.ein(prefs.getBoolean("tempo_ein", true));
     }
 
     private RecoveryPlan.Meta newMeta(long start) {
@@ -147,6 +152,8 @@ public final class Recorder {
                 .putString("name", name == null ? "" : name).putLong("start", now).commit();
         meta = newMeta(now);
         saveMeta();
+        tempo.starte(sport());
+        tempoNeu = false;
         AppLog.log("Start: " + sport + " \"" + name + "\"");
         service(RecorderService.ACT_START);
     }
@@ -211,6 +218,7 @@ public final class Recorder {
         String s = state();
         if (!RECORDING.equals(s) && !PAUSED.equals(s)) return;
         if (name != null && name.trim().length() > 0) prefs.edit().putString("name", name.trim()).commit();
+        tempo.ende();
         AppLog.log("Ende: " + store.count() + " Punkte, " + Math.round(store.distanceM()) + " m" + (interrupted() ? " (nach Unterbrechung)" : ""));
         service(RecorderService.ACT_STOP);
         String gpx = store.gpx(name(), sport());
@@ -233,6 +241,7 @@ public final class Recorder {
     /** Aufzeichnung verwerfen bzw. nach erfolgreichem Hochladen aufräumen. */
     public synchronized void discard() {
         AppLog.log("Aufzeichnung verworfen/abgeschlossen");
+        tempo.ende();
         backupFinished();
         if (RECORDING.equals(state()) || PAUSED.equals(state())) {
             backupCurrent();      // 2.12.0: auch eine laufende/unterbrochene Aufzeichnung bleibt als Sicherung
@@ -329,9 +338,25 @@ public final class Recorder {
         lastFixMs = System.currentTimeMillis();
         lastAcc = l.hasAccuracy() ? l.getAccuracy() : -1;
         if (++fixes % 25 == 1) AppLog.log("Fix #" + fixes + " Genauigkeit " + Math.round(lastAcc) + " m, Punkte " + store.count());
-        store.add(l.getTime() > 0 ? l.getTime() : System.currentTimeMillis(), l.getLatitude(), l.getLongitude(),
+        long zeit = l.getTime() > 0 ? l.getTime() : System.currentTimeMillis();
+        store.add(zeit, l.getLatitude(), l.getLongitude(),
                 l.hasAltitude() ? l.getAltitude() : Double.NaN, l.hasAccuracy() ? l.getAccuracy() : 0f);
+        if (tempo.fix(zeit, l.getLatitude(), l.getLongitude(), l.hasAccuracy() ? l.getAccuracy() : 0f)) tempoNeu = true;      // 2.69.0: rechnet nur aus dieser Ortung, keine eigene Abfrage
     }
+
+    /** 2.69.0: Ist gerade eine neue Tempo-Frage entstanden? (liefert true genau einmal je Frage; der Dienst zeigt dann die Benachrichtigung) */
+    public boolean tempoNeu() { boolean n = tempoNeu; tempoNeu = false; return n; }
+    /** 2.69.0: Wartet eine Tempo-Frage auf Antwort? */
+    public boolean tempoFrage() { return RECORDING.equals(state()) && tempo.frage(); }
+    /** 2.69.0: Antwort auf die Tempo-Frage: „weiter“ (bei dieser Fahrt nicht mehr fragen), „spaeter“ (in 30 Minuten wieder), „ende“ (Frage erledigt; Beenden macht der Aufrufer). */
+    public void tempoAntwort(String a) {
+        if ("weiter".equals(a)) tempo.weiter();
+        else if ("spaeter".equals(a)) tempo.spaeter(System.currentTimeMillis());
+        else tempo.ende();
+        tempoNeu = false;
+    }
+    /** 2.69.0: Schalter „Bei schneller Fahrt fragen“ (Standard an). */
+    public void tempoEin(boolean an) { prefs.edit().putBoolean("tempo_ein", an).apply(); tempo.ein(an); }
 
     public String statusJson() {
         JSONObject o = new JSONObject();
@@ -353,6 +378,8 @@ public final class Recorder {
             if (!Double.isNaN(al)) o.put("alt_m", Math.round(al));
             if (!Double.isNaN(ma)) o.put("max_alt_m", Math.round(ma));
             o.put("speed_ms", Math.round(store.recentSpeedMs() * 100) / 100.0);
+            o.put("tempo_ask", RECORDING.equals(s) && tempo.frage());      // 2.69.0: die Oberfläche zeigt dann die Frage
+            o.put("tempo_kmh", Math.round(tempo.tempoKmh()));
             if (store.count() > 0) {
                 o.put("lat", store.lastLat());
                 o.put("lon", store.lastLon());

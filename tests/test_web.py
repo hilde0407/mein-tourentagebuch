@@ -142,6 +142,7 @@ window.MTApp={
  pauseRecording(){window.__rec.state='paused'}, resumeRecording(){window.__rec.state='recording'},
  stopRecording(n){window.__rec.state='finished';window.__rec.unsent=true;window.__routeName='';window.__routePts=''},      /* wie die Hülle: Beenden löscht die Route (Navi.clear) */ takePhoto(){window.__calls.push(['photo']);return true}, takeVideo(){window.__calls.push(['video']);return true}, takePano(){window.__calls.push(['pano']);if(window.__panoOk===false)return false;window.__pano={ts:Date.now(),lat:47.5,lon:11.2};return true}, panoPending:()=>JSON.stringify(window.__pano||{}), panoClear(){window.__pano=null}, setJunctions(t){window.__calls.push(['junc',t.split(';').length])}, backups:()=>JSON.stringify(window.__baks||[]), backupGpx:()=>window.__bakgpx||'',
  setRoute(p,n){window.__calls.push(['route',n,p.split(';').length]);window.__routeName=n;window.__routePts=p}, routeInfo:()=>JSON.stringify(window.__routeName?{has:true,name:window.__routeName,points:3}:{}), routePoints:()=>JSON.stringify(window.__routeName&&window.__routePts?window.__routePts.split(';').map(x=>x.split(',').map(Number)):[]), clearRoute(){window.__routeName='';window.__routePts=''}, setGuide(){}, guideTest(){}, haptic(){window.__haptic=(window.__haptic||0)+1},
+ setTempoAsk(on){window.__tempoOn=on}, tempoAnswer(a){(window.__tempoAnt=window.__tempoAnt||[]).push(a);window.__rec.tempo_ask=false},
  takeShared:()=>'[]', takeSharedText:()=>'[]', takePhotoQueue:()=>'[]', openBatterySettings(){}, openUrl(u){window.__opened=u}, shareText(){}, logText:()=>'log',
  call(id,m,a){ a=JSON.parse(a); setTimeout(async()=>{ let r; try{
    if(m==='http'){ const x=await fetch(a.url,{method:a.method||'GET',headers:a.headers,body:a.body}); r={status:x.status,headers:{},body:a.bin?'':await x.text()}; if(a.bin){ const u=new Uint8Array(await x.arrayBuffer()); let b=''; u.forEach(c=>b+=String.fromCharCode(c)); r.b64=btoa(b); } }
@@ -4971,6 +4972,103 @@ def fahrt_2680(pg):
     if not (r3["n"] == oc["n"] and r3["skip"] == 0 and r3["end"] == oc["end"] and abs(r3["dist"] - oc["dist"]) < 0.5 and r3["mt"] == "77"): bad.append("fahrt_2680: Wiederherstellen " + str(r3))
     pg.evaluate("() => { document.querySelectorAll('.sheet-back').forEach(e => e.remove()); }")
     print("Fahrt aus dem Track 2.68.0: " + ("in Ordnung" if not bad else "FEHLER " + str(bad)))
+    return bad
+
+
+def gpx_fahrt(t0, lat=46.2, lon=11.5, wandern=720, fahrt=150, park=10, name=""):
+    """Künstliche Aufzeichnung: Wanderung (4,5 km/h, 5-s-Takt), danach Autofahrt (50 km/h) und Parkplatz (die Aufzeichnung wurde nicht beendet)."""
+    import datetime as D
+    pts = []; la, lo = lat, lon
+    for i in range(wandern + fahrt + park):
+        if i < wandern: lo += 8.1e-5
+        elif i < wandern + fahrt: lo += 9.0e-4
+        else: lo += 1e-7
+        z = D.datetime.fromtimestamp(t0 / 1000 + i * 5, D.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        pts.append(f'<trkpt lat="{la:.6f}" lon="{lo:.6f}"><ele>{1000 + (i % 7)}</ele><time>{z}</time></trkpt>')
+    return f'<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>{name}</name><type>hiking</type><trkseg>{"".join(pts)}</trkseg></trk></gpx>'
+
+def tempo_2690(pg):
+    """2.69.0: Tempo-Warnung bei der Aufzeichnung (Attrappe der Hülle: sie meldet `tempo_ask`; die Erkennung selbst prüft tests/android/TempoWacheCheck.java).
+    A Einstellung „Bei schneller Fahrt fragen“ (Standard an, Schalter mindestens 44 px, gibt den Wert an die Hülle).
+    B Frage erscheint beim Aufzeichnen: Titel, drei Knöpfe (mindestens 44 px) „In 30 Minuten wieder fragen“ / „Weiter aufzeichnen“ / „Beenden“; Weiter und Später melden der Hülle die Antwort, die Aufzeichnung läuft weiter;
+      bei ausgeschaltetem Schalter erscheint nichts; wird die Frage anderswo beantwortet (Benachrichtigung), schließt sich das Blatt von selbst.
+    C Beenden: speichert wie der normale Weg; die Tour mit Fahrt am Ende zeigt „Fahrt am Ende abschneiden …“ (nie ohne Rückfrage): Abbrechen ändert nichts, Abschneiden kürzt (Ende früher, Länge kleiner),
+      „Behalten“ merkt sich die Antwort; Rad bekommt keinen Vorschlag, eine Wanderung ohne Fahrt auch nicht. Allein: TD_NUR=tempo_2690."""
+    bad = []
+    t0 = 1760500000000
+    # A Einstellung
+    go(pg, "#/settings/aufzeichnung", "#set-tempo")
+    if not pg.evaluate("() => document.querySelector('#set-tempo input').checked"): bad.append("tempo_2690: Schalter nicht standardmäßig an")
+    if pg.evaluate("() => document.querySelector('#set-tempo').getBoundingClientRect().height") < 44: bad.append("tempo_2690: Schalter niedriger als 44 px")
+    if "Bei schneller Fahrt fragen" not in pg.inner_text("#set-tempo"): bad.append("tempo_2690: Beschriftung " + pg.inner_text("#set-tempo"))
+    pg.click("#set-tempo"); pg.wait_for_function("() => Set_.get('recTempo') === false && window.__tempoOn === false", timeout=ms(5000))
+    pg.click("#set-tempo"); pg.wait_for_function("() => Set_.get('recTempo') === true && window.__tempoOn === true", timeout=ms(5000))
+    # B Frage beim Aufzeichnen
+    pg.evaluate("window.__tempoAnt = []; window.__rec.state = 'idle'; window.__rec.unsent = false; window.__rec.tempo_ask = false")
+    go(pg, "#/rec", ".bigstart"); pg.click(".bigstart"); pg.wait_for_selector(".bigtime")
+    pg.evaluate("window.__rec.tempo_ask = true; window.__rec.tempo_kmh = 48")
+    pg.wait_for_selector("#tempo-frage", timeout=ms(5000))
+    sh = pg.inner_text(".sheet-h")
+    if "Du bewegst dich schnell – Aufzeichnung beenden?" not in sh: bad.append("tempo_2690: Titel " + sh)
+    for i, tx in [("tempo-spaeter", "In 30 Minuten wieder fragen"), ("tempo-weiter", "Weiter aufzeichnen"), ("tempo-ende", "Beenden")]:
+        if pg.inner_text("#" + i).strip() != tx: bad.append("tempo_2690: Knopf " + i + ": " + pg.inner_text("#" + i))
+        if pg.evaluate("i => document.getElementById(i).getBoundingClientRect().height", i) < 44: bad.append("tempo_2690: Knopf unter 44 px " + i)
+    if "48" not in pg.inner_text("#tempo-frage"): bad.append("tempo_2690: Tempo im Text fehlt")
+    pg.wait_for_timeout(1500)
+    if pg.locator("#tempo-frage").count() != 1: bad.append("tempo_2690: Frage mehrfach oder verschwunden")
+    pg.click("#tempo-weiter"); pg.wait_for_selector("#tempo-frage", state="detached")
+    if pg.evaluate("__tempoAnt") != ["weiter"] or pg.evaluate("__rec.state") != "recording": bad.append("tempo_2690: Weiter " + str(pg.evaluate("[__tempoAnt, __rec.state]")))
+    pg.wait_for_timeout(1500)
+    if pg.locator("#tempo-frage").count() != 0: bad.append("tempo_2690: nach Weiter kam die Frage gleich wieder")
+    pg.evaluate("window.__rec.tempo_ask = true"); pg.wait_for_selector("#tempo-frage"); pg.click("#tempo-spaeter"); pg.wait_for_selector("#tempo-frage", state="detached")
+    if pg.evaluate("__tempoAnt") != ["weiter", "spaeter"] or pg.evaluate("__rec.state") != "recording": bad.append("tempo_2690: Später " + str(pg.evaluate("__tempoAnt")))
+    pg.evaluate("window.__rec.tempo_ask = true"); pg.wait_for_selector("#tempo-frage"); pg.click(".sheet-h button")      # ✕ = später
+    pg.wait_for_selector("#tempo-frage", state="detached"); pg.wait_for_function("__tempoAnt.length === 3", timeout=ms(3000))
+    if pg.evaluate("__tempoAnt")[2] != "spaeter": bad.append("tempo_2690: Schließen zählt als später " + str(pg.evaluate("__tempoAnt")))
+    # in der Benachrichtigung beantwortet: Blatt schließt von selbst, die App meldet nichts mehr
+    pg.evaluate("window.__rec.tempo_ask = true"); pg.wait_for_selector("#tempo-frage"); pg.evaluate("window.__rec.tempo_ask = false")
+    pg.wait_for_selector("#tempo-frage", state="detached", timeout=ms(5000)); pg.wait_for_timeout(300)
+    if len(pg.evaluate("__tempoAnt")) != 3: bad.append("tempo_2690: Antwort aus der Benachrichtigung darf nicht noch einmal gemeldet werden " + str(pg.evaluate("__tempoAnt")))
+    # Schalter aus: keine Frage
+    pg.evaluate("Set_.set('recTempo', false)"); pg.evaluate("window.__rec.tempo_ask = true"); pg.wait_for_timeout(2200)
+    if pg.locator("#tempo-frage").count() != 0: bad.append("tempo_2690: Schalter aus, Frage erschien trotzdem")
+    pg.evaluate("window.__rec.tempo_ask = false; Set_.set('recTempo', true)")
+    # C Beenden → Tour mit Fahrt am Ende
+    pg.evaluate("g => { window.__gpx = g }", gpx_fahrt(t0, name="Wanderung mit Auto"))
+    pg.evaluate("window.__rec.tempo_ask = true"); pg.wait_for_selector("#tempo-frage"); pg.click("#tempo-ende")
+    pg.wait_for_function("location.hash.startsWith('#/tour/')", timeout=ms(8000)); tid = pg.evaluate("location.hash.split('/')[2]")
+    if pg.evaluate("__tempoAnt").count("ende") != 1: bad.append("tempo_2690: Beenden nicht gemeldet " + str(pg.evaluate("__tempoAnt")))
+    pg.wait_for_selector("#fahrtbanner", timeout=ms(8000))
+    bt = pg.inner_text("#fahrtbanner")
+    if "Fahrt am Ende" not in bt or "km/h" not in bt or "Autofahrt" not in bt: bad.append("tempo_2690: Text des Vorschlags " + bt)
+    if pg.inner_text("#fahrt-ende").strip() != "Fahrt am Ende abschneiden …" or pg.inner_text("#fahrt-behalten").strip() != "Behalten": bad.append("tempo_2690: Knöpfe des Vorschlags")
+    for i in ("fahrt-ende", "fahrt-behalten"):
+        if pg.evaluate("i => document.getElementById(i).getBoundingClientRect().height", i) < 44: bad.append("tempo_2690: Knopf unter 44 px " + i)
+    vor = pg.evaluate("async id => { const t = await DB.get('tours', id), p = await Tours.points(id); return { n: p.length, dist: t.dist, end: t.end, src: t.src }; }", tid)
+    if vor["src"] != "rec" or vor["n"] != 880: bad.append("tempo_2690: Ausgangstour " + str(vor))
+    pg.click("#fahrt-ende"); pg.wait_for_selector(".sheet[aria-label='Fahrt am Ende abschneiden?']")
+    pg.get_by_role("button", name="Abbrechen", exact=True).click(); pg.wait_for_selector(".sheet", state="detached")
+    if pg.evaluate("async id => (await Tours.points(id)).length", tid) != vor["n"]: bad.append("tempo_2690: Abbrechen darf nichts ändern")
+    pg.click("#fahrt-ende"); pg.wait_for_selector(".sheet[aria-label='Fahrt am Ende abschneiden?']")
+    pg.get_by_role("button", name="Abschneiden", exact=True).click(); pg.wait_for_selector(".sheet", state="detached")
+    pg.wait_for_selector("#fahrtbanner", state="detached", timeout=ms(8000))
+    nach = pg.evaluate("async id => { const t = await DB.get('tours', id), p = await Tours.points(id); return { n: p.length, dist: t.dist, end: t.end }; }", tid)
+    if not (715 <= nach["n"] <= 725 and nach["end"] < vor["end"] and nach["dist"] < vor["dist"] / 2 and 4000 < nach["dist"] < 5200): bad.append("tempo_2690: nach dem Abschneiden " + str((vor, nach)))
+    # Behalten merkt sich die Antwort
+    pg.evaluate("async g => { const a = Parse.gpx(g)[0]; window.__tid2 = (await Tours.add({ name: 'Zweite', sport: 'hike', pts: a.pts, src: 'rec', force: true })).tour.id; }", gpx_fahrt(t0 + 86400000, lat=46.3, name="Zweite"))
+    pg.evaluate("id => { location.hash = '#/tour/' + id }", pg.evaluate("window.__tid2")); pg.wait_for_selector("#fahrtbanner", timeout=ms(8000))
+    pg.click("#fahrt-behalten"); pg.wait_for_selector("#fahrtbanner", state="detached")
+    pg.evaluate("Nav.render()"); pg.wait_for_selector(".tourp .facts"); pg.wait_for_timeout(400)
+    if pg.locator("#fahrtbanner").count() != 0 or not pg.evaluate("async id => !!(await DB.get('tours', id)).fahrtEndeOk", pg.evaluate("window.__tid2")): bad.append("tempo_2690: Behalten wird nicht gemerkt")
+    # Rad (ausgenommen) und Wanderung ohne Fahrt: kein Vorschlag
+    ids = pg.evaluate("""async g => { const mk = async (n, sp, g2) => { const a = Parse.gpx(g2)[0]; return (await Tours.add({ name: n, sport: sp, pts: a.pts, src: 'rec', force: true })).tour.id; };
+      return [await mk('Rad mit Auto', 'bike', g[0]), await mk('Nur Wandern', 'hike', g[1])]; }""", [gpx_fahrt(t0 + 2 * 86400000, lat=46.4), gpx_fahrt(t0 + 3 * 86400000, lat=46.5, fahrt=0, park=0)])
+    for i in ids:
+        pg.evaluate("id => { location.hash = '#/tour/' + id }", i); pg.wait_for_selector(".tourp .facts"); pg.wait_for_timeout(500)
+        if pg.locator("#fahrtbanner").count() != 0: bad.append("tempo_2690: Vorschlag, wo keiner sein soll (" + i + ")")
+    pg.evaluate("async ids => { for (const id of ids) await Tours.remove(id, { stein: false }); window.__rec.state = 'idle'; window.__rec.unsent = false; window.__rec.tempo_ask = false; }", [tid, pg.evaluate("window.__tid2")] + ids)
+    pg.evaluate("() => { document.querySelectorAll('.sheet-back').forEach(e => e.remove()); }")
+    print("Tempo-Warnung 2.69.0: " + ("in Ordnung" if not bad else "FEHLER " + str(bad)))
     return bad
 
 
@@ -11903,7 +12001,7 @@ def main():
         fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg) + fuehrer_2380(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
-        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg) + holen_zuordnung_2670(pg) + smb_fehler_2671(pg) + fahrt_2680(pg)
+        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg) + holen_zuordnung_2670(pg) + smb_fehler_2671(pg) + fahrt_2680(pg) + tempo_2690(pg)
         kp_bad = komootpaket_2180(pg) + personen_2281(pg)      # 2.28.1: Personen-Erkennung nachgestellt, Korrektur von Hand, Diagnose
         sg_bad = statgruppen_2190(pg) + aktivitaeten_2190(pg)
         up_bad = update_2210(pg)

@@ -4,4 +4,12 @@
     <string name="rec_channel">Aufzeichnung</string>
     <string name="rec_title">Aufzeichnung läuft</string>
     <string name="rec_paused">Aufzeichnung pausiert</string>
+    <string name="tempo_channel">Frage bei schneller Fahrt</string>
+    <string name="tempo_title">Du bewegst dich schnell</string>
+    <string name="tempo_text">Aufzeichnung beenden?</string>
+    <string name="tempo_ende">Beenden</string>
+    <string name="tempo_weiter">Weiter aufzeichnen</string>
+    <string name="tempo_spaeter">In 30 Minuten wieder fragen</string>
+    <string name="tempo_beendet_title">Aufzeichnung beendet</string>
+    <string name="tempo_beendet_text">Zum Speichern der Tour die App öffnen.</string>
 </resources>

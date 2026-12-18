@@ -58,11 +58,14 @@ jobs:
           node tests/test_trackfahrt.js
           node tests/test_begriffe.js
           node tests/test_takt.js
+          node tests/test_tempo.js
           mkdir -p /tmp/jc
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/TrackStore.java android/app/src/main/java/de/tourentagebuch/app/RecoveryPlan.java tests/android/TrackStoreCheck.java
           java -cp /tmp/jc TrackStoreCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/TrackStore.java android/app/src/main/java/de/tourentagebuch/app/RecoveryPlan.java tests/android/RecoveryPlanCheck.java
           java -cp /tmp/jc RecoveryPlanCheck
+          javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/TempoWache.java tests/android/TempoWacheCheck.java
+          java -cp /tmp/jc TempoWacheCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/Guide.java tests/android/GuideCheck.java
           java -cp /tmp/jc GuideCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/UploadRoute.java android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/UploadServerCheck.java

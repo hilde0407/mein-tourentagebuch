@@ -435,6 +435,18 @@ Views['/tour'] = async (root, [id, unter]) => {
   const helpDone = planned ? null : ((t.plan && await TourHelp.ergebnis(t)) || TourHelp.rueckblick(Object.assign({}, t, { plan: null }), done));
   const pmeta = planned ? await PlanMeta.get(t.id) : null;
   const helpPlan = planned ? [await TourHelp.passt(t, done, pmeta), TourHelp.notizen(t, pmeta)] : [];
+  /* 2.69.0: Aufgezeichnete Tour, die mit einer Fahrt endet (Beenden vergessen, Autofahrt hing am Track): Vorschlag „Fahrt am Ende abschneiden“ – nie ohne Rückfrage; „Behalten“ merkt sich die Antwort. */
+  const fahrtEnde = !planned && t.src === 'rec' && !t.fahrtEndeOk && !GsRechnung.istFlug(t) ? TrackFahrt.endeFahrt(pts, t.sport, Geo.dist) : null;
+  const fahrtBox = !fahrtEnde ? null : (() => {
+    const bis = pts[fahrtEnde.to].t, km = F.km(fahrtEnde.m), dau = F.dur(fahrtEnde.s);
+    const kasten = UI.banner([h('b', null, 'Fahrt am Ende? '), 'Die Aufzeichnung endet mit einer schnellen Strecke' + (fahrtEnde.t0 ? ' (' + F.time(fahrtEnde.t0) + '–' + F.time(bis) + ' Uhr, ' : ' (') + km + ', ' + dau + ', Ø ' + Math.round(fahrtEnde.avg) + '\u00a0km/h) – vielleicht eine Autofahrt, weil das Beenden vergessen wurde.'], [
+      h('button', { class: 'btn pri sm', id: 'fahrt-ende', onclick: async () => {
+        if (!await confirmBox('Fahrt am Ende abschneiden?', 'Die letzten ' + km + ' (' + dau + ') werden aus dem Track entfernt. Strecke, Dauer und Ende der Tour gelten danach für den gekürzten Track. Unter „Bearbeiten → GPS-Track korrigieren“ lässt es sich mit „Original wiederherstellen“ zurücknehmen.', 'Abschneiden')) return;
+        try { await Fix.applyRuns(t.id, [{ from: fahrtEnde.from, to: fahrtEnde.to }], new Set([0])); await Tours.recalc(t.id, { eigen: true }); toast('Fahrt am Ende abgeschnitten'); Nav.render(); } catch (e) { toastFehler('Abschneiden', e); }
+      } }, 'Fahrt am Ende abschneiden …'),
+      h('button', { class: 'btn sm', id: 'fahrt-behalten', onclick: async () => { const x = await DB.get('tours', t.id); if (x) { x.fahrtEndeOk = 1; await Tours.save(x); } kasten.remove(); } }, 'Behalten')], { id: 'fahrtbanner' });
+    return kasten;
+  })();
   body.append(...[title,
     h('div', { class: 'sub' }, F.date(t.start) + (t.timed ? ' · ' + F.time(t.start) + '–' + F.time(t.end) : '') + ' · ' + Sports.label(t.sport), src ? h('span', { id: 'tsrc' }, ' · ' + src) : null),      // Quelle (ehrliche Herkunft, auch „Meine Touren“ bei Aus – ohne Verweis-Knöpfe)
     mtAn && t.mtSent && t.src !== 'mt' ? h('div', { class: 'sub muted small', id: 'mtsent' }, 'An Meine Touren gesendet am ' + F.date(t.mtSent)) : null,
@@ -442,6 +454,7 @@ Views['/tour'] = async (root, [id, unter]) => {
     wegeBox(),
     stageBox,
     Fix.suspicious(t) && !t.elevFix && !t.elevSrc && !GsRechnung.istFlug(t) ? UI.banner('Der Aufstieg wirkt zu hoch (' + F.m(t.up) + ' auf ' + F.km(t.dist) + ').', [h('button', { class: 'btn pri sm', id: 'fixbanner', onclick: fixEle }, 'Höhe korrigieren')]) : null,
+    fahrtBox,
     t.status === 'planned' ? UI.banner('Geplante Tour', [h('a', { class: 'btn pri sm', href: '#/plan/' + t.id }, 'Im Planer öffnen'), h('button', { class: 'btn sm', onclick: () => startWith(t, pts) }, '● Mit Ansagen starten')]) : null,
     schonBox, malBox,
     (t.tags || []).length ? h('div', { class: 'chips wrap' }, t.tags.map(g => h('a', { class: 'chip', href: '#/album/' + encodeURIComponent(g) }, g))) : null,

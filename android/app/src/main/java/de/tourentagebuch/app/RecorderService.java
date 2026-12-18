@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.drawable.Icon;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -25,8 +26,14 @@ public class RecorderService extends Service implements LocationListener {
     public static final String ACT_PAUSE = "de.tourentagebuch.app.PAUSE";
     public static final String ACT_RESUME = "de.tourentagebuch.app.RESUME";
     public static final String ACT_STOP = "de.tourentagebuch.app.STOP";
+    /** 2.69.0: Antworten auf die Tempo-Frage (Aktionen der Benachrichtigung). */
+    public static final String ACT_TEMPO_ENDE = "de.tourentagebuch.app.TEMPO_ENDE";
+    public static final String ACT_TEMPO_WEITER = "de.tourentagebuch.app.TEMPO_WEITER";
+    public static final String ACT_TEMPO_SPAETER = "de.tourentagebuch.app.TEMPO_SPAETER";
     private static final String CHANNEL = "rec";
+    private static final String CHANNEL_TEMPO = "tempo";
     private static final int NID = 42;
+    private static final int NID_TEMPO = 43, NID_TEMPO_ENDE = 44;
 
     /** 2.12.0: hört dieser Prozess gerade auf GPS (Dienst läuft und Standort-Abfrage ist an)? Grundlage für „unterbrochen“. */
     static volatile boolean alive = false;
@@ -37,6 +44,7 @@ public class RecorderService extends Service implements LocationListener {
     private PowerManager.WakeLock wl;
     private long lastNotify = 0;
     private boolean listening = false;
+    private boolean tempoZeigt = false;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -63,6 +71,11 @@ public class RecorderService extends Service implements LocationListener {
             }
             return START_STICKY;
         }
+        if (ACT_TEMPO_ENDE.equals(a) || ACT_TEMPO_WEITER.equals(a) || ACT_TEMPO_SPAETER.equals(a)) {      // 2.69.0: Antwort aus der Benachrichtigung
+            tempoAntwort(r, a);
+            if (!listening) stopSelf();      // der Dienst lief nicht (Prozess war beendet): nach der Antwort nicht als Dienst ohne Aufgabe stehen lassen
+            return START_STICKY;
+        }
         if (ACT_START.equals(a)) Navi.reset(this);            // Fortschritt auf der Strecke von vorn
         if (ACT_STOP.equals(a)) Navi.clear(this);             // die Strecke gilt nur für diese Aufzeichnung
         if (ACT_START.equals(a) || ACT_RESUME.equals(a)) {
@@ -70,6 +83,7 @@ public class RecorderService extends Service implements LocationListener {
             listen(r);
         } else if (ACT_PAUSE.equals(a) || ACT_STOP.equals(a)) {
             unlisten();
+            tempoWeg();
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
         }
@@ -87,6 +101,56 @@ public class RecorderService extends Service implements LocationListener {
         } catch (RuntimeException e) {                         // z. B. fehlende Standort-Berechtigung
             AppLog.log("Vordergrunddienst konnte nicht starten: " + e);
             stopSelf();
+        }
+    }
+
+    private PendingIntent tempoAktion(String action, int code) {
+        Intent i = new Intent(this, RecorderService.class).setAction(action);
+        return PendingIntent.getService(this, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** 2.69.0: Frage „Du bewegst dich schnell – Aufzeichnung beenden?“ als Benachrichtigung mit drei Aktionen (auch bei gesperrtem Bildschirm). */
+    private void tempoFrageZeigen() {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL_TEMPO, getString(R.string.tempo_channel), NotificationManager.IMPORTANCE_HIGH));
+        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(this, CHANNEL_TEMPO)
+                .setSmallIcon(R.drawable.ic_stat_rec)
+                .setContentTitle(getString(R.string.tempo_title))
+                .setContentText(getString(R.string.tempo_text))
+                .setContentIntent(pi)
+                .setOnlyAlertOnce(true)
+                .addAction(new Notification.Action.Builder((Icon) null, getString(R.string.tempo_ende), tempoAktion(ACT_TEMPO_ENDE, 11)).build())
+                .addAction(new Notification.Action.Builder((Icon) null, getString(R.string.tempo_weiter), tempoAktion(ACT_TEMPO_WEITER, 12)).build())
+                .addAction(new Notification.Action.Builder((Icon) null, getString(R.string.tempo_spaeter), tempoAktion(ACT_TEMPO_SPAETER, 13)).build())
+                .build();
+        nm.notify(NID_TEMPO, n);
+        tempoZeigt = true;
+    }
+
+    private void tempoWeg() {
+        if (!tempoZeigt) return;
+        tempoZeigt = false;
+        ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NID_TEMPO);
+    }
+
+    private void tempoAntwort(Recorder r, String a) {
+        tempoWeg();
+        ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NID_TEMPO);      // auch eine Benachrichtigung aus einem früheren Prozess
+        if (!Recorder.RECORDING.equals(r.state())) return;      // schon beendet oder pausiert: nichts mehr zu tun
+        if (ACT_TEMPO_ENDE.equals(a)) {
+            r.tempoAntwort("ende");
+            r.stop(null);      // wie der normale Beenden-Weg; gespeichert wird beim nächsten Öffnen der App (Hinweis „Aufzeichnung noch nicht gespeichert“)
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL_TEMPO, getString(R.string.tempo_channel), NotificationManager.IMPORTANCE_HIGH));
+            Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent pi = PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            nm.notify(NID_TEMPO_ENDE, new Notification.Builder(this, CHANNEL_TEMPO).setSmallIcon(R.drawable.ic_stat_rec)
+                    .setContentTitle(getString(R.string.tempo_beendet_title)).setContentText(getString(R.string.tempo_beendet_text))
+                    .setContentIntent(pi).setAutoCancel(true).build());
+        } else {
+            r.tempoAntwort(ACT_TEMPO_SPAETER.equals(a) ? "spaeter" : "weiter");
         }
     }
 
@@ -150,6 +214,8 @@ public class RecorderService extends Service implements LocationListener {
     public void onLocationChanged(Location l) {
         Recorder r = Recorder.get(this);
         r.onLocation(l);
+        if (r.tempoNeu()) tempoFrageZeigen();      // 2.69.0: neue Frage (höchstens einmal je Fahrt, siehe TempoWache)
+        else if (tempoZeigt && !r.tempoFrage()) tempoWeg();      // in der App beantwortet oder wieder langsam: Benachrichtigung zurücknehmen
         if (Recorder.RECORDING.equals(r.state())) Navi.onFix(this, l);
         long now = System.currentTimeMillis();
         if (now - lastNotify > 30000) {      // 2.68.1: Anzeige nur in Minuten – alle 30 s genügt

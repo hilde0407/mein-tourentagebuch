@@ -537,6 +537,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void clearRoute() { if (waechter.fremd()) return; Navi.clear(MainActivity.this); }
         @JavascriptInterface public String routeInfo() { if (waechter.fremd()) return ""; return Navi.info(MainActivity.this); }
         @JavascriptInterface public void setJunctions(String t) { if (waechter.fremd()) return; Navi.setJunctions(MainActivity.this, t); }
+        /** 2.69.0: Tempo-Frage der Aufzeichnung: Schalter „Bei schneller Fahrt fragen“ und Antwort der App („weiter“, „spaeter“, „ende“). */
+        @JavascriptInterface public void setTempoAsk(boolean on) { if (waechter.fremd()) return; Recorder.get(MainActivity.this).tempoEin(on); }
+        @JavascriptInterface public void tempoAnswer(String a) { if (waechter.fremd()) return; Recorder.get(MainActivity.this).tempoAntwort(a); }
         @JavascriptInterface public void setGuide(boolean on) { if (waechter.fremd()) return; Navi.setEnabled(MainActivity.this, on); }
         /** 2.7.0: kurzes Ruckeln als Rückmeldung (Halten für Pause, Schieben zum Beenden); braucht keine Berechtigung. */
         @JavascriptInterface public void haptic() { if (waechter.fremd()) return; runOnUiThread(() -> { if (web != null) web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); }); }
