@@ -70,9 +70,9 @@ const SkiAnsicht = {
   stufeAb: s => (s.osm && s.osm.stufe >= 0 ? SkiAnsicht.pisteStufeHtml(s.osm.stufe) : SkiAnsicht.stufeHtml(s.stufe)),
   dunkel: () => !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches),
   leise: () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches),
-  /** Gemerkte Wahl (Einstellungen, Gerät): Färbung (tempo | gefaelle | zeit) und Darstellung des Geländes (schnee | karte) */
+  /** Gemerkte Wahl (Einstellungen, Gerät): Färbung (tempo | gefaelle | zeit) und Darstellung des Geländes (schnee | karte | sat) */
   wahl: () => (SkiRechnung.MODI.includes(Set_.get('skiFarbe')) ? Set_.get('skiFarbe') : 'tempo'),
-  look: () => (Set_.get('skiLook') === 'karte' ? 'karte' : 'schnee'),
+  look: () => { const v = Set_.get('skiLook'); return v === 'karte' || v === 'sat' ? v : 'schnee'; },      // 2.66.0: dritter Wert sat (Satellit)
   merke(k, v) { Set_.v[k] = v; Set_.set(k, v).catch(() => {}); },
 
   /** Legende zur gewählten Färbung: Farbe, Breite bzw. Form und Name; dazu Lifte und die Marken im Bild */
@@ -90,7 +90,7 @@ const SkiAnsicht = {
     return li;
   },
   modusHtml: () => `<div class="skimodus" id="skimodus" role="group" aria-label="Färben nach"><span class="skiml">Färben nach</span>${SkiAnsicht.MODI.map(([k, l]) => `<button type="button" class="chip gstb skimb" data-m="${k}" aria-pressed="false">${l}</button>`).join('')}</div>`,
-  lookHtml: () => '<label class="gsol skilook"><span>Darstellung</span><select id="skilook"><option value="schnee">Schnee</option><option value="karte">Kartenbild</option></select></label>',
+  lookHtml: () => '<label class="gsol skilook"><span>Darstellung</span><select id="skilook"><option value="schnee">Schnee</option><option value="karte">Kartenbild</option><option value="sat">Satellit</option></select></label>',
 
   /** Schalter „Pistennamen aus OpenStreetMap laden“ (Standard an) mit Zustand und Quelle */
   osmHtml: () => `<div class="skiosmb" id="skiosmb"><label class="sw skiosmt"><input type="checkbox" id="skiosm" checked> <span>Pistennamen aus OpenStreetMap laden</span></label>
@@ -699,7 +699,7 @@ const SkiAnsicht = {
     const sumo = { takeoffIdx: A.startIdx, landingIdx: A.endeIdx };
     /* Ansicht am Boden: Spur auf dem Schnee, Lifte am Seil, Kamera über dem Gelände mit freier Sicht, Winterdarstellung (Schnee oder Karte, bei dunklem Modus Nacht) */
     const hooks = {
-      spur: Q.spur, zeichne: Z.marken, onTap: hit => Z.tipp(hit), style: 'map',
+      spur: Q.spur, zeichne: Z.marken, onTap: hit => Z.tipp(hit), style: Z.look() === 'sat' ? 'sat' : 'map',
       boden: { art: A.kindIdx, nr: A.abNr, ueberhoehung: 1.3, dunkel: () => Q.dunkel, get look() { return Z.look(); } },
     };
     const melde = (text, retry) => {
@@ -708,6 +708,14 @@ const SkiAnsicht = {
       if (retry && $('gsretry')) $('gsretry').onclick = () => starteGelaende();
     };
     const attr = () => { const e = $('gsattr'); if (e && !Q.tot) e.textContent = inst && inst.kind === 'terrain' ? inst.attribution() : ''; };
+    /* 2.66.0 Satellit fällt aus: Look und Kartenstil zurück auf das Kartenbild (die gespeicherte Wahl skiLook bleibt) */
+    const satZurueck = g => {
+      if (Q.lookJetzt !== 'sat') return;
+      Q.lookJetzt = 'karte'; const lk = $('skilook'); if (lk) lk.value = 'karte';
+      if (g.setLook) g.setLook('karte');
+      if (g.setStyle) Promise.resolve(g.setStyle('map')).then(attr);
+    };
+    Q.satZurueck = satZurueck; Q.attr = attr;
     const uebernehmen = neu => {
       if (inst) { try { inst.destroy(); } catch (e) { /* egal */ } }
       inst = neu; GS_STAGE = window.GS_STAGE = inst;
@@ -734,8 +742,22 @@ const SkiAnsicht = {
       }
       glBenutzt = true; gl.hidden = false;
       let fertig = false;
+      Q.lookJetzt = Z.look();
+      const sat0 = Q.lookJetzt === 'sat';
       const g = new GsTerrain3D(gl, ov, A.fixes, A.vz, sumo, Object.assign({}, hooks, {
-        onReady: texOk => { if (Q.tot) return; fertig = true; uebernehmen(g); melde(texOk ? '' : 'Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false); g.now(); },
+        style: sat0 ? 'sat' : 'map',
+        onReady: texOk => {
+          if (Q.tot) return; fertig = true; uebernehmen(g);
+          if (texOk) melde('', false);
+          else if (sat0) { melde('Das Satellitenbild ist nicht erreichbar. Es gilt das Kartenbild.', false); satZurueck(g); }      // ehrlich melden, mit Kartenbild weiter (Wahl bleibt gespeichert)
+          else melde('Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false);
+          g.now();
+        },
+        onStyleFail: stil => {
+          if (Q.tot) return;
+          if (stil !== 'sat') return melde('Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false);
+          melde('Das Satellitenbild ist nicht erreichbar. Es gilt das Kartenbild.', false); satZurueck(g);
+        },
         onFail: e => {
           if (fertig || Q.tot) return;
           console.warn('Gelände:', e && e.message); g.destroy();
@@ -794,7 +816,12 @@ const SkiAnsicht = {
     $('skimodus').addEventListener('click', e => { const b = e.target.closest('.skimb'); if (b) Z.farbe(b.dataset.m); });
     const lk = $('skilook');
     lk.value = Z.look();
-    lk.onchange = () => { Z.merke('skiLook', lk.value === 'karte' ? 'karte' : 'schnee'); if (window.GS_STAGE && window.GS_STAGE.setLook) window.GS_STAGE.setLook(Z.look()); };
+    lk.onchange = () => {
+      Z.merke('skiLook', lk.value === 'karte' || lk.value === 'sat' ? lk.value : 'schnee');
+      const g = window.GS_STAGE; Q.lookJetzt = Z.look();
+      if (g && g.setLook) g.setLook(Z.look());
+      if (g && g.setStyle) Promise.resolve(g.setStyle(Z.look() === 'sat' ? 'sat' : 'map')).then(() => Q.attr && Q.attr());      // Kartenstil folgt dem Look, Quelle wird nachgezogen
+    };
     $('skiall').onclick = () => { Q.sel = -1; Z.hebe(true); if (window.GS_STAGE) window.GS_STAGE.resetView(); };
     $('gsbody').addEventListener('click', e => {
       const b = e.target.closest('.skiab');

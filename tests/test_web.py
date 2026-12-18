@@ -10618,6 +10618,66 @@ def wander_satellit_2650(pg):
     return bad
 
 
+
+def ski_satellit_2660(pg):
+    """2.66.0: Ski-Tagesübersicht mit Darstellung Satellit (wie Tagesübersicht 2.65.0), alles mit Attrappen-Kacheln, kein Netz: (a) Auswahl Darstellung hat drei Werte (Schnee, Kartenbild, Satellit);
+    (b) Satellit ganz ausgefallen: ehrliche Meldung, Rückfall auf das Kartenbild ohne Absturz, gespeicherte Wahl bleibt; (c) Satellit in hoher Auflösung (höchstens 256 Kacheln innen), Quelle „© Esri, Maxar, Earthstar“,
+    Bildexport nimmt dieselbe Quelle; (d) Wechsel Satellit / Kartenbild / Schnee. Allein: TD_NUR=ski_satellit_2660."""
+    bad = []
+    ctx, p, fehler, zahl, tid, w = _ski_start(pg, dem=True); ruhig, geh = w["ruhig"], w["geh"]
+    cors = {"access-control-allow-origin": "*"}
+    try:
+        warte = lambda: (p.wait_for_function("() => document.querySelector('#gsstage') && ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=ms(240000)),
+                         p.wait_for_function("() => window.GS_STAGE && GS_STAGE.kind === 'terrain' && GS_STAGE.trackPoints > 3", timeout=ms(240000)), ruhig(), ruhig())
+        def neu(sel):      # Seite neu aufbauen; Kachelspeicher leeren, damit Netz und Ausfälle wirklich zählen
+            p.evaluate("async () => { try { await caches.delete('gelaende-v1'); await caches.delete('tiles-v1'); } catch (e) { /* egal */ } GsKacheln.pool.clear(); }")
+            if sel: p.evaluate("async k => { await Set_.set('skiLook', k); }", sel)
+            geh("#/tour/" + tid, ".tourp"); geh("#/tour/" + tid + "/ski", "#skifigs"); warte()
+        # (a) drei Werte
+        neu("karte")
+        assert [x.strip() for x in p.locator("#skilook option").all_inner_texts()] == ["Schnee", "Kartenbild", "Satellit"], p.locator("#skilook option").all_inner_texts()
+        assert p.evaluate("() => GS_STAGE.getStyle()") == "map" and "OpenStreetMap" in p.inner_text("#gsattr")
+        # (b) Satellit ganz ausgefallen
+        aus = lambda r: r.fulfill(status=503, body="aus", content_type="text/plain", headers=cors)
+        p.route("**/server.arcgisonline.com/**", aus)
+        neu("sat")
+        p.wait_for_function("() => document.querySelector('#gsmsg') && !document.querySelector('#gsmsg').hidden && document.querySelector('#gsmsg').textContent.includes('Satellitenbild')", timeout=ms(60000))
+        assert "Das Satellitenbild ist nicht erreichbar. Es gilt das Kartenbild." in p.inner_text("#gsmsg"), p.inner_text("#gsmsg")
+        p.wait_for_function("() => GS_STAGE.getStyle() === 'map'", timeout=ms(60000)); ruhig()
+        assert p.get_attribute("#gsstage", "data-ansicht") == "gelaende" and p.eval_on_selector("#skilook", "e => e.value") == "karte" and "OpenStreetMap" in p.inner_text("#gsattr")
+        assert p.evaluate("() => Set_.get('skiLook')") == "sat", "gespeicherte Wahl bleibt Satellit"
+        p.select_option("#skilook", "sat"); p.wait_for_function("() => GS_STAGE.getStyle() === 'map' && GS_STAGE.getLook() === 'karte'", timeout=ms(60000))
+        assert "nicht erreichbar" in p.inner_text("#gsmsg")
+        p.unroute("**/server.arcgisonline.com/**", aus)
+        # (c) hohe Auflösung, Quelle, Export
+        p.evaluate("() => { window.__ft = []; const f0 = window.fetch; window.fetch = function (u) { window.__ft.push(String(u && u.url || u)); return f0.apply(this, arguments); }; }")
+        neu("sat"); p.wait_for_function("() => GS_STAGE.getStyle() === 'sat'", timeout=ms(60000))
+        mi = p.evaluate("() => GS_STAGE.meshInfo()"); assert mi["inner"]["zd"] <= mi["inner"]["ztex"] <= 19 and p.evaluate("() => GS_STAGE.texOk") is True, mi
+        gs = p.evaluate("() => ({ look: GS_STAGE.getLook(), stil: GS_STAGE.getStyle(), attr: document.querySelector('#gsattr').textContent, msg: document.querySelector('#gsmsg').hidden })")
+        assert gs["look"] == "sat" and gs["stil"] == "sat" and gs["msg"] is True and gs["attr"] == "© Esri, Maxar, Earthstar · Höhen: AWS Terrain Tiles", gs
+        ft = p.evaluate("() => { const u = window.__ft.filter(x => /arcgis/.test(x)); return [u.length, new Set(u).size]; }")
+        assert 0 < ft[1] <= 256 + 64 + 16 and ft[0] == ft[1], ("Satellitenkacheln begrenzt, keine doppelt geholt", ft)
+        assert p.evaluate("() => GS_STAGE.attribution()").startswith("© Esri") and "OpenStreetMap" not in p.evaluate("() => GS_STAGE.attribution()"), "Bildexport liest attribution() der Bühne"
+        # (d) Wechsel
+        for look, stil in (("karte", "map"), ("schnee", "map"), ("sat", "sat")):
+            p.select_option("#skilook", look); p.wait_for_function("a => GS_STAGE.getStyle() === a[0] && GS_STAGE.getLook() === a[1]", arg=[stil, look], timeout=ms(60000)); ruhig()
+            p.wait_for_function("s => document.querySelector('#gsattr').textContent.includes('Esri') === s", arg=(look == "sat"), timeout=ms(30000))      # Quelle wird nach dem Stilwechsel nachgezogen
+            assert p.evaluate("() => Set_.get('skiLook')") == look and ("Esri" in p.inner_text("#gsattr")) == (look == "sat"), look
+        assert p.evaluate("window.__csp") == [], "CSP: %s" % p.evaluate("window.__csp")
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2000], fehler)
+        raise
+    finally:
+        global _SKI_DEM
+        _SKI_DEM = None
+        try:
+            for q in ctx.pages: q.goto("about:blank")
+        except Exception: pass
+        ctx.close()
+        pg.wait_for_timeout(30000)
+    assert not fehler, "\n".join(fehler)
+    return bad
+
 def check_2570(pg):
     """2.57.0: Gerätecheck (wie Meine Touren 3.112.0, nur im Entwicklermodus): (a) ohne Entwicklermodus nur der Hinweis; Schalter in Einstellungen › Über die App (Vorgabe aus), Weg zum Check erst nach dem Einschalten;
     (b) Messung mit vorgegebenen Bildabständen (GC_MESS.szene), Android-Angaben über die Brücke „info“, Fehlerzähler (window.__fz); Ampelzeilen, Gesamtergebnis; (c) Text zum Kopieren ohne persönliche Daten
@@ -11731,6 +11791,7 @@ def main():
         bad += check_2570(pg)      # 2.57.0: Gerätecheck (nur im Entwicklermodus)
         bad += wander_2570(pg)      # 2.57.0: Tagesübersicht für Wandern und Rad (wie Meine Touren 3.112.0)
         bad += wander_satellit_2650(pg)      # 2.65.0: Satellit in der Tagesübersicht (wie Meine Touren 3.121.0)
+        bad += ski_satellit_2660(pg)      # 2.66.0: Satellit in der Ski-Ansicht
         bad += ski_2570(pg)      # 2.57.0: Ski-Plus (Namen aus OpenStreetMap, Zeitverteilung, Bildexport)
         bad += ski_2560(pg)      # 2.56.0: Ski – nur die Tagesübersicht (Aufbau, Liste mit Geschwindigkeits-Balken, Färben nach, Marken, 3D, Vollbild, ohne WebGL, Layout); nach den anderen Blöcken, weil der Grafikprozess danach Zeit braucht
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit

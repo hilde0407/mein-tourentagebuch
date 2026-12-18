@@ -1,4 +1,4 @@
-/* 2.65.0: Satellit in der Tagesübersicht (wie Meine Touren 3.121.0) – Rechnung und Verdrahtung ohne Browser, ohne Netz, ohne Nutzerdaten.
+/* 2.65.0: Satellit in Tagesübersicht (2.65.0) und Ski-Ansicht (2.66.0), wie Meine Touren 3.121.0 – Rechnung und Verdrahtung ohne Browser, ohne Netz, ohne Nutzerdaten.
    Prüft: Kachelplanung für den Satelliten (bis 256 Kacheln, Stufe bis 19, Höhenstufe + 5, Seitenzahl an das Geräte-Maximum gebunden), die unveränderte Planung für Karte und Flug,
    die Auswahl „Darstellung“ mit vier Werten, den Rückfall auf das Kartenbild und die Quellenangabe (statisch im Quelltext). Echte Kacheln, WebGL und Geräte prüft dieser Test nicht
    (Browser mit Attrappen-Kacheln: tests/test_web.py, Block wander_satellit_2650). Aufruf: node tests/test_satellit.js. */
@@ -49,8 +49,14 @@ ok(!/lookW === "sat"[^\n]*\? *\(/.test(t) && /schnee = lookW === "schnee" \|\| l
 ok(/opt === undefined && bd && st === "sat"/.test(t) && /r\.zt > 18/.test(t), 'hohe Auflösung nur für Satellit am Boden, Rückfall auf Stufe 18');
 ok(/fliegt: new Map\(\)/.test(t), 'dieselbe Kachel nie doppelt kurz nacheinander geholt');
 // Ski-Ansicht bleibt bei Schnee / Kartenbild
-const sk = lies('v-ski.js'); ok(!/'sat'/.test(sk) && /skiLook/.test(sk), 'Ski unverändert (Schnee / Kartenbild)');
+const sk = lies('v-ski.js');
+eq([...(sk.match(/<select id="skilook">([\s\S]*?)<\/select>/) || [])[1].matchAll(/value="(\w+)">([^<]+)</g)].map(m => m[1] + ':' + m[2]), ['schnee:Schnee', 'karte:Kartenbild', 'sat:Satellit'], 'Ski: Darstellung mit drei Werten');
+ok(/v === 'karte' \|\| v === 'sat' \? v : 'schnee'/.test(sk) && /style: Z\.look\(\) === 'sat' \? 'sat' : 'map'/.test(sk) && /style: sat0 \? 'sat' : 'map'/.test(sk), 'Ski: sat als gespeicherte Wahl und als Kartenstil');
+ok(sk.includes('Das Satellitenbild ist nicht erreichbar. Es gilt das Kartenbild.') && sk.includes('onStyleFail') && sk.includes('satZurueck') && /setStyle\(Z\.look\(\) === 'sat'/.test(sk), 'Ski: Rückfall, Meldung, Kartenstil folgt dem Look');
+ok(!/Z\.merke\('skiLook', 'karte'\)/.test(sk) && !/satZurueck[^\n]*merke/.test(sk), 'Ski: Rückfall ändert die gespeicherte Wahl nicht');
+ok(/g\.attribution\(\)/.test(lies('v-ski-export.js')), 'Bildexport nimmt die Quelle der Bühne (Esri bei Satellit)');
 // Handbuch und Leitfaden
 const hb = fs.readFileSync(__dirname + '/../docs/HANDBUCH.md', 'utf8'), lf = fs.readFileSync(__dirname + '/../docs/LEITFADEN-BEGRIFFE.md', 'utf8');
-ok(/\*\*Satellit\*\*[^\n]*© Esri, Maxar, Earthstar/.test(hb), 'Handbuch nennt Satellit und die Quelle'); ok(/Satellit in der Tagesübersicht \(ab 2\.65\.0\)/.test(lf), 'Leitfaden-Regel');
+ok(/\*\*Satellit\*\*[^\n]*© Esri, Maxar, Earthstar/.test(hb), 'Handbuch nennt Satellit und die Quelle'); ok(/Satellit in Tagesübersicht und Ski \(ab 2\.65\.0, Ski ab 2\.66\.0\)/.test(lf) && /Ski-Ansicht hat \*\*drei\*\* Werte/.test(lf), 'Leitfaden-Regel');
+ok(/Ski alpin[^\n]*\*\*Satellit\*\*/.test(hb), 'Handbuch Ski-Kapitel nennt Satellit');
 console.log('test_satellit.js: ' + n + ' Prüfungen OK');

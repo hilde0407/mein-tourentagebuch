@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.65.0**
+**Für Anwenderinnen und Anwender · Stand: Version 2.66.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -966,7 +966,7 @@ Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Stre
 
 ### Ski (Ski alpin)
 
-Touren mit der Sportart **Ski alpin** zeigen auf der Tourseite die Zeile **Ski: Abfahrten ansehen** (auch im Blatt **Ansehen**). Die Seite zeigt im Kopf drei Kennzahlen (**Abfahrten**, **Abstieg**, **Höchste Geschwindigkeit**; Strecke, Dauer, Höchster Punkt und Ø Tempo stehen in der **Tagesbilanz** und auf der Tourseite), die **Tagesübersicht** im 3D-Gelände (Färben nach Geschwindigkeit, Gefälle oder Tageszeit; die Auswahl **Darstellung** des Geländes bietet **Schnee / Kartenbild**, das Kartenbild legt die Karte aufs Gelände), die **Zeitverteilung**, die **Abfahrten** und **Lifte** als Liste und die **Tagesbilanz**.
+Touren mit der Sportart **Ski alpin** zeigen auf der Tourseite die Zeile **Ski: Abfahrten ansehen** (auch im Blatt **Ansehen**). Die Seite zeigt im Kopf drei Kennzahlen (**Abfahrten**, **Abstieg**, **Höchste Geschwindigkeit**; Strecke, Dauer, Höchster Punkt und Ø Tempo stehen in der **Tagesbilanz** und auf der Tourseite), die **Tagesübersicht** im 3D-Gelände (Färben nach Geschwindigkeit, Gefälle oder Tageszeit; die Auswahl **Darstellung** des Geländes bietet **Schnee**, **Kartenbild** (die Karte als Bild auf dem Gelände) oder **Satellit** (das Satellitenbild von Esri, ohne Schneefärbung; bei mobilen Daten lädt es etwas mehr; unten im Bild und im geteilten Bild steht „© Esri, Maxar, Earthstar“; ist es nicht erreichbar, erscheint eine Meldung und das Kartenbild gilt, die Wahl bleibt gemerkt)), die **Zeitverteilung**, die **Abfahrten** und **Lifte** als Liste und die **Tagesbilanz**.
 
 *Alle Bilder dieses Abschnitts zeigen einen erfundenen Skitag in einem erfundenen Skigebiet mit erfundenen Pistennamen.*
 
