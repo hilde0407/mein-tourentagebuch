@@ -57,6 +57,7 @@ jobs:
           node tests/test_skitag.js
           node tests/test_trackfahrt.js
           node tests/test_begriffe.js
+          node tests/test_takt.js
           mkdir -p /tmp/jc
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/TrackStore.java android/app/src/main/java/de/tourentagebuch/app/RecoveryPlan.java tests/android/TrackStoreCheck.java
           java -cp /tmp/jc TrackStoreCheck

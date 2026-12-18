@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.68.0**
+**Für Anwenderinnen und Anwender · Stand: Version 2.68.1**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -301,6 +301,7 @@ Danach speichert die App die Aufzeichnung als Tour („Tour gespeichert“), ord
 
 * **Letzte Aufzeichnungen** (Aufzeichnen → Außerdem): die Rettungskopien der letzten zehn beendeten Aufzeichnungen; antippen und **Wiederherstellen** holt eine als neue Tour zurück. Das Wort „Sicherung“ meint in der App nur die Kopie aller Daten ([Kapitel 16](#k16)).
 * **Akku-Einstellungen** (Aufzeichnen → Außerdem oder Einstellungen): Manche Handys beenden Apps im Hintergrund, um Akku zu sparen – dann bricht eine lange Aufzeichnung ab. Öffne die Akku-Einstellungen, suche „Tourentagebuch“ und wähle „Nicht eingeschränkt“ (je nach Handy auch „Nicht optimieren“; bei Xiaomi/HyperOS „Autostart“ und „Keine Einschränkungen“). Die App kann das nicht selbst einstellen; sie zeigt nur den Stand.
+* **Akku schonen:** Außerhalb einer laufenden Aufzeichnung fragt die App den Standort nicht ab (GPS läuft nur beim Aufzeichnen; bei „Mein Standort“ und im Wanderführer-Vorschlag nur auf Tippen). Bei ausgeschaltetem Bildschirm oder anderer App im Vordergrund hält die App ihre Anzeigen und Fortschrittsabfragen an; die Aufzeichnung selbst und Hintergrundarbeiten (Sicherung, Offline-Karte, Foto-Import) laufen unabhängig davon weiter. Pause und Beenden schalten GPS und Wachhalte-Sperre aus. Das **Beenden der Aufzeichnung am Ende der Tour** spart am meisten Akku: Läuft sie weiter, bleibt GPS an.
 * **Noch nicht gespeicherte Aufzeichnung:** Eine beendete, aber nicht gespeicherte Aufzeichnung wird beim Öffnen angeboten (**Als Tour speichern** / **Verwerfen**). Läuft eine Aufzeichnung, springt die App beim Öffnen zu **Aufzeichnen**.
 
 <a id="k6"></a>

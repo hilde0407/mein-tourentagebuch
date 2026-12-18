@@ -175,6 +175,9 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (cast != null) cast.ende();      // 2.36.0: App schließt – Cast-Sitzung und Foto-Server beenden, der Fernseher kehrt zum Startbild zurück
         if (VideoService.listener == videoListener) VideoService.listener = null;
+        if (isFinishing()) {      // 2.68.1: App wird beendet – der Fotoempfang hat dann keine Oberfläche mehr: Server, Wake-Lock und WLAN-Sperre freigeben
+            try { UploadServer.stop(); UploadService.stop(this); } catch (Exception e) { /* egal */ }
+        }
         super.onDestroy();
     }
 

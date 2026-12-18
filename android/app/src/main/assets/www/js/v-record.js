@@ -187,7 +187,7 @@ Views['/rec'] = async root => {
   if (!window.MTApp) { box.append(UI.empty({ icon: 'rec', title: 'Nur in der Android-App', text: 'Die GPS-Aufzeichnung läuft im Hintergrund und braucht die installierte App.' })); return; }
   let timer = null, map = null, line = null, me = null, lastPts = 0;
   const stat = () => { try { return JSON.parse(MTApp.status()); } catch (e) { return { state: 'idle' }; } };
-  let stop_ = () => { clearInterval(timer); timer = null; if (map) { MapKit.abbauen(map); map = null; } };
+  let stop_ = () => { Takt.weg(timer); timer = null; if (map) { MapKit.abbauen(map); map = null; } };
 
   async function idle(st) {
     stop_(); box.innerHTML = '';
@@ -478,7 +478,7 @@ Views['/rec'] = async root => {
       }
     }
     await tick();
-    timer = setInterval(tick, 1000);
+    timer = Takt.alle(tick, 1000);
     async function finish() {
       if (window.__saving) return;
       const nm = st.name || '';
@@ -540,7 +540,7 @@ Views['/rec'] = async root => {
       h('p', { class: 'muted small', id: 'rr-why' }, 'Das passiert, wenn Android die App beendet (oft zum Akkusparen), der Akku leer war oder das Handy neu gestartet wurde. '
         + 'Damit es seltener vorkommt: unten „Akku-Einstellungen“ öffnen und für diese App „Nicht eingeschränkt“ wählen.'),
       UI.list([UI.row({ icon: 'battery', title: 'Akku-Einstellungen', sub: RecRescue.akkuZeile(), onclick: () => MTApp.openBatterySettings(), id: 'rec-akku' })])));
-    timer = setInterval(() => { const s = stat(); if (!AufnahmeCalc.unterbrochen(s)) Nav.render(); }, 2000);
+    timer = Takt.alle(() => { const s = stat(); if (!AufnahmeCalc.unterbrochen(s)) Nav.render(); }, 2000);
   }
 
   const st = stat();
