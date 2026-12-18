@@ -155,6 +155,47 @@ ok(T.trimArt(pts2, L2[0], dist) === null, 'Fahrt in der Mitte');
   global.__nach = nach;
 }
 
+/* ---------- 2.69.1: Fahrt oder nur schneller Abschnitt (Tabelle aus Meine Touren 3.126.1, künstliche Abschnitte) ---------- */
+{
+  /** teile = [[Meter, Sekunden, Punkte?]]; gleichmäßiges Tempo je Teil, Gehen = 6 m je 5 s. */
+  const bau = teile => {
+    let lat = 46.5, t = T0; const p = [{ lat, lon: 10, ele: 1500, t }];
+    teile.forEach(([m, sek, pu]) => { const k = pu ? pu - 1 : Math.max(1, Math.round(sek / 5)); for (let i = 0; i < k; i++) { lat += m / k / 111195; t += sek * 1000 / k; p.push({ lat, lon: 10, ele: 1500, t }); } });
+    return p;
+  };
+  const geh = sek => [sek * 1.2, sek];
+  const lage = (l, m, sek, pu) => l === 'mitte' ? bau([geh(3600), [m, sek, pu], geh(3600)]) : l === 'ende' ? bau([geh(3600), [m, sek, pu]]) : bau([[m, sek, pu], geh(3600)]);
+  const lauf = p => { const out = []; let r = null; for (let i = 1; i < p.length; i++) { const f = dist(p[i - 1].lat, p[i - 1].lon, p[i].lat, p[i].lon) / ((p[i].t - p[i - 1].t) / 1000) > 2.5; if (f) { if (!r) { r = { from: i - 1, to: i }; out.push(r); } else r.to = i; } else r = null; } return out; };
+  const kl = (p, sport) => T.klassifiziere(p, lauf(p), sport || 'hike', dist);
+  const ECHT = [[5095, 381, 'ende'], [5451, 852, 'ende'], [9264, 863, 'ende'], [4194, 411, 'ende'], [1896, 117, 'ende'], [1821, 136, 'ende'], [3645, 451, 'mitte'], [1967, 254, 'ende'],
+    [1229, 101, 'ende'], [929, 115, 'ende'], [1458, 182, 'anfang'], [1091, 188, 'ende'], [2713, 326, 'mitte']];
+  const FALSCH = [[518, 120, 'mitte'], [445, 97, 'mitte'], [617, 116, 'mitte'], [896, 264, 'mitte'], [569, 114, 'mitte'], [463, 83, 'ende'], [500, 100, 'mitte'], [600, 130, 'mitte'], [1444, 169, 'mitte'], [2450, 565, 'mitte']];
+  ECHT.forEach(([m, sek, l]) => { const f = kl(lage(l, m, sek)); ok(f.length === 1 && f[0].fahrt === true, 'echte Fahrt ' + m + ' m / ' + sek + ' s / ' + l + ': ' + JSON.stringify(f)); });
+  FALSCH.forEach(([m, sek, l]) => { const f = kl(lage(l, m, sek)); ok(f.length >= 1 && !f.some(x => x.fahrt), 'keine Fahrt ' + m + ' m / ' + sek + ' s / ' + l); });
+  ok(!kl(lage('mitte', 472, 94, 2)).some(x => x.fahrt) && !kl(lage('ende', 1500, 60, 3)).some(x => x.fahrt), 'zwei, drei Punkte: keine Fahrt');
+  ok(!kl(lage('mitte', 461, 13)).some(x => x.fahrt) && !kl(lage('mitte', 1510, 36)).some(x => x.fahrt), 'GPS-Sprünge (128, 151 km/h in unter 60 s): keine Fahrt');
+  ok(!kl(lage('ende', 4000, 2000), 'skitour').some(x => x.fahrt) && !kl(lage('ende', 4000, 200), 'paraglide').some(x => x.fahrt), 'Ski, Gleitschirm: nie Fahrt');
+  /* Laufen (Grenze 25 -> 42,5 km/h): 36 km/h bleibt Kandidat, 50 km/h ist Fahrt; Rad (50 -> 85): 60 Kandidat, 90 Fahrt */
+  ok(!kl(lage('ende', 6000, 600), 'run').some(x => x.fahrt) && kl(lage('ende', 8300, 600), 'run').some(x => x.fahrt), 'Laufen: 36 km/h keine, 50 km/h Fahrt');
+  ok(!kl(lage('mitte', 4000, 240), 'bike').some(x => x.fahrt) && kl(lage('ende', 5500, 220), 'bike').some(x => x.fahrt), 'Rad: 60 km/h keine, 90 km/h Fahrt');
+  ok(T.fahrtGrenze('hike') === 12 && T.fahrtGrenze('run') === 25 && T.fahrtGrenze('bike') === 50 && T.fahrtGrenze('skitour') === 0, 'Grenzen');
+  /* Kern: Fahrt mit langsamem Auslauf (Parkplatz-Rollen im Fenster) wird auf das schnelle Stück gekürzt; Ø des Kandidaten nie unter der Grenze */
+  let p = bau([geh(3600), [3000, 240], [100, 120], geh(60)]), f = kl(p);
+  ok(f.length >= 1 && f.some(x => x.fahrt) && T.beschreibe(p, f.find(x => x.fahrt), dist).avg > 40, 'Fahrt mit langsamem Auslauf: Kern ist die Fahrt');
+  p = bau([geh(3600), [300, 60], [310, 148], geh(3600)]);
+  kl(p).forEach(x => ok(!x.fahrt, 'Ø unter der Grenze: nie Fahrt'));
+  /* Fahrt in der Mitte + kurzer Kandidat: nur die Fahrt ist Fahrt, der Kandidat bleibt sichtbar */
+  p = bau([geh(3600), [518, 120], geh(3000), [3645, 451], geh(3600)]); f = kl(p);
+  ok(f.length === 2 && f[0].fahrt === false && f[1].fahrt === true, 'Kandidat und Fahrt nebeneinander: ' + JSON.stringify(f));
+  /* Regression: Fahrt am Ende wird gefunden und der Track gekürzt; Kandidaten in der Mitte bleiben */
+  p = bau([geh(7200), [1444, 169], geh(3600), [518, 120], geh(3000), [10000, 900]]); f = kl(p);
+  ok(f.map(x => x.fahrt).join() === 'false,false,true' && T.trimArt(p, f[2], dist) === 'end', 'Rheingau-Fall: zwei Kandidaten, eine Fahrt am Ende');
+  const e = T.endeFahrt(p, 'hike', dist); ok(e && e.m > 9500 && e.m < 10200, 'Vorschlag am Ende findet dieselbe Fahrt');
+  const k = an(p, [f[2]], new Set([0])); ok(k.pts.length === f[2].from + 1, 'Ende gekürzt');
+  ok(T.endeFahrt(bau([geh(3600), [518, 120], geh(60)]), 'hike', dist) === null && T.endeFahrt(bau([geh(3600), [463, 83]]), 'hike', dist) === null, 'Vorschlag: kurzer Abschnitt am Ende keine Fahrt');
+  ok(T.endeFahrt(bau([geh(3600), [1229, 101]]), 'hike', dist) !== null, 'Vorschlag: 1229 m / 101 s am Ende ist eine Fahrt');
+}
+
 /* ---------- Leser tolerieren die Lücke ---------- */
 {
   const r = an(pts2, L2, new Set([0])).pts;
@@ -180,4 +221,4 @@ ok(T.trimArt(pts2, L2[0], dist) === null, 'Fahrt in der Mitte');
   ok(!/innerHTML\s*=|onclick=|<script(?![^>]*src)/.test(c) && !/innerHTML/.test(v.slice(v.indexOf('function stueckBlatt'), v.indexOf("Views['/fix']"))), 'kein HTML aus Daten, keine Inline-Handler');
   ok(/ke && ke\.length === o\.lat\.length/.test(v) && v.includes('o.tour'), 'Wiederherstellen: Höhen nur bei gleicher Länge, Start/Ende/Umgrenzung zurück');
 }
-console.log('Fahrt aus dem Track entfernen 2.68.0: ' + n + ' Prüfungen in Ordnung (Zuordnung nach Kürzung nur im Tagebuch: ' + global.__nach.punkte + ' Punkte)');
+console.log('Fahrt aus dem Track entfernen 2.68.0 / Fahrt-Regel 2.69.1: ' + n + ' Prüfungen in Ordnung (Zuordnung nach Kürzung nur im Tagebuch: ' + global.__nach.punkte + ' Punkte)');

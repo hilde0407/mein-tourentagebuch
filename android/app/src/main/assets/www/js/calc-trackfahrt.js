@@ -87,11 +87,51 @@
   /* 2.69.0: Tempo-Warnung der Aufzeichnung und Vorschlag „Fahrt am Ende abschneiden“. Dauertempo-Grenzen je Sportart (km/h); dieselben Listen stehen in der Hülle
      (TempoWache.java, Test tests/test_tempo.js vergleicht sie). Alle anderen Sportarten (Rad, Ski, Wasser, Skateboard, Inline, Reiten, Gleitschirm, Sonstiges) sind ausgenommen. */
   const FUSS = 'hike,walk,mountaineering,climbing,nordicwalking,snowshoe', LAUF = 'run,trailrun', FUSS_KMH = 12, LAUF_KMH = 25;
-  const FAHRT_MIN_S = 120, FAHRT_MIN_M = 500, STAU_S = 300;
-  /** Grenze in km/h, über der bei dieser Sportart über längere Zeit ein Fahrzeug anzunehmen ist; 0 = ausgenommen. */
+  /* 2.69.1: Was ist eine „Fahrt“? Wie in Meine Touren 3.126.1: Ein schneller Abschnitt ist nur bei Ø >= 1,7 x Dauertempo-Grenze eine Fahrt (Wandern 12 -> 20,4 km/h; Laufen 25 -> 42,5 km/h; Rad 50 -> 85 km/h),
+     dazu Mitte >= 1500 m und >= 240 s, Ende/Anfang >= 800 m und >= 90 s, mindestens 8 Punkte; ein Stück unter 60 s mit Spitze über 100 km/h ist ein Ausreißer. Das Zeitfenster wird auf das Teilstück mit dem
+     größten Überschuss über die Grenze gekürzt (Kadane), damit Ø nie unter der Grenze liegt. Die übrigen schnellen Abschnitte bleiben Kandidaten (fahrt = false), werden aber nicht vorgewählt.
+     Gilt für „GPS-Track korrigieren“ (klassifiziere) und den Vorschlag auf der Tourseite (endeFahrt). Die Tempo-Warnung der Aufzeichnung (TempoWache.java) hat eigene Grenzen und bleibt unverändert. */
+  const FAHRT_FAKTOR = 1.7, FAHRT_MITTE = [1500, 240], FAHRT_RAND = [800, 90], FAHRT_PUNKTE = 8, SPRUNG_KMH = 100, SPRUNG_S = 60, STAU_S = 300;
+  const RAD = 'bike,mtb,gravel,racebike,ebike,emtb,bikepacking', RAD_KMH = 50;
+  /** Grenze in km/h, ab der Ø x 1,7 eine Fahrt verrät (Wandern 12, Laufen 25, Rad 50); 0 = keine (Ski, Wasser, Gleitschirm …: nie als Fahrt). */
   function dauertempo(sport) { return FUSS.split(',').includes(sport) ? FUSS_KMH : LAUF.split(',').includes(sport) ? LAUF_KMH : 0; }
-  /** Fahrt am Ende der Aufzeichnung (vergessenes Beenden): schnelle Schritte über dem Dauertempo, durch kurze langsame Stücke (Stau, Ampel, bis 5 Minuten) verbunden,
-      danach höchstens Parkplatz (< 300 m, wie trimArt). Mindestens 2 Minuten und 500 m, Mittel über dem Dauertempo. Gibt { from, to, t0, m, s, avg, max, n } (wie beschreibe) oder null. */
+  function fahrtGrenze(sport) { return dauertempo(sport) || (RAD.split(',').includes(sport) ? RAD_KMH : 0); }
+  /** Teilstück des Laufs r (Segmente from+1 … to) mit dem größten Überschuss über die Grenze g: { from, to } oder null (Ø nirgends über g). */
+  function kern(pts, r, g, dist) {
+    const v0 = g / 3.6; let best = 0, cur = 0, c0 = r.from, b0 = -1, b1 = -1;
+    for (let x = r.from; x < r.to; x++) {
+      const a = pts[x], b = pts[x + 1];
+      if (!a.t || !b.t) { cur = 0; c0 = x + 1; continue; }
+      if (cur <= 0) { cur = 0; c0 = x; }
+      cur += dist(a.lat, a.lon, b.lat, b.lon) - v0 * (b.t - a.t) / 1000;
+      if (cur > best) { best = cur; b0 = c0; b1 = x + 1; }
+    }
+    return b0 < 0 ? null : { from: b0, to: b1 };
+  }
+  /** Ist der Lauf r (schon auf den Kern gekürzt) eine sichere Fahrt? Regel siehe oben; art = trimArt ('end' / 'start' / null). */
+  function istFahrt(pts, r, g, dist) {
+    if (!g || r.to - r.from + 1 < FAHRT_PUNKTE) return false;
+    const b = beschreibe(pts, r, dist);
+    if (b.avg < g * FAHRT_FAKTOR || (b.s < SPRUNG_S && b.max > SPRUNG_KMH)) return false;
+    const [m, s] = trimArt(pts, r, dist) ? FAHRT_RAND : FAHRT_MITTE;
+    return b.m >= m && b.s >= s;
+  }
+  /** Läufe (wie Fix.detect) einordnen: je Lauf { from, to, fahrt }. Eine Fahrt wird auf ihren Kern gekürzt (der Rest davor/danach bleibt Kandidat, wenn mindestens 2 Schritte);
+      alles andere bleibt unverändert und ist ein Kandidat (fahrt = false: langsam/kurz, vermutlich keine Fahrt). Sportarten ohne Grenze: nie eine Fahrt. */
+  function klassifiziere(pts, laeufe, sport, dist) {
+    const g = fahrtGrenze(sport), out = [];
+    (laeufe || []).forEach(r => {
+      const k = g ? kern(pts, r, g, dist) : null;
+      if (k && istFahrt(pts, k, g, dist)) {
+        if (k.from - r.from >= 2) out.push({ from: r.from, to: k.from, fahrt: false });
+        out.push({ from: k.from, to: k.to, fahrt: true });
+        if (r.to - k.to >= 2) out.push({ from: k.to, to: r.to, fahrt: false });
+      } else out.push({ from: r.from, to: r.to, fahrt: false });
+    });
+    return out;
+  }
+  /** Fahrt am Ende der Aufzeichnung (vergessenes Beenden): schnelle Schritte über dem Dauertempo, durch kurze langsame Stücke (Stau, Ampel, bis 5 Minuten) verbunden, auf den Kern gekürzt (2.69.1),
+      danach höchstens Parkplatz (< 300 m, wie trimArt) und eine Fahrt nach der Regel oben (Ende: Ø >= 1,7 x Grenze, >= 800 m, >= 90 s, >= 8 Punkte). Gibt { from, to, t0, m, s, avg, max, n } oder null. */
   function endeFahrt(pts, sport, dist) {
     const g = dauertempo(sport), n = pts ? pts.length : 0;
     if (!g || n < MIN_PUNKTE + 2) return null;
@@ -109,11 +149,10 @@
       if (luecke > STAU_S || seg) break;
       cur = { from: l.from, to: cur.to };
     }
-    if (trimArt(pts, cur, dist) !== 'end') return null;
-    const b = beschreibe(pts, cur, dist);
-    if (b.s < FAHRT_MIN_S || b.m < FAHRT_MIN_M || b.avg <= g) return null;
-    return Object.assign({ from: cur.from, to: cur.to }, b);
+    cur = kern(pts, cur, g, dist);
+    if (!cur || trimArt(pts, cur, dist) !== 'end' || !istFahrt(pts, cur, g, dist)) return null;
+    return Object.assign({ from: cur.from, to: cur.to }, beschreibe(pts, cur, dist));
   }
-  const api = { PARK_M, MIN_PUNKTE, FUSS, LAUF, FUSS_KMH, LAUF_KMH, weg, trimArt, plan, stueck, luecken, ausgeschlossene, anwenden, beschreibe, stueckInfo, dauertempo, endeFahrt };
+  const api = { PARK_M, MIN_PUNKTE, FUSS, LAUF, FUSS_KMH, LAUF_KMH, weg, trimArt, plan, stueck, luecken, ausgeschlossene, anwenden, beschreibe, stueckInfo, dauertempo, fahrtGrenze, kern, istFahrt, klassifiziere, endeFahrt, FAHRT_FAKTOR, FAHRT_MITTE, FAHRT_RAND, FAHRT_PUNKTE, SPRUNG_KMH, SPRUNG_S };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TrackFahrt = api;
 })(typeof window !== 'undefined' ? window : globalThis);

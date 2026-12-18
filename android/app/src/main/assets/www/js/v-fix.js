@@ -266,6 +266,7 @@ Views['/fix'] = async (root, [id]) => {
   const pts = await Tours.points(id);
   const trk = await DB.get('tracks', id);
   const found = Fix.detect(pts, t.sport);
+  found.fast = TrackFahrt.klassifiziere(pts, found.fast, t.sport, Geo.dist);      // 2.69.1: Fahrt (Ø >= 1,7 x Dauertempo, Mindestlänge) oder nur schneller Kandidat
   const skipped = pts.filter(p => p.skip).length;
   const mapEl = h('div', { class: 'map fixmap' });
   const info = h('div', { class: 'pad' });
@@ -284,10 +285,14 @@ Views['/fix'] = async (root, [id]) => {
   const wahl = new Map();
   const zeile = (r, k, schluss) => {
     const b = TrackFahrt.beschreibe(pts, r, Geo.dist), art = TrackFahrt.trimArt(pts, r, Geo.dist);
-    wahl.set(r, true);
+    const fahrt = r.fahrt !== false;      // 2.69.1: Kandidaten (langsam/kurz) sind nicht vorgewählt
+    wahl.set(r, fahrt);
     const hinweis = h('small', { class: 'muted', id: schluss + 'hint' + k }, art === 'end' ? 'Die Fahrt reicht bis zum Ende: der Track wird gekürzt, es bleibt keine Linie.' : art === 'start' ? 'Die Fahrt beginnt am Anfang: der Track wird gekürzt, es bleibt keine Linie.' : 'In der Mitte entsteht eine Lücke, keine gerade Linie.');
+    const kopf = [(b.t0 ? F.time(b.t0) + ' Uhr · ' : '') + F.km(b.m) + (b.s > 0 ? ' in ' + F.dur(b.s) : ''), b.avg ? h('small', { class: 'muted' }, ' · Ø ' + Math.round(b.avg) + '\u00a0km/h, bis ' + Math.round(b.max) + '\u00a0km/h') : null];
+    if (!fahrt) return h('div', { class: 'fxrun', id: schluss + k }, h('div', null, ...kopf), h('small', { class: 'muted', id: schluss + 'kand' + k }, 'langsam/kurz – vermutlich keine Fahrt'),
+      UI.toggle('Trotzdem ausschließen', false, v => { wahl.set(r, !!v); knopf(); }, { id: schluss + 'sw' + k }));
     return h('div', { class: 'fxrun', id: schluss + k },
-      h('div', null, (b.t0 ? F.time(b.t0) + ' Uhr · ' : '') + F.km(b.m) + (b.s > 0 ? ' in ' + F.dur(b.s) : ''), b.avg ? h('small', { class: 'muted' }, ' · Ø ' + Math.round(b.avg) + '\u00a0km/h, bis ' + Math.round(b.max) + '\u00a0km/h') : null),
+      h('div', null, ...kopf),
       UI.toggle('Auch aus dem Track entfernen', true, v => { wahl.set(r, !!v); hinweis.hidden = !v; }, { id: schluss + 'sw' + k }), hinweis);
   };
   const schnell = found.fast.map((r, k) => zeile(r, k, 'fx-run'));
@@ -304,18 +309,21 @@ Views['/fix'] = async (root, [id]) => {
       h('button', { class: 'btn sm', id: 'fx-cutx' + k, onclick: () => { cuts.splice(k, 1); cutListe(); } }, 'Zurücknehmen')); }));
     cutOk.hidden = !cuts.length;
   };
+  const knopf = () => { const b = document.getElementById('fx-fast'); if (b) b.disabled = !found.fast.some(r => r.fahrt || wahl.get(r)); };
+  /* 2.69.1: Sammelknopf: Fahrten (vorgewählt) und, nur auf Wunsch („Trotzdem ausschließen“), Kandidaten; aus dem Track entfernt werden nur Fahrten (Schalter an). */
+  const sammel = () => { const l = found.fast.filter(r => r.fahrt || wahl.get(r)); return { l, e: new Set(l.map((r, k) => r.fahrt && wahl.get(r) ? k : -1).filter(k => k >= 0)) }; };
   const gewaehlt = l => new Set(l.map((r, k) => wahl.get(r) ? k : -1).filter(k => k >= 0));
   info.append(
     h('p', { class: 'muted' }, 'Rote Punkte sind Ausreißer, orange Abschnitte sind für diese Sportart zu schnell (zum Beispiel Auto, Seilbahn oder GPS-Sprung). Grau gestrichelt ist bereits ausgeschlossen.'),
-    h('p', { class: 'fxsum' }, h('b', { id: 'fx-sum' }, `${found.spike.length} Ausreißer · ${found.fast.length} schnelle Abschnitte` + (skipped ? ` · ${skipped} ausgeschlossene Punkte` : ''))),
-    found.fast.length ? h('div', { id: 'fx-runs' }, h('p', { class: 'muted' }, 'Schnelle Abschnitte werden aus Strecke und Dauer herausgerechnet. Schalter an: der Weg verschwindet auch aus dem Track, aus der Karte und aus der GPX-Datei (Auto, Bus). Schalter aus: der Weg bleibt sichtbar (Seilbahn).'), ...schnell) : null,
+    h('p', { class: 'fxsum' }, h('b', { id: 'fx-sum' }, `${found.spike.length} Ausreißer · ${found.fast.length} schnelle Abschnitte` + (found.fast.length ? ' (' + found.fast.filter(r => r.fahrt).length + ' Fahrten)' : '') + (skipped ? ` · ${skipped} ausgeschlossene Punkte` : ''))),
+    found.fast.length ? h('div', { id: 'fx-runs' }, h('p', { class: 'muted' }, 'Fahrten (Ø deutlich über dem Dauertempo, nicht zu kurz) werden aus Strecke und Dauer herausgerechnet. Schalter an: der Weg verschwindet auch aus dem Track, aus der Karte und aus der GPX-Datei (Auto, Bus). Schalter aus: der Weg bleibt sichtbar (Seilbahn). Langsame oder kurze schnelle Abschnitte (vermutlich keine Fahrt) bleiben zur Ansicht und werden nur auf Wunsch ausgeschlossen.'), ...schnell) : null,
     alt.length ? h('div', { id: 'fx-exs' }, h('p', { class: 'muted' }, 'Schon ausgeschlossene Abschnitte, deren Weg noch im Track steht:'), ...alt,
       h('button', { class: 'btn pri', id: 'fx-exrm', onclick: async () => { const e = gewaehlt(altL), k = (await Fix.applyRuns(id, altL, e)).entfernt; await done(k ? 'Aus dem Track entfernt: ' + k + (k === 1 ? ' Punkt' : ' Punkte') : 'Nichts entfernt'); } }, 'Aus dem Track entfernen')) : null,
     pts.length >= 8 ? h('div', { id: 'fx-cutsec' }, h('h3', null, 'Stück entfernen'), h('p', { class: 'muted' }, 'Lief die Aufzeichnung nach der Wanderung weiter (zum Beispiel die Autofahrt nach Hause), kürzt du hier das Ende. Auch den Anfang oder ein Stück in der Mitte kannst du selbst wählen; in der Mitte entsteht eine Lücke ohne Linie.'),
       h('button', { class: 'btn', id: 'fx-cut', onclick: () => stueckBlatt(pts, found, r => { cuts.push(r); cutListe(); }) }, 'Stück entfernen …'), cutBox, cutOk) : null,
     h('div', { class: 'col' },
       h('button', { class: 'btn pri', id: 'fx-spike', disabled: !found.spike.length, onclick: async () => { await Fix.removePoints(id, new Set(found.spike)); await done(found.spike.length + ' Ausreißer entfernt'); } }, 'Ausreißer entfernen'),
-      h('button', { class: 'btn pri', id: 'fx-fast', disabled: !found.fast.length, onclick: async () => { const e = gewaehlt(found.fast); try { await Fix.applyRuns(id, found.fast, e); } catch (x) { toastFehler('Korrigieren', x); return; } await done('Schnelle Abschnitte ausgeschlossen' + (e.size ? ', ' + e.size + (e.size === 1 ? ' Fahrt' : ' Fahrten') + ' aus dem Track entfernt' : '')); } }, 'Schnelle Abschnitte ausschließen'),
+      h('button', { class: 'btn pri', id: 'fx-fast', disabled: !found.fast.some(r => r.fahrt), onclick: async () => { const { l, e } = sammel(); try { await Fix.applyRuns(id, l, e); } catch (x) { toastFehler('Korrigieren', x); return; } await done('Schnelle Abschnitte ausgeschlossen' + (e.size ? ', ' + e.size + (e.size === 1 ? ' Fahrt' : ' Fahrten') + ' aus dem Track entfernt' : '')); } }, 'Schnelle Abschnitte ausschließen'),
       trk && trk.orig ? h('button', { class: 'btn', id: 'fx-restore', onclick: async () => { if (await confirmBox('Original wiederherstellen?', 'Der Track wird wieder so, wie er importiert oder aufgezeichnet wurde.', 'Wiederherstellen')) { await Fix.restoreTrack(id); await done('Original wiederhergestellt'); } } }, 'Original wiederherstellen') : null));
   return () => MapKit.abbauen(map);
 };

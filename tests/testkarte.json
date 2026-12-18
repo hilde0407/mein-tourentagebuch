@@ -27,7 +27,7 @@
     {"muster": "android/app/src/main/assets/www/js/abgleich-medien.js", "tests": ["tests/test_web.py::fotosenden_2640", "tests/test_web.py::neuverbinden_2642", "tests/test_web.py::abgleich_2420"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/*skitag*", "tests": ["tests/test_skitag.js", "tests/test_web.py::skitag_2580"], "stopp": true},
     {"muster": "tests/test_skitag.js", "tests": ["tests/test_skitag.js"], "stopp": true},
-    {"muster": "android/app/src/main/assets/www/js/*trackfahrt*", "tests": ["tests/test_trackfahrt.js", "tests/test_web.py::fahrt_2680", "tests/test_calc.js"], "stopp": true},
+    {"muster": "android/app/src/main/assets/www/js/*trackfahrt*", "tests": ["tests/test_trackfahrt.js", "tests/test_tempo.js", "tests/test_web.py::fahrt_2680", "tests/test_web.py::tempo_2690", "tests/test_calc.js"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/js/v-fix.js", "tests": ["tests/test_trackfahrt.js", "tests/test_web.py::fahrt_2680"], "stopp": true},
     {"muster": "tests/test_trackfahrt.js", "tests": ["tests/test_trackfahrt.js"], "stopp": true},
     {"muster": "tests/test_tempo.js", "tests": ["tests/test_tempo.js"], "stopp": true},

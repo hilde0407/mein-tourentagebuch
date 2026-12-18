@@ -42,8 +42,13 @@ ok(k.pts.length === e.from + 1 && k.luecken === 0, 'Anwenden kürzt auf den Wand
 p = spur([wand, [400, 50], [150, 5], [400, 60], [30, 0]]);
 e = T.endeFahrt(p, 'hike', dist);
 ok(e && e.m > 8000 && e.from <= 722, 'Stau in der Fahrt wird zusammengefasst: ' + JSON.stringify(e && { from: e.from, m: Math.round(e.m) }));
-/* Bus unter 2 Minuten am Ende: kein Vorschlag */
-ok(T.endeFahrt(spur([wand, [100, 40], [20, 0]]), 'hike', dist) === null, 'Bus unter 2 min: nichts');
+/* 2.69.1: Regel wie in „GPS-Track korrigieren“ (Ende: >= 800 m und >= 90 s, Ø >= 1,7 x 12 = 20,4 km/h, >= 8 Punkte) */
+ok(T.endeFahrt(spur([wand, [60, 40], [20, 0]]), 'hike', dist) === null, 'Bus 60 s (667 m): nichts');
+ok(T.endeFahrt(spur([wand, [100, 40], [20, 0]]), 'hike', dist) !== null, 'Bus 100 s (1100 m) am Ende: Fahrt');
+ok(T.endeFahrt(spur([wand, [600, 18], [20, 0]]), 'hike', dist) === null, 'Laufschritt 18 km/h über 10 min: keine Fahrt');
+ok(T.endeFahrt(spur([wand, [600, 20], [20, 0]]), 'hike', dist) === null, '20 km/h (unter 20,4): keine Fahrt');
+ok(T.endeFahrt(spur([wand, [600, 22], [20, 0]]), 'hike', dist) !== null, '22 km/h über 10 min: Fahrt');
+ok(T.endeFahrt(spur([[1800, 11], [600, 40], [30, 0]]), 'run', dist) === null, 'Laufen 40 km/h (unter 42,5): keine Fahrt');
 /* Rad und andere: ausgenommen */
 ['bike', 'ebike', 'skitour', 'paraglide', 'other'].forEach(s => ok(T.endeFahrt(spur([wand, [900, 50], [60, 0]]), s, dist) === null, 'ausgenommen ' + s));
 /* Fahrt in der Mitte, danach wieder zu Fuß: kein Ende */

@@ -4971,7 +4971,22 @@ def fahrt_2680(pg):
     r3 = pg.evaluate(st, c)
     if not (r3["n"] == oc["n"] and r3["skip"] == 0 and r3["end"] == oc["end"] and abs(r3["dist"] - oc["dist"]) < 0.5 and r3["mt"] == "77"): bad.append("fahrt_2680: Wiederherstellen " + str(r3))
     pg.evaluate("() => { document.querySelectorAll('.sheet-back').forEach(e => e.remove()); }")
-    print("Fahrt aus dem Track 2.68.0: " + ("in Ordnung" if not bad else "FEHLER " + str(bad)))
+    # D (2.69.1): kurzer, langsamer schneller Abschnitt mitten im Track (16 km/h, 6 Punkte) ist nur Kandidat: sichtbar, nicht vorgewählt, kein Schalter „Auch aus dem Track entfernen“
+    d = pg.evaluate("""async () => { const base = Date.UTC(2025, 7, 20, 8); const pts = []; let lat = 47.4;
+      for (let k = 0; k < 60; k++) { lat += (k >= 20 && k < 27) ? 0.0012 : 0.0002; pts.push({ lat, lon: 11.2, ele: 900 + k * 0.5, t: base + k * 30000 }); }
+      const r = await Tours.add({ name: 'Kandidat', sport: 'hike', pts, src: 'file' }); return r.tour.id; }""")
+    od = pg.evaluate(st, d)
+    fix(d); pg.wait_for_selector("#fx-run0")
+    tx = pg.inner_text("#fx-run0")
+    if "vermutlich keine Fahrt" not in tx or "Auch aus dem Track entfernen" in tx: bad.append("fahrt_2680: Kandidat Beschriftung " + tx)
+    if pg.evaluate("() => document.querySelector('#fx-runsw0 input').checked") or not pg.evaluate("() => document.querySelector('#fx-fast').disabled"): bad.append("fahrt_2680: Kandidat ist vorgewählt oder Sammelknopf aktiv")
+    if "0 Fahrten" not in pg.inner_text("#fx-sum"): bad.append("fahrt_2680: Zusammenfassung " + pg.inner_text("#fx-sum"))
+    pg.click("#fx-runsw0")
+    if pg.evaluate("() => document.querySelector('#fx-fast').disabled"): bad.append("fahrt_2680: „Trotzdem ausschließen“ schaltet den Sammelknopf nicht frei")
+    pg.click("#fx-fast"); warte("async id => (await Tours.points(id)).some(p => p.skip)", d); pg.wait_for_timeout(300)
+    nd = pg.evaluate(st, d)
+    if not (nd["n"] == od["n"] and nd["seg"] == 0): bad.append("fahrt_2680: Kandidat darf nie aus dem Track entfernt werden " + str(nd))
+    print("Fahrt aus dem Track 2.68.0 / Regel 2.69.1: " + ("in Ordnung" if not bad else "FEHLER " + str(bad)))
     return bad
 
 
