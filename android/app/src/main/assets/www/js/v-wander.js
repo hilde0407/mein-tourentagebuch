@@ -40,6 +40,7 @@ const WA_LOOKS = [
   ["sommer", "Sommer"],
   ["schnee", "Winter"],
   ["karte", "Kartenbild"],      // 2.62.1: „Karte“ meint sonst die Kartenart (Straße / Topografisch / Satellit)
+  ["sat", "Satellit"],          // 2.65.0: Satellitenbild (Esri) als Textur, Kennung sat = Kartenstil des Geländes
 ];
 const WA_HINT = "Ziehen dreht, zwei Finger oder das Mausrad zoomen. Eine Etappe antippen hebt sie hervor, ein Doppeltipp setzt die Ansicht zurück.";
 const WA_MARK = {kreis: 8, ring: 7, gipfel: 7};
@@ -625,9 +626,19 @@ function waStage() {
   const sumo = { takeoffIdx: A.startIdx, landingIdx: A.endeIdx }, vz = new Float32Array(A.n), hSpanne = A.summary.hoechstM - A.summary.tiefstM;
   /* Ansicht am Boden: Spur auf dem Boden (Wiese oder Schnee), Kamera über dem Gelände mit freier Sicht, Sommer-, Winterdarstellung oder Karte (bei dunklem Modus Nacht) */
   const hooks = {
-    spur: Q.spur, zeichne: waMarken, onTap: hit => waTipp(hit), style: 'map',
+    spur: Q.spur, zeichne: waMarken, onTap: hit => waTipp(hit), style: Q.look === 'sat' ? 'sat' : 'map',
     boden: { art: A.kindIdx, nr: A.etNr, ueberhoehung: hSpanne > 1500 ? 1.2 : hSpanne > 400 ? 1.4 : 1.8, dunkel: () => Q.dunkel, get look() { return Q.look; } },
   };
+  /* Quelle unten im Bild: Karte „© OpenStreetMap-Mitwirkende“, Satellit „© Esri, Maxar, Earthstar“, dazu die Höhen */
+  const quelle = i => { const at = $$('gsattr'); if (at && !Q.tot) at.textContent = i && i.kind === 'terrain' ? i.attribution() : ''; };
+  /* Satellit fällt aus: Look und Kartenstil zurück auf das Kartenbild (die gespeicherte Wahl bleibt) */
+  const satZurueck = g => {
+    if (Q.look !== 'sat') return;
+    Q.look = 'karte'; const lk = $$('walook'); if (lk) lk.value = 'karte';
+    if (g.setLook) g.setLook('karte');
+    if (g.setStyle) Promise.resolve(g.setStyle('map')).then(() => quelle(g));
+  };
+  Q.quelle = quelle; Q.satZurueck = satZurueck;
   const melde = (text, retry) => {
     msg.hidden = !text;
     msg.innerHTML = text ? `<span>${esc(text)}</span>${retry ? '<button type="button" class="btn sm" id="gsretry">Noch einmal versuchen</button>' : ''}` : '';
@@ -639,11 +650,11 @@ function waStage() {
     const ok = inst.kind === 'terrain';
     $$('gsexup').hidden = $$('gsexdn').hidden = !ok;
     st.dataset.ansicht = ok ? 'gelaende' : 'einfach';
-    const at = $$('gsattr'); if (at && !Q.tot) at.textContent = ok ? inst.attribution() : '';
+    quelle(inst);
     inst.setStartansicht(Q.start);
     const e = Q.sel >= 0 ? A.etappen[Q.sel] : null;
     inst.setUebersicht({ sel: e ? [e.a, e.e] : null, fliegen: false });
-    $$('walook').disabled = !ok;      // Sommer, Winter oder Kartenbild gibt es nur mit Gelände
+    $$('walook').disabled = !ok;      // Sommer, Winter, Kartenbild oder Satellit gibt es nur mit Gelände
   };
   const einfach = (grund, retry) => {
     gl.hidden = true;
@@ -660,8 +671,21 @@ function waStage() {
     }
     glBenutzt = true; gl.hidden = false;
     let fertig = false;
+    const sat0 = Q.look === 'sat';
     const g = new GsTerrain3D(gl, ov, A.fixes, vz, sumo, Object.assign({}, hooks, {
-      onReady: texOk => { if (Q.tot) return; fertig = true; uebernehmen(g); melde(texOk ? '' : 'Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false); g.now(); },
+      style: sat0 ? 'sat' : 'map',
+      onReady: texOk => {
+        if (Q.tot) return; fertig = true; uebernehmen(g);
+        if (texOk) melde('', false);
+        else if (sat0) { melde('Das Satellitenbild ist nicht erreichbar. Es gilt das Kartenbild.', false); satZurueck(g); }   // ehrlich melden, mit Kartenbild weiter (Wahl bleibt gespeichert)
+        else melde('Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false);
+        g.now();
+      },
+      onStyleFail: stil => {
+        if (Q.tot) return;
+        if (stil !== 'sat') return melde('Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false);
+        melde('Das Satellitenbild ist nicht erreichbar. Es gilt das Kartenbild.', false); satZurueck(g);
+      },
       onFail: e => {
         if (fertig || Q.tot) return;
         console.warn('Gelände:', e && e.message); g.destroy();
@@ -720,7 +744,12 @@ function waBedienung() {
   document.getElementById('wamodus').addEventListener('click', e => { const b = e.target.closest('.wamb'); if (b) waFarbe(b.dataset.m); });
   const lk = document.getElementById('walook');
   lk.value = S.look;
-  lk.onchange = () => { S.look = lk.value; waLsSet('waLook', lk.value); if (window.GS_STAGE && window.GS_STAGE.setLook) window.GS_STAGE.setLook(lk.value); };
+  lk.onchange = () => {
+    S.look = lk.value; waLsSet('waLook', lk.value);
+    const g = window.GS_STAGE;
+    if (g && g.setLook) g.setLook(lk.value);
+    if (g && g.setStyle) Promise.resolve(g.setStyle(lk.value === 'sat' ? 'sat' : 'map')).then(() => S.quelle && S.quelle(g));   // Kartenstil folgt dem Look, Quelle wird nachgezogen
+  };
   document.getElementById('gsbody').addEventListener('click', e => {
     const b = e.target.closest('.waet');
     if (b) return waWaehle(+b.dataset.i, 'liste');

@@ -714,7 +714,7 @@
        höchstens 16 Kacheln je Seite und 144 insgesamt;
      · außen (Umgebung, 2.53.0): deutlich größeres Gebiet in gröberer Auflösung (höchstens 16 Höhenkacheln, Gitter höchstens 180 Punkte je Seite, Bild höchstens 8 je Seite und 64 insgesamt);
      · scharfes Bodenbild (2.53.0): 4 × 4 Kacheln der Stufe 17 und 18 um den Piloten (höchstens 160 Kacheln im Arbeitsspeicher). */
-  const KACHELN = {DEM_MAX: 25, TEX_MAX: 144, TEX_SEITE: 16, AUSSEN_DEM_MAX: 16, AUSSEN_GITTER: 180, AUSSEN_TEX_MAX: 64, AUSSEN_TEX_SEITE: 8, DET_Z: [17, 18], DET_SEITE: 4, SPEICHER: 160, MERKEN: 400, PARALLEL: 4};
+  const KACHELN = {DEM_MAX: 25, TEX_MAX: 144, TEX_SEITE: 16, AUSSEN_DEM_MAX: 16, AUSSEN_GITTER: 180, AUSSEN_TEX_MAX: 64, AUSSEN_TEX_SEITE: 8, DET_Z: [17, 18], DET_SEITE: 4, SPEICHER: 160, MERKEN: 400, PARALLEL: 4, SAT_TEX_MAX: 256, SAT_Z: 19};
   const kx = (lon, z) => ((lon + 180) / 360) * 2 ** z,
     ky = (lat, z) => {
       const s = Math.sin((lat * Math.PI) / 180);
@@ -765,12 +765,15 @@
       o = opt || {},
       total = o.gesamt || KACHELN.TEX_MAX,
       side = Math.max(2, Math.min(o.seite || KACHELN.TEX_SEITE, Math.floor((maxTex >= 256 ? maxTex : 2048) / 256)));
-    let zt = Math.min(zd + 4, 18);
+    const zmax = o.zmax || 18; // 2.65.0: Satellit in der Tagesübersicht bis Stufe 19 und Höhenstufe + 5
+    let zt = Math.min(zd + (zmax > 18 ? 5 : 4), zmax);
     while (zt > zd && (tw << (zt - zd) > side || th << (zt - zd) > side || (tw << (zt - zd)) * (th << (zt - zd)) > total)) zt--;
     const f = 2 ** (zt - zd);
     return {zt, f, ttw: tw * f, tth: th * f, n: tw * f * th * f};
   }
   const AUSSEN_TEX = {seite: KACHELN.AUSSEN_TEX_SEITE, gesamt: KACHELN.AUSSEN_TEX_MAX};
+  /* 2.65.0: Satellit in der Tagesübersicht (am Boden): bis 256 Kacheln, Seitenzahl vom Gerät begrenzt (maxTex, höchstens 4096 px = 16), Stufe bis 19 */
+  const SAT_TEX = {seite: KACHELN.TEX_SEITE, gesamt: KACHELN.SAT_TEX_MAX, zmax: KACHELN.SAT_Z};
   /* Scharfes Bodenbild: 4 × 4 Kacheln der Stufe z um den Piloten. Liefert die Eckkachel (X, Y), den Schlüssel und ob das vorhandene Bild (L: {X, Y}) noch reicht:
      solange der Pilot im mittleren Feld (zwischen 1 und 3 Kacheln vom Rand) bleibt, wird nicht nachgeladen. */
   function detPlan(lon, lat, z, L) {
@@ -792,6 +795,6 @@
   const kachelLon = (x, z) => (x / 2 ** z) * 360 - 180,
     kachelLat = (y, z) => (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * y) / 2 ** z));
 
-  root.GsRechnung = {distanceM, bearing, angleDiff, parseGpx, ausPunkte, istFlug, mitDaten, KACHELN, gebiet, aussenGebiet, aussenPlan, AUSSEN_TEX, demPlan, texPlan, detPlan, bildLeer, kachelX: kx, kachelY: ky, kachelLon, kachelLat, pruefe, takt, analyze, freeDistance, triangle, score, wind, dirTxt, idxAt, profil, varioKlasse, C, pilotKamera, pilotFenster, kursPruefung, winkelFolgen, bogenDiff, PILOT, FOLGEN, TEMPO, tempoZahl, tempoVon, tempoStand};
+  root.GsRechnung = {distanceM, bearing, angleDiff, parseGpx, ausPunkte, istFlug, mitDaten, KACHELN, gebiet, aussenGebiet, aussenPlan, AUSSEN_TEX, SAT_TEX, demPlan, texPlan, detPlan, bildLeer, kachelX: kx, kachelY: ky, kachelLon, kachelLat, pruefe, takt, analyze, freeDistance, triangle, score, wind, dirTxt, idxAt, profil, varioKlasse, C, pilotKamera, pilotFenster, kursPruefung, winkelFolgen, bogenDiff, PILOT, FOLGEN, TEMPO, tempoZahl, tempoVon, tempoStand};
   if (typeof module !== "undefined" && module.exports) module.exports = root.GsRechnung;
 })(typeof window !== "undefined" ? window : globalThis);

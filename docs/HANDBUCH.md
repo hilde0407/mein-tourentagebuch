@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.64.3**
+**Für Anwenderinnen und Anwender · Stand: Version 2.65.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -956,7 +956,7 @@ Für Touren mit der Sportart **Gleitschirm**, die **Zeit und Höhe** in der Stre
 * **Thermiken:** Jede Thermik mit Zeit, Höhengewinn, Steigen, Dauer, Kreisen, Drehrichtung und Ort; ein Tipp springt in der 3D-Ansicht zum Beginn der Thermik.
 * **Streckenwertung und Wind (Schätzung)** (eingeklappt): freie Strecke, flaches und FAI-Dreieck mit Punkten nach den Faktoren von XContest, dazu der Wind, geschätzt aus dem Versatz der Thermikkreise. Das ist keine offizielle Wertung.
 
-**Gelände und Internet:** Das Gelände braucht **WebGL** und **Höhenkacheln** (AWS Terrain Tiles) sowie Kartenkacheln. Die App lädt sie nur, wenn du die Seite **Flug** öffnest (innen höchstens 25 Höhen- und 144 Kartenkacheln, dazu die gröbere Umgebung mit höchstens 16 Höhen- und 64 Kartenkacheln und, dicht am Piloten, scharfe Bodenbilder aus je 16 Kacheln; höchstens 4 gleichzeitig; die Straßenkarte nie vorab), und merkt sie sich: Ein zweiter Besuch braucht für die Höhen kein Netz mehr. Satellitenkacheln (Esri) kommen erst, wenn du **Satellit** wählst. Geht das Gelände nicht (kein WebGL, Höhenserver nicht erreichbar, Flug über ein sehr großes Gebiet), zeigt die Seite die **einfache Ansicht** ohne Gelände mit einer Meldung, nie einen leeren Bildschirm; **Noch einmal versuchen** holt das Gelände nach. Kamera, Pilotensicht und Kino gibt es nur im Gelände.
+**Gelände und Internet:** Das Gelände braucht **WebGL** und **Höhenkacheln** (AWS Terrain Tiles) sowie Kartenkacheln. Die App lädt sie nur, wenn du die Seite **Flug** öffnest (innen höchstens 25 Höhen- und 144 Kartenkacheln, dazu die gröbere Umgebung mit höchstens 16 Höhen- und 64 Kartenkacheln und, dicht am Piloten, scharfe Bodenbilder aus je 16 Kacheln; höchstens 4 gleichzeitig; die Straßenkarte nie vorab), und merkt sie sich: Ein zweiter Besuch braucht für die Höhen kein Netz mehr. Satellitenkacheln (Esri) kommen erst, wenn du **Satellit** wählst; in der Tagesübersicht (Wandern) sind es bis zu 256 Kacheln für ein sehr scharfes Bild. Geht das Gelände nicht (kein WebGL, Höhenserver nicht erreichbar, Flug über ein sehr großes Gebiet), zeigt die Seite die **einfache Ansicht** ohne Gelände mit einer Meldung, nie einen leeren Bildschirm; **Noch einmal versuchen** holt das Gelände nach. Kamera, Pilotensicht und Kino gibt es nur im Gelände.
 
 **Standardname:** Ändert du die Sportart einer Tour mit **Sportart ändern …** auf der Tourseite und trägt sie noch ihren Standardnamen („Wandern am Mittag · 04.07.2026“), folgt der Name der neuen Sportart („Gleitschirmflug am Mittag · 04.07.2026“ – im Namen steht das Wort „Gleitschirmflug“ wie in Meine Touren, die Sportart selbst heißt weiter „Gleitschirm“); das Blatt meldet „Name angepasst: …“. Eigene Namen und Namen aus Komoot bleiben immer.
 
@@ -1004,7 +1004,7 @@ Touren mit Spur, **Zeit und Höhe** (nicht Ski, nicht Gleitschirm) haben auf der
 
 ![Die Tour im 3D-Gelände im Sommerlook](handbuch/bilder/wandern-3d.png)
 
-* **Färben nach:** Geschwindigkeit, Steigung, Höhe oder Tageszeit; die Wahl bleibt gemerkt. **Darstellung:** Sommer, Winter oder Kartenbild (die Karte als Bild auf dem Gelände; welche Karte, bestimmt die Kartenart Straße, Topografisch oder Satellit).
+* **Färben nach:** Geschwindigkeit, Steigung, Höhe oder Tageszeit; die Wahl bleibt gemerkt. **Darstellung:** Sommer, Winter, Kartenbild (die Karte als Bild auf dem Gelände) oder **Satellit** (das Satellitenbild von Esri auf dem Gelände, ohne Sommer- oder Schneefärbung; bei kleinen Touren sehr scharf, dafür lädt es mehr Kacheln, bei mobilen Daten also etwas mehr Datenvolumen; unten im Bild steht „© Esri, Maxar, Earthstar“). Ist das Satellitenbild nicht erreichbar, erscheint eine Meldung und das Kartenbild gilt; deine Wahl bleibt gemerkt.
 * Eine Etappe antippen (Liste oder Bild) zeigt ihre Werte; ein Finger dreht und neigt die Ansicht, zwei Finger zoomen, ein Doppeltipp setzt zurück.
 
 ![Etappen mit Pausen](handbuch/bilder/wandern-etappen.png)

@@ -19,7 +19,7 @@
      eigener Zeichenweg paintBoden(): Kamera Umkreisen mit Sichtgewähr (Kamera3D.boden.orbit), Winterdarstellung (Schnee mit weicher Schattierung aus geglätteten Höhen, Fels an steilen Flanken, Wald-Andeutung unterhalb der Baumgrenze, dezente Höhenlinien,
      Himmelsverlauf, Nacht), die ganze Spur als Linien auf dem Schnee (Schatten, heller Rand, verdeckte Teile abgedunkelt), Lifte gestrichelt am Seil mit Stützen. Die Seite zeichnet ihre Marken über hooks.zeichne(ctx, {W, H, dunkel, sel, k, pt(i), sichtbar(i)}).
      setUebersicht({sel: [i0, i1] | null, fliegen}) hebt eine Abfahrt gelb hervor und lässt die Kamera weich hinfliegen (ansichtFuer(sel), fliegeZu(ansicht, ms), flugEnde()); setStartansicht({yaw, pitch, zoom}) = Ansicht für Zurücksetzen und Doppeltipp (resetView fliegt dorthin);
-     setView({yaw, pitch, zoom, x, y, z}), pick(x, y) → {nr, i, d}, hooks.onTap(treffer); setLook("schnee" | "sommer" | "karte"; 3.112.0: „sommer“ = Wiese, Fels und Wald statt Schnee, für die Tagesübersicht der Touren). Test-Haken: getCam(), groundAt(x, y), projiziere(i), spurHoehen(), getLook(), getSeile(), getMasten(), getView().
+     setView({yaw, pitch, zoom, x, y, z}), pick(x, y) → {nr, i, d}, hooks.onTap(treffer); setLook("schnee" | "sommer" | "karte" | "sat" (2.65.0: Satellitenbild, kein Sommer-/Schneeschatten); 3.112.0: „sommer“ = Wiese, Fels und Wald statt Schnee, für die Tagesübersicht der Touren). Test-Haken: getCam(), groundAt(x, y), projiziere(i), spurHoehen(), getLook(), getSeile(), getMasten(), getView().
      Ohne hooks.boden bleibt alles wie bisher (Gleitschirm).
    Methoden: setT(ms) / getT(), play(an), speed (Flugsekunden je Sekunde), isPlaying(), zoomBy(f), turn(dyaw, dpitch), resetView(), exaggerate(f) („Höher“/„Flach“, nur Umkreisen),
    setMode("orbit"|"chase"|"pilot"|"cine") (nur Gelände; „pilot“ = Pilotensicht: Kamera am Gleitschirm, Blick in Flugrichtung, Kurs/Nick/Rollen aus GsRechnung.pilotKamera, Ziehen schaut sich um;
@@ -54,7 +54,7 @@
   }
   const TEX = {
     map: {url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, attr: "© OpenStreetMap-Mitwirkende", art: "osm"},
-    sat: {url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, attr: "Esri, Maxar, Earthstar", art: "sat"},
+    sat: {url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, attr: "© Esri, Maxar, Earthstar", art: "sat"},
   };
   const lonOf = (x, z) => G().kachelLon(x, z),
     latOf = (y, z) => G().kachelLat(y, z),
@@ -107,7 +107,20 @@
       GsKacheln.zaehler.huelle++;
       return new Response(u8, {status: 200, headers: {"Content-Type": /arcgisonline/.test(url) ? "image/jpeg" : "image/png"}});
     },
-    async blob(art, z, x, y) {
+    /* 2.65.0: dieselbe Kachel nie zweimal kurz nacheinander holen (Innen- und Umgebungsnetz überdecken dieselbe Stelle; spart Datenvolumen) */
+    fliegt: new Map(),
+    blob(art, z, x, y) {
+      const k = art + "/" + z + "/" + x + "/" + y;
+      let p = GsKacheln.fliegt.get(k);
+      if (!p) {
+        p = GsKacheln.blob1(art, z, x, y);
+        GsKacheln.fliegt.set(k, p);
+        const weg = () => GsKacheln.fliegt.get(k) === p && GsKacheln.fliegt.delete(k);
+        p.then(() => setTimeout(weg, 20000), weg); // fertig geholt: noch 20 s im Arbeitsspeicher (das Schreiben in den Zwischenspeicher läuft im Hintergrund), Fehler sofort vergessen
+      }
+      return p;
+    },
+    async blob1(art, z, x, y) {
       const url = GsKacheln.URL[art](z, x, y),
         name = GsKacheln.cache[art];
       let c = null;
@@ -936,7 +949,7 @@
       sphR = 1,
       sphZ = 0,
       figurN = 0;
-    let skyP = null, skyU = null, skyB = null, lookW = bd && (BD.look === "karte" || BD.look === "sommer") ? BD.look : "schnee", camInfo = null, masten = [], seile = [], subC = new Map();
+    let skyP = null, skyU = null, skyB = null, lookW = bd && (BD.look === "karte" || BD.look === "sommer" || BD.look === "sat") ? BD.look : "schnee", camInfo = null, masten = [], seile = [], subC = new Map();
     let gl, prog, inner = null, outer = null, saum = [], minZ = 1e9, maxZ = -1e9, cx = 0, cy = 0, span = 1, midZ = 0, maxTex = 2048, MAXG = 250, mvp = null;
     const U = {},
       DET = G().KACHELN.DET_Z.map(z => ({z, tex: null, rect: null, key: "", bad: "", busy: false, on: false, X: 0, Y: 0, st: ""}));
@@ -1095,12 +1108,21 @@
       gl.drawElements(gl.TRIANGLES, M.nIdx, M.type, 0);
     }
     // Textur eines Netzes: Karte bzw. Satellitenbild feiner als das Höhenmodell, begrenzt auf opt.seite Kacheln je Seite und opt.gesamt insgesamt (GsRechnung.texPlan)
+    // 2.65.0 Satellit in der Tagesübersicht (am Boden): hohe Auflösung (SAT_TEX: bis 256 Kacheln, Stufe 19); fällt sie aus, gilt Stufe 18 mit der gewohnten Kachelzahl
     async function meshTex(M, st, opt) {
+      if (opt === undefined && bd && st === "sat") {
+        const r = await meshTex1(M, st, G().SAT_TEX);
+        return !r.texOk && r.zt > 18 ? meshTex1(M, st, null) : r;
+      }
+      return meshTex1(M, st, opt);
+    }
+    async function meshTex1(M, st, opt) {
       const {tx0, ty0} = M,
         {zt, f, ttw, tth} = G().texPlan(M, maxTex, opt),
         tc = document.createElement("canvas");
       tc.width = ttw * 256;
       tc.height = tth * 256;
+      M.ztex = zt;
       const tcx = tc.getContext("2d");
       tcx.fillStyle = "#7a8f6a";
       tcx.fillRect(0, 0, tc.width, tc.height);
@@ -2556,7 +2578,7 @@
     self.getSeile = () => seile; // (Test, nur am Boden) dichte Seillinien je Lift: [{x, y, g, z, d}]
     self.getMasten = () => masten; // (Test, nur am Boden) Liftstützen je Lift: [{x, y, g (Gelände), z (Seil)}]
     self.setLook = l => {
-      if (!bd || (l !== "schnee" && l !== "karte" && l !== "sommer")) return;
+      if (!bd || (l !== "schnee" && l !== "karte" && l !== "sommer" && l !== "sat")) return;
       lookW = l;
       self.redraw();
     };
@@ -2597,7 +2619,7 @@
     self.kinoVor = ms => { kam.vor(ms); self.redraw(); }; // (Test) Kino-Uhr vorstellen; sie zählt je Bild höchstens 120 ms
     self.figurCount = () => figurN; // (Test) wie oft die Figur gezeichnet wurde
     self.detail = () => DET.map(L => ({z: L.z, on: L.on, key: L.key, bad: L.bad, busy: L.busy})); // (Test)
-    self.meshInfo = () => ({inner: inner && {zd: inner.zd, gnx: inner.gnx, gny: inner.gny}, outer: outer && {zd: outer.zd, gnx: outer.gnx, gny: outer.gny, hole: outer.hole, saum: saum.length, saumBreite: outer.saumBreite || 0}, innen: inner && {x0: inner.x0, x1: inner.x1, y0: inner.y0, y1: inner.y1}});
+    self.meshInfo = () => ({inner: inner && {zd: inner.zd, ztex: inner.ztex, gnx: inner.gnx, gny: inner.gny}, outer: outer && {zd: outer.zd, gnx: outer.gnx, gny: outer.gny, hole: outer.hole, saum: saum.length, saumBreite: outer.saumBreite || 0}, innen: inner && {x0: inner.x0, x1: inner.x1, y0: inner.y0, y1: inner.y1}});
     const destroy0 = self.destroy;
     self.destroy = () => {
       flugStopp();

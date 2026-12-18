@@ -10488,7 +10488,7 @@ def wander_2570(pg):
         ids_ = p.evaluate("() => [...document.querySelectorAll('[id^=wasec-]')].map(e => e.id)"); assert ids_ == ["wasec-tag", "wasec-et", "wasec-prof", "wasec-bilanz"], ids_
         n_et = p.evaluate("() => WA.A.etappen.length"); assert n_et >= 2 and p.locator("#waetl .waet").count() == n_et, n_et
         assert any(e["ende"] == "pause" for e in p.evaluate("() => WA.A.etappen")), "die Pause trennt zwei Etappen"
-        assert p.locator("#wamodus .wamb").count() == 4 and p.locator("#walook option").count() == 3 and p.locator("#wasec-bilanz").evaluate("e => e.tagName") == "DETAILS"
+        assert p.locator("#wamodus .wamb").count() == 4 and p.locator("#walook option").count() == 4 and p.locator("#wasec-bilanz").evaluate("e => e.tagName") == "DETAILS"
         body = p.inner_text("#view").lower()
         for wort in ("flug", "gleitzahl", "pilot", "über grund", "thermik", "höhenmeter", "tempo", "ski "): assert wort not in body.replace("pilotensicht", "").replace("ø tempo", ""), ("Wort in der Wander-Ansicht", wort)      # 2.60.0
         # Ein Finger/Maus dreht
@@ -10504,7 +10504,7 @@ def wander_2570(pg):
             assert p.evaluate("() => Set_.get('waFarbe')") == m
             shot(f"wander-farbe-{m}", "#gs3d", dark=False)
         # Darstellung
-        for look in ("schnee", "karte", "sommer"):
+        for look in ("schnee", "karte", "sommer", "sat"):      # 2.65.0: vierte Darstellung Satellit
             p.select_option("#walook", look); fertig(); assert p.evaluate("() => WA.look") == look, look
             shot(f"wander-look-{look}", "#gs3d", dark=False)
         # Wertekarte
@@ -10540,6 +10540,68 @@ def wander_2570(pg):
         p.evaluate("document.getElementById('fs-test').textContent = ''"); p.set_viewport_size({"width": 390, "height": 844}); p.emulate_media(color_scheme="light")
         kleine = p.evaluate("() => [...document.querySelectorAll('#waetl .waet, #wamodus .wamb, #walook, #wago')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height < 39.5; }).map(e => e.id || e.className)")
         assert not kleine, ("Tippflächen unter 40 px", kleine)
+        assert p.evaluate("window.__csp") == [], "CSP: %s" % p.evaluate("window.__csp")
+    except Exception:
+        if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2000], fehler)
+        raise
+    finally:
+        global _SKI_DEM
+        _SKI_DEM = None
+        try:
+            for q in ctx.pages: q.goto("about:blank")
+        except Exception: pass
+        ctx.close()
+        pg.wait_for_timeout(30000)
+    assert not fehler, "\n".join(fehler)
+    return bad
+
+
+def wander_satellit_2650(pg):
+    """2.65.0: Satellit in der Tagesübersicht (wie Meine Touren 3.121.0), alles mit Attrappen-Kacheln, kein Netz: (a) Auswahl Darstellung hat vier Werte (Sommer, Winter, Kartenbild, Satellit);
+    (b) Satellit komplett ausgefallen: ehrliche Meldung, Rückfall auf das Kartenbild ohne Absturz, gespeicherte Wahl bleibt; (c) Satellit in hoher Auflösung
+    (innen höchstens 256 Kacheln = 4096 px: bei 2 × 2 Höhenkacheln Stufe 17 statt 16; Stufe 19 und der Rückfall auf 18 sind Rechnung, siehe tests/test_satellit.js), Quelle „© Esri, Maxar, Earthstar“; (d) Wechsel Satellit / Kartenbild / Sommer / Winter. Allein: TD_NUR=wander_satellit_2650."""
+    bad = []
+    ctx, p, fehler, zahl, tid_ski, w = _ski_start(pg); ruhig, geh = w["ruhig"], w["geh"]
+    cors = {"access-control-allow-origin": "*"}
+    try:
+        tid = p.evaluate("""async () => { const base = Date.UTC(2026, 5, 6, 7), pts = []; let x = 0;
+            for (let k = 0; k < 420; k++) { const pause = k >= 150 && k < 190; if (!pause) x += 1.5;
+              const q = { lat: 47.0 + x * Math.cos(1.2) / 111320 + 0.00002 * Math.sin(k / 40), lon: 11.0 + x * Math.sin(1.2) / (111320 * Math.cos(47 * Math.PI / 180)), ele: 800 + 60 * Math.sin(k / 80), t: base + k * 2000 }; pts.push(q); }
+            const r = await Tours.add({ name: 'Kleine Wanderung', sport: 'hike', pts, src: 'file', force: true }); Tours.invalidate(); return r.tour.id; }""")
+        warte = lambda: (p.wait_for_function("() => document.querySelector('#gsstage') && ['gelaende', 'einfach'].includes(document.querySelector('#gsstage').dataset.ansicht)", timeout=240000),
+                         p.wait_for_function("() => window.GS_STAGE && GS_STAGE.kind === 'terrain' && GS_STAGE.trackPoints > 3", timeout=240000), ruhig(), ruhig())
+        def neu(sel):      # Seite neu aufbauen; Kachelspeicher (Cache und Arbeitsspeicher) leeren, damit Netz und Ausfälle wirklich zählen
+            p.evaluate("async () => { try { await caches.delete('gelaende-v1'); await caches.delete('tiles-v1'); } catch (e) { /* egal */ } GsKacheln.pool.clear(); }")
+            if sel: p.evaluate("async k => { await Set_.set('waLook', k); }", sel)
+            geh("#/tour/" + tid, ".tourp"); geh("#/tour/" + tid + "/uebersicht", "#wafigs"); warte()
+        # (a) vier Werte in fester Reihenfolge
+        neu("karte")
+        assert [x.strip() for x in p.locator("#walook option").all_inner_texts()] == ["Sommer", "Winter", "Kartenbild", "Satellit"], p.locator("#walook option").all_inner_texts()
+        assert p.evaluate("() => GS_STAGE.getStyle()") == "map" and "OpenStreetMap" in p.inner_text("#gsattr")
+        # (b) Satellit ganz ausgefallen: ehrliche Meldung, Kartenbild, Wahl bleibt gespeichert
+        aus = lambda r: r.fulfill(status=503, body="aus", content_type="text/plain", headers=cors)
+        p.route("**/server.arcgisonline.com/**", aus)
+        neu("sat")
+        p.wait_for_function("() => document.querySelector('#gsmsg') && !document.querySelector('#gsmsg').hidden && document.querySelector('#gsmsg').textContent.includes('Satellitenbild')", timeout=60000)
+        assert "Das Satellitenbild ist nicht erreichbar. Es gilt das Kartenbild." in p.inner_text("#gsmsg"), p.inner_text("#gsmsg")
+        p.wait_for_function("() => GS_STAGE.getStyle() === 'map'", timeout=60000); ruhig()
+        assert p.get_attribute("#gsstage", "data-ansicht") == "gelaende" and p.eval_on_selector("#walook", "e => e.value") == "karte" and "OpenStreetMap" in p.inner_text("#gsattr")
+        assert p.evaluate("() => Set_.get('waLook')") == "sat", "gespeicherte Wahl bleibt Satellit"
+        p.select_option("#walook", "sat"); p.wait_for_function("() => GS_STAGE.getStyle() === 'map' && WA.look === 'karte'", timeout=60000)      # erneut gewählt, wieder ausgefallen: wieder Meldung, kein Absturz
+        assert "nicht erreichbar" in p.inner_text("#gsmsg")
+        p.unroute("**/server.arcgisonline.com/**", aus)
+        # (c) hohe Auflösung: Kachelzahl begrenzt
+        p.evaluate("() => { window.__ft = []; const f0 = window.fetch; window.fetch = function (u) { window.__ft.push(String(u && u.url || u)); return f0.apply(this, arguments); }; GsKacheln.zaehler.netz = 0; }")
+        neu("sat"); p.wait_for_function("() => GS_STAGE.getStyle() === 'sat'", timeout=60000)
+        mi = p.evaluate("() => GS_STAGE.meshInfo()"); zd = mi["inner"]["zd"]; assert mi["inner"]["ztex"] == 17 and zd == 14 and p.evaluate("() => GS_STAGE.texOk") is True, mi
+        gs = p.evaluate("() => ({ look: GS_STAGE.getLook(), stil: GS_STAGE.getStyle(), attr: document.querySelector('#gsattr').textContent, msg: document.querySelector('#gsmsg').hidden, par: GsKacheln.laeuft })")
+        assert gs["look"] == "sat" and gs["stil"] == "sat" and gs["msg"] is True and gs["attr"] == "© Esri, Maxar, Earthstar · Höhen: AWS Terrain Tiles", gs
+        ft = p.evaluate("() => { const u = window.__ft.filter(x => /arcgis/.test(x)); return [u.length, new Set(u).size]; }")
+        assert 0 < ft[1] <= 256 + 64 + 16 and ft[0] == ft[1], ("Satellitenkacheln begrenzt (innen 256, Umgebung 64, scharfe Bodenbilder 16), keine doppelt geholt", ft)
+        # (d) Wechsel: Kartenbild, Sommer, Winter, wieder Satellit (aus dem Speicher)
+        for look, stil in (("karte", "map"), ("sommer", "map"), ("schnee", "map"), ("sat", "sat")):
+            p.select_option("#walook", look); p.wait_for_function("a => GS_STAGE.getStyle() === a[0] && GS_STAGE.getLook() === a[1]", arg=[stil, look], timeout=60000); ruhig()
+            assert p.evaluate("() => Set_.get('waLook')") == look and ("Esri" in p.inner_text("#gsattr")) == (look == "sat"), look
         assert p.evaluate("window.__csp") == [], "CSP: %s" % p.evaluate("window.__csp")
     except Exception:
         if os.environ.get("TD_DEBUG"): print("DUMP", p.url, p.inner_text("body")[:2000], fehler)
@@ -11668,6 +11730,7 @@ def main():
         bad += sicherheit_2572(pg)      # 2.57.2: Sicherheitsprüfung (Quelltext, hostile Dateien)
         bad += check_2570(pg)      # 2.57.0: Gerätecheck (nur im Entwicklermodus)
         bad += wander_2570(pg)      # 2.57.0: Tagesübersicht für Wandern und Rad (wie Meine Touren 3.112.0)
+        bad += wander_satellit_2650(pg)      # 2.65.0: Satellit in der Tagesübersicht (wie Meine Touren 3.121.0)
         bad += ski_2570(pg)      # 2.57.0: Ski-Plus (Namen aus OpenStreetMap, Zeitverteilung, Bildexport)
         bad += ski_2560(pg)      # 2.56.0: Ski – nur die Tagesübersicht (Aufbau, Liste mit Geschwindigkeits-Balken, Färben nach, Marken, 3D, Vollbild, ohne WebGL, Layout); nach den anderen Blöcken, weil der Grafikprozess danach Zeit braucht
         bad += strecken_2442(pg)      # 2.44.2: Start/Ziel nur der kürzeren Tour, zeitlose Touren mit Datum zählen mit
