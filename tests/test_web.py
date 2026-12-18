@@ -4890,6 +4890,90 @@ def smb_fehler_2671(pg):
     return bad
 
 
+def fahrt_2680(pg):
+    """2.68.0: „GPS-Track korrigieren“ – Fahrt auch aus dem Track entfernen, Lücke statt Linie, Fahrt am Ende kürzt den Track, „Stück entfernen“ (Attrappe, kein Netz, künstliche Daten mit Zeitstempeln).
+    A Hauptfall: Wanderung, Autofahrt, Parkplatz (Aufzeichnung nicht beendet): Zeile mit Schalter „Auch aus dem Track entfernen“ (an, mindestens 44 px), Hinweis „der Track wird gekürzt“; „Schnelle Abschnitte
+      ausschließen“ löscht alles nach dem Einstieg (keine Lücke, Zeitstempel unverändert), Ende der Tour früher, Länge/Dauer ohne Doppelabzug, GPX-Export ohne Fahrt, Verbindung (mtId) bleibt; Seiten laden ohne Fehler;
+      Original wiederherstellen bringt Punkte, Länge, Dauer, Start/Ende zurück.
+    B Fahrt in der Mitte: Lücke (ein neues Teilstück, GPX mit Lückenmarke), Länge/Dauer gleich wie bei Schalter aus; nachträgliches Entfernen schon ausgeschlossener Abschnitte.
+    C „Stück entfernen …“: Blatt mit Arten und Reglern, Vorschau, vormerken, zurücknehmen, entfernen mit Rückfrage; Original wiederherstellen. Allein: TD_NUR=fahrt_2680."""
+    bad = []
+    mk = """async ([nm, day, art]) => {
+      const base = Date.UTC(2025, 7, day, 8); const pts = []; let lat = 47.2 + day * 0.1;
+      const N = art === 'ende' ? 60 : 40;
+      for (let k = 0; k < N; k++) {
+        const fahrt = art === 'ende' ? (k >= 30 && k < 45) : (k >= 15 && k < 25), park = art === 'ende' && k >= 45;
+        lat += fahrt ? 0.01 : park ? 0.000001 : 0.0002;
+        pts.push({ lat, lon: 11.2, ele: 900 + (fahrt ? (k % 2) * 40 : k * 0.5), t: base + k * 30000 });
+      }
+      const r = await Tours.add({ name: nm, sport: 'hike', pts, src: 'file' }); const t = await DB.get('tours', r.tour.id); t.mtId = '77'; await DB.put('tours', t); return r.tour.id; }"""
+    st = """async (id) => { const t = await DB.get('tours', id), p = await Tours.points(id), g = Geo.gpx(t.name, t.sport, p, []);
+      return { n: p.length, skip: p.filter(x => x.skip).length, seg: p.filter((x, i) => i && x.newSeg).length, dist: t.dist, dur: t.dur, up: t.up, mt: t.mtId, gpx: (g.match(/<trkpt /g) || []).length, gap: g.includes('<!--mt:gap-->'), trkseg: (g.match(/<trkseg>/g) || []).length,
+        start: t.start, end: t.end, ts: p.map(x => x.t) }; }"""
+    warte = lambda f, arg: pg.wait_for_function(f, arg=arg)
+    fix = lambda i: (pg.evaluate("id => { location.hash = '#/fix/' + id; }", i), pg.wait_for_selector("#fx-sum"))
+    # A: Ende
+    a = pg.evaluate(mk, ["Fahrt A", 9, "ende"]); o = pg.evaluate(st, a)
+    fix(a); pg.wait_for_selector("#fx-run0")
+    if pg.locator("#fx-run0 input[type=checkbox]").count() != 1 or not pg.evaluate("() => document.querySelector('#fx-runsw0 input').checked"): bad.append("fahrt_2680: Schalter fehlt oder steht nicht an")
+    if pg.evaluate("() => document.querySelector('#fx-runsw0').getBoundingClientRect().height") < 44: bad.append("fahrt_2680: Schalter niedriger als 44 px")
+    if "Auch aus dem Track entfernen" not in pg.inner_text("#fx-run0") or "der Track wird gekürzt" not in pg.inner_text("#fx-run0"): bad.append("fahrt_2680: Beschriftung/Hinweis Ende")
+    pg.click("#fx-fast"); warte("async id => (await Tours.points(id)).length < 60", a); pg.wait_for_selector("#fx-restore")
+    n = pg.evaluate(st, a)
+    if not (n["n"] == 30 and n["skip"] == 0 and n["seg"] == 0 and n["gpx"] == 30 and n["trkseg"] == 1): bad.append("fahrt_2680: Ende nicht gekürzt (keine Lücke erwartet) " + str(n))
+    if not (n["end"] == o["ts"][29] and n["start"] == o["start"] and n["end"] < o["end"]): bad.append("fahrt_2680: Ende der Tour nicht neu " + str((n["end"], o["end"])))
+    if n["ts"] != o["ts"][:30]: bad.append("fahrt_2680: Zeitstempel verändert")
+    if abs(n["dur"] - 29 * 30) > 0.5 or abs(n["dist"] - 29 * 22.2) > 10: bad.append("fahrt_2680: Länge/Dauer nach Kürzen " + str((n["dist"], n["dur"])))
+    if n["mt"] != "77": bad.append("fahrt_2680: Verbindung zu Meine Touren verändert")
+    for h in ("#/tour/", "#/story/"):
+        pg.evaluate("h => { location.hash = h; }", h + a); pg.wait_for_timeout(700)
+    fix(a); pg.wait_for_selector("#fx-restore")
+    if pg.locator("#fx-run0").count() != 0 or pg.locator("#fx-exs").count() != 0: bad.append("fahrt_2680: entfernte Fahrt wird noch angeboten")
+    pg.click("#fx-restore"); pg.click(".sheet .row.end .btn.pri"); warte("async id => (await Tours.points(id)).length === 60", a); pg.wait_for_timeout(400)
+    r = pg.evaluate(st, a)
+    if not (r["n"] == 60 and r["start"] == o["start"] and r["end"] == o["end"] and abs(r["dist"] - o["dist"]) < 0.5 and abs(r["dur"] - o["dur"]) < 0.5 and r["mt"] == "77"): bad.append("fahrt_2680: Wiederherstellen (Ende) " + str((r, o)))
+    pg.evaluate("() => { document.querySelectorAll('.sheet-back').forEach(e => e.remove()); }")
+    # B: Mitte
+    b = pg.evaluate(mk, ["Fahrt B", 12, "mitte"]); ob = pg.evaluate(st, b)
+    fix(b); pg.wait_for_selector("#fx-run0")
+    if "Lücke" not in pg.inner_text("#fx-run0"): bad.append("fahrt_2680: Hinweis Lücke fehlt")
+    pg.click("#fx-fast"); warte("async id => (await Tours.points(id)).length < 40", b); pg.wait_for_selector("#fx-restore")
+    m = pg.evaluate(st, b)
+    if not (m["n"] == ob["n"] - 9 and m["skip"] == 1 and m["seg"] == 1 and m["trkseg"] == 2 and m["gap"] and m["gpx"] == m["n"]): bad.append("fahrt_2680: Lücke in der Mitte " + str(m))
+    if m["start"] != ob["start"] or m["end"] != ob["end"]: bad.append("fahrt_2680: Start/Ende dürfen sich bei Lücke nicht ändern")
+    for h in ("#/tour/", "#/story/", "#/map", "#/stats"):
+        pg.evaluate("h => { location.hash = h; }", h + (b if h.endswith("/") else "")); pg.wait_for_timeout(600)
+    pg.evaluate("() => { location.hash = '#/start'; }")
+    c = pg.evaluate(mk, ["Fahrt C", 15, "mitte"]); oc = pg.evaluate(st, c)
+    fix(c); pg.wait_for_selector("#fx-run0")
+    pg.click("#fx-runsw0"); pg.click("#fx-fast"); warte("async id => (await Tours.points(id)).filter(p => p.skip).length === 10", c); pg.wait_for_selector("#fx-restore"); pg.wait_for_timeout(300)
+    k = pg.evaluate(st, c)
+    if not (k["n"] == oc["n"] and k["seg"] == 0): bad.append("fahrt_2680: Schalter aus soll alle Punkte lassen " + str(k))
+    if abs(m["dist"] - k["dist"]) > 0.5 or abs(m["dur"] - k["dur"]) > 0.5: bad.append("fahrt_2680: Länge/Dauer unterscheiden sich je Schalter " + str((m["dist"], k["dist"], m["dur"], k["dur"])))
+    if not (m["dist"] < ob["dist"] / 3 and m["dur"] < ob["dur"] and m["up"] <= ob["up"] - 10): bad.append("fahrt_2680: Länge/Dauer/Aufstieg nicht verringert " + str((ob, m)))
+    fix(c); pg.wait_for_selector("#fx-exrm"); pg.click("#fx-exrm"); warte("async id => (await Tours.points(id)).length === 31", c); pg.wait_for_timeout(400)
+    k2 = pg.evaluate(st, c)
+    if not (k2["seg"] == 1 and k2["trkseg"] == 2 and abs(k2["dist"] - k["dist"]) < 0.5 and abs(k2["dur"] - k["dur"]) < 0.5): bad.append("fahrt_2680: nachträgliches Entfernen " + str(k2))
+    # C: Stück entfernen von Hand
+    fix(c); pg.click("#fx-cut"); pg.wait_for_selector("#fxc-r1")
+    if pg.evaluate("() => document.querySelector('#fxc-r1').getBoundingClientRect().height") < 44: bad.append("fahrt_2680: Regler niedriger als 44 px")
+    pg.evaluate("() => { const r = document.querySelector('#fxc-r1'); r.value = 20; r.dispatchEvent(new Event('input')); }")
+    if "Rot:" not in pg.inner_text("#fxc-sum") or "Original bleibt erhalten" not in pg.inner_text("#fxc-sum"): bad.append("fahrt_2680: Vorschau im Blatt " + pg.inner_text("#fxc-sum"))
+    pg.click("#fxc-ok"); pg.wait_for_selector("#fx-cut0"); pg.click("#fx-cutx0")
+    if pg.locator("#fx-cut0").count() != 0: bad.append("fahrt_2680: Zurücknehmen")
+    pg.click("#fx-cut"); pg.wait_for_selector("#fxc-r1"); pg.evaluate("() => { const r = document.querySelector('#fxc-r1'); r.value = 20; r.dispatchEvent(new Event('input')); }"); pg.click("#fxc-ok")
+    pg.wait_for_selector("#fx-cutok"); pg.click("#fx-cutok"); pg.click(".sheet .row.end .btn.pri")
+    warte("async id => (await Tours.points(id)).length === 21", c); pg.wait_for_timeout(400)
+    k3 = pg.evaluate(st, c)
+    if not (k3["n"] == 21 and k3["seg"] == 1 and k3["end"] == k2["ts"][20] and k3["gpx"] == 21): bad.append("fahrt_2680: Ende von Hand gekürzt " + str(k3))
+    fix(c); pg.wait_for_selector("#fx-restore"); pg.click("#fx-restore"); pg.click(".sheet .row.end .btn.pri"); warte("async id => (await Tours.points(id)).length === 40", c); pg.wait_for_timeout(400)
+    r3 = pg.evaluate(st, c)
+    if not (r3["n"] == oc["n"] and r3["skip"] == 0 and r3["end"] == oc["end"] and abs(r3["dist"] - oc["dist"]) < 0.5 and r3["mt"] == "77"): bad.append("fahrt_2680: Wiederherstellen " + str(r3))
+    pg.evaluate("() => { document.querySelectorAll('.sheet-back').forEach(e => e.remove()); }")
+    print("Fahrt aus dem Track 2.68.0: " + ("in Ordnung" if not bad else "FEHLER " + str(bad)))
+    return bad
+
+
 def holen_zuordnung_2670(pg):
     """2.67.0: „Touren holen“ aus Meine Touren legt keine zweite Tour an, wenn die Wanderung schon als Handy-Aufzeichnung im Tagebuch ist (Attrappe von Meine Touren, kein echter Server).
     A Lockere Treffer (Start 20 min später / zu wenig Überschneidung, aber dieselbe Wanderung) werden nicht angelegt, sondern als „Zuordnung nötig“ gemeldet (Rechnung wie „Verbinden“:
@@ -11639,7 +11723,7 @@ def main():
         pg.evaluate("location.hash = '#/fix/' + %s" % json.dumps(tf["id"])); pg.wait_for_selector("#fx-fast")
         pg.click("#fx-fast"); pg.wait_for_selector("text=Schnelle Abschnitte ausgeschlossen")
         af = pg.evaluate("async (id) => { const t = (await Tours.list()).find(t => t.id === id); const p = await Tours.points(id); return { dist: t.dist, n: p.length, skip: p.filter(x => x.skip).length }; }", tf["id"])
-        assert af["n"] == 29 and af["skip"] >= 5 and af["dist"] < 600, af
+        assert af["n"] < 29 and af["dist"] < 600, af      # 2.68.0: Schalter „Auch aus dem Track entfernen“ ist vorgewählt: die Punkte der Fahrt fehlen
         rs = pg.evaluate("async (id) => { await Fix.restoreTrack(id); await Tours.recalc(id); const p = await Tours.points(id); return { n: p.length, skip: p.filter(x => x.skip).length }; }", tf["id"])
         assert rs["n"] == 30 and rs["skip"] == 0, rs
 
@@ -11819,7 +11903,7 @@ def main():
         fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg) + fuehrer_2380(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
-        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg) + holen_zuordnung_2670(pg) + smb_fehler_2671(pg)
+        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg) + holen_zuordnung_2670(pg) + smb_fehler_2671(pg) + fahrt_2680(pg)
         kp_bad = komootpaket_2180(pg) + personen_2281(pg)      # 2.28.1: Personen-Erkennung nachgestellt, Korrektur von Hand, Diagnose
         sg_bad = statgruppen_2190(pg) + aktivitaeten_2190(pg)
         up_bad = update_2210(pg)

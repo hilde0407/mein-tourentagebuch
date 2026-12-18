@@ -1,6 +1,6 @@
 # Tests (Mein Tourentagebuch)
 
-* **Node:** `node tests/test_parse.js`, `test_calc.js`, `test_gleitschirm.js`, `test_gelaende.js`, `test_satellit.js`, `test_ski.js`, `test_skitag.js`, `test_begriffe.js`; **Java-Prüfungen** in `tests/android` (siehe `.github/workflows/android.yml`) – billig, laufen immer.
+* **Node:** `node tests/test_parse.js`, `test_calc.js`, `test_gleitschirm.js`, `test_gelaende.js`, `test_satellit.js`, `test_ski.js`, `test_skitag.js`, `test_trackfahrt.js`, `test_begriffe.js`; **Java-Prüfungen** in `tests/android` (siehe `.github/workflows/android.yml`) – billig, laufen immer.
 * **Browser:** `python tests/test_cast_2360.py`, `python tests/test_web.py` (ein langes Skript, ca. 35 min; einzelne Blöcke: `TD_NUR=ski_2560` oder mehrere `TD_NUR=ski_2560,gleitschirm_2510`, nur Blöcke, die ohne Vorarbeit anderer Blöcke laufen); z. B. `TD_NUR=holen_zuordnung_2670` (Touren holen: dieselbe Wanderung nicht doppelt) oder `TD_NUR=neuverbinden_2642`, `python tests/audit_kontrast.py --fail`.
 * **Wartezeiten:** `ms(n)` in `test_web.py` skaliert alle Obergrenzen (`TD_WAIT_FACTOR`, in der CI 2, lokal 1); keine nackten Zahlen in `timeout=`. 3D-Blöcke beenden ihren Kontext mit `schliesse_3d(ctx, pg)` (Szene zerstören, `about:blank`, schließen, auf den Leerlauf des GPU-Prozesses warten) statt fest zu schlafen. Bei einem Hänger schreibt `faulthandler` alle 20 min die Stacks ins Protokoll.
 

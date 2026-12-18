@@ -66,7 +66,7 @@
     }
     s += '<trk><name>' + xml(name) + '</name>' + (desc ? '<desc>' + xml(desc) + '</desc>' : '') + (o.sport ? '<type>' + xml(o.sport) + '</type>' : '') + '<trkseg>\n';
     pts.forEach((p, i) => {
-      if (p.newSeg && i) s += '</trkseg><trkseg>\n';
+      if (p.newSeg && i) s += p.gap ? '</trkseg><!--mt:gap--' + '><trkseg>\n' : '</trkseg><trkseg>\n';      // 2.68.0: Lücke nach „Stück entfernen“
       s += '<trkpt lat="' + (+p.lat).toFixed(6) + '" lon="' + (+p.lon).toFixed(6) + '">' + (p.ele != null ? '<ele>' + (+p.ele).toFixed(1) + '</ele>' : '') + (p.t ? '<time>' + iso(p.t) + '</time>' : '')
         + (p.hr ? '<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>' + (p.hr | 0) + '</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>' : '') + '</trkpt>\n';
     });

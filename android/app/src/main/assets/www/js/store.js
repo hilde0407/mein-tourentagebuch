@@ -176,7 +176,7 @@ const Tours = {
     if (!r) return [];
     let ele = r.ele;
     if (o && o.original && Tours.hoehenOriginal(r, await DB.get('tours', id))) ele = r.origEle;
-    return r.lat.map((la, i) => ({ lat: la, lon: r.lon[i], ele: ele[i], t: r.t[i], hr: (r.hr && r.hr[i]) || null, newSeg: !!(r.seg && r.seg[i]), skip: !!(r.skip && r.skip[i]) }));
+    return r.lat.map((la, i) => ({ lat: la, lon: r.lon[i], ele: ele[i], t: r.t[i], hr: (r.hr && r.hr[i]) || null, newSeg: !!(r.seg && r.seg[i]), gap: !!(r.gap && r.gap[i]), skip: !!(r.skip && r.skip[i]) }));
   },
   /** 2.28.0: Welche meiner gemachten Touren sind dieser Strecke schon gefolgt? t: die Tour (geplant, Buchtour …), pts: ihre Punkte (sonst aus der Datenbank). Rechenlogik: js/calc-schongelaufen.js.
       Gibt [{ id, name, start, grad: 'ganz' | 'ueberwiegend', … }] zurück, neueste zuerst; bei einem Fehler leer (der Hinweis ist nie Pflicht). */

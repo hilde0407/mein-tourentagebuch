@@ -388,7 +388,7 @@ button.ygoal:active{background:var(--soft)}
 .ppanel{padding:10px var(--gut) 8px}
 .ppanel .row>select{flex:1;min-width:0}
 .pinfo .kpis{margin:12px 0 8px}
-.fxsum{margin:12px 0 16px}
+.fxsum{margin:12px 0 16px}.fxrun{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--edge)}.fxrun .sw{min-height:44px}.fxcmap{height:28vh;min-height:200px;margin:10px 0}
 
 /* ---------- Fotos ---------- */
 .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}

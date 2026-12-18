@@ -3,6 +3,7 @@
 const Hoehe_ = typeof module !== 'undefined' ? require('./calc-hoehe.js') : Hoehe;
 const Geo = {
   R: 6371008.8,
+  GAP: '<!--mt:gap--' + '>',      // 2.68.0: Lückenmarke zwischen zwei <trkseg> (Meine Touren 3.125.0)
   dist(a, b, c, d) {
     const r = Math.PI / 180, p = (c - a) * r, l = (d - b) * r;
     const x = Math.sin(p / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(l / 2) ** 2;
@@ -43,6 +44,7 @@ const Geo = {
       if (p.ele != null && !isNaN(p.ele)) { o.maxAlt = o.maxAlt == null ? p.ele : Math.max(o.maxAlt, p.ele); o.minAlt = o.minAlt == null ? p.ele : Math.min(o.minAlt, p.ele); }
       if (i && p.skip) runs.push([]);
       runs[runs.length - 1].push(p.ele == null ? null : p.ele);
+      if (i && p.newSeg && p.skip) { const q = pts[i - 1], dt = p.t && q.t ? (p.t - q.t) / 1000 : 0; if (dt > 0) excl += dt; }      // 2.68.0: Lücke (Stück aus dem Track entfernt): keine Strecke, ihre Zeit zählt nicht zur Dauer
       if (i && !p.newSeg) {
         const q = pts[i - 1], d = Geo.dist(q.lat, q.lon, p.lat, p.lon);
         const dt = p.t && q.t ? (p.t - q.t) / 1000 : 0;
@@ -69,6 +71,7 @@ const Geo = {
     const k = Math.cos(pts[0].lat * Math.PI / 180) * 111320, m = 110540;
     const X = pts.map(p => p.lon * k), Y = pts.map(p => p.lat * m);
     const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    pts.forEach((p, i) => { if (p.newSeg && i) { keep[i] = 1; keep[i - 1] = 1; } });      // 2.68.0: Teilstückgrenzen (Lücken) bleiben, damit keine Linie über die Lücke entsteht
     const st = [[0, pts.length - 1]];
     while (st.length) {
       const [s, e] = st.pop();
@@ -135,7 +138,7 @@ const Geo = {
     (wpts || []).forEach(w => { o += `<wpt lat="${w.lat}" lon="${w.lon}"><name>${x(w.name)}</name></wpt>\n`; });
     o += `<trk><name>${x(name)}</name><type>${x(sport)}</type><trkseg>\n`;
     pts.forEach((p, i) => {
-      if (p.newSeg && i) o += '</trkseg><trkseg>\n';
+      if (p.newSeg && i) o += p.gap ? '</trkseg>' + Geo.GAP + '<trkseg>\n' : '</trkseg><trkseg>\n';      // 2.68.0: Lücke nach „Stück entfernen“: Meine Touren erkennt die Marke und zeigt ebenfalls eine Lücke
       o += `<trkpt lat="${(+p.lat).toFixed(6)}" lon="${(+p.lon).toFixed(6)}">` + (p.ele != null ? `<ele>${(+p.ele).toFixed(1)}</ele>` : '') + (p.t ? `<time>${iso(p.t)}</time>` : '')
         + (p.hr ? `<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${p.hr | 0}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>` : '') + '</trkpt>\n';
     });

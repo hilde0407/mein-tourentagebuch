@@ -160,25 +160,105 @@ const Fix = {
   async removePoints(id, drop) {
     const trk = await DB.get('tracks', id); await Fix.backup(trk);
     const keep = trk.lat.map((_, i) => !drop.has(i));
-    for (const k of ['lat', 'lon', 'ele', 't', 'seg', 'hr', 'skip']) if (trk[k]) trk[k] = trk[k].filter((_, i) => keep[i]);
+    for (const k of ['lat', 'lon', 'ele', 't', 'seg', 'hr', 'skip', 'gap']) if (trk[k]) trk[k] = trk[k].filter((_, i) => keep[i]);
     await DB.put('tracks', trk);
   },
   async excludeRuns(id, runs) {
+    return Fix.applyRuns(id, runs, new Set());
+  },
+  /** 2.68.0: Fahrten (schnelle Abschnitte) aus der Wertung nehmen; die Nummern in entf (Stelle in runs) verschwinden auch aus dem Track, dazu eigene Stücke (stuecke: [[von, bis], …],
+      Punktnummern des jetzigen Tracks, beide enthalten). Fahrt in der Mitte und eigenes Stück in der Mitte: die Punkte fallen weg, dahinter beginnt ein neues Teilstück (Lücke, keine Verbindungslinie);
+      Fahrt am Ende/Anfang (danach/davor weniger als 300 m Weg): der Track wird gekürzt. Länge und Dauer ohne Doppelabzug, Auf-/Abstieg aus dem Rest. Start, Ende und Umgrenzung der Tour werden
+      neu bestimmt (mit Sicherung für „Original wiederherstellen“). Original wird gesichert. Rechnung: js/calc-trackfahrt.js. Gibt { entfernt, luecken } zurück. */
+  async applyRuns(id, runs, entf, stuecke) {
     const trk = await DB.get('tracks', id); await Fix.backup(trk);
-    const sk = trk.skip || trk.lat.map(() => 0);
-    runs.forEach(r => { for (let i = r.from + 1; i <= r.to; i++) sk[i] = 1; });
-    trk.skip = sk; await DB.put('tracks', trk);
+    const n = trk.lat.length, pts = await Tours.points(id), TF = TrackFahrt;
+    const arten = runs.map((r, k) => entf && entf.has(k) ? TF.trimArt(pts, r, Geo.dist) : null);
+    const pl = TF.plan(n, runs, entf, arten);
+    (stuecke || []).forEach(x => TF.stueck(pl.drop, n, x[0], x[1]));
+    if (n - pl.drop.size < TF.MIN_PUNKTE) throw new Error('Es müssen mindestens ' + TF.MIN_PUNKTE + ' Punkte übrig bleiben.');
+    const lk = TF.luecken(n, pl.drop), sk = trk.skip ? trk.skip.slice() : trk.lat.map(() => 0), seg = trk.seg ? trk.seg.slice() : trk.lat.map(() => 0), gap = trk.gap ? trk.gap.slice() : trk.lat.map(() => 0);
+    pl.skip.forEach(i => { sk[i] = 1; });
+    lk.forEach(i => { sk[i] = 1; seg[i] = 1; gap[i] = 1; });
+    trk.skip = sk; trk.seg = seg; if (lk.size || trk.gap) trk.gap = gap;
+    const t = await DB.get('tours', id);
+    if (pl.drop.size) {
+      if (t && !trk.orig.tour) trk.orig.tour = { start: t.start, end: t.end, lat: t.lat, lon: t.lon, bbox: t.bbox };      // für „Original wiederherstellen“
+      for (const k of ['lat', 'lon', 'ele', 't', 'seg', 'hr', 'skip', 'gap']) if (trk[k] && trk[k].length === n) trk[k] = trk[k].filter((_, i) => !pl.drop.has(i));
+      if (t && trk.lat.length) {
+        t.bbox = Geo.bbox(trk.lat.map((la, i) => ({ lat: la, lon: trk.lon[i] })));      // Umgrenzung der Spur ohne das Entfernte
+        const ts = (trk.t || []).filter(x => x), kopf = pl.drop.has(0), ende = pl.drop.has(n - 1);
+        if (kopf) { t.lat = trk.lat[0]; t.lon = trk.lon[0]; }
+        if (ts.length > 1 && (kopf || ende)) { t.start = ts[0]; t.end = ts[ts.length - 1]; }      // gekürzt: die Tour beginnt später bzw. endet früher
+        await DB.put('tours', t);
+      }
+    }
+    await DB.put('tracks', trk);
+    return { entfernt: pl.drop.size, luecken: lk.size };
   },
   async restoreTrack(id) {
     const trk = await DB.get('tracks', id);
     if (!trk || !trk.orig) return false;
     const o = trk.orig, ke = trk.origEle;
-    Object.assign(trk, { lat: o.lat, lon: o.lon, ele: ke || o.ele, t: o.t, seg: o.seg });
+    Object.assign(trk, { lat: o.lat, lon: o.lon, ele: ke && ke.length === o.lat.length ? ke : o.ele, t: o.t, seg: o.seg });
     if (o.hr) trk.hr = o.hr; else delete trk.hr;
     if (o.skip) trk.skip = o.skip; else delete trk.skip;
-    delete trk.orig; await DB.put('tracks', trk); return true;
+    delete trk.gap;
+    delete trk.orig; await DB.put('tracks', trk);
+    if (o.tour) { const t = await DB.get('tours', id); if (t) { Object.assign(t, o.tour); await DB.put('tours', t); } }      // 2.68.0: Start, Ende, Lage und Umgrenzung zurück
+    return true;
   },
 };
+
+/** 2.68.0: Blatt „Stück entfernen“: der Nutzer legt selbst fest, was aus dem Track fällt. Drei Arten: Ende kürzen (der Normalfall: die Aufzeichnung lief nach der Wanderung weiter, z. B. Autofahrt),
+    Anfang kürzen, Stück in der Mitte (dort entsteht eine Lücke, keine Linie). Die Regler laufen über die Punkte des Tracks; rot ist das Stück, das entfernt wird. onAdd({ r0, r1 }): Punktnummern (beide enthalten). */
+function stueckBlatt(pts, found, onAdd) {
+  const n = pts.length, last = n - 1, TF = TrackFahrt, km = [0];
+  for (let i = 1; i < n; i++) km.push(km[i - 1] + (pts[i].newSeg ? 0 : Geo.dist(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon)));
+  const art = r => TF.trimArt(pts, r, Geo.dist), fe = found.fast.find(r => art(r) === 'end'), fs = found.fast.find(r => art(r) === 'start'), fm = found.fast.find(r => !art(r));
+  const st = { mode: fs && !fe ? 'start' : 'end', e: fe ? fe.from : Math.max(0, last - 1), s: fs ? fs.to : Math.min(1, last), a: fm ? fm.from : Math.round(last / 3), b: fm ? fm.to : Math.round(last * 2 / 3) };
+  const wo = k => F.km(km[k]) + (pts[k].t ? ' · ' + F.time(pts[k].t) + ' Uhr' : '') + (pts[k].ele != null ? ' · ' + Math.round(pts[k].ele) + '\u00a0m' : '');
+  const bereich = () => {
+    if (st.mode === 'end') return st.e < last ? { r0: st.e + 1, r1: last } : null;
+    if (st.mode === 'start') return st.s > 0 ? { r0: 0, r1: st.s - 1 } : null;
+    return st.b - st.a >= 2 ? { r0: st.a + 1, r1: st.b - 1 } : null;
+  };
+  const segBox = h('div', { id: 'fxc-art' }), r1 = h('input', { type: 'range', id: 'fxc-r1', min: 0, max: last, step: 1, value: 0 }), r2 = h('input', { type: 'range', id: 'fxc-r2', min: 0, max: last, step: 1, value: 0 });
+  const l1 = h('label', { for: 'fxc-r1', id: 'fxc-l1' }), l2 = h('label', { for: 'fxc-r2', id: 'fxc-l2' }, 'Bis'), v1 = h('div', { class: 'muted', id: 'fxc-v1' }), v2 = h('div', { class: 'muted', id: 'fxc-v2' });
+  const box2 = h('div', { id: 'fxc-m2' }, l2, r2, v2);
+  const mapEl = h('div', { class: 'map fxcmap', id: 'fxc-map' }), sum = h('p', { class: 'fxsum', id: 'fxc-sum' });
+  const ok = h('button', { class: 'btn pri', id: 'fxc-ok', onclick: () => { const r = bereich(); if (!r) return; sh.close(); onAdd(r); } }, 'Stück vormerken');
+  const sh = sheet('Stück entfernen', h('div', null,
+    h('p', { class: 'muted' }, 'Wähle, was aus dem Track fallen soll. Das Original bleibt erhalten. Rot ist das Stück, das entfernt wird.'),
+    segBox, l1, r1, v1, box2, mapEl, sum,
+    h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'fxc-no', onclick: () => sh.close() }, 'Schließen'), ok)), { onclose: () => { try { MapKit.abbauen(mp); } catch (e) { /* ohne Karte */ } } });
+  let mp = null, gKept = null, gCut = null;
+  const zeichne = () => {
+    if (!mp) return;
+    if (gKept) mp.removeLayer(gKept);
+    if (gCut) mp.removeLayer(gCut);
+    const r = bereich(), teil = (a, b) => MapKit.line(pts.slice(a, b + 1), '#2e7d32', 4);
+    gKept = L.layerGroup(r ? [r.r0 > 0 ? teil(0, r.r0 - 1) : null, r.r1 < last ? teil(r.r1 + 1, last) : null].filter(Boolean) : [teil(0, last)]).addTo(mp);
+    gCut = r ? L.polyline(pts.slice(Math.max(0, r.r0 - 1), Math.min(n, r.r1 + 2)).map(p => [p.lat, p.lon]), { color: '#c62828', weight: 7, opacity: 0.9 }).addTo(mp) : null;
+  };
+  const upd = () => {
+    segBox.replaceChildren(UI.seg([['end', 'Ende kürzen'], ['start', 'Anfang kürzen'], ['mid', 'Stück in der Mitte']], st.mode, k => { st.mode = k; upd(); }, { label: 'Art' }));
+    box2.hidden = st.mode !== 'mid';
+    const k1 = st.mode === 'end' ? st.e : st.mode === 'start' ? st.s : st.a;
+    l1.textContent = st.mode === 'end' ? 'Der Track endet hier' : st.mode === 'start' ? 'Der Track beginnt hier' : 'Von';
+    r1.value = k1; v1.textContent = wo(k1); r2.value = st.b; v2.textContent = wo(st.b);
+    const r = bereich();
+    if (!r) { sum.textContent = st.mode === 'mid' ? 'Wähle Anfang und Ende so, dass dazwischen Punkte liegen.' : 'Hier wird nichts entfernt. Verschiebe den Regler.'; ok.disabled = true; }
+    else if (n - (r.r1 - r.r0 + 1) < TF.MIN_PUNKTE) { sum.textContent = 'Es müssen mindestens ' + TF.MIN_PUNKTE + ' Punkte übrig bleiben.'; ok.disabled = true; }
+    else { const i = TF.stueckInfo(pts, r.r0, r.r1, Geo.dist); sum.textContent = `Rot: ${i.n} ${i.n === 1 ? 'Punkt' : 'Punkte'}, ${F.km(i.m)}${i.s ? ', ' + F.dur(i.s) : ''} werden entfernt – Original bleibt erhalten.`; ok.disabled = false; }
+    zeichne();
+  };
+  r1.oninput = () => { const v = +r1.value; if (st.mode === 'end') st.e = v; else if (st.mode === 'start') st.s = v; else st.a = Math.min(v, st.b); upd(); };
+  r2.oninput = () => { st.b = Math.max(+r2.value, st.a); upd(); };
+  try { mp = MapKit.create(mapEl); mp.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lon])), { padding: [16, 16] }); setTimeout(() => { try { mp.invalidateSize(); } catch (e) { /* Blatt schon zu */ } }, 80); } catch (e) { mp = null; }
+  upd();
+  return sh;
+}
 
 Views['/fix'] = async (root, [id]) => {
   const t = await DB.get('tours', id);
@@ -195,16 +275,47 @@ Views['/fix'] = async (root, [id]) => {
   if (pts.length) map.fitBounds(layer.getBounds(), { padding: [20, 20] });
   found.spike.forEach(i => L.circleMarker([pts[i].lat, pts[i].lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#c62828', fillOpacity: 1 }).addTo(map));
   found.fast.forEach(r => L.polyline(pts.slice(r.from, r.to + 1).map(p => [p.lat, p.lon]), { color: '#ef6c00', weight: 7, opacity: 0.95 }).addTo(map));
-  pts.forEach((p, i) => { if (p.skip && i && !pts[i - 1].newSeg) L.polyline([[pts[i - 1].lat, pts[i - 1].lon], [p.lat, p.lon]], { color: '#757575', weight: 6, dashArray: '2 8', opacity: 0.9 }).addTo(map); });
+  pts.forEach((p, i) => { if (p.skip && i && !p.newSeg) L.polyline([[pts[i - 1].lat, pts[i - 1].lon], [p.lat, p.lon]], { color: '#757575', weight: 6, dashArray: '2 8', opacity: 0.9 }).addTo(map); });
   setTimeout(() => { try { if (map.getContainer().isConnected) map.invalidateSize(); } catch (e) { /* Ansicht schon verlassen */ } }, 200);
 
   const done = async msg => { await Tours.recalc(id, { eigen: true }); toast(msg); Nav.render(); };
+  /* 2.68.0: je schnellem Abschnitt eine Zeile mit Schalter „Auch aus dem Track entfernen“ (Vorgabe an: Auto, Bus; aus: Seilbahn, der Weg bleibt sichtbar). Reicht die Fahrt bis zum Ende
+     (oder beginnt am Anfang), kürzt der Schalter den Track; in der Mitte entsteht eine Lücke (keine Linie). */
+  const wahl = new Map();
+  const zeile = (r, k, schluss) => {
+    const b = TrackFahrt.beschreibe(pts, r, Geo.dist), art = TrackFahrt.trimArt(pts, r, Geo.dist);
+    wahl.set(r, true);
+    const hinweis = h('small', { class: 'muted', id: schluss + 'hint' + k }, art === 'end' ? 'Die Fahrt reicht bis zum Ende: der Track wird gekürzt, es bleibt keine Linie.' : art === 'start' ? 'Die Fahrt beginnt am Anfang: der Track wird gekürzt, es bleibt keine Linie.' : 'In der Mitte entsteht eine Lücke, keine gerade Linie.');
+    return h('div', { class: 'fxrun', id: schluss + k },
+      h('div', null, (b.t0 ? F.time(b.t0) + ' Uhr · ' : '') + F.km(b.m) + (b.s > 0 ? ' in ' + F.dur(b.s) : ''), b.avg ? h('small', { class: 'muted' }, ' · Ø ' + Math.round(b.avg) + '\u00a0km/h, bis ' + Math.round(b.max) + '\u00a0km/h') : null),
+      UI.toggle('Auch aus dem Track entfernen', true, v => { wahl.set(r, !!v); hinweis.hidden = !v; }, { id: schluss + 'sw' + k }), hinweis);
+  };
+  const schnell = found.fast.map((r, k) => zeile(r, k, 'fx-run'));
+  const altL = TrackFahrt.ausgeschlossene(pts), alt = altL.map((r, k) => zeile(r, k, 'fx-ex'));
+  const cuts = [], cutBox = h('div', { id: 'fx-cuts' });
+  const cutZeile = c => { const i = TrackFahrt.stueckInfo(pts, c.r0, c.r1, Geo.dist); return Object.assign({ art: c.r1 >= pts.length - 1 ? 'Ende gekürzt' : c.r0 <= 0 ? 'Anfang gekürzt' : 'Stück in der Mitte entfernt' }, i); };
+  const cutOk = h('button', { class: 'btn pri', id: 'fx-cutok', hidden: true, onclick: async () => {
+    const t = cuts.map(cutZeile).reduce((q, i) => ({ n: q.n + i.n, m: q.m + i.m }), { n: 0, m: 0 });
+    if (!await confirmBox('Stück entfernen?', `${t.n} ${t.n === 1 ? 'Punkt' : 'Punkte'}, ${F.km(t.m)} werden entfernt – Original bleibt erhalten.`, 'Entfernen')) return;
+    try { await Fix.applyRuns(id, [], new Set(), cuts.map(c => [c.r0, c.r1])); await done(cuts.length === 1 ? 'Stück entfernt' : cuts.length + ' Stücke entfernt'); } catch (e) { toastFehler('Stück entfernen', e); }
+  } }, 'Stück entfernen');
+  const cutListe = () => {
+    cutBox.replaceChildren(...cuts.map((c, k) => { const i = cutZeile(c); return h('div', { class: 'fxrun', id: 'fx-cut' + k }, h('div', null, h('b', null, i.art), h('small', { class: 'muted' }, ` · ${i.n} ${i.n === 1 ? 'Punkt' : 'Punkte'}, ${F.km(i.m)}${i.s ? ', ' + F.dur(i.s) : ''}`)),
+      h('button', { class: 'btn sm', id: 'fx-cutx' + k, onclick: () => { cuts.splice(k, 1); cutListe(); } }, 'Zurücknehmen')); }));
+    cutOk.hidden = !cuts.length;
+  };
+  const gewaehlt = l => new Set(l.map((r, k) => wahl.get(r) ? k : -1).filter(k => k >= 0));
   info.append(
     h('p', { class: 'muted' }, 'Rote Punkte sind Ausreißer, orange Abschnitte sind für diese Sportart zu schnell (zum Beispiel Auto, Seilbahn oder GPS-Sprung). Grau gestrichelt ist bereits ausgeschlossen.'),
     h('p', { class: 'fxsum' }, h('b', { id: 'fx-sum' }, `${found.spike.length} Ausreißer · ${found.fast.length} schnelle Abschnitte` + (skipped ? ` · ${skipped} ausgeschlossene Punkte` : ''))),
+    found.fast.length ? h('div', { id: 'fx-runs' }, h('p', { class: 'muted' }, 'Schnelle Abschnitte werden aus Strecke und Dauer herausgerechnet. Schalter an: der Weg verschwindet auch aus dem Track, aus der Karte und aus der GPX-Datei (Auto, Bus). Schalter aus: der Weg bleibt sichtbar (Seilbahn).'), ...schnell) : null,
+    alt.length ? h('div', { id: 'fx-exs' }, h('p', { class: 'muted' }, 'Schon ausgeschlossene Abschnitte, deren Weg noch im Track steht:'), ...alt,
+      h('button', { class: 'btn pri', id: 'fx-exrm', onclick: async () => { const e = gewaehlt(altL), k = (await Fix.applyRuns(id, altL, e)).entfernt; await done(k ? 'Aus dem Track entfernt: ' + k + (k === 1 ? ' Punkt' : ' Punkte') : 'Nichts entfernt'); } }, 'Aus dem Track entfernen')) : null,
+    pts.length >= 8 ? h('div', { id: 'fx-cutsec' }, h('h3', null, 'Stück entfernen'), h('p', { class: 'muted' }, 'Lief die Aufzeichnung nach der Wanderung weiter (zum Beispiel die Autofahrt nach Hause), kürzt du hier das Ende. Auch den Anfang oder ein Stück in der Mitte kannst du selbst wählen; in der Mitte entsteht eine Lücke ohne Linie.'),
+      h('button', { class: 'btn', id: 'fx-cut', onclick: () => stueckBlatt(pts, found, r => { cuts.push(r); cutListe(); }) }, 'Stück entfernen …'), cutBox, cutOk) : null,
     h('div', { class: 'col' },
       h('button', { class: 'btn pri', id: 'fx-spike', disabled: !found.spike.length, onclick: async () => { await Fix.removePoints(id, new Set(found.spike)); await done(found.spike.length + ' Ausreißer entfernt'); } }, 'Ausreißer entfernen'),
-      h('button', { class: 'btn pri', id: 'fx-fast', disabled: !found.fast.length, onclick: async () => { await Fix.excludeRuns(id, found.fast); await done('Schnelle Abschnitte ausgeschlossen'); } }, 'Schnelle Abschnitte ausschließen'),
+      h('button', { class: 'btn pri', id: 'fx-fast', disabled: !found.fast.length, onclick: async () => { const e = gewaehlt(found.fast); try { await Fix.applyRuns(id, found.fast, e); } catch (x) { toastFehler('Korrigieren', x); return; } await done('Schnelle Abschnitte ausgeschlossen' + (e.size ? ', ' + e.size + (e.size === 1 ? ' Fahrt' : ' Fahrten') + ' aus dem Track entfernt' : '')); } }, 'Schnelle Abschnitte ausschließen'),
       trk && trk.orig ? h('button', { class: 'btn', id: 'fx-restore', onclick: async () => { if (await confirmBox('Original wiederherstellen?', 'Der Track wird wieder so, wie er importiert oder aufgezeichnet wurde.', 'Wiederherstellen')) { await Fix.restoreTrack(id); await done('Original wiederhergestellt'); } } }, 'Original wiederherstellen') : null));
   return () => MapKit.abbauen(map);
 };
