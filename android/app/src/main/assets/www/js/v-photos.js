@@ -792,17 +792,18 @@ const PhotoSources = {
     const list = h('div', { class: 'list' }), sel = new Set();
     const head = h('div', { class: 'crumb' });
     const btn = h('button', { class: 'btn pri', onclick: importSel }, 'Importieren');
-    const s = sheet(st.kind === 'smb' ? 'Netzwerkfreigabe' : 'Nextcloud / WebDAV', h('div', null, head, list, h('div', { class: 'row end sticky' }, h('button', { class: 'btn', onclick: allHere }, 'Alle Fotos hier'), btn)));
+    const akt = h('div', { class: 'row end sticky', id: 'fbakt' }, h('button', { class: 'btn', onclick: allHere }, 'Alle Fotos hier'), btn);      // 2.67.1: nur sichtbar, wenn die Liste geladen ist (nicht beim Laden, nicht nach einem Fehler)
+    const s = sheet(st.kind === 'smb' ? 'Netzwerkfreigabe' : 'Nextcloud / WebDAV', h('div', null, head, list, akt));
     let items = [];
     async function load(path) {
-      st.path = path; sel.clear(); list.innerHTML = ''; list.append(h('p', { class: 'muted pad' }, 'Lade …'));
+      st.path = path; sel.clear(); list.innerHTML = ''; list.append(h('p', { class: 'muted pad' }, 'Lade …')); akt.hidden = true; btn.textContent = 'Importieren';
       try { items = st.kind === 'smb' ? await Native.json('smbList', Object.assign({}, st.a, { path })) : await PhotoSources.davList(st.a, path); }
-      catch (e) { list.innerHTML = ''; list.append(h('p', { class: 'err pad' }, 'Verbindung nicht möglich: ' + e.message)); return; }
+      catch (e) { list.innerHTML = ''; list.append(h('p', { class: 'err pad' }, 'Verbindung nicht möglich: ' + e.message), h('button', { class: 'btn', id: 'fbwieder', onclick: () => load(path) }, 'Noch einmal versuchen')); akt.hidden = true; return; }
       items.sort((x, y) => (y.dir - x.dir) || x.name.localeCompare(y.name, 'de'));
       draw();
     }
     function draw() {
-      head.textContent = '/' + (st.path || ''); list.innerHTML = '';
+      head.textContent = '/' + (st.path || ''); list.innerHTML = ''; akt.hidden = false;
       if (st.path) list.append(h('button', { class: 'li', onclick: () => load(st.path.replace(/\/?[^/]+\/?$/, '')) }, h('span', { class: 'li-i' }, '⬆️'), h('span', { class: 'li-t' }, h('b', null, 'Eine Ebene höher'))));
       items.forEach(it => {
         if (it.dir) list.append(h('button', { class: 'li', onclick: () => load(it.path) }, h('span', { class: 'li-i' }, '📁'), h('span', { class: 'li-t' }, h('b', null, it.name))));

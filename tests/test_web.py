@@ -4872,6 +4872,24 @@ def fotosenden_2640(pg):
     return bad
 
 
+def smb_fehler_2671(pg):
+    """2.67.1: Der Ordner-Browser für Netzwerkfreigabe/WebDAV zeigt „Alle Fotos hier“ und „Importieren“ nur, wenn die Liste geladen ist.
+    A Beim Laden und nach einem Fehler (falsche Zugangsdaten) fehlen beide Knöpfe; die Fehlermeldung hat „Noch einmal versuchen“.
+    B Nach erfolgreichem erneutem Versuch erscheinen sie. Attrappe von smbList, kein Netz."""
+    bad = []
+    pg.evaluate("""() => { window.__sf = { nj: Native.json, ok: false };
+      Native.json = async (m, a) => { if (m === 'smbList') { if (!window.__sf.ok) throw new Error('Anmeldung abgelehnt (Benutzer/Passwort?)'); return [{ name: 'a.jpg', path: 'a.jpg', dir: false, size: 1000, mtime: 0 }]; } return window.__sf.nj.call(Native, m, a); };
+      PhotoSources.browse({ kind: 'smb', a: { host: 'x', share: 'y', user: 'u', pass: 'p' }, path: '' }); }""")
+    pg.wait_for_selector(".sheet .err")
+    if not pg.evaluate("() => document.querySelector('#fbakt').hidden === true && getComputedStyle(document.querySelector('#fbakt')).display === 'none'"): bad.append("smb_fehler_2671: Knöpfe nach Fehler sichtbar")
+    if pg.locator("#fbwieder").count() != 1: bad.append("smb_fehler_2671: „Noch einmal versuchen“ fehlt")
+    pg.evaluate("() => { window.__sf.ok = true; }"); pg.click("#fbwieder"); pg.wait_for_selector(".sheet .li")
+    if not pg.evaluate("() => getComputedStyle(document.querySelector('#fbakt')).display !== 'none' && !document.querySelector('.sheet .err')"): bad.append("smb_fehler_2671: Knöpfe fehlen nach erfolgreichem Laden")
+    pg.evaluate("() => { Native.json = window.__sf.nj; document.querySelectorAll('.sheet-back').forEach(e => e.remove()); }")
+    print("SMB-Browser 2.67.1: Knöpfe nur bei geladener Liste – " + ("in Ordnung" if not bad else "FEHLER " + str(bad)))
+    return bad
+
+
 def holen_zuordnung_2670(pg):
     """2.67.0: „Touren holen“ aus Meine Touren legt keine zweite Tour an, wenn die Wanderung schon als Handy-Aufzeichnung im Tagebuch ist (Attrappe von Meine Touren, kein echter Server).
     A Lockere Treffer (Start 20 min später / zu wenig Überschneidung, aber dieselbe Wanderung) werden nicht angelegt, sondern als „Zuordnung nötig“ gemeldet (Rechnung wie „Verbinden“:
@@ -11801,7 +11819,7 @@ def main():
         fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg) + fuehrer_2380(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
-        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg) + holen_zuordnung_2670(pg)
+        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg) + holen_zuordnung_2670(pg) + smb_fehler_2671(pg)
         kp_bad = komootpaket_2180(pg) + personen_2281(pg)      # 2.28.1: Personen-Erkennung nachgestellt, Korrektur von Hand, Diagnose
         sg_bad = statgruppen_2190(pg) + aktivitaeten_2190(pg)
         up_bad = update_2210(pg)
