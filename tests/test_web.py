@@ -172,7 +172,8 @@ LAYOUT_JS = """() => {
   const head = document.querySelector('#view > header.top:not(.over)'), tabs = document.querySelector('#tabs:not(.hide)');
   const over = document.querySelector('#view > header.top.over');      // schwebende Knöpfe der Tourseite: was darunter liegt, wird nach dem Rollen geprüft
   const sh = document.querySelector('.sheet-back.on .sheet-h'), top = Math.max(head ? head.getBoundingClientRect().bottom : over ? 64 : 0, sh ? sh.getBoundingClientRect().bottom : 0), bottom0 = tabs ? tabs.getBoundingClientRect().top - 32 : innerHeight;
-  const stick = document.querySelector('.sheet-back.on .fu-nbar'), bottom = stick ? Math.min(bottom0, stick.getBoundingClientRect().top) : bottom0;      // 2.48.0: Kopf und angeheftete Knopfleiste eines Blatts verdecken, was dahinter rollt (wird nach dem Rollen geprüft)
+  const stick = document.querySelector('.sheet-back.on .fu-nbar'), wbar = document.querySelector('#fo-wbar:not([hidden])');      // 2.69.2: auch die feste Leiste des Fotos-Auswahlmodus verdeckt, was dahinter rollt (das App-Raster hat dafür .fo-abstand)
+  const bottom = Math.min(bottom0, stick ? stick.getBoundingClientRect().top : bottom0, wbar ? wbar.getBoundingClientRect().top : bottom0);      // 2.48.0: Kopf und angeheftete Knopfleiste eines Blatts verdecken, was dahinter rollt (wird nach dem Rollen geprüft)
   document.querySelectorAll('#view button, #view a[href], #view select, #view input, #view textarea, #view summary, #tabs a, .sheet button, .sheet a[href], .sheet select, .sheet input').forEach(el0 => {
     if (el0.closest('.leaflet-control-attribution, .leaflet-popup, .leaflet-marker-pane, .leaflet-overlay-pane')) return;
     const el = (el0.type === 'checkbox' || el0.type === 'radio') && el0.closest('label') ? el0.closest('label') : el0;      // beim Schalter zählt die ganze Zeile
@@ -5304,7 +5305,10 @@ def neuverbinden_2642(pg):
         pg.click("#fs-verbinden-0"); pg.wait_for_selector("#nv-go"); assert pg.locator("#nv-trotzdem").count() == 0
         pg.click("#nv-go"); pg.wait_for_selector(".sheet[aria-label='Mit dieser Tour verbinden?']"); pg.click(".sheet[aria-label='Mit dieser Tour verbinden?'] .btn.pri")
         toast_text(pg, "Verbindung zu Meine Touren gespeichert"); t = tour("W"); assert t["mtId"] == "z5555" and t["src"] == "rec", t
-        pg.wait_for_selector("#fs-go"); assert pg.evaluate("[...document.querySelectorAll('.fs-t')].map(b => b.dataset.z)") == ["neu"], "danach wie eine verbundene Tour"
+        pg.wait_for_selector("#fs-go")
+        try: pg.wait_for_function("() => [...document.querySelectorAll('.fs-t')].map(b => b.dataset.z).join() === 'neu'", timeout=ms(10000))      # 2.69.2: das Blatt baut sich nach dem Verbinden neu auf; „#fs-go“ gab es schon im alten Blatt (Wettlauf, CI 2.68.1)
+        except Exception: pass
+        assert pg.evaluate("[...document.querySelectorAll('.fs-t')].map(b => b.dataset.z)") == ["neu"], "danach wie eine verbundene Tour"
         assert pg.evaluate("window.__ab.uploads.length") == u0 and schreibend() == [], "keine zweite Tour, nichts in Meine Touren verändert"
         pg.click("#fs-abbr"); pg.wait_for_selector(".sheet", state="detached"); leise()
         # Einzeln senden, „Trotzdem senden“ (zweite Tour W2 ohne Kennung)
@@ -10274,8 +10278,12 @@ def gleitschirm_2510(pg):
             assert zahl["sat"] >= 1, zahl; p.wait_for_function("async () => (await DB.kvGet('settings', {})).gsStil === 'sat'", timeout=ms(60000)); p.select_option("#gsstyle", "map")
         # (e) Rückfall: Höhenserver antwortet mit Fehler (Speicher leer) → einfache Ansicht mit ehrlicher Meldung, Wiederholen klappt
         if webgl:
-            p.evaluate("MapKit.clearCache()"); modus["dem"] = "fehler"; p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage")
-            p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=ms(180000))
+            # 2.69.2: Ursache der roten CI (2.69.0/2.69.1): frisch geholte Höhenkacheln bleiben 20 s im Arbeitsspeicher (GsKacheln.fliegt, seit 2.65.0); wer „Leeren“ drückt, soll sie los sein.
+            # Davor ein frischer Besuch (Kacheln eben aus dem Zwischenspeicher geholt): ohne Leeren des Arbeitsspeichers bliebe das Gelände trotz Fehler stehen.
+            p.evaluate("Nav.render()"); p.wait_for_function("() => document.querySelector('#gsstage') && document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=ms(180000))
+            p.evaluate("MapKit.clearCache()"); assert p.evaluate("GsKacheln.fliegt.size") == 0, "Leeren räumt auch den Arbeitsspeicher"
+            modus["dem"] = "fehler"; p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage")
+            p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=ms(60000))
             assert "Höhendaten sind nicht erreichbar" in p.inner_text("#gsmsg") and p.is_visible("#gsretry") and p.is_hidden("#gscamw") and p.is_visible("#gsov") and p.is_hidden("#gsgl")
             assert "Umkreisen, Verfolger, Pilotensicht und Kino brauchen das Gelände" in p.inner_text("#gshint"), p.inner_text("#gshint")
             assert p.evaluate("(() => { const c = document.querySelector('#gsov'); return c.width > 50 && c.height > 50; })()"), "kein leerer Bildschirm"
