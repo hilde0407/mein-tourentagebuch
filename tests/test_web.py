@@ -10281,8 +10281,12 @@ def gleitschirm_2510(pg):
             # 2.69.2: Ursache der roten CI (2.69.0/2.69.1): frisch geholte Höhenkacheln bleiben 20 s im Arbeitsspeicher (GsKacheln.fliegt, seit 2.65.0); wer „Leeren“ drückt, soll sie los sein.
             # Davor ein frischer Besuch (Kacheln eben aus dem Zwischenspeicher geholt): ohne Leeren des Arbeitsspeichers bliebe das Gelände trotz Fehler stehen.
             p.evaluate("Nav.render()"); p.wait_for_function("() => document.querySelector('#gsstage') && document.querySelector('#gsstage').dataset.ansicht === 'gelaende'", timeout=ms(180000))
-            p.evaluate("MapKit.clearCache()"); assert p.evaluate("GsKacheln.fliegt.size") == 0, "Leeren räumt auch den Arbeitsspeicher"
-            modus["dem"] = "fehler"; p.evaluate("Nav.render()"); p.wait_for_selector("#gsstage")
+            # 2.69.4: Erst die Seite verlassen (die Szene lädt sonst noch äußere Kacheln nach und trägt sie nach dem Leeren neu ein – in der CI langsamer als lokal),
+            # dann leeren und prüfen, dann zurück zur Flug-Ansicht
+            hh = p.evaluate("location.hash"); p.evaluate("location.hash = '#/start'"); p.wait_for_selector("#hero"); p.wait_for_timeout(1500)
+            p.evaluate("MapKit.clearCache()"); p.wait_for_timeout(300)
+            assert p.evaluate("GsKacheln.fliegt.size") == 0, "Leeren räumt auch den Arbeitsspeicher"
+            modus["dem"] = "fehler"; p.evaluate("h => { location.hash = h; }", hh); p.wait_for_selector("#gsstage")
             p.wait_for_function("() => document.querySelector('#gsstage').dataset.ansicht === 'einfach'", timeout=ms(60000))
             assert "Höhendaten sind nicht erreichbar" in p.inner_text("#gsmsg") and p.is_visible("#gsretry") and p.is_hidden("#gscamw") and p.is_visible("#gsov") and p.is_hidden("#gsgl")
             assert "Umkreisen, Verfolger, Pilotensicht und Kino brauchen das Gelände" in p.inner_text("#gshint"), p.inner_text("#gshint")
