@@ -10,7 +10,7 @@
    (Native.http, Java ohne CORS), und merkt sie im Zwischenspeicher der Oberfläche (Cache „gelaende-v1“ für Höhen und Satellit, „tiles-v1“ wie die Karten für die OSM-Karte; Einstellung „Gesehene Kacheln merken“).
    Nichts wird vorgeladen: es werden nur die Kacheln geholt, die die Ansicht gerade zeigt (innen höchstens 25 Höhen- und 144 Kartenkacheln, außen höchstens 16 und 64, scharfe Bodenbilder je 16; höchstens 4 gleichzeitig;
    im Arbeitsspeicher höchstens 160 Kacheln, GsKacheln.kachel). Planung: GsRechnung.demPlan / aussenPlan / texPlan / detPlan.
-   hooks: onReady(texOk), onFail(error) → die Seite zeigt dann die einfache Ansicht, onStyleFail(stil), onFrame(zustand) bei jedem Bild, onStop() am Ende der Wiedergabe, figur, look.
+   hooks: onReady(texOk), onFail(error) → die Seite zeigt dann die einfache Ansicht, onStyleFail(stil), onStyle(stil) (Stil gilt, vor den Außenkacheln), onFrame(zustand) bei jedem Bild, onStop() am Ende der Wiedergabe, figur, look.
    2.56.0 (wie Meine Touren 3.108.0 bis 3.110.0) Parametrisierung für andere Sportarten; ohne diese Hooks verhält sich alles wie bisher (Gleitschirm):
      hooks.spur = {cls (Klasse je Punkt, Uint8Array), farben, strich (gestrichelt je Klasse), breite (je Klasse), halo (Farbe des Rands, Vorgabe dunkel), lift, zwischen (Klassen von Lift und Zwischenstück)} statt der Variofarben; Wechsel mit setSpur(spur).
      An jeder Klassengrenze liegt ein Spurpunkt. hooks.figur.groesse (Größe der Figur in m, Vorgabe 11) und .ziel (Bildpunkte, Vorgabe 46) und .kmax (größter Maßstab, Vorgabe 12); hooks.aufGelaende = true: die Spur wird um die mittlere Abweichung zum
@@ -1249,6 +1249,7 @@
         return;
       }
       style = st;
+      if (hooks.onStyle) hooks.onStyle(st);      // 2.69.3: Quelle sofort, nicht erst nach den Außenkacheln
       inner.texOk = upload(inner.tex, r.tc, true);
       self.texOk = inner.texOk;
       for (const L of DET) {

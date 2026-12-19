@@ -681,6 +681,7 @@ function waStage() {
         else melde('Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false);
         g.now();
       },
+      onStyle: () => { if (inst) quelle(inst); },
       onStyleFail: stil => {
         if (Q.tot) return;
         if (stil !== 'sat') return melde('Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false);

@@ -280,6 +280,7 @@ const FlugAnsicht = {
       const g = new GsTerrain3D(gl, ov, fixes, a.vario, s, Object.assign({}, hooks, {
         onReady: texOk => { if (tot) return; fertig = true; uebernehmen(g); melde(texOk ? '' : 'Das Kartenbild ist nicht erreichbar. Das Gelände wird ohne Karte gezeigt.', false); g.setMode($('#gscam').value); g.now(); },
         onFail: e => { if (fertig || tot) return; console.warn('Gelände:', e && e.message); g.destroy(); if (e && e.gross) einfach('Der Flug ist für das 3D-Gelände zu weit (mehr als 25 Höhenkacheln). Es gilt die einfache Ansicht ohne Gelände.', false); else einfach('Die Höhendaten sind nicht erreichbar (Internet nötig, wenn das Gelände noch nicht gemerkt ist). Es gilt die einfache Ansicht ohne Gelände.', true); },
+        onStyle: () => attr(),
         onStyleFail: () => { if (tot) return; melde('Das Satellitenbild ist nicht erreichbar.', false); const e = document.getElementById('gsstyle'); if (e) e.value = g.getStyle(); },
       }));
       GS_STAGE = g;
