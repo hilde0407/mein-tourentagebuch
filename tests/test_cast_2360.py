@@ -39,7 +39,7 @@ ok("DEFAULT_MEDIA_RECEIVER_APPLICATION_ID" in opts and "setResumeSavedSession(fa
 for dep in ("play-services-cast-framework:21.5.0", "androidx.mediarouter:mediarouter:1.7.0", "androidx.appcompat:appcompat:1.7.0", "kotlin-bom:1.8.22"):
     ok(dep in gradle, "Gradle: " + dep)
 ok(re.search(r"^android\.useAndroidX=true", props, re.M), "AndroidX an")
-ok("versionName '2.69.3'" in gradle and "versionCode 169" in gradle, "Version in build.gradle")
+ok("versionName '2.69.4'" in gradle and "versionCode 170" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.85"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 
@@ -91,4 +91,10 @@ ok("isDefault()" in _dlg and "CastRegeln.behalten" in _dlg and "static boolean z
 ok("2.36.0" in lies(R / "README.md") and "Regeln 15 bis 19" in lies(R / "docs/LEITFADEN-BEGRIFFE.md"), "README, Handbuch, Leitfaden nennen 2.36.0")
 ok("CastRegelnCheck" in lies(R / ".github/workflows/android.yml") and "test_cast_2360.py" in lies(R / ".github/workflows/android.yml"), "CI ruft die Prüfungen auf")
 ok('src="user"' not in lies(R / "android/app/src/main/res/xml/network_security_config.xml"), "TD-01: keine Benutzer-Zertifikate")
+# 2.69.4 Akku: Webansicht im Hintergrund anhalten, außer bei Vordergrunddiensten / Cast
+main_java = (J / "MainActivity.java").read_text(encoding="utf-8")
+ok("onStop()" in main_java and "web.pauseTimers()" in main_java and "web.resumeTimers()" in main_java, "Webansicht wird im Hintergrund angehalten und beim Zurückkehren fortgesetzt")
+ok("hintergrundArbeit()" in main_java and "si.foreground" in main_java and "cast.aktiv()" in main_java, "Ausnahme bei Vordergrunddiensten und Cast-Verbindung")
+ok("boolean aktiv()" in (J / "CastBridge.java").read_text(encoding="utf-8"), "CastBridge.aktiv() vorhanden")
+
 print("test_cast_2360: ok")

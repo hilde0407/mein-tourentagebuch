@@ -184,8 +184,33 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (webAngehalten) { webAngehalten = false; try { web.resumeTimers(); } catch (Exception e) { /* egal */ } }
         web.onResume();
         js("window.dispatchEvent(new Event('mtresume'))");
+    }
+
+    private boolean webAngehalten = false;
+
+    /** 2.69.4 Akku: Ist die App nicht mehr sichtbar, wird die Webansicht angehalten (Skripte, Zeitgeber, Animationen). Ausnahme: Es läuft Arbeit im Hintergrund
+     *  (Aufzeichnung, Fotoempfang, Import, Video, Mac-Abgleich = Vordergrunddienste dieser App) oder eine Verbindung zum Fernseher. */
+    @Override protected void onStop() {
+        super.onStop();
+        try {
+            if (!isChangingConfigurations() && !hintergrundArbeit()) { web.onPause(); web.pauseTimers(); webAngehalten = true; }
+        } catch (Exception e) { AppLog.log("Webansicht anhalten: " + e); }
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean hintergrundArbeit() {
+        try {
+            if (cast != null && cast.aktiv()) return true;
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            if (am == null) return true;                                   // im Zweifel nicht anhalten
+            for (android.app.ActivityManager.RunningServiceInfo si : am.getRunningServices(100)) {
+                if (si.foreground && getPackageName().equals(si.service.getPackageName())) return true;
+            }
+            return false;
+        } catch (Exception e) { return true; }
     }
 
     @Override

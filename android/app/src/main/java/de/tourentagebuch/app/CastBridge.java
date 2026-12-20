@@ -93,6 +93,9 @@ public class CastBridge {
     }
 
     /** Beim Schließen der App: Sitzung und Server beenden (der Fernseher kehrt zum Startbild zurück). */
+    /** 2.69.4: läuft gerade eine Verbindung zum Fernseher? Dann darf die Webansicht im Hintergrund nicht angehalten werden. */
+    boolean aktiv() { return connected; }
+
     void ende() {
         try {
             if (sm != null) {
