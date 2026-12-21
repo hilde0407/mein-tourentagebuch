@@ -4892,6 +4892,34 @@ def smb_fehler_2671(pg):
     return bad
 
 
+def smb_tief_2695(pg):
+    """2.69.5: Ordner-Browser (Netzwerkfreigabe/WebDAV): „Mit Unterordnern“ sucht Fotos rekursiv und importiert sie nach Rückfrage (Attrappe von smbList/smbImport, kein Netz).
+    Baum: Wurzel (a.jpg, Ordner A, Ordner B = nicht lesbar), A (b.jpg, Ordner C, n.txt), C (c.png). Erwartet: 3 Fotos, Rückfrage nennt 3 Fotos und 3 Ordner und 1 nicht lesbaren Ordner,
+    smbImport bekommt genau a.jpg, A/b.jpg, A/C/c.png; „Abbrechen“ in der Rückfrage importiert nichts. Allein: TD_NUR=smb_tief_2695."""
+    bad = []
+    pg.evaluate("""() => { window.__st = { nj: Native.json, imp: [] };
+      const T = { '': [{ name: 'a.jpg', path: 'a.jpg', dir: false, size: 10, mtime: 1 }, { name: 'A', path: 'A', dir: true }, { name: 'B', path: 'B', dir: true }],
+        'A': [{ name: 'b.jpg', path: 'A/b.jpg', dir: false, size: 10, mtime: 2 }, { name: 'C', path: 'A/C', dir: true }, { name: 'n.txt', path: 'A/n.txt', dir: false, size: 1, mtime: 3 }],
+        'A/C': [{ name: 'c.png', path: 'A/C/c.png', dir: false, size: 10, mtime: 4 }] };
+      Native.json = async (m, a) => { if (m === 'smbList') { if (!(a.path in T)) throw new Error('kein Zugriff'); return T[a.path]; }
+        if (m === 'smbImport') { a.files.forEach(f => window.__st.imp.push(f.path)); return []; } return window.__st.nj.call(Native, m, a); };
+      PhotoSources.browse({ kind: 'smb', a: { host: 'x', share: 'y', user: 'u', pass: 'p' }, path: '' }); }""")
+    pg.wait_for_selector("#fbtief")
+    pg.click("#fbtief"); pg.wait_for_function("() => /Fotos mit Unterordnern/.test(document.body.innerText)")
+    txt = pg.locator(".sheet").last.inner_text()
+    if "3 Fotos" not in txt or "4 Ordnern" not in txt or "1 Ordner ließ" not in txt: bad.append("smb_tief_2695: Rückfrage-Text: " + txt[:200])
+    pg.locator(".sheet").last.locator(".btn:not(.pri)").click(); pg.wait_for_timeout(300)
+    if pg.evaluate("() => window.__st.imp.length") != 0: bad.append("smb_tief_2695: Abbrechen importiert trotzdem")
+    pg.evaluate("() => { document.querySelectorAll('.sheet-back').forEach(e => e.remove()); sheet.stack = []; PhotoSources.browse({ kind: 'smb', a: { host: 'x', share: 'y', user: 'u', pass: 'p' }, path: '' }); }")
+    pg.wait_for_selector("#fbtief"); pg.click("#fbtief"); pg.wait_for_function("() => /Fotos mit Unterordnern/.test(document.body.innerText)"); pg.locator(".sheet").last.locator(".btn.pri").click()
+    pg.wait_for_function("() => window.__st.imp.length >= 3", timeout=8000)
+    got = sorted(pg.evaluate("() => window.__st.imp"))
+    if got != ["A/C/c.png", "A/b.jpg", "a.jpg"]: bad.append("smb_tief_2695: importiert " + str(got))
+    pg.evaluate("() => { Native.json = window.__st.nj; document.querySelectorAll('.sheet-back').forEach(e => e.remove()); sheet.stack = []; }")
+    print("SMB-Browser 2.69.5: Mit Unterordnern – " + ("in Ordnung" if not bad else "FEHLER " + str(bad)))
+    return bad
+
+
 def fahrt_2680(pg):
     """2.68.0: „GPS-Track korrigieren“ – Fahrt auch aus dem Track entfernen, Lücke statt Linie, Fahrt am Ende kürzt den Track, „Stück entfernen“ (Attrappe, kein Netz, künstliche Daten mit Zeitstempeln).
     A Hauptfall: Wanderung, Autofahrt, Parkplatz (Aufzeichnung nicht beendet): Zeile mit Schalter „Auch aus dem Track entfernen“ (an, mindestens 44 px), Hinweis „der Track wird gekürzt“; „Schnelle Abschnitte
@@ -12028,7 +12056,7 @@ def main():
         fx_bad = fuehrer_2130(pg) + fuehrer_2300(pg) + fuehrer_2370(pg) + fuehrer_2380(pg)      # 2.30.0: Bücher inhaltlich zuordnen, doppelte Bücher zusammenführen
         dp_bad = doppelt_2140(pg)
         ms_bad = mt_schalter_2150(pg)
-        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg) + holen_zuordnung_2670(pg) + smb_fehler_2671(pg) + fahrt_2680(pg) + tempo_2690(pg)
+        ab_bad = abgleich_2180(pg) + abgleich_2420(pg) + fotosenden_2640(pg) + neuverbinden_2642(pg) + holen_zuordnung_2670(pg) + smb_fehler_2671(pg) + smb_tief_2695(pg) + fahrt_2680(pg) + tempo_2690(pg)
         kp_bad = komootpaket_2180(pg) + personen_2281(pg)      # 2.28.1: Personen-Erkennung nachgestellt, Korrektur von Hand, Diagnose
         sg_bad = statgruppen_2190(pg) + aktivitaeten_2190(pg)
         up_bad = update_2210(pg)

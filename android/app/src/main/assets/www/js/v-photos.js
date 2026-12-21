@@ -791,8 +791,8 @@ const PhotoSources = {
   browse(st) {
     const list = h('div', { class: 'list' }), sel = new Set();
     const head = h('div', { class: 'crumb' });
-    const btn = h('button', { class: 'btn pri', onclick: importSel }, 'Importieren');
-    const akt = h('div', { class: 'row end sticky', id: 'fbakt' }, h('button', { class: 'btn', onclick: allHere }, 'Alle Fotos hier'), btn);      // 2.67.1: nur sichtbar, wenn die Liste geladen ist (nicht beim Laden, nicht nach einem Fehler)
+    const btn = h('button', { class: 'btn pri', onclick: () => importSel() }, 'Importieren');
+    const akt = h('div', { class: 'row end sticky', id: 'fbakt' }, h('button', { class: 'btn', onclick: allHere }, 'Alle Fotos hier'), h('button', { class: 'btn', id: 'fbtief', onclick: tief }, 'Mit Unterordnern'), btn);      // 2.67.1: nur sichtbar, wenn die Liste geladen ist (nicht beim Laden, nicht nach einem Fehler)
     const s = sheet(st.kind === 'smb' ? 'Netzwerkfreigabe' : 'Nextcloud / WebDAV', h('div', null, head, list, akt));
     let items = [];
     async function load(path) {
@@ -815,8 +815,32 @@ const PhotoSources = {
       if (!items.length) list.append(h('p', { class: 'muted pad' }, 'Dieser Ordner ist leer.'));
     }
     function allHere() { $$('input[type=checkbox]', list).forEach(c => { if (!c.checked) c.click(); }); }
-    async function importSel() {
-      const files = Array.from(sel); if (!files.length) { toast('Bitte Fotos ankreuzen'); return; }
+    /** 2.69.5: alle Fotos dieses Ordners und aller Unterordner (Obergrenzen: 5000 Fotos, 500 Ordner, 12 Ebenen), nach Rückfrage importieren. */
+    async function tief() {
+      const MAXF = 5000, MAXD = 500, MAXT = 12, wurzel = st.path || '';
+      let stop = false, ordner = 0, fehler = 0, gekappt = false; const fotos = [], todo = [[wurzel, 0]];
+      try {
+        await PhotoSources.progress('Unterordner durchsuchen', async (upd) => {
+          while (todo.length && !stop) {
+            const [pf, tiefe] = todo.shift(); ordner++;
+            let li;
+            try { li = st.kind === 'smb' ? await Native.json('smbList', Object.assign({}, st.a, { path: pf })) : await PhotoSources.davList(st.a, pf); } catch (e) { fehler++; continue; }
+            for (const it of li) {
+              if (it.dir) { if (tiefe >= MAXT || ordner + todo.length >= MAXD) gekappt = true; else todo.push([it.path, tiefe + 1]); }
+              else if (/\.(jpe?g|png|heic|webp)$/i.test(it.name)) { if (fotos.length >= MAXF) { gekappt = true; stop = true; break; } fotos.push(it); }
+            }
+            upd(ordner, ordner + todo.length, fotos.length + ' Fotos · ' + pf);
+          }
+        }, { cancel: () => { stop = true; }, note: 'Es werden nur Ordner gelesen, noch nichts importiert.' });
+      } catch (e) { toastFehler('Unterordner durchsuchen', e, 6000); return; }
+      if (!fotos.length) { toast('Keine Fotos in diesem Ordner und seinen Unterordnern'); return; }
+      const txt = (fotos.length === 1 ? '1 Foto' : fotos.length + ' Fotos') + ' in ' + (ordner === 1 ? '1 Ordner' : ordner + ' Ordnern') + ' gefunden. Schon vorhandene werden übersprungen.'
+        + (stop && todo.length ? ' Die Suche wurde abgebrochen, es fehlen weitere Ordner.' : '') + (gekappt ? ' Obergrenze erreicht (5000 Fotos, 500 Ordner, 12 Ebenen), der Rest bleibt unberücksichtigt.' : '') + (fehler ? ' ' + fehler + (fehler === 1 ? ' Ordner ließ' : ' Ordner ließen') + ' sich nicht lesen.' : '');
+      if (!await confirmBox('Fotos mit Unterordnern importieren?', txt, 'Importieren')) return;
+      await importSel(fotos);
+    }
+    async function importSel(liste) {
+      const files = Array.isArray(liste) ? liste : Array.from(sel); if (!files.length) { toast('Bitte Fotos ankreuzen'); return; }
       s.close(); let n = 0; const s0 = Photos.skipCount;
       try {
         await PhotoSources.progress('Fotos importieren', async (upd) => {

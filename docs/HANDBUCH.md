@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.69.4**
+**Für Anwenderinnen und Anwender · Stand: Version 2.69.5**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -1052,8 +1052,8 @@ Auf **＋** (Reiter Fotos, auf der Tourseite oder unter **Mehr → Foto-Quellen 
 | **Passende Fotos zu allen Touren finden** (an einer Tour: **Passende Fotos automatisch finden**) | die App durchsucht die Galerie nach Fotos, deren Aufnahmezeit zu einer Tour passt |
 | **Ordner auf dem Handy** | ein Ordner (zum Beispiel Kamera-Ordner, Syncthing, Cloud-Ordner); die App merkt sich den Ordner, **Gemerkte Ordner jetzt importieren** holt später Neues |
 | **Vom Rechner im WLAN** | das Handy zeigt eine Adresse (`http://192.168.…`); du öffnest sie im Browser von Mac oder PC im selben WLAN und ziehst Fotos auf die Seite. Der Empfang läuft nur, solange das Fenster offen ist; die Adresse enthält ein zufälliges Kennwort; die Übertragung ist nicht verschlüsselt – nur im eigenen WLAN nutzen; bis 120 MB je Datei |
-| **Netzwerkfreigabe (SMB)** | NAS, Fritz!Box, Windows-Freigabe |
-| **Nextcloud / WebDAV** | Fotos von deinem Server |
+| **Netzwerkfreigabe (SMB)** | NAS, Fritz!Box, Windows-Freigabe; im Ordner-Browser holt **Alle Fotos hier** die Fotos dieses Ordners, **Mit Unterordnern** auch die aller Unterordner (die App sucht zuerst, nennt dann die Anzahl und fragt vor dem Import; höchstens 5000 Fotos, 500 Ordner, 12 Ebenen) |
+| **Nextcloud / WebDAV** | Fotos von deinem Server; **Mit Unterordnern** wie bei der Netzwerkfreigabe |
 
 Der Schalter **Schon vorhandene Fotos überspringen** (Vorgabe an) verhindert doppelte Fotos: Als vorhanden gilt ein Foto bei gleicher Kennung, gleichem **Abdruck** (dasselbe Original, auch wenn ein Rechner es verkleinert hat) oder gleichem Namen mit gleicher Aufnahmezeit und Größe. Die Meldung nennt, wie viele übersprungen wurden.
 
