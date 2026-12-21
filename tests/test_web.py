@@ -8,6 +8,7 @@ from playwright.sync_api import sync_playwright
 os.environ["TZ"] = "UTC"
 if hasattr(time, "tzset"): time.tzset()
 import datetime as _dt0
+DEZ21 = (lambda t: "%d-12-21" % (t.year if _dt0.date(t.year, 12, 21) > t else t.year + 1))(_dt0.date.today())      # nächster 21.12. nach heute (die App speichert „heute“ als „kein Datum“; ein fest eingetragener Tag brach am 21.12.2026)
 JAHR_VOR = _dt0.date.today().year - 1          # „Vorjahr“ der Testtouren (unabhängig vom heutigen Monat), beim Start festgehalten
 
 # 2.56.1 (nur Tests): zentrale Skalierung aller Wartezeiten. TD_WAIT_FACTOR=2.5 setzt sie von Hand; in der CI (Umgebungsvariable CI, auf GitHub immer gesetzt) gilt 2, sonst 1.
@@ -1499,14 +1500,14 @@ def neue_funktionen(pg):
     assert pg.input_value("#tl-start") == "09:00" and pg.input_value("#tl-puffer") == "20", "Standard 09:00 und 20 %"
     pg.fill("#tl-date", "2026-06-21"); pg.dispatch_event("#tl-date", "change"); pg.wait_for_function("document.querySelector('#tl-say').innerText.includes('vor Sonnenuntergang')")
     sy = pg.inner_text("#tl-out"); assert "Rückkehr vor Sonnenuntergang mit" in sy and "Reserve" in sy and "Sonnenaufgang" in sy and "Sonnenuntergang" in sy, sy
-    pg.fill("#tl-date", "2026-12-21"); pg.fill("#tl-start", "13:00"); pg.fill("#tl-puffer", "100"); pg.dispatch_event("#tl-puffer", "change"); pg.wait_for_function("document.querySelector('#tl-say').innerText.includes('nach Sonnenuntergang')")
-    assert pg.evaluate("PlanMeta.get(%s).then(m => m.datum === '2026-12-21' && m.start === '13:00' && m.puffer === 100)" % json.dumps(plan)), "Datum, Start und Puffer gemerkt"
+    pg.fill("#tl-date", DEZ21); pg.fill("#tl-start", "13:00"); pg.fill("#tl-puffer", "100"); pg.dispatch_event("#tl-puffer", "change"); pg.wait_for_function("document.querySelector('#tl-say').innerText.includes('nach Sonnenuntergang')")
+    assert pg.evaluate("PlanMeta.get(%s).then(m => m.datum === '%s' && m.start === '13:00' && m.puffer === 100)" % (json.dumps(plan), DEZ21)), "Datum, Start und Puffer gemerkt"
     pg.fill("#tl-start", "10:00"); pg.fill("#tl-puffer", "0"); pg.dispatch_event("#tl-puffer", "change"); pg.wait_for_function("!document.querySelector('#tl-say').innerText.includes('nach Sonnenuntergang')")
     pg.fill("#tl-puffer", "150"); pg.dispatch_event("#tl-puffer", "change"); pg.wait_for_selector("#tl-out .err"); assert "Puffer" in pg.inner_text("#tl-out")
     pg.fill("#tl-puffer", "20"); pg.dispatch_event("#tl-puffer", "change"); pg.wait_for_selector("#tl-say")
     pg.evaluate("id => { location.hash = '#/tour/' + id }", plan_n); pg.wait_for_selector("#passt-sec"); pg.fill("#tl-date", "2026-06-21"); pg.dispatch_event("#tl-date", "change"); pg.wait_for_function("document.querySelector('#tl-say').innerText.includes('Polartag')")
-    pg.fill("#tl-date", "2026-12-21"); pg.dispatch_event("#tl-date", "change"); pg.wait_for_function("document.querySelector('#tl-say').innerText.includes('Polarnacht')")
-    pg.evaluate("id => { location.hash = '#/tour/' + id }", plan); pg.wait_for_selector("#pnotes-sec"); assert pg.input_value("#tl-date") == "2026-12-21", "Eingaben bleiben nach dem Wechsel erhalten"
+    pg.fill("#tl-date", DEZ21); pg.dispatch_event("#tl-date", "change"); pg.wait_for_function("document.querySelector('#tl-say').innerText.includes('Polarnacht')")
+    pg.evaluate("id => { location.hash = '#/tour/' + id }", plan); pg.wait_for_selector("#pnotes-sec"); assert pg.input_value("#tl-date") == DEZ21, "Eingaben bleiben nach dem Wechsel erhalten"
     # Notiz, Herkunft, Links
     opened = []; pg.on("request", lambda r: opened.append(r.url) if "komoot.de" in r.url else None)
     pg.fill("#pn-note", "Parkplatz am See, Einkehr in der Hütte"); pg.dispatch_event("#pn-note", "change")
