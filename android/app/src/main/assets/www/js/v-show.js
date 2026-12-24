@@ -15,7 +15,7 @@ const Show = {
     const spd = h('button', { class: 'ico', id: 'sh-spd', 'aria-label': 'Tempo', title: 'Tempo: Sekunden je Foto' }, sec + ' s');
     const prv = h('button', { class: 'ico', id: 'sh-prv', 'aria-label': 'Vorheriges Foto', title: 'Vorheriges Foto', html: Ico.svg('prev') }), nxb = h('button', { class: 'ico', id: 'sh-nxt', 'aria-label': 'Nächstes Foto', title: 'Nächstes Foto', html: Ico.svg('next') });
     const shr = opts.tour ? h('button', { class: 'ico', id: 'sh-shr', 'aria-label': 'Diashow teilen', title: 'Diashow teilen', html: Ico.svg('share') }) : null;
-    // 2.36.0: Cast-Knopf nur, wenn die App die Brücke window.MTCast hat und Google Cast bereit ist (im Browser und ohne Google Play: kein Knopf)
+    // 2.36.0: Cast-Knopf nur, wenn die App die Brücke window.MTCast hat (im Browser: kein Knopf; 2.70.0: auch ohne Google Play, dann nur DLNA)
     const cast = window.MTCast; let castOk = false; try { castOk = !!(cast && cast.verfuegbar()); } catch (e) { /* ohne Brücke */ }
     const bcast = castOk ? h('button', { class: 'ico', id: 'sh-cast', 'aria-label': 'Auf Fernseher streamen', title: 'Auf Fernseher streamen', 'aria-pressed': 'false', html: Ico.svg('cast') }) : null;
     const ctl = h('div', { class: 'sh-ctl off' + (bcast && shr ? ' c7' : '') }, prv, nxb, pp, spd, shr, bcast, h('button', { class: 'ico', id: 'sh-x', 'aria-label': 'Schließen', title: 'Schließen', html: Ico.svg('close') }), bcast && shr ? h('i', { class: 'sh-br' }) : null);

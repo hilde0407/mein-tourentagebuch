@@ -39,7 +39,7 @@ ok("DEFAULT_MEDIA_RECEIVER_APPLICATION_ID" in opts and "setResumeSavedSession(fa
 for dep in ("play-services-cast-framework:21.5.0", "androidx.mediarouter:mediarouter:1.7.0", "androidx.appcompat:appcompat:1.7.0", "kotlin-bom:1.8.22"):
     ok(dep in gradle, "Gradle: " + dep)
 ok(re.search(r"^android\.useAndroidX=true", props, re.M), "AndroidX an")
-ok("versionName '2.69.5'" in gradle and "versionCode 171" in gradle, "Version in build.gradle")
+ok("versionName '2.70.0'" in gradle and "versionCode 172" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.85"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 
@@ -96,5 +96,13 @@ main_java = (J / "MainActivity.java").read_text(encoding="utf-8")
 ok("onStop()" in main_java and "web.pauseTimers()" in main_java and "web.resumeTimers()" in main_java, "Webansicht wird im Hintergrund angehalten und beim Zurückkehren fortgesetzt")
 ok("hintergrundArbeit()" in main_java and "si.foreground" in main_java and "cast.aktiv()" in main_java, "Ausnahme bei Vordergrunddiensten und Cast-Verbindung")
 ok("boolean aktiv()" in (J / "CastBridge.java").read_text(encoding="utf-8"), "CastBridge.aktiv() vorhanden")
+
+# 2.70.0 DLNA/UPnP als zweiter Weg zum Fernseher
+dlna_r = (J / "DlnaRegeln.java").read_text(encoding="utf-8"); dlna_n = (J / "Dlna.java").read_text(encoding="utf-8")
+ok(re.search(r"^import android\.", dlna_r + dlna_n, re.M) is None, "DlnaRegeln/Dlna ohne Android-Klassen (mit javac prüfbar)")
+ok("setInstanceFollowRedirects(false)" in dlna_n and "CastRegeln.istPrivat" in dlna_n and "MAX_ANTWORT" in dlna_n and "esc(" in dlna_r, "DLNA: keine Weiterleitungen, nur private Adressen, Größengrenze, Maskierung")
+ok("fernseherWaehlen()" in bridge and "dlnaVerbinden(" in bridge and "dlnaLaden(" in bridge and "dlnaBeenden()" in bridge and "createMulticastLock" in bridge, "CastBridge: Auswahl, Verbinden, Laden, Beenden, Multicast-Sperre")
+ok("DlnaCheck" in lies(R / ".github/workflows/android.yml") and "CHANGE_WIFI_MULTICAST_STATE" in lies(R / "android/app/src/main/AndroidManifest.xml"), "CI ruft DlnaCheck auf; Multicast-Berechtigung vorhanden")
+ok("AppLog.log(\"DLNA: verbunden mit \" + g.name)" in bridge and not re.search(r"AppLog\.log\([^;]*\burl\b(?!\w)[^;]*\);", (bridge + dlna_n).replace("CastRegeln.urlFuerLog(url)", "").replace("CastRegeln.urlFuerLog(a[0])", "")), "DLNA: Adresse mit Token nie im Protokoll")
 
 print("test_cast_2360: ok")

@@ -92,6 +92,8 @@ jobs:
           java -cp /tmp/jc MtAuftragCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/CastRegelnCheck.java
           java -cp /tmp/jc de.tourentagebuch.app.CastRegelnCheck
+          javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/DlnaRegeln.java android/app/src/main/java/de/tourentagebuch/app/Dlna.java android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/stub/AppLog.java tests/android/DlnaCheck.java
+          java -cp /tmp/jc de.tourentagebuch.app.DlnaCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/HttpRegeln.java tests/android/HttpRegelnCheck.java
           java -cp /tmp/jc de.tourentagebuch.app.HttpRegelnCheck
           javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/PfadRegeln.java android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/PfadRegelnCheck.java

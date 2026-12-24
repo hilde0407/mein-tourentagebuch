@@ -41,7 +41,7 @@ import java.util.List;
  * „mtcast“ (detail: {zustand, geraet, fehler, detail}) an die Seite.
  *
  * Methoden für die Seite (alle ohne Ausnahme, geben nie null zurück):
- *   verfuegbar()           true, wenn Google Play Services und Cast bereit sind (sonst zeigt die Seite keinen Knopf)
+ *   verfuegbar()           2.70.0: immer true (DLNA geht auch ohne Google Play Services; Cast nur mit)
  *   status()               aktueller Zustand als JSON (siehe CastRegeln.status)
  *   start()                öffnet die Geräteauswahl (verbunden: meldet nur den Zustand)
  *   freigeben(idsJson)     2.36.1: ERSETZT die Freigabe durch die Kennungen (JSON-Liste, höchstens 64: gleitendes Fenster um das gezeigte Foto); nicht mehr genannte werden verworfen: "ok" | "nicht-verbunden" | "ungueltig:<Code>"
@@ -65,6 +65,10 @@ public class CastBridge {
     private volatile boolean connected;
     private volatile String zustand = "aus";
     private volatile String geraet = "";
+    /** 2.70.0: DLNA-Gerät, wenn der Fernseher per DLNA/UPnP verbunden ist (statt Google Cast). */
+    private volatile DlnaRegeln.Geraet dlna;
+    private final java.util.concurrent.ExecutorService dlnaPool = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicReference<String[]> dlnaOffen = new java.util.concurrent.atomic.AtomicReference<>();
 
     CastBridge(Activity act, WebView web) {
         this.act = act;
@@ -97,6 +101,7 @@ public class CastBridge {
     boolean aktiv() { return connected; }
 
     void ende() {
+        dlnaBeenden();
         try {
             if (sm != null) {
                 sm.removeSessionManagerListener(listener, CastSession.class);
@@ -173,6 +178,7 @@ public class CastBridge {
             melde("fehler", "", "kein-bildschirm");
             return;
         }
+        dlna = null;
         connected = true;
         String n = "";
         try { if (s.getCastDevice() != null && s.getCastDevice().getFriendlyName() != null) n = s.getCastDevice().getFriendlyName(); } catch (Throwable t) { /* Name ist nur Anzeige */ }
@@ -205,7 +211,7 @@ public class CastBridge {
         act.runOnUiThread(() -> web.evaluateJavascript("window.dispatchEvent(new CustomEvent('mtcast',{detail:" + json + "}))", null));
     }
 
-    @JavascriptInterface public boolean verfuegbar() { if (gesperrt()) return false; return ok; }
+    @JavascriptInterface public boolean verfuegbar() { if (gesperrt()) return false; return true; }      // 2.70.0: DLNA geht auch ohne Google Play Services
 
     @JavascriptInterface public String status() { if (gesperrt()) return ""; return CastRegeln.status(zustand, geraet, ""); }
 
@@ -214,19 +220,126 @@ public class CastBridge {
         if (gesperrt()) return;
         act.runOnUiThread(() -> {
             try {
-                if (!ok) { melde("fehler", "", "nicht-verfuegbar"); return; }
-                CastSession s = sm.getCurrentCastSession();
-                if (s != null && s.isConnected()) { verbunden(s); return; }
-                try {
-                    auswahl(R.style.MTCastTheme);
-                } catch (Throwable t1) {
-                    // Eigenes Theme unbrauchbar (z. B. Ressourcenfehler): mit dem reinen AppCompat-Theme noch einmal versuchen
-                    AppLog.log("Cast: Geräteauswahl (MTCastTheme) " + CastRegeln.fehlerText(t1));
-                    auswahl(androidx.appcompat.R.style.Theme_AppCompat_Light_NoActionBar);
+                if (dlna != null && connected) { melde("verbunden", geraet, ""); return; }
+                if (ok) {
+                    CastSession s = sm.getCurrentCastSession();
+                    if (s != null && s.isConnected()) { verbunden(s); return; }
                 }
+                fernseherWaehlen();
             } catch (Throwable t) {
                 AppLog.log("Cast: Geräteauswahl " + CastRegeln.fehlerText(t));
                 melde("fehler", "", "nicht-verfuegbar", CastRegeln.klassenname(t));
+            }
+        });
+    }
+
+    /** Google-Cast-Geräteauswahl (wie bisher; bei Fehlern mit dem reinen AppCompat-Theme noch einmal). */
+    private void castAuswahl() {
+        try {
+            try {
+                auswahl(R.style.MTCastTheme);
+            } catch (Throwable t1) {
+                // Eigenes Theme unbrauchbar (z. B. Ressourcenfehler): mit dem reinen AppCompat-Theme noch einmal versuchen
+                AppLog.log("Cast: Geräteauswahl (MTCastTheme) " + CastRegeln.fehlerText(t1));
+                auswahl(androidx.appcompat.R.style.Theme_AppCompat_Light_NoActionBar);
+            }
+        } catch (Throwable t) {
+            AppLog.log("Cast: Geräteauswahl " + CastRegeln.fehlerText(t));
+            melde("fehler", "", "nicht-verfuegbar", CastRegeln.klassenname(t));
+        }
+    }
+
+    /**
+     * 2.70.0 Auswahl des Fernsehers: eine Liste mit „Google Cast (Chromecast) …“ (nur mit Google Play Services) und den im WLAN gefundenen DLNA-Geräten.
+     * Die Suche läuft, solange die Liste offen ist (höchstens 8 s); gefundene Geräte erscheinen sofort.
+     */
+    private void fernseherWaehlen() {
+        final java.util.List<DlnaRegeln.Geraet> liste = new ArrayList<>();
+        final android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<>(act, android.R.layout.simple_list_item_1, new ArrayList<String>());
+        final int castZeilen = ok ? 1 : 0;
+        if (ok) ad.add("Google Cast (Chromecast) …");
+        final java.util.concurrent.atomic.AtomicBoolean abbruch = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final boolean[] gewaehlt = {false};
+        final android.app.AlertDialog d = new android.app.AlertDialog.Builder(act)
+                .setTitle("Fernseher suchen …")
+                .setAdapter(ad, (dlg, which) -> {
+                    gewaehlt[0] = true;
+                    abbruch.set(true);
+                    if (which < castZeilen) { castAuswahl(); return; }
+                    int i = which - castZeilen;
+                    if (i >= 0 && i < liste.size()) dlnaVerbinden(liste.get(i));
+                })
+                .setNegativeButton("Abbrechen", null)
+                .create();
+        d.setOnDismissListener(x -> {
+            abbruch.set(true);
+            if (!gewaehlt[0]) melde("aus", "", "");
+        });
+        d.show();
+        final String ip = heimnetzAdresse();
+        if (ip == null) { d.setTitle(ok ? "Kein WLAN – nur Google Cast" : "Kein WLAN"); return; }
+        Thread t = new Thread(() -> {
+            android.net.wifi.WifiManager.MulticastLock lock = null;
+            try {
+                try {
+                    android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) act.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                    if (wm != null) { lock = wm.createMulticastLock("tagebuch-dlna"); lock.setReferenceCounted(false); lock.acquire(); }
+                } catch (Throwable e) { AppLog.log("DLNA: Multicast-Sperre " + CastRegeln.klassenname(e)); }
+                Dlna.suchen(ip, 8000, g -> act.runOnUiThread(() -> {
+                    for (DlnaRegeln.Geraet b : liste) if (b.steuerUrl.equals(g.steuerUrl)) return;
+                    liste.add(g);
+                    ad.add(g.name + "  (DLNA)");
+                }), abbruch);
+            } catch (Throwable e) {
+                AppLog.log("DLNA: Suche " + CastRegeln.fehlerText(e));
+            } finally {
+                try { if (lock != null && lock.isHeld()) lock.release(); } catch (Throwable e) { /* egal */ }
+                act.runOnUiThread(() -> { if (d.isShowing()) d.setTitle(liste.isEmpty() ? (ok ? "Kein DLNA-Gerät gefunden" : "Kein Gerät gefunden") : "Fernseher wählen"); });
+            }
+        }, "dlna-suche");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void dlnaVerbinden(DlnaRegeln.Geraet g) {
+        dlna = g;      // start() kehrt bei laufender Cast-Sitzung vorher zurück: hier gibt es keine, die beendet werden müsste (ein Beenden würde asynchron den Zustand zurücksetzen)
+        connected = true;
+        geraet = g.name;
+        if (!tabelle.aktiv()) tabelle.neu();
+        AppLog.log("DLNA: verbunden mit " + g.name);
+        melde("verbunden", g.name, "");
+    }
+
+    /** DLNA-Verbindung lösen: Wiedergabe am Fernseher beenden (so gut es geht) und nichts mehr senden. */
+    private void dlnaBeenden() {
+        final DlnaRegeln.Geraet g = dlna;
+        dlna = null;
+        dlnaOffen.set(null);
+        if (g == null) return;
+        dlnaPool.execute(() -> {
+            try { Dlna.aufrufen(g, "Stop", DlnaRegeln.stopArgs()); } catch (Throwable t) { /* der Fernseher zeigt das Foto dann weiter; kein Fehler */ }
+        });
+    }
+
+    /** Zeigt das nächste Foto am Fernseher. Staut sich etwas, zählt nur das neueste. */
+    private void dlnaLaden(String url, String titel) {
+        dlnaOffen.set(new String[]{url, titel});
+        dlnaPool.execute(() -> {
+            final String[] a = dlnaOffen.getAndSet(null);
+            final DlnaRegeln.Geraet g = dlna;
+            if (a == null || g == null) return;
+            try {
+                try {
+                    Dlna.aufrufen(g, "SetAVTransportURI", DlnaRegeln.setUriArgs(a[0], a[1]));
+                } catch (java.io.IOException e1) {
+                    // Manche Fernseher wollen vor einer neuen Adresse ein Stopp (Fehler 701/716): einmal so noch einmal
+                    try { Dlna.aufrufen(g, "Stop", DlnaRegeln.stopArgs()); } catch (java.io.IOException e2) { /* egal */ }
+                    Dlna.aufrufen(g, "SetAVTransportURI", DlnaRegeln.setUriArgs(a[0], a[1]));
+                }
+                Dlna.aufrufen(g, "Play", DlnaRegeln.playArgs());
+            } catch (Throwable t) {
+                AppLog.log("DLNA: Laden nicht möglich (" + CastRegeln.fehlerText(t) + ") " + CastRegeln.urlFuerLog(a[0]));
+                melde("verbunden", geraet, "laden", "dlna");
             }
         });
     }
@@ -272,7 +385,7 @@ public class CastBridge {
     public String freigeben(String idsJson) {
         if (gesperrt()) return "";
         try {
-            if (!ok) return "nicht-verfuegbar";
+            if (!ok && dlna == null) return "nicht-verfuegbar";
             if (!connected || !tabelle.aktiv()) return "nicht-verbunden";
             JSONArray a = new JSONArray(idsJson == null ? "[]" : idsJson);
             if (a.length() > CastRegeln.Tabelle.MAX) return "ungueltig:zuviele";
@@ -294,7 +407,7 @@ public class CastBridge {
     public String senden(String fotoId, String titel) {
         if (gesperrt()) return "";
         try {
-            if (!ok) return "nicht-verfuegbar";
+            if (!ok && dlna == null) return "nicht-verfuegbar";
             if (!CastRegeln.streamFoto(fotoId)) return "ungueltig";
             if (!connected) return "nicht-verbunden";
             String token = tabelle.tokenVon(fotoId);
@@ -310,7 +423,8 @@ public class CastBridge {
             }
             final String url = "http://" + ip + ":" + port + "/cast/" + token + ".jpg";
             final String text = titel == null ? "" : titel;
-            act.runOnUiThread(() -> laden(url, text));
+            if (dlna != null) dlnaLaden(url, text);
+            else act.runOnUiThread(() -> laden(url, text));
             return "ok";
         } catch (Throwable t) {
             return "nicht-verfuegbar";
@@ -356,6 +470,7 @@ public class CastBridge {
     public void stop() {
         if (gesperrt()) return;
         act.runOnUiThread(() -> {
+            dlnaBeenden();
             try {
                 if (sm != null) sm.endCurrentSession(true);
             } catch (Throwable t) { /* schon beendet */ }

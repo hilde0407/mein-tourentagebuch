@@ -45,6 +45,8 @@
     {"muster": "android/app/src/main/java/de/tourentagebuch/app/MainActivity.java", "tests": ["tests/test_web.py", "tests/test_cast_2360.py"], "stopp": true},
     {"muster": "android/app/src/main/java/de/tourentagebuch/app/BrueckenWaechter.java", "tests": ["tests/test_web.py", "tests/test_cast_2360.py"], "stopp": true},
     {"muster": "android/app/src/main/java/de/tourentagebuch/app/CastBridge.java", "tests": ["tests/test_web.py", "tests/test_cast_2360.py"], "stopp": true},
+    {"muster": "android/app/src/main/java/de/tourentagebuch/app/Dlna.java", "tests": ["tests/test_web.py", "tests/test_cast_2360.py"], "stopp": true},
+    {"muster": "android/app/src/main/java/de/tourentagebuch/app/DlnaRegeln.java", "tests": ["tests/test_web.py", "tests/test_cast_2360.py"], "stopp": true},
     {"muster": "android/app/src/main/java/de/tourentagebuch/app/PfadRegeln.java", "tests": ["tests/test_web.py", "tests/test_cast_2360.py"], "stopp": true},
     {"muster": "android/app/src/main/java/*", "tests": ["tests/test_cast_2360.py"], "stopp": true},
     {"muster": "android/app/src/main/assets/www/vendor/*", "tests": ["tests/test_web.py"], "stopp": true},
