@@ -249,6 +249,18 @@ public class CastBridge {
         }
     }
 
+    /** Bildschirm spiegeln (Miracast/Smart View bzw. Googles Übertragen): öffnet die Android-Seite dafür; der Fernseher zeigt dann alles, was auf dem Gerät zu sehen ist. */
+    private void spiegeln() {
+        String hinweis = "Fernseher wählen und zur App zurückkehren.";
+        try {
+            act.startActivity(new android.content.Intent("android.settings.CAST_SETTINGS"));
+        } catch (Throwable t) {
+            AppLog.log("Spiegeln: " + CastRegeln.klassenname(t));
+            hinweis = "Bitte oben in den Schnelleinstellungen „Smart View“ oder „Bildschirm übertragen“ antippen.";
+        }
+        android.widget.Toast.makeText(act, hinweis, android.widget.Toast.LENGTH_LONG).show();
+    }
+
     /**
      * 2.70.0 Auswahl des Fernsehers: eine Liste mit „Google Cast (Chromecast) …“ (nur mit Google Play Services) und den im WLAN gefundenen DLNA-Geräten.
      * Die Suche läuft, solange die Liste offen ist (höchstens 8 s); gefundene Geräte erscheinen sofort.
@@ -268,6 +280,12 @@ public class CastBridge {
                     if (which < castZeilen) { castAuswahl(); return; }
                     int i = which - castZeilen;
                     if (i >= 0 && i < liste.size()) dlnaVerbinden(liste.get(i));
+                })
+                .setNeutralButton("Bildschirm spiegeln …", (dlg, which) -> {
+                    gewaehlt[0] = true;
+                    abbruch.set(true);
+                    melde("aus", "", "");
+                    spiegeln();
                 })
                 .setNegativeButton("Abbrechen", null)
                 .create();
