@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.73.0**
+**Für Anwenderinnen und Anwender · Stand: Version 2.73.1**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -730,7 +730,7 @@ Wie in **Meine Touren** kannst du die Bücher in **Ordnern** sammeln, zum Beispi
 
 * Die Region kommt ohne Netz aus der Auswahl eines Eigenen Wanderführers, aus dem **Buchnamen** oder aus der **Lage der Buchtouren**. Es sind Inselgruppen, Gebirge und Landschaften, keine Länder und keine Orte.
 * **Von selbst:** Jedes neue Buch kommt beim Öffnen der Wanderführer-Seite in den Ordner seiner Region, auch wenn es dort das einzige ist. Die Meldung bietet **Rückgängig**. Jedes Buch wird nur einmal angefasst: Nimmst du es heraus, bleibt es draußen.
-* **Großräume:** Alpen, Deutsche Mittelgebirge, Italien, Spanien und Pyrenäen, Portugal, Griechenland und Zypern, Nordeuropa; Inselgruppen wie Balearen und Kanarische Inseln bleiben eigene Ordner. Hast du schon einen engeren Ordner (zum Beispiel „Allgäu“), wird er weiterbenutzt. Bücher ohne erkennbare Region bleiben ohne Ordner.
+* **Großräume:** Alpen, Deutsche Mittelgebirge, Italien, Frankreich, Spanien und Pyrenäen, Portugal, Griechenland und Zypern, Nordeuropa; Inselgruppen wie Balearen und Kanarische Inseln bleiben eigene Ordner. Hast du schon einen engeren Ordner (zum Beispiel „Allgäu“), wird er weiterbenutzt. Bücher ohne erkennbare Region bleiben ohne Ordner.
 * **Nichts geht verloren:** Bücher, die schon in einem Ordner liegen, werden nie umsortiert; es wird nichts gelöscht; ein Ordner mit passendem Namen wird weiterbenutzt. Das Zurücknehmen entfernt nur, was die Ordnung selbst gesetzt hat (die Merkliste dafür gilt nur für dieses Gerät und steht nicht in der Sicherung).
 
 **Austausch mit Meine Touren:** **Wanderführer exportieren** nimmt die Ordner mit (welches Buch in welchem Ordner liegt und die Liste aller Ordner, auch der leeren); **Wanderführer importieren** und **Aus Meine Touren holen** legen Ordner und Zuordnung an. Wie immer wird nichts überschrieben: Ein Buch, das schon in einem Ordner liegt, bleibt dort; ein vorhandenes Buch ohne Ordner bekommt den der Datei; heißt der Ordner der Datei anders geschrieben („BERGE“ statt „Berge“), gilt deine Schreibweise. Dateien aus älteren Versionen ohne Ordner lassen sich weiter importieren. In der Sicherung (**.mtl**) steht die Ordnerliste ebenfalls. Die Ordner der Seite **Planen** sind davon getrennt.

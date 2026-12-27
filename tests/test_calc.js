@@ -2775,6 +2775,9 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     ok(p.gruppen.every(g => g.buecher.every(b => b.id !== '8')), 'ein Buch in einem Ordner wird nie angefasst');
     ok(R.plane([bk('1', 'Allgäu')], []).gruppen[0].ordner === 'Alpen' && R.plane([bk('1', 'Mallorca')], []).gruppen[0].ordner === 'Balearen', 'ein einzelnes Buch: Großraum bzw. Inselgruppe');
     ok(R.plane([bk('1', 'Allgäu')], ['allgäu']).gruppen[0].ordner === 'allgäu' && R.plane([bk('1', 'Allgäu')], ['Allgäu']).gruppen[0].neu === false, 'vorhandener Ordner gleichen Namens (auch andere Schreibweise) wird benutzt, nicht doppelt angelegt');
+    { const n = ['Aar-Schleifen', 'Hiwweltouren-Wanderfuehrer', 'Premium Rundwanderwege am Rheinsteig', 'Rhein - Traumpfade', 'Riesling-Schleifen-Rheingau-Wanderfuehrer', 'Wispertrails', 'Rother - Auvergne', 'Rother - Cevennen-Ardèche', 'Rother - Peloponnes', 'Rother - Vogesen', 'Wanderportal Pfalz - Rundwanderungen'];
+      const q = R.plane(n.map((x, i) => bk('v' + i, x)), []), z = q.gruppen.map(g => g.ordner + ':' + g.buecher.length).join('|');
+      ok(z === 'Deutsche Mittelgebirge:7|Frankreich:3|Griechenland und Zypern:1' && q.unbekannt.length === 0, '2.73.1: Bücher vom Bildschirmfoto werden erkannt: ' + z); }
     ok(R.plane([], []).gruppen.length === 0 && R.plane(null, null).zahl === 0 && R.plane([{ nix: 1 }, null], []).zahl === 0, 'leere und kaputte Eingaben');
     ok(JSON.stringify(R.plane(buecher, ['Kanarische Insel'])) === JSON.stringify(R.plane(buecher, ['Kanarische Insel'])) && buecher.every(b => b.id !== '8' || b.ordner === 'Urlaub'), 'deterministisch, ändert die Bücher nicht');
     { const sz = R.merke(p), bl = buecher.map(b => { const g = p.gruppen.find(x => x.buecher.some(y => y.id === b.id)); return g ? Object.assign({}, b, { ordner: g.ordner }) : b; });

@@ -152,13 +152,14 @@ const Buecher = {
     await DB.kvSet('guideFolderAuto', { ts: Date.now(), ids, ordnerNeu: neu });
     return { nOrdner: neu.length, nBuecher: Object.keys(ids).length };
   },
-  /** 2.73.0: Neue Bücher (und beim ersten Mal alle ohne Ordner) von selbst einsortieren. Jedes Buch wird nur einmal angefasst (kv „guideFolderGesehen“):
+  /** 2.73.0: Neue Bücher (und beim ersten Mal alle ohne Ordner) von selbst einsortieren. Jedes Buch wird nur einmal einsortiert (kv „guideFolderGesehen2“; 2.73.1: Bücher ohne erkannte Region gelten nicht als erledigt):
       wer es danach herausnimmt oder die Meldung „Rückgängig“ nutzt, behält seine Ordnung. */
   async autoOrdnen() {
-    const l = await Buecher.liste(), g = new Set(await DB.kvGet('guideFolderGesehen', [])), neu = l.filter(b => !g.has(b.id));
+    const l = await Buecher.liste(), g = new Set(await DB.kvGet('guideFolderGesehen2', [])), neu = l.filter(b => !g.has(b.id));
     if (!neu.length) return null;
     const plan = FuehrerRegion.plane(neu, await Buecher.ordnerAlle(l));
-    await DB.kvSet('guideFolderGesehen', l.map(b => b.id));
+    const offen = new Set(plan.unbekannt.map(b => b.id));
+    await DB.kvSet('guideFolderGesehen2', l.map(b => b.id).filter(id => !offen.has(id)));
     return plan.gruppen.length ? Buecher.regionOrdnen(plan) : null;
   },
   async autoMeldung(nachher) {

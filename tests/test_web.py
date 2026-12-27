@@ -9893,7 +9893,7 @@ def fuehrer_region_2630(pg):
             ['rgb07', 'Lieblingstouren', [8], true], ['rgb08', 'Mallorca', [9], false, 'Urlaub'], ['rgb09', 'La Palma Ost', [10], false, 'Kanarische Insel']];
           for (const [id, , idx] of defs) await DB.kvSet('guidepts:' + id, Object.fromEntries(idx.map(i => ['t' + i, Fuehrer.packe(L(i))])));
           await Buecher.aendere(l => { defs.forEach(([id, name, idx, ohne, ordner], k) => { const b = { id, name, created: k + 1, next: 30, cover: 0, touren: idx.map(i => m(i, ohne)) }; if (ordner) b.ordner = ordner; l.push(b); }); return l; });
-          await DB.kvSet('guideFolders', ['Urlaub', 'Kanarische Insel']); await DB.kvSet('guideFolderZu', []); await DB.del('kv', 'guideFolderAuto'); await DB.kvSet('guideFolderGesehen', defs.map(d => d[0])); }""", FZ_LIN)
+          await DB.kvSet('guideFolders', ['Urlaub', 'Kanarische Insel']); await DB.kvSet('guideFolderZu', []); await DB.del('kv', 'guideFolderAuto'); await DB.kvSet('guideFolderGesehen2', defs.map(d => d[0])); }""", FZ_LIN)
         fu_tab(p, "buecher"); geh("#/fuehrer", ".fu-ordner")
         # 1. Reiter Bücher zeigt die Ordner (Kanarische Insel, Urlaub, Ohne Ordner); Köpfe mit Zahl; kein Reiter Ordner
         assert p.locator("#fu-tabs [role=tab]").all_inner_texts() == ["Bücher", "Entdecken"], p.locator("#fu-tabs [role=tab]").all_inner_texts()

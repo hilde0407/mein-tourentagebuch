@@ -20,11 +20,12 @@
   const GROSS = {};
   for (const [gross, fein] of [
     ['Alpen', ['Allgäu', 'Bayerische Alpen', 'Tirol', 'Vorarlberg', 'Salzburger Land und Salzkammergut', 'Steiermark und Kärnten', 'Dolomiten und Südtirol', 'Schweiz', 'Französische Alpen', 'Slowenien']],
-    ['Deutsche Mittelgebirge', ['Schwarzwald', 'Harz', 'Sächsische Schweiz', 'Eifel', 'Bayerischer Wald', 'Fränkische Schweiz und Rhön']],
+    ['Deutsche Mittelgebirge', ['Schwarzwald', 'Harz', 'Sächsische Schweiz', 'Eifel', 'Bayerischer Wald', 'Fränkische Schweiz und Rhön', 'Rhein und Taunus', 'Pfalz']],
+    ['Frankreich', ['Vogesen', 'Auvergne und Cevennen', 'Provence']],
     ['Italien', ['Toskana', 'Ligurien und Cinque Terre', 'Sardinien', 'Sizilien']],
     ['Spanien und Pyrenäen', ['Pyrenäen', 'Andalusien']],
     ['Portugal', ['Algarve', 'Madeira', 'Azoren']],
-    ['Griechenland und Zypern', ['Kreta', 'Zypern']],
+    ['Griechenland und Zypern', ['Kreta', 'Zypern', 'Peloponnes']],
     ['Nordeuropa', ['Norwegen', 'Island', 'Schottland und Irland']],
   ]) for (const f of fein) GROSS[f] = gross;
   /** [Name des Ordners, [Wörter im Buchnamen (ohne Umlaute, klein)], Rechteck [Süd, Nord, West, Ost] (grob) oder null, stamm (Teil eines vorhandenen Ordnernamens) – fehlt: erstes Wort]. */
@@ -53,6 +54,12 @@
     ['Pyrenäen', ['pyrenaeen', 'pyrenees', 'pirineos'], [42.2, 43.35, -2.0, 3.2], ['pyren']],
     ['Toskana', ['toskana', 'toscana', 'chianti', 'elba'], [42.3, 44.1, 10.0, 11.9], ['toskana']],
     ['Ligurien und Cinque Terre', ['ligurien', 'cinque terre', 'riviera'], [43.75, 44.5, 7.5, 10.2], ['ligur', 'cinque']],
+    ['Rhein und Taunus', ['rhein', 'rheingau', 'rheinsteig', 'rheinhessen', 'taunus', 'wisper', 'wispertrails', 'hiwwel', 'aar schleifen', 'traumpfade', 'odenwald', 'westerwald', 'lahn'], [49.65, 50.65, 7.3, 9.3], ['rhein', 'taunus']],
+    ['Pfalz', ['pfalz', 'pfaelzer', 'pfaelzerwald'], [49.0, 49.65, 7.3, 8.45], ['pfalz', 'pfaelz']],
+    ['Vogesen', ['vogesen', 'vosges', 'elsass'], [47.7, 48.95, 6.5, 7.6], ['voges', 'elsass']],
+    ['Auvergne und Cevennen', ['auvergne', 'cevennen', 'ardeche', 'zentralmassiv', 'massif central'], [43.8, 46.4, 2.0, 4.8], ['auvergne', 'cevenn']],
+    ['Provence', ['provence', 'cote d azur', 'verdon'], [43.0, 44.4, 4.6, 7.5], ['provence']],
+    ['Peloponnes', ['peloponnes', 'griechenland'], [36.35, 38.3, 21.1, 23.6], ['peloponn', 'griechen']],
     ['Schwarzwald', ['schwarzwald'], [47.5, 49.0, 7.5, 8.8], ['schwarzwald']],
     ['Harz', ['harz'], [51.5, 51.95, 10.1, 11.1], ['harz']],
     ['Sächsische Schweiz', ['saechsische schweiz', 'elbsandstein', 'erzgebirge'], [50.4, 51.2, 12.6, 14.5], ['saechs', 'sächs', 'erzgeb']],
