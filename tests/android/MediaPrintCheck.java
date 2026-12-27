@@ -58,6 +58,13 @@ public class MediaPrintCheck {
 
         check(MediaPrint.valid("p1:300001:9d71ed57e4f9f842") && !MediaPrint.valid("p1:1:xyz") && !MediaPrint.valid(null) && !MediaPrint.valid("p1:1:9d71ed57e4f9f842;rm"), "valid()");
         f.delete(); g.delete();
+        // 2.71.1: Dateien zwischen 64 KB und 192 KB müssen wie im Speicher gelesen werden (vorher Absturz „length=65536 …“)
+        for (int n : new int[] { 65537, 171743, 196608, 196609 }) {
+            java.io.File h = java.io.File.createTempFile("abdruck", ".bin");
+            h.deleteOnExit();
+            java.nio.file.Files.write(h.toPath(), daten(n));
+            check(MediaPrint.of(h).equals(MediaPrint.of(daten(n))), "Datei = Speicher bei " + n);
+        }
         System.out.println("MediaPrintCheck OK");
     }
 }

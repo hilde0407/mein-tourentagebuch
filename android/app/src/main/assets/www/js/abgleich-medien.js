@@ -389,7 +389,7 @@ const MedienAbgleich = {
       if (after) after();
       return res;
     }
-    const s = sheet(res.stopped ? 'Abgleich abgebrochen' : 'Abgeglichen', h('div', { id: 'ab-ergebnis' }, h('p', { id: 'ab-ergebnis-t' }, MedienCalc.ergebnisText(res)),
+    const s = sheet(res.stopped ? 'Abgleich abgebrochen' : res.fehler.length ? 'Abgleich unvollständig' : 'Abgeglichen', h('div', { id: 'ab-ergebnis' }, h('p', { id: 'ab-ergebnis-t' }, MedienCalc.ergebnisText(res)),
       res.konflikt ? h('p', { class: 'muted small', id: 'ab-konflikt' }, 'Die Notiz war an beiden Stellen geändert. Beide Fassungen sind erhalten – getrennt durch eine Zeile mit Datum.') : null,
       res.kommentare && res.kommentare.zusammen ? h('p', { class: 'muted small', id: 'ab-konflikt-k' }, 'Bei ' + anz(res.kommentare.zusammen, 'Kommentar', 'Kommentaren') + ' war der Text an beiden Stellen geändert. Beide Fassungen stehen jetzt untereinander an beiden Stellen.') : null,
       res.kommentare && res.kommentare.alt ? h('p', { class: 'muted small', id: 'ab-komm-alt' }, 'Kommentare zu Fotos wurden nicht abgeglichen: Dafür braucht es Meine Touren ab Version 3.94.0.') : null,

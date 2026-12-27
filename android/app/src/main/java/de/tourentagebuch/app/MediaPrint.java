@@ -65,7 +65,7 @@ public final class MediaPrint {
         try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
             long size = r.length();
             State s = new State();
-            byte[] buf = new byte[CHUNK];
+            byte[] buf = new byte[length(size, 0)];      // 2.71.1: kleine Dateien (bis 3 × 64 KB) werden in einem Stück gelesen
             for (long off : offsets(size)) {
                 int len = length(size, off);
                 r.seek(off);

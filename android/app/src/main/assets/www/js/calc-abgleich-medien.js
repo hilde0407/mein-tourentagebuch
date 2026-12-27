@@ -176,6 +176,13 @@
     return z;
   }
   /** Ergebnis in Worten. e: { notiz (status), holen, gesendet: z, videos: z, fehler: [text], stopped } */
+  /** 2.71.1: Technische Fehlertexte (Java-Ausnahmen) verständlich machen; die Einzelheit steht im Protokoll. Verständliche Meldungen bleiben, wie sie sind. */
+  function fehlerKlar(t) {
+    const s = String(t || '');
+    if (/ENOSPC|No space left/i.test(s)) return 'Der Speicher des Handys ist voll.';
+    if (/length=\d+|regionStart|Exception\b|\bjava\.|\bandroid\./.test(s)) return 'Fehler in der App (Einzelheiten im Protokoll). Der nächste Abgleich versucht es erneut.';
+    return s;
+  }
   function ergebnisText(e) {
     const p = [];
     const nt = { uebernommen: 'Notiz übernommen', zusammengefuehrt: 'Notizen zusammengeführt', gleich: 'Notiz war gleich', schon_enthalten: 'Notiz war schon enthalten', leer: null, geholt: 'Notiz geholt' };
@@ -191,7 +198,7 @@
     if (e.videos) p.push(e.videos + (e.videos === 1 ? ' Video übertragen' : ' Videos übertragen'));
     const kt = kommentarText(e.kommentare); if (kt) p.push(kt);
     if (e.rest) p.push(e.rest + (e.rest === 1 ? ' Foto folgt' : ' Fotos folgen') + ' beim nächsten Mal');
-    if (e.fehler && e.fehler.length) p.push(e.fehler.length + ' nicht übertragen: ' + e.fehler[0]);
+    if (e.fehler && e.fehler.length) p.push(e.fehler.length + ' nicht übertragen: ' + fehlerKlar(e.fehler[0]));
     if (e.stopped) p.push('abgebrochen – der Rest bleibt, wie er war');
     return p.join(' · ') || 'Nichts zu tun – alles ist gleich';
   }
@@ -373,6 +380,6 @@
 
   const api = { KOMM_MAX, KOMM_BATCH, kNorm, kRegel, fotoPaare, kommentarPlan, kommentarAuswahl, kommentarErgebnis, kommentarText, kommentarVorschau, kommentarZuLang,
     AUTO_ABSTAND, AUTO_NEUVERSUCH, AUTO_MAX, autoFaellig, autoBegrenzen, protokollMit, NOTIZ_MAX, laenge, VIDEO_MAX, VIDEO_TOUR_MAX, FOTO_PX, HOLEN_PX, WLAN_AB, norm, trennzeile, datum, serverMerge, holenMerge, notizLage, notizText,
-    gleicheAufnahme, fotoPlan, auswahl, mb, fotoText, videoFrage, zaehle, ergebnisText, brauchtAbruf, mtId, offset, sendeFelder, auftrag, fortsetzbar };
+    gleicheAufnahme, fotoPlan, auswahl, mb, fotoText, videoFrage, zaehle, ergebnisText, fehlerKlar, brauchtAbruf, mtId, offset, sendeFelder, auftrag, fortsetzbar };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MedienCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);
