@@ -1387,6 +1387,9 @@ const folgt = (buch, tour) => Fu.vergleiche(buchP(buch), prep(tour));
     { id: 'k4', tour: '', ts: T0 - 20 * H, lat: null }, { id: 'k5', tour: '', ts: T0 - 30 * H, lat: null }, { id: 'k6', tour: 'x', ts: T0, lat: null }, { id: 'k7', tour: '', ts: T0, lat: 47, lon: 11 }, { id: 'k8', tour: 't1', ts: T0, lat: 47, lon: 11, pos: 'zeit' }];
   ok(FO.kandidaten(alle, tour).map(p => p.id).join() === 'k4,k1,k3,k8', FO.kandidaten(alle, tour).map(p => p.id).join());
   ok(!FO.eigenerOrt({ lat: null }) && FO.eigenerOrt({ lat: 1, lon: 2 }) && FO.eigenerOrt({ lat: 1, lon: 2, pos: 'exif' }) && !FO.eigenerOrt({ lat: 1, lon: 2, pos: 'track' }), 'eigener Ort');
+  // 2.72.0: auf Wunsch auch Fotos dieser Tour mit eigenem Ort; fremde und unzugeordnete mit eigenem Ort bleiben außen vor
+  ok(FO.kandidaten(alle, tour, null, true).map(p => p.id).join() === 'k4,k1,k2,k3,k8', FO.kandidaten(alle, tour, null, true).map(p => p.id).join());
+  { const e = { id: 'e', tour: 't1', lat: 47.5, lon: 11.5 }, u = FO.sichern([e])[0]; ok(FO.eigenerOrt(FO.zurueck(FO.anwenden(e, { lat: 1, lon: 2 }, 't1', 0), u)), 'Rückgängig: eigener Ort bleibt eigener Ort'); }
   // Übernehmen und Rückgängig: alte Werte genau zurück (auch „kein Ort“, „keine Tour“, Verschiebung)
   const vorher = [{ id: 'k1', tour: '', ts: T0, lat: null, lon: null, pos: 'none' }, { id: 'k3', tour: 't1', ts: T0, lat: 47.5, lon: 11.5, pos: 'track', camShift: 5 * MIN }];
   const undo = FO.sichern(vorher);

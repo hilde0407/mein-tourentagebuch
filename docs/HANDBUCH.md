@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.71.1**
+**Für Anwenderinnen und Anwender · Stand: Version 2.72.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -1065,7 +1065,7 @@ Fotos auf dem Handy, die du mit der Kamera-App aufgenommen hast, braucht die App
 
 * Ein Foto kommt zur Tour, in deren Zeitraum seine Aufnahmezeit liegt; das **Zeitfenster um die Tour** (Einstellungen → Aufzeichnung, Fotos und Videos → **Fotos**) legt fest, wie viele Minuten davor und danach noch zählen. **Alle Fotos neu zuordnen** wendet es auf alle Fotos an.
 * Der **Ort** eines Fotos kommt aus dem Foto selbst oder wird aus der Aufnahmezeit und der Spur berechnet („aus der Tour berechnet“).
-* **Orte der Fotos aus der Tour ergänzen …** (Tour → Bearbeiten): Für Fotos ohne eigenen Ort berechnet die App den Ort aus der Aufnahmezeit. Ging die Kamera-Uhr falsch, gleichst du sie mit der **Uhrzeit-Verschiebung** aus („− 1 Stunde“, „+ 1 Stunde“ oder Stunden und Minuten). Eine **Vorschau** zeigt am Beispielfoto, wo es liegen würde („Foto 1 liegt dann bei km 3,2 (09:41 Uhr)“). Übernommen wird erst nach einer Rückfrage; **Rückgängig** stellt den alten Zustand her.
+* **Orte der Fotos aus der Tour ergänzen …** (Tour → Bearbeiten): Für Fotos ohne eigenen Ort berechnet die App den Ort aus der Aufnahmezeit. Ging die Kamera-Uhr falsch, gleichst du sie mit der **Uhrzeit-Verschiebung** aus („− 1 Stunde“, „+ 1 Stunde“ oder Stunden und Minuten). Eine **Vorschau** zeigt am Beispielfoto, wo es liegen würde („Foto 1 liegt dann bei km 3,2 (09:41 Uhr)“). Übernommen wird erst nach einer Rückfrage; **Rückgängig** stellt den alten Zustand her. Liegen Fotos sichtbar falsch, obwohl sie einen eigenen Ort haben (Kamera mit altem oder ungenauem Standort), schalte **Auch Fotos mit eigenem Ort neu setzen** ein. Das betrifft nur das Tourentagebuch; Meine Touren behält seinen Ort.
 
 ### Personen auf Fotos
 

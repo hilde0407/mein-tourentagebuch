@@ -532,10 +532,11 @@ const VideoGalerie = {
    Übernahme erst nach Bestätigung, ein Schritt zurück (alte Werte in kv „fotoOrtUndo:<Tour>“). Rechnung: js/calc-fotoort.js. */
 const FotoOrt = {
   undoKey: id => 'fotoOrtUndo:' + id,
-  async kandidaten(t) { return FotoOrtCalc.kandidaten(await DB.all('photos'), t); },
+  async kandidaten(t, auchEigene) { return FotoOrtCalc.kandidaten(await DB.all('photos'), t, null, auchEigene); },
   async open(t, pts, after) {
-    const fotos = await FotoOrt.kandidaten(t), undo = await DB.kvGet(FotoOrt.undoKey(t.id), null);
-    if (!fotos.length && !undo) { toast('Alle Fotos dieser Tour haben schon einen eigenen Ort.', 5000); return; }
+    const ohne = await FotoOrt.kandidaten(t), mit = await FotoOrt.kandidaten(t, true), undo = await DB.kvGet(FotoOrt.undoKey(t.id), null);
+    if (!mit.length && !undo) { toast('Diese Tour hat keine Fotos.', 5000); return; }
+    let fotos = ohne;
     const sp = FotoOrtCalc.spur(pts);
     if (sp.p.length < 2) { toast('Die Spur dieser Tour hat keine Uhrzeiten – Orte lassen sich nicht aus der Zeit berechnen.', 6000); return; }
     const tol0 = Set_.get('fotoOrtTol'), st = { vz: '+', std: 0, min: 0, tol: tol0 == null || tol0 === '' ? FotoOrtCalc.TOL_VORGABE : +tol0, bsp: 0 };
@@ -548,6 +549,9 @@ const FotoOrt = {
     const okB = h('button', { class: 'btn pri', id: 'fo-ok', onclick: () => uebernehmen() }, 'Orte speichern');
     const undoB = undo ? h('button', { class: 'btn', id: 'fo-undo', onclick: () => rueck() }, 'Rückgängig') : null;
     const versatz = () => FotoOrtCalc.versatz(st.vz, st.std, st.min);
+    // 2.72.0: auf Wunsch auch Fotos mit eigenem Ort neu setzen (bleibt standardmäßig aus)
+    const alle = h('input', { type: 'checkbox', id: 'fo-alle' });
+    alle.onchange = () => { fotos = alle.checked ? mit : ohne; st.bsp = 0; rechne(); };
     let v = null;
     const nr = p => fotos.indexOf(p) + 1, art = p => p.video ? 'Video' : 'Foto';
     const uhr = ms => F.time(ms) + ' Uhr';
@@ -560,7 +564,7 @@ const FotoOrt = {
         const tr = byId[b.id], a = aus[b.id];
         bspTxt.textContent = tr ? FotoOrtCalc.beispiel(nr(b), tr.km, b.video) + ' (' + uhr(tr.zeit) + (tr.rand ? (tr.rand === 'vor' ? ', kurz vor dem Start' : ', kurz nach dem Ende') : '') + ')'
           : a ? art(b) + ' ' + nr(b) + ' liegt dann außerhalb der Tour (' + FotoOrtCalc.abstandText(a) + ')' : art(b) + ' ' + nr(b) + ' hat keine Aufnahmezeit';
-      } else bspTxt.textContent = 'Keine Fotos ohne Ort mehr.';
+      } else { bspImg.removeAttribute('src'); bspTxt.textContent = 'Keine Fotos ohne Ort.'; }
       sum.textContent = fotos.length ? FotoOrtCalc.zusammenfassung(v) + (versatz() ? ' · Uhrzeit ' + FotoOrtCalc.versatzText(versatz()) : '') : '';
       list.innerHTML = '';
       fotos.forEach((p, i) => {
@@ -568,7 +572,7 @@ const FotoOrt = {
         list.append(h('button', { class: 'li' + (i === st.bsp ? ' on' : ''), 'aria-pressed': i === st.bsp ? 'true' : 'false', 'data-id': p.id, onclick: () => { st.bsp = i; rechne(); } },
           h('span', { class: 'li-i cov' }, h('img', { src: Photos.thumb(p.id), alt: '', loading: 'lazy' })),
           h('span', { class: 'li-t' }, h('b', null, art(p) + ' ' + (i + 1) + (p.ts ? ' · ' + F.time(p.ts) + ' Uhr' : '')),
-            h('small', null, tr ? 'km ' + FotoOrtCalc.kmText(tr.km) + (p.lat != null ? ' (bisher berechnet)' : '') : a ? 'nicht zugeordnet: ' + FotoOrtCalc.abstandText(a) : 'ohne Aufnahmezeit'))));
+            h('small', null, tr ? 'km ' + FotoOrtCalc.kmText(tr.km) + (p.lat != null ? (FotoOrtCalc.eigenerOrt(p) ? ' (bisher eigener Ort)' : ' (bisher berechnet)') : '') : a ? 'nicht zugeordnet: ' + FotoOrtCalc.abstandText(a) : 'ohne Aufnahmezeit'))));
       });
       okB.disabled = !v.treffer.length;
     }
@@ -582,7 +586,8 @@ const FotoOrt = {
       vz.value = st.vz; std.value = st.std; min.value = st.min; rechne();
     } }, txt);
     const s = sheet('Orte aus der Tour ergänzen', h('div', { class: 'fotoort' },
-      h('p', { class: 'muted small' }, 'Für Fotos und Videos ohne eigenen GPS-Ort berechnet die App den Ort aus der Aufnahmezeit und der Spur dieser Tour. Fotos mit eigenem Ort bleiben, wie sie sind.'),
+      h('p', { class: 'muted small' }, 'Für Fotos und Videos ohne eigenen GPS-Ort berechnet die App den Ort aus der Aufnahmezeit und der Spur dieser Tour. Fotos mit eigenem Ort bleiben, wie sie sind – außer du schaltest sie unten dazu.'),
+      mit.length > ohne.length ? h('label', { class: 'sw' }, alle, h('span', null, 'Auch Fotos mit eigenem Ort neu setzen (' + (mit.length - ohne.length) + ')')) : null,
       h('div', { class: 'fld' }, 'Uhrzeit-Verschiebung (falls die Kamera-Uhr falsch ging)', h('div', { class: 'fo-vs' }, vz, h('label', { class: 'fo-n' }, std, h('span', null, 'Std.')), h('label', { class: 'fo-n' }, min, h('span', null, 'Min.')))),
       h('div', { class: 'chips wrap', id: 'fo-schnell' }, schnell('− 1 Stunde', -1), schnell('+ 1 Stunde', 1), h('button', { class: 'chip', onclick: () => { st.vz = '+'; st.std = 0; st.min = 0; vz.value = '+'; std.value = 0; min.value = 0; rechne(); } }, 'Keine')),
       h('p', { class: 'muted small' }, 'Tipp: Kamera noch auf Winterzeit? Dann „+ 1 Stunde“. Die Vorschau zeigt sofort, wo das Foto landet.'),

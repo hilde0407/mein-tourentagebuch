@@ -67,9 +67,10 @@
    * Welche Fotos kommen in Frage? Alle dieser Tour ohne eigenen Ort, dazu unzugeordnete ohne eigenen Ort, deren Zeit bis zu SPANNE_MS
    * vor dem Start oder nach dem Ende liegt (dort steckt oft eine falsche Kamera-Uhr dahinter). Zeitlich sortiert.
    */
-  function kandidaten(fotos, tour, spanneMs) {
+  function kandidaten(fotos, tour, spanneMs, auchEigene) {
     const sp = spanneMs == null ? SPANNE_MS : spanneMs, a = +tour.start || 0, e = +tour.end || a;
-    return (fotos || []).filter(p => p && !eigenerOrt(p) && (p.tour === tour.id || (!p.tour && +p.ts > 0 && p.ts >= a - sp && p.ts <= e + sp)))
+    // 2.72.0: auchEigene nimmt Fotos DIESER Tour mit eigenem Ort dazu (falscher Standort der Kamera); unzugeordnete mit eigenem Ort bleiben außen vor
+    return (fotos || []).filter(p => p && (!eigenerOrt(p) || (!!auchEigene && p.tour === tour.id)) && (p.tour === tour.id || (!p.tour && +p.ts > 0 && p.ts >= a - sp && p.ts <= e + sp)))
       .sort((x, y) => (x.ts || 0) - (y.ts || 0));
   }
 
@@ -116,7 +117,7 @@
 
   /** Alte Werte merken (für „Rückgängig“, ein Schritt). */
   function sichern(fotos) {
-    return (fotos || []).map(p => ({ id: p.id, lat: p.lat == null ? null : p.lat, lon: p.lon == null ? null : p.lon, pos: p.pos || 'none', tour: p.tour || '', camShift: p.camShift == null ? null : p.camShift }));
+    return (fotos || []).map(p => ({ id: p.id, lat: p.lat == null ? null : p.lat, lon: p.lon == null ? null : p.lon, pos: p.pos || (p.lat != null ? 'exif' : 'none'), tour: p.tour || '', camShift: p.camShift == null ? null : p.camShift }));
   }
 
   /** Übernahme auf ein Foto anwenden (gibt eine Kopie zurück). */

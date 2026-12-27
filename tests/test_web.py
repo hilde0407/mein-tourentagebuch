@@ -815,6 +815,9 @@ def fotoort_2120(pg):
         # 4. Toleranz 0: Foto 1 genau am Start bleibt; Toleranz wird gespeichert
         pg.select_option("#fo-tol", "0"); pg.wait_for_function("() => Set_.get('fotoOrtTol') === 0")
         pg.select_option("#fo-tol", "10"); pg.wait_for_function("() => Set_.get('fotoOrtTol') === 10")
+        # 2.72.0: Schalter „auch mit eigenem Ort“ nimmt das Foto mit EXIF-Ort dazu, aus ist die Vorgabe
+        pg.check("#fo-alle"); assert pg.locator("#fo-list .li").count() == 4 and pg.locator("#fo-list .li[data-id=fo3aaaaaaa]").count() == 1
+        pg.uncheck("#fo-alle"); assert pg.locator("#fo-list .li").count() == 3
         # 5. Platz bei 360 px und 130 % Schrift (Blatt oben)
         pg.evaluate("document.querySelector('.sheet-b').scrollTop = 0")
         bad = sheet_check_open(pg, "Orte ergänzen")
