@@ -152,6 +152,23 @@ const Buecher = {
     await DB.kvSet('guideFolderAuto', { ts: Date.now(), ids, ordnerNeu: neu });
     return { nOrdner: neu.length, nBuecher: Object.keys(ids).length };
   },
+  /** 2.73.0: Neue Bücher (und beim ersten Mal alle ohne Ordner) von selbst einsortieren. Jedes Buch wird nur einmal angefasst (kv „guideFolderGesehen“):
+      wer es danach herausnimmt oder die Meldung „Rückgängig“ nutzt, behält seine Ordnung. */
+  async autoOrdnen() {
+    const l = await Buecher.liste(), g = new Set(await DB.kvGet('guideFolderGesehen', [])), neu = l.filter(b => !g.has(b.id));
+    if (!neu.length) return null;
+    const plan = FuehrerRegion.plane(neu, await Buecher.ordnerAlle(l));
+    await DB.kvSet('guideFolderGesehen', l.map(b => b.id));
+    return plan.gruppen.length ? Buecher.regionOrdnen(plan) : null;
+  },
+  async autoMeldung(nachher) {
+    let r; try { r = await Buecher.autoOrdnen(); } catch (e) { console.error('Ordner nach Region', e); return; }
+    const t = document.getElementById('toast');      // eine sichtbare Meldung (z. B. „Importiert“) nicht verdrängen; zurücknehmen geht auch über das Menü
+    if (r && r.nBuecher && !(t && t.classList.contains('on'))) toast(anz(r.nBuecher, 'Buch', 'Bücher') + ' nach Region einsortiert', 10000, { text: 'Rückgängig', fn: async () => {
+      try { await Buecher.regionZurueck(); toast('Ordnung zurückgenommen'); } catch (e) { toastFehler('Rückgängig', e, 6000); }
+      if (nachher) nachher();
+    } });
+  },
   async regionAuto() { const a = await DB.kvGet('guideFolderAuto', null); return a && typeof a === 'object' && a.ids && Object.keys(a.ids).length ? a : null; },
   /** Die letzte automatische Ordnung zurücknehmen: Bücher, die noch im gesetzten Ordner liegen, kommen zurück nach „Ohne Ordner“, die dabei angelegten und nun leeren Ordner verschwinden. Was du seither selbst verschoben hast, bleibt. */
   async regionZurueck() {
@@ -880,6 +897,7 @@ const Buecher = {
 /* ---------- Seite „Wanderführer“ ---------- */
 Views['/fuehrer'] = async root => {
   const U = Buecher.ui, body = h('div', { class: 'pad fu', id: 'fuehrer' });
+  await Buecher.autoMeldung(() => ordnerNeu());
   let gone = false, buecher = await Buecher.liste(), st = await Buecher.stand(buecher), prog = null, tmap = {}, tmSrc = null;
   let olist = await Buecher.ordnerListe(), zuSet = new Set(await Buecher.ordnerZuListe());      // 2.46.0: Ordnerliste (auch leere Ordner) und eingeklappte Ordner
   try { if (await Buecher.coverAbgleich()) { buecher = await Buecher.liste(); } } catch (e) { console.error('Titelbilder', e); }      // 2.63.0: ein Titelbild im Speicher, das am Buch nicht vermerkt ist, wird wieder gezeigt
@@ -896,7 +914,7 @@ Views['/fuehrer'] = async root => {
   let dpTok = 0;
   let np = new Map();      // 2.27.0: Vorschlag „Name angleichen“ je Tour (nur eindeutige Zuordnungen)
 
-  async function reload() { buecher = await Buecher.liste(); st = await Buecher.stand(buecher); olist = await Buecher.ordnerListe(); zuSet = new Set(await Buecher.ordnerZuListe()); bs = await Buecher.beschrStand(buecher); if (gone) return; drawAll(); start(); drawDoppelt(); drawBsz(); }
+  async function reload() { await Buecher.autoMeldung(ordnerNeu); buecher = await Buecher.liste(); st = await Buecher.stand(buecher); olist = await Buecher.ordnerListe(); zuSet = new Set(await Buecher.ordnerZuListe()); bs = await Buecher.beschrStand(buecher); if (gone) return; drawAll(); start(); drawDoppelt(); drawBsz(); }
   /** 2.47.0: nach einer Änderung an Beschreibung oder Bildern nur den Stand neu lesen und die Liste neu zeichnen. */
   async function bsNeu() { bs = await Buecher.beschrStand(buecher); if (gone) return; drawList(); drawBsz(); }
   const bsz = h('p', { class: 'muted small', id: 'fu-bsz', hidden: true });

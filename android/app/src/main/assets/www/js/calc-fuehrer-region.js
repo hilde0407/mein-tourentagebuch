@@ -15,7 +15,18 @@
 (function (root) {
   const node = typeof module !== 'undefined' && module.exports;
   const FO = node ? require('./calc-fuehrer-ordner.js') : root.FuehrerOrdner;
-  const MIN_BUECHER = 2, WEITERE = 'Weitere';
+  const MIN_BUECHER = 1, WEITERE = 'Weitere';      // 2.73.0: auch ein einzelnes Buch bekommt seinen Ordner (vorher ab 2)
+  /** 2.73.0: Großräume – der Ordner, in den die kleinteiligeren Regionen der Tabelle kommen. Was hier fehlt, behält seinen Namen. */
+  const GROSS = {};
+  for (const [gross, fein] of [
+    ['Alpen', ['Allgäu', 'Bayerische Alpen', 'Tirol', 'Vorarlberg', 'Salzburger Land und Salzkammergut', 'Steiermark und Kärnten', 'Dolomiten und Südtirol', 'Schweiz', 'Französische Alpen', 'Slowenien']],
+    ['Deutsche Mittelgebirge', ['Schwarzwald', 'Harz', 'Sächsische Schweiz', 'Eifel', 'Bayerischer Wald', 'Fränkische Schweiz und Rhön']],
+    ['Italien', ['Toskana', 'Ligurien und Cinque Terre', 'Sardinien', 'Sizilien']],
+    ['Spanien und Pyrenäen', ['Pyrenäen', 'Andalusien']],
+    ['Portugal', ['Algarve', 'Madeira', 'Azoren']],
+    ['Griechenland und Zypern', ['Kreta', 'Zypern']],
+    ['Nordeuropa', ['Norwegen', 'Island', 'Schottland und Irland']],
+  ]) for (const f of fein) GROSS[f] = gross;
   /** [Name des Ordners, [Wörter im Buchnamen (ohne Umlaute, klein)], Rechteck [Süd, Nord, West, Ost] (grob) oder null, stamm (Teil eines vorhandenen Ordnernamens) – fehlt: erstes Wort]. */
   const REGIONEN = [
     ['Kanarische Inseln', ['kanaren', 'kanarisch', 'teneriffa', 'tenerife', 'gran canaria', 'la palma', 'la gomera', 'gomera', 'el hierro', 'fuerteventura', 'lanzarote'], [27.55, 29.45, -18.25, -13.3], ['kanar']],
@@ -108,7 +119,8 @@
       if (b.ordner && FO.lesName(b.ordner)) { out.geordnet++; continue; }      // schon in einem Ordner: nie umsortieren
       const r = regionVon(b);
       if (!r || !r.name) { out.unbekannt.push({ id: b.id, name: b.name }); continue; }
-      const k = FO.schluessel(r.name); if (!nachRegion.has(k)) nachRegion.set(k, { name: r.name, buecher: [] });
+      const alt = GROSS[r.name] && vorhanden.find(o => ordnerPasst(o, r.name)), name = alt ? r.name : GROSS[r.name] || r.name;      // eigener Ordner „Allgäu“ geht vor „Alpen“
+      const k = FO.schluessel(name); if (!nachRegion.has(k)) nachRegion.set(k, { name, buecher: [] });
       nachRegion.get(k).buecher.push({ id: b.id, name: b.name, region: r.name });
     }
     const klein = [], reihe = [];
@@ -142,6 +154,6 @@
     const ordnerWeg = (Array.isArray(s.ordnerNeu) ? s.ordnerNeu : []).filter(n => typeof n === 'string' && !rest.some(b => b.ordner && FO.schluessel(b.ordner) === FO.schluessel(n)));
     return { entfernen, ordnerWeg };
   }
-  const api = { MIN_BUECHER, WEITERE, REGIONEN, norm, ausName, ausLage, regionVon, ordnerPasst, plane, merke, zurueck };
+  const api = { GROSS, MIN_BUECHER, WEITERE, REGIONEN, norm, ausName, ausLage, regionVon, ordnerPasst, plane, merke, zurueck };
   if (node) module.exports = api; else root.FuehrerRegion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -133,6 +133,8 @@ class Q(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 MOCK = """
+// 2.73.0: die älteren Prüfungen erwarten Bücher ohne Ordner; das Selbst-Einsortieren prüft fuehrer_region_2630
+document.addEventListener('DOMContentLoaded', () => { if (typeof Buecher !== 'undefined') { window.__autoOrig = Buecher.autoOrdnen; Buecher.autoOrdnen = async () => null; } });
 window.__csp=[]; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' | ' + e.blockedURI + ' | ' + (e.sourceFile||'') + ':' + (e.lineNumber||'') + ' | ' + (e.sample||'')), true);
 window.__calls=[];
 window.__rec={state:'idle',sport:'hike',name:'',count:0,dist_m:0,up_m:0,active_s:0,gps:true};
@@ -9891,7 +9893,7 @@ def fuehrer_region_2630(pg):
             ['rgb07', 'Lieblingstouren', [8], true], ['rgb08', 'Mallorca', [9], false, 'Urlaub'], ['rgb09', 'La Palma Ost', [10], false, 'Kanarische Insel']];
           for (const [id, , idx] of defs) await DB.kvSet('guidepts:' + id, Object.fromEntries(idx.map(i => ['t' + i, Fuehrer.packe(L(i))])));
           await Buecher.aendere(l => { defs.forEach(([id, name, idx, ohne, ordner], k) => { const b = { id, name, created: k + 1, next: 30, cover: 0, touren: idx.map(i => m(i, ohne)) }; if (ordner) b.ordner = ordner; l.push(b); }); return l; });
-          await DB.kvSet('guideFolders', ['Urlaub', 'Kanarische Insel']); await DB.kvSet('guideFolderZu', []); await DB.del('kv', 'guideFolderAuto'); }""", FZ_LIN)
+          await DB.kvSet('guideFolders', ['Urlaub', 'Kanarische Insel']); await DB.kvSet('guideFolderZu', []); await DB.del('kv', 'guideFolderAuto'); await DB.kvSet('guideFolderGesehen', defs.map(d => d[0])); }""", FZ_LIN)
         fu_tab(p, "buecher"); geh("#/fuehrer", ".fu-ordner")
         # 1. Reiter Bücher zeigt die Ordner (Kanarische Insel, Urlaub, Ohne Ordner); Köpfe mit Zahl; kein Reiter Ordner
         assert p.locator("#fu-tabs [role=tab]").all_inner_texts() == ["Bücher", "Entdecken"], p.locator("#fu-tabs [role=tab]").all_inner_texts()
@@ -9907,35 +9909,41 @@ def fuehrer_region_2630(pg):
         # 2. Nach Region ordnen …: Vorschau, Abbrechen ändert nichts
         p.click("#fu-menu"); p.wait_for_selector("#fu-mm-region"); assert p.locator("#fu-mm-regionweg").count() == 0, "ohne vorherige Ordnung kein „zurücknehmen“"; p.click("#fu-mm-region"); p.wait_for_selector("#fu-rg-liste")
         txt = p.inner_text("#fu-rg").replace("\u00a0", " ")
-        assert "Das wird angelegt:" in txt and p.locator("#fu-rg-liste li").count() == 3, txt
-        assert p.evaluate("() => [...document.querySelectorAll('#fu-rg-liste li')].map(e => e.dataset.ordner)") == ["Allgäu", "Kanarische Insel", "Weitere"], "alphabetisch, „Weitere“ zuletzt"
-        assert "Kanarische Insel" in p.inner_text("#fu-rg-liste li:nth-child(2)") and "schon da" in p.inner_text("#fu-rg-liste li:nth-child(2)") and "2 Bücher" in p.inner_text("#fu-rg-liste li:nth-child(1)") and "neu" in p.inner_text("#fu-rg-liste li:nth-child(1)"), txt
+        assert "Das wird angelegt:" in txt and p.locator("#fu-rg-liste li").count() == 4, txt
+        assert p.evaluate("() => [...document.querySelectorAll('#fu-rg-liste li')].map(e => e.dataset.ordner)") == ["Alpen", "Deutsche Mittelgebirge", "Kanarische Insel", "Spanien und Pyrenäen"], "alphabetisch, Großräume"
+        assert "Kanarische Insel" in p.inner_text("#fu-rg-liste li:nth-child(3)") and "schon da" in p.inner_text("#fu-rg-liste li:nth-child(3)") and "2 Bücher" in p.inner_text("#fu-rg-liste li:nth-child(1)") and "neu" in p.inner_text("#fu-rg-liste li:nth-child(1)"), txt
         assert "Lieblingstouren" in p.inner_text("#fu-rg-unbekannt") and "2 Bücher liegen schon in einem Ordner" in p.inner_text("#fu-rg-fest"), txt
         knoepfe = p.locator("#fu-rg .row.end .btn").all_inner_texts(); assert knoepfe == ["Abbrechen", "Ordnen"] and "pri" in p.get_attribute("#fu-rg-go", "class"), ("Abbrechen links, Hauptaktion rechts benannt", knoepfe)
         shot("fuehrer-region-vorschau")
         p.click("#fu-rg-abbruch"); p.wait_for_selector(".sheet", state="detached"); assert buecher() == vorher and folders() == ["Urlaub", "Kanarische Insel"], "Abbrechen ändert nichts"
         # 3. Ordnen: legt an, sortiert nur Bücher ohne Ordner ein, Rückmeldung mit Rückgängig
         leise(); p.click("#fu-region"); p.wait_for_selector("#fu-rg-go"); p.click("#fu-rg-go"); p.wait_for_selector(".sheet", state="detached")
-        t = toast_text(p, "gespeichert"); assert t.startswith("2 Ordner gespeichert · 6 Bücher einsortiert") and p.locator("#toast-a").inner_text() == "Rückgängig", t
-        p.wait_for_function("() => [...document.querySelectorAll('.fu-ordner')].map(e => e.dataset.ordner).join() === 'Allgäu,Kanarische Insel,Urlaub,Weitere,'")
+        t = toast_text(p, "gespeichert"); assert t.startswith("3 Ordner gespeichert · 6 Bücher einsortiert") and p.locator("#toast-a").inner_text() == "Rückgängig", t
+        p.wait_for_function("() => [...document.querySelectorAll('.fu-ordner')].map(e => e.dataset.ordner).join() === 'Alpen,Deutsche Mittelgebirge,Kanarische Insel,Spanien und Pyrenäen,Urlaub,'")
         nach = buecher()
-        assert nach == {"rgb01": "Kanarische Insel", "rgb02": "Kanarische Insel", "rgb03": "Allgäu", "rgb04": "Allgäu", "rgb05": "Weitere", "rgb06": "Weitere", "rgb07": None, "rgb08": "Urlaub", "rgb09": "Kanarische Insel"}, nach
-        assert folders() == ["Allgäu", "Kanarische Insel", "Urlaub", "Weitere"] and p.locator(".fu-book").count() == 9 and fo("").locator(".fu-book").count() == 1, "kein Buch gelöscht, vorhandene Zuordnungen (Mallorca, La Palma Ost) unverändert"
+        assert nach == {"rgb01": "Kanarische Insel", "rgb02": "Kanarische Insel", "rgb03": "Alpen", "rgb04": "Alpen", "rgb05": "Spanien und Pyrenäen", "rgb06": "Deutsche Mittelgebirge", "rgb07": None, "rgb08": "Urlaub", "rgb09": "Kanarische Insel"}, nach
+        assert folders() == ["Alpen", "Deutsche Mittelgebirge", "Kanarische Insel", "Spanien und Pyrenäen", "Urlaub"] and p.locator(".fu-book").count() == 9 and fo("").locator(".fu-book").count() == 1, "kein Buch gelöscht, vorhandene Zuordnungen (Mallorca, La Palma Ost) unverändert"
         p.evaluate("() => { document.querySelector('#view').scrollTop = 330; }"); ruhig(); shot("fuehrer-region-fertig"); p.evaluate("() => { document.querySelector('#view').scrollTop = 0; }"); p.evaluate("() => { const t = document.getElementById('toast'); if (t) t.classList.remove('on', 'mit'); }"); bad += layout("Wanderführer, nach Region geordnet")      # die Meldung mit „Rückgängig“ deckt sonst Zeilen ab
         # 4. Rückgängig: alles wie vorher, die neuen Ordner sind weg
         p.evaluate("() => document.getElementById('toast-a').click()"); toast_text(p, "Ordnung zurückgenommen"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 3")
         assert buecher() == vorher and folders() == ["Kanarische Insel", "Urlaub"] and p.evaluate("DB.kvGet('guideFolderAuto', null)") is None, (buecher(), folders())
         # 5. Noch einmal ordnen; ein Buch von Hand verschieben; „Ordnung nach Region zurücknehmen …“ lässt es dort
-        leise(); p.click("#fu-region"); p.wait_for_selector("#fu-rg-go"); p.click("#fu-rg-go"); p.wait_for_selector(".sheet", state="detached"); toast_text(p, "gespeichert"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 5")
+        leise(); p.click("#fu-region"); p.wait_for_selector("#fu-rg-go"); p.click("#fu-rg-go"); p.wait_for_selector(".sheet", state="detached"); toast_text(p, "gespeichert"); p.wait_for_function("() => document.querySelectorAll('.fu-ordner').length === 6")
         p.evaluate("async () => { await Buecher.ordnerVerschiebe(['rgb03'], 'Urlaub'); }"); leise()
         p.click("#fu-menu"); p.wait_for_selector("#fu-mm-regionweg"); p.click("#fu-mm-regionweg"); p.wait_for_selector(".sheet .btn.pri")
         assert [x.strip() for x in p.locator(".sheet .row.end .btn").all_inner_texts()] == ["Abbrechen", "Zurücknehmen"], "Abbrechen links, Hauptaktion rechts benannt"
         leise(); p.click(".sheet .btn.pri"); p.wait_for_selector(".sheet", state="detached"); toast_text(p, "zurückgelegt"); p.wait_for_function("() => [...document.querySelectorAll('.fu-ordner')].map(e => e.dataset.ordner).join() === 'Kanarische Insel,Urlaub,'")
-        z = buecher(); assert z["rgb03"] == "Urlaub" and z["rgb04"] is None and z["rgb05"] is None and z["rgb08"] == "Urlaub" and z["rgb01"] is None and z["rgb09"] == "Kanarische Insel" and "Allgäu" not in folders() and "Weitere" not in folders(), z
+        z = buecher(); assert z["rgb03"] == "Urlaub" and z["rgb04"] is None and z["rgb05"] is None and z["rgb08"] == "Urlaub" and z["rgb01"] is None and z["rgb09"] == "Kanarische Insel" and "Alpen" not in folders() and "Deutsche Mittelgebirge" not in folders(), z
         # 6. Nichts zu ordnen / Sicherung / keine Netzzugriffe
         assert p.evaluate("Backup.collect().then(d => d.kv.map(k => k.k).includes('guideFolderAuto'))") is False, "die Merkliste zum Zurücknehmen gehört nicht in die Sicherung (nur dieses Gerät)"
         p.evaluate("async () => { await Buecher.aendere(l => { l.forEach(b => { b.ordner = 'X'; }); return l; }); }"); p.click("#fu-menu") if False else None
         geh("#/fuehrer", ".fu-ordner"); p.click("#fu-region"); p.wait_for_selector("#fu-rg-leer"); assert "nichts zu ordnen" in p.inner_text("#fu-rg-leer").lower() and p.locator("#fu-rg-go").is_disabled(); p.click("#fu-rg-abbruch"); p.wait_for_selector(".sheet", state="detached")
+        p.evaluate("Buecher.autoOrdnen = window.__autoOrig")
+        # 6b. 2.73.0: ein neues Buch kommt beim Öffnen der Seite von selbst in den Ordner seiner Region, nur einmal
+        p.evaluate("async () => { await Buecher.aendere(l => { l.push({ id: 'neu01', name: 'Mallorca Süd', created: 99, next: 1, cover: 0, touren: [] }); return l; }); }")
+        geh("#/fuehrer", ".fu-ordner[data-ordner='Balearen']"); assert buecher()["neu01"] == "Balearen", buecher()
+        p.evaluate("async () => { await Buecher.ordnerVerschiebe(['neu01'], null); }"); geh("#/fuehrer", ".fu-ordner"); assert buecher()["neu01"] is None, "herausgenommen bleibt draußen"
+        p.evaluate("async () => { await Buecher.aendere(l => l.filter(b => b.id !== 'neu01')); }")
         # 7. Titelbild bleibt erhalten
         r = p.evaluate("""async ([c1, c2]) => {
           const id = 'rgb01', o = {};
