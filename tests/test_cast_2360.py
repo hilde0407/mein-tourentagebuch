@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """2.36.0: statische Prüfung der Cast-Brücke (Diashow auf den Fernseher streamen). Ohne Android-SDK, ohne Browser: liest Quelltexte und prüft zugesagte Eigenschaften
 (Server nur im Heimnetz, nur Token-Pfade, kein Zugriff auf andere Dateien, Brücke und Manifest verdrahtet, Bibliotheken wie in Meine Touren, Versionsstellen)."""
+import os
 import pathlib
 import re
 import sys
@@ -39,7 +40,11 @@ ok("DEFAULT_MEDIA_RECEIVER_APPLICATION_ID" in opts and "setResumeSavedSession(fa
 for dep in ("play-services-cast-framework:21.5.0", "androidx.mediarouter:mediarouter:1.7.0", "androidx.appcompat:appcompat:1.7.0", "kotlin-bom:1.8.22"):
     ok(dep in gradle, "Gradle: " + dep)
 ok(re.search(r"^android\.useAndroidX=true", props, re.M), "AndroidX an")
-ok("versionName '2.74.0'" in gradle and "versionCode 179" in gradle, "Version in build.gradle")
+_app = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android/app/src/main/java/de/tourentagebuch/app")
+ok("ZeppLoginActivity.offen == 0" in open(os.path.join(_app, "MainActivity.java"), encoding="utf-8").read(), "2.74.1: Zepp-Anmeldung wird nicht angehalten")
+_z = open(os.path.join(_app, "ZeppLoginActivity.java"), encoding="utf-8").read()
+ok("offen++" in _z and "offen--" in _z, "2.74.1: Zähler der offenen Zepp-Anmeldung")
+ok("versionName '2.74.1'" in gradle and "versionCode 180" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.85"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 

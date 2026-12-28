@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         try {
-            if (!isChangingConfigurations() && !hintergrundArbeit()) { web.onPause(); web.pauseTimers(); webAngehalten = true; }
+            if (!isChangingConfigurations() && ZeppLoginActivity.offen == 0 && !hintergrundArbeit()) { web.onPause(); web.pauseTimers(); webAngehalten = true; }
         } catch (Exception e) { AppLog.log("Webansicht anhalten: " + e); }
     }
 

@@ -26,10 +26,13 @@ public class ZeppLoginActivity extends Activity {
             "https://api-mifit.huami.com", "https://api-user.huami.com", "https://www.zepp.com", "https://account.zepp.com", "https://auth.zepp.com",
             "https://api-mifit-de2.zepp.com", "https://api-mifit.zepp.com", "https://api-mifit-us2.zepp.com"};
     private WebView web;
+    /** 2.74.1: Solange die Anmeldung offen ist, darf MainActivity die Webfenster nicht anhalten – pauseTimers() gilt für alle Webansichten der App, die Zepp-Seite lädt sonst nicht. */
+    static volatile int offen = 0;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        offen++;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         TextView hint = new TextView(this);
@@ -86,6 +89,7 @@ public class ZeppLoginActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        offen--;
         if (web != null) { web.destroy(); }
         super.onDestroy();
     }
