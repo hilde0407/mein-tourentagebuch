@@ -9840,6 +9840,37 @@ def fuehrer_seite_2520(pg):
     return bad
 
 
+def fuehrer_3d_2740(pg):
+    """2.74.0: Buchtour in der 3D-Karte (Menü ⋮ und Blatt „Strecke auf der Karte“): Vollbild mit Gelände (Kacheln nachgestellt), Schließen und Zurück-Taste (window.mtBack). Allein: TD_NUR=fuehrer_3d_2740."""
+    basis = pg.url.split("#")[0]; bad = []; fehler = []
+    ctx = pg.context.browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    import io as _io
+    from PIL import Image as _Im
+    def bild(farbe):
+        b = _io.BytesIO(); _Im.new("RGB", (256, 256), farbe).save(b, "PNG"); return b.getvalue()
+    dem, osm = bild((134, 114, 0)), bild((150, 190, 120))      # Terrarium: 1650 m
+    p.route("**/elevation-tiles-prod/**", lambda r: r.fulfill(status=200, body=dem, content_type="image/png", headers={"access-control-allow-origin": "*"}))
+    p.route("**/tile.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=osm, content_type="image/png", headers={"access-control-allow-origin": "*"}))
+    p.goto(basis + "#/start"); p.wait_for_selector("#tabs a")
+    p.evaluate("""async () => { await DB.kvSet(Buecher.KEY, [{id: 'b3d', name: 'Testbuch 3D', touren: [{id: 't1', title: 'Runde eins', km: 3, up: 200}], ordner: null}]);
+        await DB.kvSet('guidepts:b3d', {t1: Fuehrer.packe(Array.from({length: 60}, (_, i) => ({lat: 47 + i * 0.0005, lon: 11 + i * 0.0004})))}); }""")
+    for weg in ("knopf", "zurueck"):
+        p.evaluate("async () => { const b = (await Buecher.liste()).find(x => x.id === 'b3d'); await wf3dZeigen(b, b.touren[0]); }")
+        p.wait_for_selector(".wf3d .gsstage[data-ansicht='gelaende']", timeout=ms(30000))
+        assert "Runde eins" in p.inner_text(".wf3d .wf3dt")
+        if p.evaluate("() => Array.from(document.querySelectorAll('.wf3d .gstools button')).some(b => !b.hidden && b.offsetHeight < 48)"): bad.append("3D-Karte: Knopf kleiner als 48 px")
+        if os.environ.get("TD_SHOTS"): p.wait_for_timeout(1200); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], "fuehrer-3d.png"))
+        if weg == "knopf": p.click("#wf3dx")
+        else: assert p.evaluate("() => window.mtBack()")
+        p.wait_for_selector(".wf3d", state="detached")
+    assert not fehler, fehler
+    ctx.close()
+    return bad
+
+
 def fuehrer_region_2630(pg):
     """2.63.0: Wanderführer-Seite zeigt die Ordner im Reiter Bücher (kein Reiter Ordner mehr, Einklapp-Zustand bleibt), „Nach Region ordnen …“ (Vorschau „Das wird angelegt“, Abbrechen ändert nichts,
     Ordnen legt Ordner an und sortiert Bücher ohne Ordner ein, vorhandene Zuordnungen bleiben, Rückgängig, Zurücknehmen aus dem Menü ⋯, keine Bücher gelöscht) und Titelbild bleibt erhalten
@@ -12122,6 +12153,7 @@ def main():
         bad += fuehrer_beschr_2470(pg)      # 2.47.0: Beschreibung und Bilder der Buchtouren, Austausch mit Meine Touren 3.101.0
         bad += fuehrer_eigen_2480(pg)      # 2.48.0: Eigener Wanderführer (Auswahl, Beschreibung aus Eckdaten, Tourfotos, Ziehen, Austausch mit Meine Touren 3.102.0)
         bad += fuehrer_meine_2490(pg)      # 2.49.0: Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr-Liste, Austausch mit Meine Touren 3.103.0
+        bad += fuehrer_3d_2740(pg)      # 2.74.0: Buchtour in der 3D-Karte
         bad += fuehrer_seite_2520(pg)      # 2.52.0: Wanderführer-Seite aufgeräumt (Reiter, Als Nächstes, schlanke Bücher, Menü ⋮, Entdecken)
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0
         bad += gleitschirm_2510(pg)      # 2.51.0: Flug-Ansicht der Gleitschirmflüge (Karte, Seite, 3D-Flug mit Gelände, Rückfall, Tempo, Pilotensicht, Namen)

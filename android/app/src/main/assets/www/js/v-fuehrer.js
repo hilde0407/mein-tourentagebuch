@@ -762,7 +762,7 @@ const Buecher = {
     let beschr = null;      // 2.47.0: gibt es Beschreibung oder Bilder, ein stiller Knopf neben „Als Planung übernehmen“
     try { const rec = (await Buecher.texte(b.id)).t[bt.id], n = ((await Buecher.bilderStand([b])).buecher[b.id] || { t: {} }).t[bt.id] || 0; if (!FuehrerText.leer(rec) || n) beschr = h('button', { class: 'btn', id: 'fu-kb-beschr', 'data-a': 'beschr', onclick: () => Buecher.blatt(b, bt) }, 'Beschreibung'); } catch (e) { /* ohne den Knopf */ }
     const s = sheet(bt.title, h('div', { class: 'fu-kb' }, h('p', { class: 'muted small' }, 'Aus dem Buch: ' + b.name),
-      UI.figs([[F.km(bt.km * 1000), 'Strecke'], bt.up != null ? ['↑ ' + F.m(bt.up), 'Aufstieg'] : null]), mapEl, h('div', { class: 'row end' }, beschr, plan)), { onclose: () => { MapKit.abbauen(map); } });
+      UI.figs([[F.km(bt.km * 1000), 'Strecke'], bt.up != null ? ['↑ ' + F.m(bt.up), 'Aufstieg'] : null]), mapEl, h('div', { class: 'row end' }, h('button', { class: 'btn', id: 'fu-kb-3d', onclick: () => { s.close(); wf3dZeigen(b, bt); } }, '3D-Karte'), beschr, plan)), { onclose: () => { MapKit.abbauen(map); } });
     try {
       map = MapKit.create(mapEl);
       const layer = MapKit.line(pts, '#1565c0', 5).addTo(map);
@@ -1012,6 +1012,7 @@ Views['/fuehrer'] = async root => {
       ['star', 'Bewertung und Notiz bearbeiten …', () => Buecher.meineBlatt(b, bt, tour, meineNeu), g.sterne ? g.sterne + ' von 5 Sternen' : null, 'fu-ta-meine'],
       hatNotiz ? ['note', nw.hidden ? 'Notiz zeigen' : 'Notiz ausblenden', () => { const auf = nw.hidden; nw.hidden = !auf; if (auf) U.nopen.add(notizKey); else U.nopen.delete(notizKey); }, nTrifft ? 'Treffer' : null, 'fu-ta-notiz'] : null,
       ['map', 'Strecke auf der Karte', () => Buecher.karte(b, bt), 'Mit „Als Planung übernehmen“', 'fu-ta-karte'],
+      ['map', '3D-Karte', () => wf3dZeigen(b, bt), 'Strecke im Gelände ansehen', 'fu-ta-3d'],
       z.e ? ['pencil', 'Name aus Wanderführer übernehmen', () => Buecher.namenBlatt([z.e], { titel: 'Name aus Wanderführer übernehmen', vorgewaehlt: !z.e.teil, nachher: reload, hinweis: 'Der alte Name wird in der Tour gemerkt; du kannst ihn danach wiederherstellen.' }), 'Die Tour bekommt den Namen der Buchtour', 'fu-ta-name'] : null]);
     const mb = h('button', { class: 'ico fu-tm', 'data-a': 'tmenu', 'aria-haspopup': 'dialog', 'aria-label': 'Aktionen für „' + bt.title + '“', title: 'Aktionen', html: Ico.svg('dots'), onclick: menue });
     const pl = z.offen ? h('button', { class: 'btn sm fu-pl', 'data-a': 'planen', 'aria-label': 'Planen: „' + bt.title + '“ als Planung übernehmen', onclick: async () => { pl.disabled = true; if (!await Buecher.planen(b, bt)) pl.disabled = false; } }, 'Planen') : null;

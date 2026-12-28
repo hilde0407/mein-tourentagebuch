@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.73.1**
+**Für Anwenderinnen und Anwender · Stand: Version 2.74.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -628,6 +628,7 @@ Jedes Buch ist eine Karte mit Titelbild, Namen, „4 von 7 gewandert“ und dem 
 
 * **Gewanderte Buchtouren** tragen einen Haken und zeigen „gewandert am 22.11.2026“; ein Tipp führt zu deiner Tour. Gibt es mehrere, zählt die jüngste („+1 weitere“).
 * **Offene Buchtouren** („offen · 5,0 km · ↑ 189 m“) haben rechts den Knopf **Planen**; ein Tipp auf die Zeile zeigt die **Strecke auf einer Karte** mit dem Knopf **Als Planung übernehmen**. Daraus wird eine geplante Tour (Herkunft „Wanderführer“). Bei jeder Buchtour steht außerdem das Menü **⋮** mit den weiteren Aktionen: **Beschreibung**, **Bewertung und Notiz bearbeiten …**, **Notiz zeigen**, **Strecke auf der Karte** und **Name aus Wanderführer übernehmen**.
+* **3D-Karte:** Im Menü ⋮ jeder Buchtour (und im Blatt „Strecke auf der Karte“) zeigt **3D-Karte** die Strecke im Gelände, wie die Tagesübersicht: drehen und zoomen, **S** ist der Start, **Z** das Ziel, Darstellung Sommer, Winter, Kartenbild oder Satellit. Schließen mit ✕ oder Zurück. Höhendaten und Kartenbild brauchen Internet; ohne sie erscheint die Strecke ohne Gelände.
 * **Buchtouren auf der Karte** (Knopf im aufgeklappten Buch) zeigt alle Buchtouren des Buchs als Punkte am Startpunkt (**Alle Buchtouren auf der Karte** im Reiter **Entdecken** zeigt die aller Bücher): **gewandert** gefüllt grün, **offen** als grauer Umriss. Darüber stehen „4 von 7 gewandert“ und die Legende. Ein Tipp auf einen gewanderten Punkt öffnet deine Tour, ein Tipp auf einen offenen die Buchtour (mit **Als Planung übernehmen**). Die Karte passt sich dem Buch an. Hat eine Buchtour keine Position (zum Beispiel aus einer alten Sicherung), fehlt sie auf der Karte und „n ohne Position“ steht darunter.
 * **Filter** **Alle**, **Offen**, **Gewandert**; die **Suche** (Lupe in der Kopfzeile) über Buch- und Tourtitel und die Reihenfolge **Buchreihenfolge** oder **Nach Strecke** (Menü ⋮ der Kopfzeile → **Reihenfolge …**).
 * **Titelbild ändern** wählt ein Bild aus der Galerie oder aus einer Datei und ersetzt das alte. Das Titelbild **bleibt immer erhalten** (ein „Titelbild entfernen“ gibt es nicht): Ein unlesbares Bild ändert nichts, und Import, Sicherung, Zusammenführen und „GPX-Dateien hinzufügen …“ füllen es nur, wenn noch keines da ist; nur **Buch löschen …** nimmt es mit. Die App lädt keine Titelbilder aus dem Netz (Rechte der Verlage); das Bild wird auf etwa 400 Pixel verkleinert.
