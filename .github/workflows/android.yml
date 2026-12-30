@@ -112,10 +112,11 @@ jobs:
         env:
           VOLL: ${{ (github.event_name == 'schedule' || inputs.voll) && 'true' || 'false' }}
           BASIS: ${{ github.event.before }}
+          EIGENER_TAG: ${{ inputs.tag }}      # beim Veröffentlichen steht der neue Tag schon auf HEAD – nicht mit sich selbst vergleichen
         run: |
           git fetch --tags --force --quiet || true
           B="$BASIS"
-          if [ -z "$B" ] || [[ "$B" =~ ^0+$ ]]; then B=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || true); fi
+          if [ -z "$B" ] || [[ "$B" =~ ^0+$ ]]; then B=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$EIGENER_TAG" HEAD 2>/dev/null || true); fi
           [ -z "$B" ] && B=HEAD
           A=(--basis "$B" --github)
           [ "$VOLL" = "true" ] && A+=(--voll)

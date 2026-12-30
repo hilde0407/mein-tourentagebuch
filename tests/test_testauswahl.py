@@ -1,6 +1,7 @@
 """Testauswahl (tools/testauswahl.py): Szenarien der Zuordnung Änderung -> Tests und der sichere Rückfall auf den vollen Lauf.
 Lauf: python tests/test_testauswahl.py (ohne pytest; die CI ruft es bei den Node-Prüfungen auf)."""
 import datetime
+import os
 import json
 import sys
 from pathlib import Path
@@ -69,6 +70,11 @@ def test_zu_viele_dateien_alter_unbekannt_erzwungen():
 def test_geaenderter_test_laeuft_selbst():
     assert "tests/test_cast_2360.py" in wahl(["tests/test_cast_2360.py"])["tests"]
     assert "tests/test_web.py" in wahl(["tests/test_web.py"])["tests"]
+
+
+def test_veroeffentlichen_vergleicht_nicht_mit_sich_selbst():
+    wf = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "android.yml"), encoding="utf-8").read()
+    assert 'EIGENER_TAG: ${{ inputs.tag }}' in wf and '--exclude "$EIGENER_TAG"' in wf
 
 
 if __name__ == "__main__":
