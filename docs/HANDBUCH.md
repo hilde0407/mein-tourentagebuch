@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.74.1**
+**Für Anwenderinnen und Anwender · Stand: Version 2.75.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -1310,7 +1310,7 @@ Darüber steht, wie viele Dateien es gibt und wie viele neu sind („15 Dateien 
 | **Sportarten** | **Katalog**, **Favoriten-Sportarten**, **Statistik-Gruppen** |
 | **Karte und Planung** | Streckenfarbe, Kartenquelle, Offline-Karten, Karte im Tour-PDF, 3D-Strecke, Routing |
 | **Aufzeichnung, Fotos und Videos** | Akku, Foto-Zeitfenster, Videos |
-| **Persönliches und Startseite** | Heimatort, Puls und Fitness, Bausteine der Startseite |
+| **Persönliches und Startseite** | Darstellung (hell/dunkel), Heimatort, Puls und Fitness, Bausteine der Startseite |
 | **Sicherung** | Sichern, Wiederherstellen, Alle Daten löschen ([Kapitel 16](#k16)) |
 | **Über die App** | Updates, Version und Lizenzen, Protokoll, Entwicklermodus |
 
@@ -1351,6 +1351,8 @@ Die App kennt **29 Sportarten in 5 Kategorien** (Zu Fuß, Rad, Winter, Wasser, O
 ![Fotos und Videos](handbuch/bilder/einstellungen-aufzeichnung2.png)
 
 ### Persönliches und Startseite
+
+**Darstellung:** Unter **Modus** wählst du **Wie das Handy (Systemstandard)**, **Hell** oder **Dunkel**. Die Wahl gilt sofort. Die Kartenbilder selbst bleiben auch im dunklen Modus hell.
 
 * **Heimatort:** Gib einen Ort ein und tippe **Suchen** (Internet nötig); er dient als Kartenmitte der Planung, für Wetter und Vorschläge und als Zuhause für die Erkennung von Reisen. ✕ entfernt ihn.
 * **Puls und Fitness:** **Maximalpuls (bpm)** – danach richten sich die fünf Pulszonen; ohne Angabe rechnet die App mit 190 bpm, und Pulswerte aus den importierten Dateien oder von Zepp gelten selbst. **Geburtsjahr** für die Fitness-Einordnung (nur das Jahr). Beides bleibt auf dem Handy und kommt in keine Diashow und keinen Export.

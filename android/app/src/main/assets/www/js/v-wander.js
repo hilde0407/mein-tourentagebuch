@@ -45,7 +45,7 @@ const WA_LOOKS = [
 const WA_HINT = "Ziehen dreht, zwei Finger oder das Mausrad zoomen. Eine Etappe antippen hebt sie hervor, ein Doppeltipp setzt die Ansicht zurück.";
 const WA_MARK = {kreis: 8, ring: 7, gipfel: 7};
 
-const waDunkel = () => !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+const waDunkel = () => Thema.dunkel();
 
 const waLeise = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -727,12 +727,12 @@ function waStage() {
     ro = new ResizeObserver(() => { cancelAnimationFrame(fr); fr = requestAnimationFrame(() => inst && !inst.isDead() && st.isConnected && inst.resize()); });
     ro.observe(st);
   }
-  let mq = null;      // Wechsel zwischen hellem und dunklem Modus: Marken in der passenden Farbe
+  //  Wechsel zwischen hellem und dunklem Modus: Marken in der passenden Farbe
   const wechsel = () => { Q.dunkel = waDunkel(); waFarbe(Q.modus); };
-  if (window.matchMedia) { mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', wechsel); }
+  window.addEventListener('mtthema', wechsel);
   Q.stageEnde = () => {
     if (ro) ro.disconnect();
-    if (mq) mq.removeEventListener('change', wechsel);
+    window.removeEventListener('mtthema', wechsel);
     if (inst) { try { inst.destroy(); } catch (e) { /* egal */ } }
     inst = null; GS_STAGE = window.GS_STAGE = null;
     vb.destroy(); window.GS_VOLL = null; window.__gsVoll = null;

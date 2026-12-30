@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 2.75.0 Start-Bildschirm und Nebenfenster dunkel, wenn das Handy dunkel eingestellt ist -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0C2526</item>
+        <item name="android:navigationBarColor">#0C2526</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

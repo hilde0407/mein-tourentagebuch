@@ -7,6 +7,17 @@
         <item name="android:navigationBarColor">#0C2526</item>
     </style>
 
+    <!-- 2.75.0 Darstellung: feste Fassungen für die Wahl „Hell“ / „Dunkel“ (MainActivity.themaSetzen) -->
+    <style name="AppThemeHell" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#0C2526</item>
+        <item name="android:navigationBarColor">#0C2526</item>
+    </style>
+    <style name="AppThemeDunkel" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0C2526</item>
+        <item name="android:navigationBarColor">#0C2526</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
     <!-- 2.36.0 Theme nur für die Cast-Geräteauswahl (MediaRouteChooserDialog ist ein AppCompatDialog und braucht ein Theme.AppCompat;
          die Activity selbst bleibt beim Material-Theme). Helle Fläche, Petrol der App für Titel und Auswahl. -->
     <style name="MTCastTheme" parent="Theme.AppCompat.Light.NoActionBar">

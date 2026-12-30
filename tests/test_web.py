@@ -9840,6 +9840,33 @@ def fuehrer_seite_2520(pg):
     return bad
 
 
+def thema_2750(pg):
+    """2.75.0: Darstellung wie das Handy / Hell / Dunkel – Klasse „dunkel“, Einstellung bleibt nach dem Neuladen. Allein: TD_NUR=thema_2750."""
+    basis = pg.url.split("#")[0]; bad = []; fehler = []
+    ctx = pg.context.browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True, color_scheme="dark")
+    ctx.add_init_script(MOCK)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: fehler.append("PAGEERROR " + str(e)))
+    stand = "() => [document.documentElement.classList.contains('dunkel'), getComputedStyle(document.body).backgroundColor]"
+    DUNKEL, HELL = [True, "rgb(8, 20, 21)"], [False, "rgb(242, 244, 238)"]
+    p.goto(basis + "#/settings/persoenlich"); p.wait_for_selector("#set-thema")
+    if p.evaluate(stand) != DUNKEL: bad.append("Thema: dunkles System wird nicht übernommen")
+    p.emulate_media(color_scheme="light"); p.wait_for_function("() => !document.documentElement.classList.contains('dunkel')")
+    p.select_option("#set-thema", "dunkel")
+    if p.evaluate(stand) != DUNKEL: bad.append("Thema: „Dunkel“ wirkt nicht")
+    p.reload(); p.wait_for_selector("#set-thema")
+    if p.evaluate(stand) != DUNKEL or p.input_value("#set-thema") != "dunkel": bad.append("Thema: Wahl nach Neuladen verloren")
+    if os.environ.get("TD_SHOTS"):
+        for n, h in (("einstellung", "#/settings/persoenlich"), ("start", "#/start"), ("touren", "#/tours"), ("fuehrer", "#/fuehrer"), ("planen", "#/plan"), ("statistik", "#/stats"), ("uebersicht", "#/settings")):
+            p.goto(basis + h); p.wait_for_timeout(900); p.screenshot(path=os.path.join(os.environ["TD_SHOTS"], "dunkel-" + n + ".png"))
+        p.goto(basis + "#/settings/persoenlich"); p.wait_for_selector("#set-thema")
+    p.emulate_media(color_scheme="dark"); p.select_option("#set-thema", "hell")
+    if p.evaluate(stand) != HELL: bad.append("Thema: „Hell“ wirkt nicht bei dunklem System")
+    assert not fehler, fehler
+    ctx.close()
+    return bad
+
+
 def fuehrer_3d_2740(pg):
     """2.74.0: Buchtour in der 3D-Karte (Menü ⋮ und Blatt „Strecke auf der Karte“): Vollbild mit Gelände (Kacheln nachgestellt), Schließen und Zurück-Taste (window.mtBack). Allein: TD_NUR=fuehrer_3d_2740."""
     basis = pg.url.split("#")[0]; bad = []; fehler = []
@@ -12153,6 +12180,7 @@ def main():
         bad += fuehrer_beschr_2470(pg)      # 2.47.0: Beschreibung und Bilder der Buchtouren, Austausch mit Meine Touren 3.101.0
         bad += fuehrer_eigen_2480(pg)      # 2.48.0: Eigener Wanderführer (Auswahl, Beschreibung aus Eckdaten, Tourfotos, Ziehen, Austausch mit Meine Touren 3.102.0)
         bad += fuehrer_meine_2490(pg)      # 2.49.0: Bewertung und Notiz je Buchtour, Buch und deine Tour im Vergleich, Einkehr-Liste, Austausch mit Meine Touren 3.103.0
+        bad += thema_2750(pg)      # 2.75.0: Darstellung hell/dunkel
         bad += fuehrer_3d_2740(pg)      # 2.74.0: Buchtour in der 3D-Karte
         bad += fuehrer_seite_2520(pg)      # 2.52.0: Wanderführer-Seite aufgeräumt (Reiter, Als Nächstes, schlanke Bücher, Menü ⋮, Entdecken)
         bad += fuehrer_vorschlag_2500(pg)      # 2.50.0: Vorschläge („Drei Touren für Samstag“) und Tour-PDF mit der Beschreibung der Buchtour, Austausch mit Meine Touren 3.104.0

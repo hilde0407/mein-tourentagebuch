@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("app", MODE_PRIVATE);
+        themaSetzen();      // 2.75.0: vor der Webansicht, damit auch Auswahlfenster und Dialoge dazu passen
         AppLog.init(this);
         web = new WebView(this);
         raender = new Raender(this, web);      // 2.61.0: Rand-zu-Rand ab Android 15 (targetSdk 35/36): Leisten als Rand um die Seite, Optik wie vorher
@@ -170,6 +171,23 @@ public class MainActivity extends Activity {
     private boolean hasLoc() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
     @Override protected void onNewIntent(Intent in) { super.onNewIntent(in); setIntent(in); handleIntent(in); }
+    /** 2.75.0 Darstellung: ist das Handy auf „dunkel“ gestellt? */
+    private boolean systemIstDunkel() {
+        return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void themaSetzen() {
+        String w = prefs.getString("thema", "system");
+        boolean dunkel = "dunkel".equals(w) || (!"hell".equals(w) && systemIstDunkel());
+        setTheme(dunkel ? R.style.AppThemeDunkel : R.style.AppThemeHell);
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        themaSetzen();
+        js("window.dispatchEvent(new Event('mtsystem'))");
+    }
+
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     private final VideoService.Listener videoListener = () -> js("window.dispatchEvent(new Event('mtvideo'))");
     @Override protected void onDestroy() {
@@ -517,6 +535,11 @@ public class MainActivity extends Activity {
 
     /* ---------- Brücke zur Weboberfläche ---------- */
     public class Bridge {
+        @JavascriptInterface public boolean systemDunkel() { if (waechter.fremd()) return false; return systemIstDunkel(); }
+        @JavascriptInterface public void setThema(final String w) { if (waechter.fremd()) return;
+            prefs.edit().putString("thema", "hell".equals(w) || "dunkel".equals(w) ? w : "system").apply();
+            runOnUiThread(() -> themaSetzen());
+        }
         @JavascriptInterface public String version() { if (waechter.fremd()) return ""; return appVersion(); }
 
         /** Einziger Einstieg für alles Asynchrone: Ergebnis kommt über window.__mtcb(id, ok, json). */

@@ -68,7 +68,7 @@ const SkiAnsicht = {
   /** Farbe der ausgeschilderten Piste (OpenStreetMap) statt der Farbe aus dem Gefälle, wenn bekannt */
   pisteStufeHtml: st => `<span class="skistufe skiosm" title="Farbe der Piste laut OpenStreetMap">${SkiAnsicht.sym(st, SkiRechnung.FARBEN_GEF[st])}<span>${SkiAnsicht.STUFEN[st].n}</span></span>`,
   stufeAb: s => (s.osm && s.osm.stufe >= 0 ? SkiAnsicht.pisteStufeHtml(s.osm.stufe) : SkiAnsicht.stufeHtml(s.stufe)),
-  dunkel: () => !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches),
+  dunkel: () => Thema.dunkel(),
   leise: () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches),
   /** Gemerkte Wahl (Einstellungen, Gerät): Färbung (tempo | gefaelle | zeit) und Darstellung des Geländes (schnee | karte | sat) */
   wahl: () => (SkiRechnung.MODI.includes(Set_.get('skiFarbe')) ? Set_.get('skiFarbe') : 'tempo'),
@@ -799,12 +799,12 @@ const SkiAnsicht = {
       ro = new ResizeObserver(() => { cancelAnimationFrame(fr); fr = requestAnimationFrame(() => inst && !inst.isDead() && st.isConnected && inst.resize()); });
       ro.observe(st);
     }
-    let mq = null;      // Wechsel zwischen hellem und dunklem Modus: Lifte und Marken in der passenden Farbe
+    //  Wechsel zwischen hellem und dunklem Modus: Lifte und Marken in der passenden Farbe
     const wechsel = () => { Q.dunkel = Z.dunkel(); Z.farbe(Q.modus); };
-    if (window.matchMedia) { mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', wechsel); }
+    window.addEventListener('mtthema', wechsel);
     Q.stageEnde = () => {
       if (ro) ro.disconnect();
-      if (mq) mq.removeEventListener('change', wechsel);
+      window.removeEventListener('mtthema', wechsel);
       if (inst) { try { inst.destroy(); } catch (e) { /* egal */ } }
       inst = null; GS_STAGE = window.GS_STAGE = null;
       vb.destroy(); window.GS_VOLL = null; window.__gsVoll = null;
