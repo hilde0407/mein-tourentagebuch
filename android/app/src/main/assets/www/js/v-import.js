@@ -539,7 +539,7 @@ Views['/settings'] = async (root, args) => {
       return 'Karte: ' + (pv ? pv.name : 'OpenStreetMap') + ' · 3D-Strecke: ' + (fl ? fl[1].replace(/ \(.*\)$/, '') : '–'); },
     aufzeichnung: async () => { const vl = VideoCalc.LIMITS.find(x => x[0] === String(Set_.get('videoLimit'))), pm = +Set_.get('photoMargin') || 0;
       return nbz('Längste Video-Aufnahme: ' + (vl ? vl[1] : '2 Minuten') + ' · Foto-Zeitfenster: ' + (pm ? pm + ' Minuten' : 'genau')); },
-    persoenlich: async () => (Set_.get('homeName') ? 'Heimatort: ' + Set_.get('homeName') : 'Noch kein Heimatort') + (Set_.get('hrMax') ? ' · Maximalpuls ' + Set_.get('hrMax') + ' bpm' : '') + ' · Erscheinungsbild: ' + { system: 'wie das Handy', hell: 'hell', dunkel: 'dunkel' }[Thema.wahl()],
+    persoenlich: async () => (Set_.get('homeName') ? 'Heimatort: ' + Set_.get('homeName') : 'Noch kein Heimatort') + (Set_.get('hrMax') ? ' · Maximalpuls ' + Set_.get('hrMax') + ' bpm' : '') + (Thema.wahl() === 'system' ? '' : ' · Erscheinungsbild: ' + Thema.wahl()),
     sicherung: async () => { const t = await DB.kvGet('lastBackup', null), d = +Set_.get('backupDays') || 0;
       return 'Letzte Sicherung: ' + (t ? F.dshort(t) : 'noch nie') + ' · Erinnerung: ' + (d ? 'nach ' + d + ' Tagen' : 'aus'); },
     app: async () => 'Version ' + (window.MTApp ? MTApp.version() : '(Browser)') + ' · Prüfung auf neue Version: ' + (Set_.get('updateCheck') !== false ? 'an' : 'aus'),
