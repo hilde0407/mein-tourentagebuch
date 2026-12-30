@@ -482,7 +482,7 @@ Views['/settings'] = async (root, args) => {
         UI.toggle('HEVC-Videos beim Aufnehmen automatisch umwandeln', !!Set_.get('videoAuto'), async v => { await Set_.set('videoAuto', !!v); Videos.prefs(); }, { id: 'set-vauto' }),
         hint('Aus: Videos bleiben, wie die Kamera sie speichert; der Player der App spielt sie ab. Umwandeln in H.264 geht jederzeit unter Foto-Quellen oder in den Details eines Videos.'))], 'rec'),
     bereich('persoenlich', 'set-g-ich', 'Persönliches und Startseite', null, () => [
-      karte('set-k-thema', 'set-thema-h', 'Darstellung', 'Helle oder dunkle Oberfläche.',
+      karte('set-k-thema', 'set-thema-h', 'Erscheinungsbild', 'Helle oder dunkle Oberfläche.',
         h('label', { class: 'fld' }, 'Modus', h('select', { id: 'set-thema', onchange: e => Thema.setzen(e.target.value) },
           [['system', 'Wie das Handy (Systemstandard)'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([v, l]) => h('option', { value: v, selected: Thema.wahl() === v }, l)))),
         hint('Die Kartenbilder selbst bleiben hell.')),
@@ -539,7 +539,7 @@ Views['/settings'] = async (root, args) => {
       return 'Karte: ' + (pv ? pv.name : 'OpenStreetMap') + ' · 3D-Strecke: ' + (fl ? fl[1].replace(/ \(.*\)$/, '') : '–'); },
     aufzeichnung: async () => { const vl = VideoCalc.LIMITS.find(x => x[0] === String(Set_.get('videoLimit'))), pm = +Set_.get('photoMargin') || 0;
       return nbz('Längste Video-Aufnahme: ' + (vl ? vl[1] : '2 Minuten') + ' · Foto-Zeitfenster: ' + (pm ? pm + ' Minuten' : 'genau')); },
-    persoenlich: async () => (Set_.get('homeName') ? 'Heimatort: ' + Set_.get('homeName') : 'Noch kein Heimatort') + (Set_.get('hrMax') ? ' · Maximalpuls ' + Set_.get('hrMax') + ' bpm' : '') + ' · Darstellung: ' + { system: 'wie das Handy', hell: 'hell', dunkel: 'dunkel' }[Thema.wahl()],
+    persoenlich: async () => (Set_.get('homeName') ? 'Heimatort: ' + Set_.get('homeName') : 'Noch kein Heimatort') + (Set_.get('hrMax') ? ' · Maximalpuls ' + Set_.get('hrMax') + ' bpm' : '') + ' · Erscheinungsbild: ' + { system: 'wie das Handy', hell: 'hell', dunkel: 'dunkel' }[Thema.wahl()],
     sicherung: async () => { const t = await DB.kvGet('lastBackup', null), d = +Set_.get('backupDays') || 0;
       return 'Letzte Sicherung: ' + (t ? F.dshort(t) : 'noch nie') + ' · Erinnerung: ' + (d ? 'nach ' + d + ' Tagen' : 'aus'); },
     app: async () => 'Version ' + (window.MTApp ? MTApp.version() : '(Browser)') + ' · Prüfung auf neue Version: ' + (Set_.get('updateCheck') !== false ? 'an' : 'aus'),
