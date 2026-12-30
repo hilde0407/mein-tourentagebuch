@@ -44,7 +44,7 @@ _app = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android/a
 ok("ZeppLoginActivity.offen == 0" in open(os.path.join(_app, "MainActivity.java"), encoding="utf-8").read(), "2.74.1: Zepp-Anmeldung wird nicht angehalten")
 _z = open(os.path.join(_app, "ZeppLoginActivity.java"), encoding="utf-8").read()
 ok("offen++" in _z and "offen--" in _z, "2.74.1: Zähler der offenen Zepp-Anmeldung")
-ok("versionName '2.75.1'" in gradle and "versionCode 182" in gradle, "Version in build.gradle")
+ok("versionName '2.75.2'" in gradle and "versionCode 183" in gradle, "Version in build.gradle")
 for dep in ("okhttp:4.12.0", "smbj:0.13.0", "bcprov-jdk18on:1.85"):
     ok(dep in gradle, "bisherige Bibliothek bleibt: " + dep)
 

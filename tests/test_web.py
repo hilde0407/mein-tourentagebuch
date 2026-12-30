@@ -7422,6 +7422,12 @@ def loeschen_import_2241(pg):
       return { r1: [r1.added, r1.dup], r2: [r2.added, r2.dup], g1, g2, n, r3: [r3.added, r3.geloescht.map(e => e.name)], g3, n3: (await Tours.list()).filter(t => /^mt:q/.test(t.srcId || '')).length }; }""", base)
     assert mt["r1"] == [2, 0] and mt["r2"] == [0, 2] and mt["g1"] == ["q1", "q2"] and mt["g2"] == [] and mt["n"] == 2, mt      # zweimal „Touren holen“: eine Tour je Eintrag, nichts neu geladen
     assert mt["r3"] == [0, ["MT Zwei"]] and mt["g3"] == [] and mt["n3"] == 1, mt
+    # 2.75.2: eine Tour, die sich nicht holen lässt, wird mit Name und Grund genannt
+    fehl = pg.evaluate("""async (base) => {
+      Import.MT.tours = async () => [{ id: 'q9', name: 'MT Kaputt', sport: 'hike', start_ts: base / 1000 + 9 * 86400, dist_m: 1000, dur_s: 600 }];
+      Import.MT.gpx = async () => { throw new Error('Strecke: HTTP 500'); };
+      return Import.describe(await Import.MT.importAll({ base: 'https://mt.test', token: 'x', name: 'u' }, {}, null)); }""", base)
+    assert "1 nicht lesbar („MT Kaputt“ vom " in fehl and ": Strecke: HTTP 500)" in fehl, fehl
     ze = pg.evaluate("""async (base) => {
       const acc = { token: 't', user: 'u' }, s = { trackid: String(base / 1000 + 5 * 86400), type: 1, dis: '2000', run_time: '1200', source: 'x' }; let det = 0;
       Import.Zepp.req = async (a, ep) => { if (/history/.test(ep)) return { data: { summary: [s], next: -1 } }; det++; return { data: { longitude_latitude: '', time: '' } }; };

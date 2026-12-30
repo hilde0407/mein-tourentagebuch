@@ -424,7 +424,9 @@ const Import = {
         const t = todo[i], id = String(t.id);
         if (onProgress) onProgress(i + 1, todo.length, t.name || '');
         let text;
-        try { text = await M.gpx(acc, id); } catch (e) { if (e.relogin) throw e; res.fail++; continue; }
+        // 2.75.2: die erste gescheiterte Tour mit Name, Datum und Grund nennen – sonst lässt sie sich am Server nicht finden
+        const scheitert = e => { res.fail++; if (!res.grund) res.grund = '„' + (t.name || 'ohne Namen') + '“ vom ' + F.date(t.start_ts * 1000) + ': ' + ((e && e.message) || 'unbekannter Fehler'); };
+        try { text = await M.gpx(acc, id); } catch (e) { if (e.relogin) throw e; scheitert(e); continue; }
         if (text == null) { res.ohne++; continue; }
         try {
           const acts = await Parse.any('mt-' + id + '.gpx', new TextEncoder().encode(text));
@@ -446,7 +448,7 @@ const Import = {
           if (r.dup && k.zahlen) res.zahlen++;
           await Tours.save(e);
           if (k.eigen) await Tours.recalc(e.id, { eigen: true });
-        } catch (e) { res.fail++; }
+        } catch (e) { scheitert(e); }
       }
       if (res.added) await Photos.assignAll();
       Tours.invalidate();
