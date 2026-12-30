@@ -10,8 +10,8 @@ android {
         applicationId 'de.tourentagebuch.app'
         minSdk 26
         targetSdk 36        // 2.61.0: Google-Play-Vorgabe ab 31.08.2026; Verhaltensänderungen siehe docs/versionen/2.61.0.md
-        versionCode 181
-        versionName '2.75.0'
+        versionCode 182
+        versionName '2.75.1'
     }
 
     signingConfigs {
@@ -40,7 +40,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    packagingOptions {
+    packaging {
         resources {
             excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/*.kotlin_module', 'META-INF/versions/**', 'META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA']
         }

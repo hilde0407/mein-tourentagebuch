@@ -18,9 +18,9 @@ def lies(p):
 def test_gradle_ziel_36():
     g = lies(ROOT / "android/app/build.gradle")
     assert re.search(r"^\s*compileSdk 36\b", g, re.M) and re.search(r"^\s*targetSdk 36\b", g, re.M) and re.search(r"^\s*minSdk 26\b", g, re.M)
-    assert "version '8.10.1'" in lies(ROOT / "android/build.gradle")      # erste AGP-Reihe mit API 36, verlangt Gradle 8.11.1
+    assert "version '9.5.3'" in lies(ROOT / "android/build.gradle")      # AGP 9.5 verlangt mindestens Gradle 9.6
     wf = lies(ROOT / ".github/workflows/android.yml")
-    assert 'gradle-version: "8.11.1"' in wf and "platforms;android-36" in wf and "RandRegelnCheck" in wf
+    assert 'gradle-version: "9.9.4"' in wf and "platforms;android-36" in wf and "RandRegelnCheck" in wf
     soll = lies(ROOT / "tools/wartung_soll.json")
     assert '"ziel_sdk_pflicht": 36' in soll and '"compile_sdk_empfohlen": 36' in soll
 

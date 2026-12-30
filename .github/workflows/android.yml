@@ -150,17 +150,17 @@ jobs:
           mkdir -p "$SDK/licenses"
           printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n' > "$SDK/licenses/android-sdk-license"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-      - name: Android-Plattform 36 und Build-Tools 35 sicherstellen (compileSdk 36)
+      - name: Android-Plattform 36 und Build-Tools 36 sicherstellen (compileSdk 36)
         run: |
           SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ -x "$SM" ]; then
-            "$SM" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null || echo "::warning::sdkmanager konnte Plattform 36 nicht installieren – das Android-Gradle-Plugin versucht es beim Bau selbst"
+            "$SM" --install "platforms;android-36" "build-tools;36.0.0" >/dev/null || echo "::warning::sdkmanager konnte Plattform 36 nicht installieren – das Android-Gradle-Plugin versucht es beim Bau selbst"
           else
             echo "sdkmanager nicht gefunden – das Android-Gradle-Plugin lädt fehlende SDK-Teile beim Bau selbst"
           fi
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "9.9.4"
       - name: Signierschlüssel bereitstellen (nur Veröffentlichungen)
         if: inputs.tag != ''
         env:

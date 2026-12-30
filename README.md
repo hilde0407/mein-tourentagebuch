@@ -122,7 +122,7 @@ Fünf Reiter: **Start** (letzte Tour, Aufzeichnen · Planen · Importieren, das 
 
 ## Bauen
 Per GitHub Actions (`.github/workflows/android.yml`) oder lokal mit Android SDK: `gradle -p android assembleRelease` (APK unter `android/app/build/outputs/apk/release/`).
-In **Android Studio**: den Ordner `android` öffnen (nicht den Hauptordner). Der Gradle-Wrapper (`android/gradlew`) legt Gradle 8.11.1 fest wie die CI; neuere Gradle-Versionen (ab 9.6) vertragen das Android-Plugin 8.10.1 nicht.
+In **Android Studio**: den Ordner `android` öffnen (nicht den Hauptordner). Der Gradle-Wrapper (`android/gradlew`) legt Gradle 9.9.4 fest wie die CI (Android-Plugin 9.5.3; es braucht mindestens Gradle 9.6 und eine passende Android-Studio-Version).
 Tests: `node tests/test_parse.js`, `node tests/test_calc.js`, `node tests/test_begriffe.js`, `python3 tests/test_web.py`, `python3 tests/test_cast_2360.py`, `python3 tests/audit_kontrast.py --fail`; die reinen Java-Regeln des Streamens: `javac -d /tmp/jc android/app/src/main/java/de/tourentagebuch/app/CastRegeln.java tests/android/CastRegelnCheck.java && java -cp /tmp/jc de.tourentagebuch.app.CastRegelnCheck`.
 
 ## Verkauf
