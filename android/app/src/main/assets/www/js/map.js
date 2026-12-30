@@ -12,6 +12,13 @@ const MapKit = {
     topo: { name: 'Wanderkarte (OpenTopoMap)', url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, attr: '© OpenStreetMap-Mitwirkende, SRTM | © OpenTopoMap (CC-BY-SA)' },
     custom: { name: 'Eigener Kartenserver', url: '', max: 19, attr: 'Kartendaten: siehe Anbieter' },
   },
+  /* 2.76.0: fertige Adressen für „Eigener Kartenserver“; {key} bleibt stehen und wird erst beim Laden ersetzt. */
+  vorlagen: [
+    ['Thunderforest Outdoors', 'https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={key}'],
+    ['MapTiler Outdoor', 'https://api.maptiler.com/maps/outdoor-v2/256/{z}/{x}/{y}.png?key={key}'],
+    ['IGN Plan (Frankreich, ohne Schlüssel)', 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}'],
+  ],
+  quelle(url) { return /thunderforest\.com/.test(url) ? '© Thunderforest, © OpenStreetMap-Mitwirkende' : /maptiler\.com/.test(url) ? '© MapTiler, © OpenStreetMap-Mitwirkende' : /geopf\.fr/.test(url) ? '© IGN' : ''; },
   sportColor: Sports.farben(),      // 2.19.0: Kartenfarben aus dem Sportarten-Katalog (js/parse.js)
   /** Streckenfarbe: eigene Wahl (Einstellungen) oder die Farbe der Sportart. */
   routeColor(sport, fb) { const c = Set_.get('routeColor'); return /^#[0-9a-f]{6}$/i.test(c || '') ? c : (MapKit.sportColor[sport] || fb || '#2e7d32'); },
@@ -24,7 +31,7 @@ const MapKit = {
     let p = MapKit.providers[id] || MapKit.providers.osm;
     let url = p.url;
     if (id === 'custom') url = (Set_.get('tileUrl') || '').replace('{key}', Set_.get('tileKey') || '') || MapKit.providers.osm.url;
-    return new MapKit.CachedTiles(url, { maxZoom: p.max, attribution: p.attr, crossOrigin: true });
+    return new MapKit.CachedTiles(url, { maxZoom: p.max, attribution: (id === 'custom' && MapKit.quelle(url)) || p.attr, crossOrigin: true });
   },
   _tileLayerClass: null,
   /** 2.11.0: gesehene Kacheln im Zwischenspeicher der Oberfläche merken (Einstellung, Vorgabe an); höchstens OfflineCalc.MERKEN_MAX, die ältesten fallen heraus. */

@@ -6505,6 +6505,11 @@ def wellen_2240_klein(pg):
     go(pg, "#/settings/karte", "input[placeholder^='https://…/{z}']"); pg.wait_for_function("() => !Nav._busy")
     k = pg.locator("input[placeholder^='https://…/{z}']"); k.fill("https://tiles.example.org/{z}/{x}/{y}.png"); k.blur(); assert toast_text(pg, "Kachel-Adresse gespeichert")
     k.fill(""); k.blur(); assert toast_text(pg, "Kachel-Adresse entfernt")
+    # 2.76.0: Vorlage füllt Adresse und Kartenquelle; die Quellenangabe nennt den Anbieter
+    pg.select_option("#set-kvorlage", "0"); assert toast_text(pg, "Thunderforest Outdoors eingestellt")
+    assert "tile.thunderforest.com/outdoors" in k.input_value() and pg.evaluate("Set_.get('tiles')") == "custom"
+    assert "Thunderforest" in pg.evaluate("MapKit.layer().options.attribution")
+    pg.evaluate("async () => { await Set_.set('tileUrl', ''); await Set_.set('tiles', 'osm'); }")
     # M7: Quellenangabe der Karte liegt über der Aufzeichnen-Scheibe
     for w, fs in ((390, 100), (360, 130)):
         pg.set_viewport_size({"width": w, "height": 800}); pg.evaluate("fs => { let s = document.getElementById('fs-test'); if (!s) { s = document.createElement('style'); s.id = 'fs-test'; document.head.append(s); } s.textContent = fs === 100 ? '' : 'html{font-size:' + fs + '% !important}'; }", fs)

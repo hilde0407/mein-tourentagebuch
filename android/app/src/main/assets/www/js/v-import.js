@@ -448,6 +448,13 @@ Views['/settings'] = async (root, args) => {
         h('div', { class: 'fld' }, 'Streckenfarbe', h('div', { class: 'chips wrap', id: 'rc' }, [['', 'Nach Sportart'], ['#e53935', 'Rot'], ['#fb8c00', 'Orange'], ['#fdd835', 'Gelb'], ['#43a047', 'Grün'], ['#1e88e5', 'Blau'], ['#8e24aa', 'Violett'], ['#d81b60', 'Pink'], ['#212121', 'Schwarz']].map(([c, n]) =>
           h('button', { class: 'chip' + (c ? ' rand3' : '') + ((Set_.get('routeColor') || '') === c ? ' on' : ''), 'aria-label': 'Streckenfarbe ' + n, style: c ? { borderColor: c, borderWidth: '3px' } : {}, onclick: async e => { await Set_.set('routeColor', c); $('#rc').querySelectorAll('.chip').forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); } }, n)))),
         sel('Kartenquelle', 'tiles', Object.entries(MapKit.providers).map(([k, v]) => [k, v.name])),
+        h('label', { class: 'fld' }, 'Vorlage für den eigenen Kartenserver', h('select', { id: 'set-kvorlage', onchange: async e => {
+          const v = MapKit.vorlagen[+e.target.value]; e.target.value = ''; if (!v) return;
+          await Set_.set('tileUrl', v[1]); await Set_.set('tiles', 'custom');
+          $('#set-k-karte input[placeholder^="https://…/{z}"]').value = v[1]; $('#set-k-karte select').value = 'custom';
+          toast(v[0] + ' eingestellt' + (v[1].includes('{key}') && !Set_.get('tileKey') ? ' – jetzt noch den Schlüssel eintragen' : ''));
+        } }, [h('option', { value: '' }, 'Bitte wählen …'), ...MapKit.vorlagen.map((v, i) => h('option', { value: i }, v[0]))])),
+        hint('Den Schlüssel holst du beim Anbieter; dort stehen Preise und Bedingungen. Verbietet der Anbieter das Speichern, schalte unter Offline-Karten „Gesehene Kacheln merken“ aus.'),
         inp('Eigene Kachel-Adresse', 'tileUrl', 'https://…/{z}/{x}/{y}.png?key={key}', null, 'Kachel-Adresse'), inp('Schlüssel (für {key})', 'tileKey', '', null, 'Schlüssel'),
         hint('Hinweis: Die öffentlichen OpenStreetMap-Kartenserver sind nur für leichte, private Nutzung gedacht. Für intensiven Einsatz bitte einen eigenen Anbieter eintragen.'),
         UI.list([UI.row({ icon: 'mapdl', title: 'Offline-Karten', sub: 'Ausschnitte für unterwegs laden, gesehene Kacheln merken', href: '#/offline', id: 'set-offline' })])),

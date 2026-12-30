@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.75.2**
+**Für Anwenderinnen und Anwender · Stand: Version 2.76.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -899,7 +899,7 @@ Dieselbe Wanderung kann an beiden Stellen vorkommen, **ohne dass es dieselbe Auf
 
 ![Karte mit Fotos](handbuch/bilder/karte-fotos.png)
 
-**Kartenquellen** (Einstellungen → Karte und Planung → **Kartenquelle**): **Straßenkarte (OpenStreetMap)**, **Wanderkarte (OpenTopoMap)** oder **Eigener Kartenserver** (Kachel-Adresse mit `{z}/{x}/{y}`, bei Bedarf mit Schlüssel). Die öffentlichen OpenStreetMap-Server sind für leichte, private Nutzung gedacht; bei intensivem Einsatz trage bitte einen eigenen Anbieter ein.
+**Kartenquellen** (Einstellungen → Karte und Planung → **Kartenquelle**): **Straßenkarte (OpenStreetMap)**, **Wanderkarte (OpenTopoMap)** oder **Eigener Kartenserver** (Kachel-Adresse mit `{z}/{x}/{y}`, bei Bedarf mit Schlüssel). Die öffentlichen OpenStreetMap-Server sind für leichte, private Nutzung gedacht; bei intensivem Einsatz trage bitte einen eigenen Anbieter ein. Unter **Vorlage für den eigenen Kartenserver** füllst du die Adresse für Thunderforest Outdoors, MapTiler Outdoor (beide mit eigenem Schlüssel) oder IGN Plan (Frankreich und La Réunion, ohne Schlüssel) mit einem Tipp aus.
 
 ### Offline-Karten
 
