@@ -899,7 +899,7 @@ Dieselbe Wanderung kann an beiden Stellen vorkommen, **ohne dass es dieselbe Auf
 
 ![Karte mit Fotos](handbuch/bilder/karte-fotos.png)
 
-**Kartenquellen** (Einstellungen → Karte und Planung → **Kartenquelle**): **Straßenkarte (OpenStreetMap)**, **Wanderkarte (OpenTopoMap)** oder **Eigener Kartenserver** (Kachel-Adresse mit `{z}/{x}/{y}`, bei Bedarf mit Schlüssel). Die öffentlichen OpenStreetMap-Server sind für leichte, private Nutzung gedacht; bei intensivem Einsatz trage bitte einen eigenen Anbieter ein. Unter **Vorlage für den eigenen Kartenserver** füllst du die Adresse für Thunderforest Outdoors, MapTiler Outdoor (beide mit eigenem Schlüssel) oder IGN Plan (Frankreich und La Réunion, ohne Schlüssel) mit einem Tipp aus.
+**Kartenquellen** (Einstellungen → Karte und Planung → **Kartenquelle**): **Straßenkarte (OpenStreetMap)**, **Wanderkarte (OpenTopoMap)** oder **Eigener Kartenserver** (Kachel-Adresse mit `{z}/{x}/{y}`, bei Bedarf mit Schlüssel). Die öffentlichen OpenStreetMap-Server sind für leichte, private Nutzung gedacht; bei intensivem Einsatz trage bitte einen eigenen Anbieter ein. Unter **Vorlage für den eigenen Kartenserver** füllst du die Adresse für Thunderforest Outdoors, MapTiler Outdoor (beide mit eigenem Schlüssel) oder IGN Plan (Frankreich und La Réunion, ohne Schlüssel) mit einem Tipp aus. Der Schlüssel bleibt auf dem Gerät und steht nicht in der Sicherung.
 
 ### Offline-Karten
 

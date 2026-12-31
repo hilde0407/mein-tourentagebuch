@@ -6512,6 +6512,9 @@ def wellen_2240_klein(pg):
     # 2.76.1: „Mein Standort“ bleibt bei einem Fehler nicht stumm
     pg.evaluate("() => { const h = {}; const m = { off() { return this; }, on(e, f) { h[e] = f; }, once(e, f) { h[e] = f; }, locate() { h.locationerror({ code: 1 }); } }; MapKit.standort(m); }")
     assert toast_text(pg, "Kein Zugriff auf den Standort")
+    # 2.76.1: der Schlüssel des Kartenanbieters steht nicht in der Sicherung, auf dem Gerät bleibt er
+    s = pg.evaluate("async () => { await Set_.set('tileKey', 'geheim12345'); await Set_.set('tileUrl', 'https://x.test/{z}.png?apikey=direkt999'); const c = await Backup.collect(); const r = [JSON.stringify(c), Set_.get('tileKey')]; await Set_.set('tileKey', ''); await Set_.set('tileUrl', ''); return r; }")
+    assert "geheim12345" not in s[0] and "direkt999" not in s[0] and "apikey={key}" in s[0] and s[1] == "geheim12345"
     pg.evaluate("async () => { await Set_.set('tileUrl', ''); await Set_.set('tiles', 'osm'); }")
     # M7: Quellenangabe der Karte liegt über der Aufzeichnen-Scheibe
     for w, fs in ((390, 100), (360, 130)):

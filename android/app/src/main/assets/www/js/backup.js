@@ -21,10 +21,18 @@ const Backup = {
       und die Entscheidung „Mit Meine Touren zusammenarbeiten“ (2.15.0: ein frisches Gerät fragt selbst; eine eigene Entscheidung bleibt). */
   GERAET: ['backupAuto', 'mtAktiv', 'mtWahl', 'mtFotoAuto', 'mtFotoAutoOk', 'flugStufe', 'flugVideo', 'gsTempo', 'gsKamera', 'gsStil'],      // 2.51.0: Tempo, Kamera und Karte der Flug-Seite gehören zum Handy; 2.16.0: flugStufe hängt vom Handy ab; 2.17.0: flugVideo (Auflösung je nach Kodierer) ebenso
 
+  /** 2.76.1: Der Schlüssel des Kartenanbieters ist ein Zugang und kommt nicht in die Sicherung – auch nicht, wenn er direkt in der Kachel-Adresse steht. */
+  ohneSchluessel(e) {
+    if (!e || e.k !== 'settings' || !e.v) return e;
+    const v = Object.assign({}, e.v);
+    delete v.tileKey;
+    if (typeof v.tileUrl === 'string') v.tileUrl = v.tileUrl.replace(/([?&](?:api_?key|key|access_token|token)=)[^&#]+/gi, '$1{key}');
+    return { k: e.k, v };
+  },
   /** Inhalt der Sicherung (reines Objekt, noch nicht gepackt). */
   async collect() {
     return { app: 'tourentagebuch', v: 1, date: Date.now(), tours: await DB.all('tours'), tracks: await DB.all('tracks'), photos: await DB.all('photos'),
-      kv: (await DB.all('kv')).filter(k => !Backup.SKIP.includes(k.k) && !Backup.SKIP_PREFIX.some(p => k.k.startsWith(p))) };
+      kv: (await DB.all('kv')).filter(k => !Backup.SKIP.includes(k.k) && !Backup.SKIP_PREFIX.some(p => k.k.startsWith(p))).map(Backup.ohneSchluessel) };
   },
   /** Gepackte Sicherung als Base64 (für die Hülle). */
   async packB64() {
