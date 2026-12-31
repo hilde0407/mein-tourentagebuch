@@ -59,9 +59,8 @@ Views['/map'] = async root => {
   const infoEl = h('div', { class: 'mapinfo', id: 'mapinfo' });
   info.onAdd = () => infoEl; info.addTo(map);
   const ctl = (pos, el) => { const c = L.control({ position: pos }); c.onAdd = () => { L.DomEvent.disableClickPropagation(el); return el; }; c.addTo(map); };
-  ctl('topright', h('button', { class: 'mapbtn', 'aria-label': 'Mein Standort', html: Ico.svg('locate', 24), onclick: () => map.locate({ setView: true, maxZoom: 15 }) }));
+  ctl('topright', h('button', { class: 'mapbtn', 'aria-label': 'Mein Standort', html: Ico.svg('locate', 24), onclick: () => MapKit.standort(map) }));
   ctl('topleft', h('button', { class: 'mapbtn wide', id: 'alletouren', html: Ico.svg('map', 20) + '<span>Alle Touren</span>', onclick: alleTouren }));
-  map.on('locationfound', e => L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#1565c0', fillOpacity: 1 }).addTo(map));
 
   function alleTouren() {
     const ts = sichtbar();

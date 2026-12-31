@@ -6509,6 +6509,9 @@ def wellen_2240_klein(pg):
     pg.select_option("#set-kvorlage", "0"); assert toast_text(pg, "Thunderforest Outdoors eingestellt")
     assert "tile.thunderforest.com/outdoors" in k.input_value() and pg.evaluate("Set_.get('tiles')") == "custom"
     assert "Thunderforest" in pg.evaluate("MapKit.layer().options.attribution")
+    # 2.76.1: „Mein Standort“ bleibt bei einem Fehler nicht stumm
+    pg.evaluate("() => { const h = {}; const m = { off() { return this; }, on(e, f) { h[e] = f; }, once(e, f) { h[e] = f; }, locate() { h.locationerror({ code: 1 }); } }; MapKit.standort(m); }")
+    assert toast_text(pg, "Kein Zugriff auf den Standort")
     pg.evaluate("async () => { await Set_.set('tileUrl', ''); await Set_.set('tiles', 'osm'); }")
     # M7: Quellenangabe der Karte liegt über der Aufzeichnen-Scheibe
     for w, fs in ((390, 100), (360, 130)):

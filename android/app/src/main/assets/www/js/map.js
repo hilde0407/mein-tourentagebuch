@@ -19,6 +19,21 @@ const MapKit = {
     ['IGN Plan (Frankreich, ohne Schlüssel)', 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}'],
   ],
   quelle(url) { return /thunderforest\.com/.test(url) ? '© Thunderforest, © OpenStreetMap-Mitwirkende' : /maptiler\.com/.test(url) ? '© MapTiler, © OpenStreetMap-Mitwirkende' : /geopf\.fr/.test(url) ? '© IGN' : ''; },
+  /* 2.76.1: Knopf „Mein Standort“ – sagt, dass gesucht wird, und warum es gegebenenfalls nicht geklappt hat (vorher blieb er einfach stumm). */
+  standort(map) {
+    const gefunden = () => map.off('locationerror', fehler);
+    const fehler = e => {
+      map.off('locationfound', gefunden);
+      toast(e.code === 1 ? 'Kein Zugriff auf den Standort. Bitte in den Android-Einstellungen der App „Standort“ erlauben.'
+        : e.code === 3 ? 'Standort nicht rechtzeitig gefunden. Ist der Standort am Handy eingeschaltet? Im Freien geht es besser.'
+        : 'Standort nicht verfügbar. Ist der Standort am Handy eingeschaltet?');
+    };
+    map.off('locationfound').off('locationerror');
+    map.on('locationfound', e => { if (map.mtOrt) map.mtOrt.remove(); map.mtOrt = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#1565c0', fillOpacity: 1 }).addTo(map); });
+    map.once('locationfound', gefunden); map.once('locationerror', fehler);
+    toast('Standort wird gesucht …');
+    map.locate({ setView: true, maxZoom: 15, enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+  },
   sportColor: Sports.farben(),      // 2.19.0: Kartenfarben aus dem Sportarten-Katalog (js/parse.js)
   /** Streckenfarbe: eigene Wahl (Einstellungen) oder die Farbe der Sportart. */
   routeColor(sport, fb) { const c = Set_.get('routeColor'); return /^#[0-9a-f]{6}$/i.test(c || '') ? c : (MapKit.sportColor[sport] || fb || '#2e7d32'); },

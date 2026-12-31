@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
                 // 2.57.2: Standort nur für die eigene Oberfläche (https://app.local), nie für eine andere Herkunft
                 Uri ou = Uri.parse(origin == null ? "" : origin);
                 if (!PfadRegeln.eigeneSeite(ou.getScheme(), ou.getHost(), HOST)) { cb.invoke(origin, false, false); return; }
-                if (hasLoc()) { cb.invoke(origin, true, false); return; }
+                if (hasStandort()) { cb.invoke(origin, true, false); return; }
                 geoCb = cb;
                 geoOrigin = origin;
                 requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_PERM);
@@ -169,6 +169,8 @@ public class MainActivity extends Activity {
 
     /* Virtueller Server: siehe Serve.java */
     private boolean hasLoc() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
+    /** 2.76.1: für „Mein Standort“ auf der Karte genügt auch der ungefähre Standort (Android 12+: „Ungefähr“). */
+    private boolean hasStandort() { return hasLoc() || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
     @Override protected void onNewIntent(Intent in) { super.onNewIntent(in); setIntent(in); handleIntent(in); }
     /** 2.75.0 Darstellung: ist das Handy auf „dunkel“ gestellt? */
@@ -461,7 +463,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
-        if (geoCb != null) { geoCb.invoke(geoOrigin, hasLoc(), false); geoCb = null; }
+        if (geoCb != null) { geoCb.invoke(geoOrigin, hasStandort(), false); geoCb = null; }
         js("window.dispatchEvent(new CustomEvent('mtperm',{detail:" + (hasLoc() ? "true" : "false") + "}))");
         String cid = pending.remove(req);
         if (cid != null) reply(cid, true, "{\"granted\":" + (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) + "}");

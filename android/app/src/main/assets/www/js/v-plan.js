@@ -38,7 +38,7 @@ Views['/plan'] = async (root, [editId]) => {
   const map = MapKit.create(mapEl);
   const routeLayer = L.layerGroup().addTo(map), mk = L.layerGroup().addTo(map);
   const hereBtn = L.control({ position: 'topright' });
-  hereBtn.onAdd = () => { const b = h('button', { class: 'mapbtn', 'aria-label': 'Mein Standort', html: Ico.svg('locate', 24), onclick: () => map.locate({ setView: true, maxZoom: 15 }) }); L.DomEvent.disableClickPropagation(b); return b; };
+  hereBtn.onAdd = () => { const b = h('button', { class: 'mapbtn', 'aria-label': 'Mein Standort', html: Ico.svg('locate', 24), onclick: () => MapKit.standort(map) }); L.DomEvent.disableClickPropagation(b); return b; };
   hereBtn.addTo(map);
   const fc = JSON.parse(sessionStorage.getItem('mapFocus') || 'null');
   const hl = Set_.get('homeLat');
