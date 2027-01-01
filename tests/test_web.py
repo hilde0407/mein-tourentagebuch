@@ -54,7 +54,6 @@ def _mit_grenzen(f):
     def w(self, *a, **k):
         c = f(self, *a, **k)
         if FAKTOR != 1: c.set_default_timeout(ms(30000)); c.set_default_navigation_timeout(ms(30000))
-        if os.environ.get("MT_UHR_VERSATZ"): c.clock.set_system_time(_dt0.datetime.now(_dt0.timezone.utc))          # fester Testtag (tools/testuhr.sh): auch die Browser-Uhr dorthin
         return c
     return w
 _Browser.new_context = _mit_grenzen(_Browser.new_context)

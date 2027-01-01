@@ -143,7 +143,7 @@ jobs:
             BLOECKE=$(for t in $TESTS; do case "$t" in tests/test_web.py::*) echo "${t#tests/test_web.py::}";; esac; done | paste -sd, -)
             if [ -n "$BLOECKE" ]; then TD_NUR="$BLOECKE" tools/testuhr.sh python tests/test_web.py; else echo "Browser-Prüfung: kein Block ausgewählt"; fi
           fi
-          has tests/audit_kontrast.py && python tests/audit_kontrast.py --fail
+          has tests/audit_kontrast.py && tools/testuhr.sh python tests/audit_kontrast.py --fail
           echo "Testauswahl: $MODUS"
       - name: Android-SDK-Lizenzen akzeptieren
         run: |
