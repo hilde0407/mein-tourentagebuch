@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.78.1**
+**Für Anwenderinnen und Anwender · Stand: Version 2.79.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -771,6 +771,7 @@ Heißen deine gemachten Touren anders als ihre Buchtouren, meldet die Seite: „
 
 Im Menü **⋮** der Kopfzeile sicherst du Bücher als Datei oder holst sie auf ein anderes Gerät:
 
+* **Nicht weitergeben (gesperrte Bücher):** Jedes Buch mit „Rother“ im Namen ist von selbst gesperrt, auch nach Löschen und neuem Import. Andere Bücher sperrst du einmalig unter **Aktionen … → Nicht weitergeben …**; das lässt sich nicht zurücknehmen. Ein gesperrtes Buch („nur privat“) kommt nicht in die Wanderführer-Datei, und sein Buchtext erscheint in keinem PDF. Ansehen, Planen, der GPX-Export einer Planung und Sicherungen bleiben. Ein Kopierschutz ist das nicht.
 * **Wanderführer exportieren** schreibt alle Bücher mit Buchtouren und Strecken als Datei (Download-Ordner); Titelbilder nur auf Wunsch (Schalter, Vorgabe aus). Auch der **Ordner** eines Buches (Gruppierung aus Meine Touren) wird mitgeschrieben. Keine Spuren deiner Touren, keine Fotos, keine Zugangsdaten.
 * **Wanderführer importieren** wählt eine solche Datei. Die App zeigt vorher, was passiert („1 neues Buch · 3 neue Buchtouren in vorhandenen Büchern · 2 Buchtouren sind schon da“) und die Unterschiede. **Nichts wird überschrieben**: Es kommen nur neue Bücher und neue Buchtouren dazu.
 * **Mögliche Doppelte:** Hat ein Buch aus der Datei schon ein Gegenstück (gleiche Kennung, gleicher Name oder überwiegend dieselben Buchtouren), steht es in der Vorschau unter „Mögliche Doppelte“, mit „Schon vorhanden als „…“ (3 von 5 Buchtouren schon da)“. Je Buch wählst du **Überspringen** (Vorgabe: nichts ändert sich), **Zusammenführen** (nur Fehlendes kommt dazu: neue Buchtouren, Titelbild und Ordner, falls dein Buch keins hat; dein Name, deine Buchtouren, dein Titelbild und dein Ordner bleiben) oder **Trotzdem neu anlegen** (zweites Buch mit allen Buchtouren der Datei). Die Vorschau zählt mit, z. B. „Bücher: 3 übersprungen, 1 zusammengeführt, 2 neu“; dieselbe Zeile steht danach in der Meldung. Gleicher Titel mit anderer Länge wird auch beim Zusammenführen nicht übernommen, steht aber ausdrücklich unter „Unterschiede“. Das gilt für die Datei und für „Aus Meine Touren holen“.

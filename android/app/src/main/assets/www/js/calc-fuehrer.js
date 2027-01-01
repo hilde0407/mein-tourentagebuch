@@ -378,8 +378,14 @@
     }
     return { punkte, ohne, fertig, gesamt: ((b && b.touren) || []).length };
   }
+  /* 2.79.0: Wanderführer, die nicht weitergegeben werden dürfen (wie app/wf_sperre.py in Meine Touren): „Rother“ im Namen von selbst, andere einmalig von Hand.
+     Gesperrt heißt: nicht in der Wanderführer-Datei und kein Buchtext im PDF. Ansehen, Planen und Sicherungen bleiben. Kein Kopierschutz. */
+  const sperrName = n => String(n == null ? '' : n).replace(/\s+/g, ' ').trim().toLocaleLowerCase('de');
+  const vomVerlag = n => /(^|[^a-zäöüß])rother($|[^a-zäöüß])/i.test(String(n || ''));
+  const gesperrt = b => !!b && (b.gesperrt === true || vomVerlag(b.name));
 
-  const api = { klein, VERSION, VOLL, voll, R_BUCH, ANTEIL_BUCH, R_TOUR, ANTEIL_TOUR, MAX_BUCH, MAX_TOUR, lies, titel, laenge, aufstieg, duenne, packe, entpacke, umrandung, buchtour, natuerlich, istBild, bildWahl, bildTyp, BILD_MAX, vorbereiten, nah, abdeckung,
+
+  const api = { sperrName, vomVerlag, gesperrt, klein, VERSION, VOLL, voll, R_BUCH, ANTEIL_BUCH, R_TOUR, ANTEIL_TOUR, MAX_BUCH, MAX_TOUR, lies, titel, laenge, aufstieg, duenne, packe, entpacke, umrandung, buchtour, natuerlich, istBild, bildWahl, bildTyp, BILD_MAX, vorbereiten, nah, abdeckung,
     vergleiche, nahe, zaehlt, sig, leer, sauber, zeichen, setze, raeume, stand, rechne, fuerTour, prozent, ansicht, buchKarte, gueltigePos };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fuehrer = api;
 })(typeof window !== 'undefined' ? window : globalThis);

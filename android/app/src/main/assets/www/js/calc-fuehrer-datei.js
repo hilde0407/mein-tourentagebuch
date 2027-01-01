@@ -42,6 +42,7 @@
     const ol = FO.lesListe(opts.ordnerListe); if (ol.length) out.ordnerListe = ol;
     const platz = { rest: FT.EXPORT_GESAMT };
     for (const b of buecher || []) {
+      if (Fu.gesperrt(b)) continue;      // 2.79.0: gesperrte Bücher verlassen die App nie als Datei
       const bp = (pts && pts[b.id]) || {}, gw = (gewandert && gewandert[b.id]) || {}, tx = (opts.texte && opts.texte[b.id]) || {}, bi = (opts.bilder && opts.bilder[b.id]) || {};
       const e = { id: b.id, name: b.name, touren: [] };
       if (b.created) e.created = b.created;

@@ -25,8 +25,10 @@ const Buecher = {
 
   /* ---------- Speicher ---------- */
   async liste() {
-    const l = await DB.kvGet(Buecher.KEY, []);
-    return (Array.isArray(l) ? l : []).filter(b => b && typeof b.id === 'string' && typeof b.name === 'string' && Array.isArray(b.touren));
+    const l = await DB.kvGet(Buecher.KEY, []), sp = new Set(await DB.kvGet('guideSperre', []));
+    const out = (Array.isArray(l) ? l : []).filter(b => b && typeof b.id === 'string' && typeof b.name === 'string' && Array.isArray(b.touren));
+    for (const b of out) if (sp.has(Fuehrer.sperrName(b.name))) b.gesperrt = true;      // 2.79.0: auch nach Löschen und neuem Import
+    return out;
   },
   /** Lesen–ändern–schreiben nacheinander (nie zwei Änderungen gleichzeitig). fn(liste) gibt die neue Liste zurück (oder undefined = unverändert). */
   async aendere(fn) {
@@ -70,7 +72,19 @@ const Buecher = {
     await DB.del('kv', 'guidepts:' + id); await DB.del('kv', 'guidecover:' + id); delete Buecher.coverMem[id]; Buecher.ui.offen.delete(id);      // nur mit dem ganzen Buch geht auch sein Titelbild
     await Buecher.textEntferne(id);      // 2.47.0: Beschreibungen und Bilder des Buchs
   },
-  async umbenenne(id, name) { await Buecher.aendere(l => { const b = l.find(x => x.id === id); if (!b) return; b.name = name.slice(0, 120); return l; }); },
+  async umbenenne(id, name) {
+    let merke = null;
+    await Buecher.aendere(l => { const b = l.find(x => x.id === id); if (!b) return; const zu = Fuehrer.gesperrt(b); b.name = name.slice(0, 120); if (zu) { b.gesperrt = true; merke = b.name; } return l; });      // 2.79.0: Umbenennen hebt die Sperre nicht auf
+    if (merke != null) await Buecher.sperrMerke(merke);
+  },
+  /** 2.79.0: Buch dauerhaft von der Weitergabe ausnehmen (bewusst ohne Gegenstück). Der Name bleibt in kv „guideSperre“, auch wenn das Buch gelöscht wird. */
+  async sperrMerke(name) { const s = new Set(await DB.kvGet('guideSperre', [])); s.add(Fuehrer.sperrName(name)); await DB.kvSet('guideSperre', [...s]); },
+  async sperre(id) {
+    const b = (await Buecher.liste()).find(x => x.id === id); if (!b) return false;
+    await Buecher.sperrMerke(b.name);
+    await Buecher.aendere(l => { const x = l.find(y => y.id === id); if (!x) return; x.gesperrt = true; return l; });
+    return true;
+  },
   /** Aus einer Sicherung: Bücher, die es hier noch nicht gibt, kommen dazu (Vorhandenes bleibt). Gibt die Zahl der neuen Bücher zurück. */
   async mergeFrom(list) {
     if (!Array.isArray(list)) return 0;
@@ -78,6 +92,7 @@ const Buecher = {
     await Buecher.aendere(l => {
       const ids = new Set(l.map(b => b.id));
       for (const b of list) if (b && typeof b.id === 'string' && typeof b.name === 'string' && Array.isArray(b.touren) && !ids.has(b.id)) { l.push(b); ids.add(b.id); n++; }
+      for (const b of list) { const x = b && b.gesperrt === true && l.find(y => y.id === b.id); if (x && !x.gesperrt) { x.gesperrt = true; n++; } }      // 2.79.0: die Sperre aus einer Sicherung bleibt
       m = FuehrerMeine.mischeFelder(l, list);      // 2.49.0: eigene Bewertung/Notiz vorhandener Buchtouren: nur Leeres füllen
       return n || m ? l : undefined;
     });
@@ -426,11 +441,12 @@ const Buecher = {
       try { const r = await Buecher.exportieren({ mitCover, mitBilder }); s.close(); if (r) toast('Wanderführer exportiert: ' + r.ort + ' · ' + r.buecher + (r.buecher === 1 ? ' Buch' : ' Bücher') + (r.bilder ? ' · ' + r.bilder + (r.bilder === 1 ? ' Bild' : ' Bilder') : ''), 6000); }
       catch (e) { go.disabled = false; toastFehler('Export', e, 6000); }
     } }, 'Exportieren');
-    const bz = h('p', { class: 'muted small', id: 'fu-ex-bsz' });
+    const bz = h('p', { class: 'muted small', id: 'fu-ex-bsz' }), zu = h('p', { class: 'small', id: 'fu-ex-zu', translate: 'no' });
+    Buecher.liste().then(l => { const n = l.filter(b => Fuehrer.gesperrt(b)).map(b => b.name); zu.textContent = n.length ? 'Nicht enthalten (gesperrt): ' + n.join(', ') : ''; }).catch(() => {});
     const s = sheet('Wanderführer exportieren', h('div', { id: 'fu-ex' },
       h('p', null, 'Speichert deine Bücher mit allen Buchtouren (Titel, Strecke mit Linie auf der Karte, Aufstieg) als Datei – zum Übertragen auf ein anderes Gerät oder zum Aufheben. Dabei steht auch, welche Buchtouren du gewandert bist (Datum und Name der Tour).'),
       h('p', { class: 'muted small' }, 'Keine Spuren deiner Touren, keine Fotos, keine Zugangsdaten. Die Datei bleibt auf dem Handy (Download/Tourentagebuch); weitergegeben wird sie nur, wenn du sie selbst verschickst.'),
-      h('p', { class: 'muted small', id: 'fu-ex-ordner' }, 'Deine Ordner (auch leere) und welches Buch in welchem Ordner liegt, stehen mit in der Datei.'),
+      h('p', { class: 'muted small', id: 'fu-ex-ordner' }, 'Deine Ordner (auch leere) und welches Buch in welchem Ordner liegt, stehen mit in der Datei.'), zu,
       UI.toggle('Titelbilder mitnehmen (deine eigenen Bilder, größere Datei)', false, v => { mitCover = !!v; }, { id: 'fu-ex-cover' }),
       h('p', { class: 'muted small', id: 'fu-ex-text' }, 'Die Beschreibungen der Buchtouren und der Bücher stehen immer mit in der Datei. Text und Bilder aus Wanderführern sind nur für deinen privaten Gebrauch.'),
       UI.toggle('Bilder der Buchtouren mitnehmen (größere Datei)', false, v => { mitBilder = !!v; }, { id: 'fu-ex-bilder' }), bz,
@@ -440,8 +456,10 @@ const Buecher = {
   },
   /** Exportdatei schreiben. Gibt { ort, buecher, bytes, bilder } zurück (null ohne Bücher). o: { mitCover, mitBilder } – die Beschreibungen sind immer dabei, die Bilder der Buchtouren (auf 400 px verkleinert) nur auf Wunsch. */
   async exportieren(o) {
-    const buecher = await Buecher.liste();
-    if (!buecher.length) { toast('Noch kein Buch angelegt.'); return null; }
+    const alle = await Buecher.liste();
+    if (!alle.length) { toast('Noch kein Buch angelegt.'); return null; }
+    const buecher = alle.filter(b => !Fuehrer.gesperrt(b));
+    if (!buecher.length) { toast('Alle Bücher sind gesperrt und werden nicht weitergegeben.', 5000); return null; }
     const pts = {}, covers = {}, gew = {}, st = await Buecher.stand(buecher), tm = Object.fromEntries((await Tours.list()).map(t => [t.id, t])), texte = {}, bilder = {};
     for (const b of buecher) {
       texte[b.id] = await Buecher.texte(b.id);
@@ -624,6 +642,7 @@ const Buecher = {
       z.next = Math.max(z.next || 0, plan.next, ...z.touren.map(t => (t.ord || 0) + 1));
       if (cov) z.cover = 1;
       if (plan.ordner && !z.ordner) z.ordner = plan.ordner;
+      if (snap.buecher.some(b => Fuehrer.gesperrt(b))) z.gesperrt = true;      // 2.79.0: ein gesperrtes Buch bleibt auch nach dem Zusammenführen gesperrt
       return l.filter(b => !weg.has(b.id));
     });
     await DB.kvSet('guideMatch', FuehrerDatei.uebertrageCache(await DB.kvGet('guideMatch', null), plan));
@@ -1088,7 +1107,7 @@ Views['/fuehrer'] = async root => {
       if (b.cover) Buecher.cover(b.id).then(d => { if (d && cov.isConnected) { cov.innerHTML = ''; cov.append(h('img', { src: d, alt: '' })); } }).catch(() => {});
       /* 2.52.0: schmale Zeile (eingeklappt, wenn nichts anderes gewählt ist): kleines Titelbild, Name, „x von y“, Prozent, Pfeil */
       const head = h('button', { class: 'fu-head', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': 'fu-b-' + b.id, 'data-book': b.id, onclick: () => { if (U.offen.has(b.id)) U.offen.delete(b.id); else U.offen.add(b.id); drawList(); } },
-        cov, h('span', { class: 'fu-tx' }, h('span', { class: 'fu-name' }, b.name), h('span', { class: 'fu-sub' }, fertig + ' von ' + gesamt + ' gewandert' + (mitOrdner && b.ordner ? ' · Ordner „' + b.ordner + '“' : ''))),
+        cov, h('span', { class: 'fu-tx' }, h('span', { class: 'fu-name' }, b.name), h('span', { class: 'fu-sub' }, fertig + ' von ' + gesamt + ' gewandert' + (Fuehrer.gesperrt(b) ? ' · nur privat' : '') + (mitOrdner && b.ordner ? ' · Ordner „' + b.ordner + '“' : ''))),
         h('span', { class: 'fu-r fu-pz' }, Fuehrer.prozent(fertig, gesamt) + '\u00a0%'), h('span', { class: 'fu-chev', 'aria-hidden': 'true' }));
       const sec = h('section', { class: 'fu-book' + (open ? ' open' : ''), 'data-id': b.id }, head);
       if (open) {
@@ -1137,6 +1156,9 @@ Views['/fuehrer'] = async root => {
       ['book', 'Beschreibung des Buchs …', () => Buecher.buchBlatt(b, bsNeu), 'Ein Text zum ganzen Buch, zum Beispiel die Übersicht. Die Beschreibungen der Buchtouren stehen bei den Buchtouren.', 'fu-m-beschr'],
       ['photo', b.cover ? 'Titelbild ändern …' : 'Titelbild wählen …', () => Buecher.waehleCover(b, reload), 'Du wählst das Bild selbst aus deiner Galerie oder aus einer Datei.', 'fu-m-cov'],
       ['plus', 'GPX-Dateien hinzufügen …', () => Buecher.anlegen(b.id, reload), null, 'fu-m-add'],
+      Fuehrer.gesperrt(b) ? null : ['close', 'Nicht weitergeben …', async () => {
+        if (await confirmBox('„' + b.name + '“ nicht weitergeben?', 'Das Buch kommt nie in die Wanderführer-Datei, und sein Buchtext nie in ein PDF. Ansehen, Planen und Sicherungen bleiben. Das lässt sich nicht zurücknehmen.', 'Dauerhaft sperren') && await Buecher.sperre(b.id)) { toast('Buch gesperrt'); await reload(); }
+      }, 'Für Bücher, die du nicht weitergeben darfst', 'fu-m-sperre'],
       b.auswahl ? ['spark', 'Neue Touren hinzufügen …', () => Buecher.eigenNeuBlatt(b, reload), 'Touren, die seit dem Anlegen zur Auswahl passen', 'fu-m-neu'] : null,      // 2.48.0: nur Bücher mit Auswahl (Eigener Wanderführer); bis 2.51 ein Knopf im Buch
       buecher.length > 1 ? ['swap', 'Mit anderem Buch zusammenführen …', () => Buecher.zusammenWahl(b, reload), 'Das Buch geht in einem anderen auf; doppelte Buchtouren fallen weg.', 'fu-m-merge'] : null,
       ['trash', 'Buch löschen …', async () => {      // 2.20.0: ehrlich „löschen“ – das Buch ist danach weg (bis 2.19 „Buch entfernen“)

@@ -101,6 +101,9 @@ const Backup = {
         } else if (e.k === 'guideFolders') {      // 2.46.0: Ordner der Wanderführer-Bücher: Listen vereinigen (die Zugehörigkeit steht am Buch, Feld „ordner“)
           const alt = (await DB.kvGet('guideFolders', [])) || [], neu = FuehrerOrdner.vereinige(alt, e.v);
           if (JSON.stringify(neu) !== JSON.stringify(alt)) { await DB.kvSet('guideFolders', neu); n++; }
+        } else if (e.k === 'guideSperre') {      // 2.79.0: gesperrte Wanderführer: Listen vereinigen (eine Sperre wird nie aufgehoben)
+          const alt = (await DB.kvGet('guideSperre', [])) || [], neu = [...new Set(alt.concat((Array.isArray(e.v) ? e.v : []).filter(x => typeof x === 'string')))];
+          if (neu.length !== alt.length) { await DB.kvSet('guideSperre', neu); n++; }
         } else if (e.k === 'goals' || e.k === 'goals2') {
           if (await Goals.mergeFrom(e.k, e.v)) n++;
         } else if (e.k === 'guides') { if (await Buecher.mergeFrom(e.v)) n++; }      // 2.4.0: Wanderführer: neue Bücher kommen dazu, vorhandene bleiben

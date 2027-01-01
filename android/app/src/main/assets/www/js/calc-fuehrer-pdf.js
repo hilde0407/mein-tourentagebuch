@@ -27,7 +27,7 @@
     if (t && t.status === 'planned') { const m = /^fuehrer:([^:]+):(.+)$/.exec(String(t.srcId || '')); if (m) cand.push([m[1], m[2]]); }
     else for (const x of treffer || []) cand.push([x.buchId, x.id]);
     for (const [bid, tid] of cand) {
-      const f = finde(bid, tid); if (!f || istEigen(f.b, f.bt)) continue;
+      const f = finde(bid, tid); if (!f || istEigen(f.b, f.bt) || (node ? require('./calc-fuehrer.js') : root.Fuehrer).gesperrt(f.b)) continue;      // 2.79.0: gesperrt = kein Buchtext im PDF
       const text = beschrText(texte, f.b, f.bt); if (text) return { buch: f.b, bt: f.bt, text };
     }
     return null;
