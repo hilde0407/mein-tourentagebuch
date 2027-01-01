@@ -138,10 +138,10 @@ jobs:
           has tests/test_cast_2360.py && python tests/test_cast_2360.py
           has tests/test_sdk36_261.py && python tests/test_sdk36_261.py
           if has tests/test_web.py; then
-            python tests/test_web.py
+            tools/testuhr.sh python tests/test_web.py
           else
             BLOECKE=$(for t in $TESTS; do case "$t" in tests/test_web.py::*) echo "${t#tests/test_web.py::}";; esac; done | paste -sd, -)
-            if [ -n "$BLOECKE" ]; then TD_NUR="$BLOECKE" python tests/test_web.py; else echo "Browser-Prüfung: kein Block ausgewählt"; fi
+            if [ -n "$BLOECKE" ]; then TD_NUR="$BLOECKE" tools/testuhr.sh python tests/test_web.py; else echo "Browser-Prüfung: kein Block ausgewählt"; fi
           fi
           has tests/audit_kontrast.py && python tests/audit_kontrast.py --fail
           echo "Testauswahl: $MODUS"

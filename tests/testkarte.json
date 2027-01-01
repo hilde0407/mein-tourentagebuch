@@ -10,7 +10,7 @@
     "android/app/src/main/assets/www/index.html", "android/app/src/main/assets/www/app.css", "android/app/src/main/assets/www/js/app.js", "android/app/src/main/assets/www/js/db.js",
     "android/app/src/main/assets/www/js/store.js", "android/app/src/main/assets/www/js/util.js", "android/app/src/main/assets/www/js/ui.js", "android/app/src/main/assets/www/js/icons.js",
     "android/app/src/main/AndroidManifest.xml", "android/app/build.gradle", "android/build.gradle", "android/settings.gradle", "android/gradle.properties", "android/app/proguard*",
-    ".github/*", ".github/*/*", "tools/testauswahl.py", "tests/testkarte.json", "tests/ski_fixture.js"
+    ".github/*", ".github/*/*", "tools/testauswahl.py", "tools/testuhr.*", "tests/testkarte.json", "tests/ski_fixture.js"
   ],
   "version_zeilen": ["versionName", "versionCode", "VERSION\\s*=", "Version\\s+\\d+\\.\\d+\\.\\d+"],
   "ignorieren": ["docs/*", "*.md", "LICENSE", "COMMERCIAL.md", "tests/data/*", "tests/*.png", "tests/android/*"],

@@ -12,6 +12,11 @@
 * **Lokal:** `python tools/testauswahl.py --basis v2.56.0 --zeige` (Trockenlauf), `--dateien a b`, `--voll`; Test der Auswahl: `python tests/test_testauswahl.py`.
 * **Pflege:** neue Tests/Blöcke in `tests/testkarte.json` eintragen; fehlt eine Zuordnung, läuft sicherheitshalber alles.
 
+## Fester Testtag (Januar/Februar)
+
+Anfang des Jahres gibt es „dieses Jahr“ noch kaum Daten, Tests für Jahresziele und Rückblick scheitern dann. Die CI startet die Browser-Prüfung deshalb über `tools/testuhr.sh python tests/test_web.py`:
+im Januar und Februar steht die Uhr auf dem 15.12. des Vorjahres, sonst bleibt alles unverändert. Anderer Tag: `MT_TESTTAG="JJJJ-MM-TT 12:00"` (Linux, braucht `gcc`).
+
 ## Wartung
 
 `tests/test_wartung.py` (ohne pytest: `python tests/test_wartung.py`, die CI ruft es bei den Node-Prüfungen auf) prüft die monatliche Wartung (`tools/wartung.py`, Workflow „Wartung“, `docs/WARTUNG.md`) ohne Netz. Der Testkarte nach läuft er bei jeder Änderung an `tools/wartung*`.
