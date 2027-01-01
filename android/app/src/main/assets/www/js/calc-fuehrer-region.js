@@ -40,6 +40,7 @@
     ['Malta', ['malta', 'gozo'], [35.75, 36.1, 14.1, 14.6], ['malta']],
     ['Kreta', ['kreta', 'crete'], [34.75, 35.75, 23.4, 26.4], ['kreta']],
     ['Zypern', ['zypern', 'cyprus'], [34.5, 35.75, 32.2, 34.7], ['zypern']],
+    ['Ostsee', ['ostsee', 'ostseekueste', 'baltic', 'ruegen', 'usedom', 'hiddensee', 'fehmarn', 'darss', 'fischland', 'ostholstein', 'luebecker bucht', 'flensburger foerde', 'bornholm'], [53.75, 54.95, 9.4, 19.0], ['ostsee', 'baltic']],
     ['La Réunion', ['reunion', 'mauritius'], [-21.5, -19.9, 55.2, 57.85], ['reunion']],
     ['Island', ['island', 'iceland'], [63.2, 66.7, -24.7, -13.3], ['island']],
     ['Allgäu', ['allgaeu', 'allgaeuer', 'oberstdorf', 'kleinwalsertal', 'oberallgaeu'], [47.25, 47.85, 9.9, 10.8], ['allg']],
