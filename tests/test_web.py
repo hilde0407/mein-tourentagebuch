@@ -1205,8 +1205,8 @@ def karte_2400(pg):
     try:
         pg.evaluate("async () => { window.__rec.state = 'idle'; window.__rec.unsent = false; window.__routeName = ''; window.__routePts = ''; await DB.kvSet('recRoute', null); await Set_.set('homeLat', 47.4); await Set_.set('homeLon', 11.2); __off.areas = []; __off.bytes = 0; Offline.gebiete = null; }")
         # 1. Karte vorladen ohne Route: Hinweis, Umkreis um den Heimatort, Übergabe an die Seite Offline-Karten
-        go(pg, "#/rec", "#rec-karte"); assert pg.inner_text("#rec-karte").strip() == "Karte vorladen" and pg.locator("#rec-vorladen").count() == 0      # 2.43.0: eine Zeile mit Zustand, der Inhalt liegt im Blatt
-        pg.click("#rec-karte"); pg.wait_for_selector(".sheet[aria-label='Karte vorladen'] #rec-vorladen")
+        go(pg, "#/rec", "#rec-karte"); assert pg.inner_text("#rec-karte").strip() == "Offline-Karte" and pg.locator("#rec-vorladen").count() == 0      # 2.43.0: eine Zeile mit Zustand, der Inhalt liegt im Blatt
+        pg.click("#rec-karte"); pg.wait_for_selector(".sheet[aria-label='Offline-Karte'] #rec-vorladen")
         pg.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Noch keine Offline-Karte')")
         assert pg.get_attribute("#rec-offverw", "href") == "#/offline" and "Offline-Karten verwalten" in pg.inner_text("#rec-offverw")
         assert "Karte vorladen" in pg.inner_text("#rec-vorladen")
@@ -1218,7 +1218,7 @@ def karte_2400(pg):
         go(pg, "#/rec", "#rec-karte")
         pg.evaluate("__off.areas = [{ id: 'a1', src: 'topo', name: 'Test', have: 40, tiles: 40, complete: true, zmin: 10, zmax: 15, kind: 'rect', bytes: 3145728, date: 1700000000000, bbox: [47.3, 11.1, 47.5, 11.3], cover: OfflineCalc.abdeckung(OfflineCalc.rechteck({ s: 47.39, w: 11.19, n: 47.45, e: 11.25 }, 12, 12)) }]; __off.bytes = 3145728; Offline.gebiete = null")
         go(pg, "#/rec", "#rec-karte")
-        pg.wait_for_function("document.querySelector('#rec-karte').innerText.trim() === 'Karte geladen (' + F.dshort(1700000000000) + ')'")      # Zustand in der Zeile: Karte für die Route vorhanden, mit Datum
+        pg.wait_for_function("document.querySelector('#rec-karte').innerText.trim() === 'Offline-Karte geladen (' + F.dshort(1700000000000) + ')'")      # Zustand in der Zeile: Karte für die Route vorhanden, mit Datum
         assert pg.inner_text("#rec-route").strip().startswith("Route: Gipfelweg · ") and "km" in pg.inner_text("#rec-route"), pg.inner_text("#rec-route")
         pg.click("#rec-karte"); pg.wait_for_selector("#rec-vorladen")
         pg.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Für die Route ist eine Offline-Karte vorhanden')")
@@ -8296,7 +8296,7 @@ def oberflaeche_2430(pg):
             ueber: [...document.querySelectorAll('.rec .sec h3')].map(h => h.textContent), imBlatt: document.querySelectorAll('#gpxroute, #rec-vorladen, #rec-offverw, .rec .routebox').length, zeilen: [...document.querySelectorAll('#rec-zeilen .li')].map(e => [e.id, e.innerText.trim(), e.getAttribute('aria-haspopup'), Math.round(e.getBoundingClientRect().height)]) }; }""")
         assert m["ueber"] == ["Sportart", "Außerdem"] and m["imBlatt"] == 0, ("keine offenen Abschnitte „Route mit Ansagen“ und „Karte vorladen“ mehr", m)
         assert m["sport"] < m["name"] < m["start"] < m["route"] < m["karte"] < m["ausserdem"], ("Reihenfolge: Sportart, Name, Start, zwei Zeilen, Außerdem", m)
-        assert m["zeilen"][0][:3] == ["rec-route", "Route: keine gewählt", "dialog"] and m["zeilen"][1][:3] == ["rec-karte", "Karte vorladen", "dialog"] and all(48 <= z[3] <= 64 for z in m["zeilen"]), m["zeilen"]
+        assert m["zeilen"][0][:3] == ["rec-route", "Route: keine gewählt", "dialog"] and m["zeilen"][1][:3] == ["rec-karte", "Offline-Karte", "dialog"] and all(48 <= z[3] <= 64 for z in m["zeilen"]), m["zeilen"]
         assert m["hoehe"] <= 1000 and m["karte"] <= m["tabs"] and m["geplant"] <= m["tabs"] and m["akku"] - m["tabs"] <= 150, ("bei 390 × 844: Sportart, Name, Start und beide Zeilen ohne Rollen, „Außerdem“ fast ganz (vorher rund 1380 px hoch)", m)
         bad += in_beiden(p, ["#/rec"], "T8 Aufzeichnen")
         geh(p, "#/rec", "#rec-route"); bad += lesbar(p, "#rec-zeilen .li-t b, .rec .rec-hinw", "T8 Zeilen")
@@ -8313,7 +8313,7 @@ def oberflaeche_2430(pg):
         p.wait_for_selector(".sheet[aria-label='Route mit Ansagen'] #gpxroute"); assert p.inner_text("#rec-route").strip() == "Route: keine gewählt" and p.evaluate("DB.kvGet('recRoute', null)") is None; blatt_zu(p)
         bad += blaetter(p, "T8 Blatt Route", lambda: (geh(p, "#/rec", "#rec-route"), p.click("#rec-route")))
         # Karte: Zeile „Karte vorladen“, Blatt mit einem Satz, Hinweis, „Karte vorladen“ und „Offline-Karten verwalten“ – je ein Druck mehr als bisher
-        geh(p, "#/rec", "#rec-karte"); p.click("#rec-karte"); p.wait_for_selector(".sheet[aria-label='Karte vorladen'] #rec-vorladen")
+        geh(p, "#/rec", "#rec-karte"); p.click("#rec-karte"); p.wait_for_selector(".sheet[aria-label='Offline-Karte'] #rec-vorladen")
         p.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Noch keine Offline-Karte')")
         satz = p.inner_text("#rec-karte-blatt p.muted:not(#rec-offhint)"); assert satz.startswith("Lädt die Wanderkarte für unterwegs ohne Netz") and satz.count(".") == 1 and satz.endswith("."), ("Erklärung in einem Satz", satz)
         assert p.get_attribute("#rec-offverw", "href") == "#/offline" and p.inner_text("#rec-offverw").strip() == "Offline-Karten verwalten" and p.inner_text("#rec-vorladen").strip() == "Karte vorladen"
@@ -8322,10 +8322,10 @@ def oberflaeche_2430(pg):
         bad += blaetter(p, "T8 Blatt Karte", lambda: (geh(p, "#/rec", "#rec-karte"), p.click("#rec-karte")))
         # Zustand „Karte geladen (Datum)“: für den Ort, mit Route für die Route
         p.evaluate("__off.areas = [{ id: 'a1', src: 'topo', name: 'Test', have: 40, tiles: 40, complete: true, zmin: 10, zmax: 15, kind: 'rect', bytes: 3145728, date: 1700000000000, bbox: [47.3, 11.1, 47.5, 11.3], cover: OfflineCalc.abdeckung(OfflineCalc.rechteck({ s: 47.39, w: 11.19, n: 47.45, e: 11.25 }, 12, 12)) }]; __off.bytes = 3145728; Offline.gebiete = null")
-        geh(p, "#/rec", "#rec-karte"); p.wait_for_function("document.querySelector('#rec-karte').innerText.trim() === 'Karte geladen (' + F.dshort(1700000000000) + ')'")
+        geh(p, "#/rec", "#rec-karte"); p.wait_for_function("document.querySelector('#rec-karte').innerText.trim() === 'Offline-Karte geladen (' + F.dshort(1700000000000) + ')'")
         p.click("#rec-karte"); p.wait_for_selector("#rec-vorladen"); p.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Für deinen Ort ist eine Offline-Karte vorhanden')"); blatt_zu(p)
         p.click("#rec-route"); p.wait_for_selector("#rroute-plan"); p.select_option("#rroute-plan", ids["plan"]); p.wait_for_selector(".sheet", state="detached")
-        p.wait_for_function("document.querySelector('#rec-karte').innerText.trim() === 'Karte vorladen'")      # die gewählte Route liegt außerhalb der geladenen Karte: die Zeile sagt es
+        p.wait_for_function("document.querySelector('#rec-karte').innerText.trim() === 'Offline-Karte'")      # die gewählte Route liegt außerhalb der geladenen Karte: die Zeile sagt es
         p.click("#rec-karte"); p.wait_for_selector("#rec-vorladen"); p.wait_for_function("document.querySelector('#rec-offhint').innerText.includes('Für die Route fehlt noch eine Offline-Karte')"); blatt_zu(p)
         bad += in_beiden(p, ["#/rec"], "T8 Aufzeichnen mit Route", breiten=((360, 100), (360, 130)))
         p.evaluate("async () => { await RecRoute.clear(); TourHelp.disarmPlan(); }")

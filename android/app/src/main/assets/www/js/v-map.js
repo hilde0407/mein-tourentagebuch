@@ -19,7 +19,7 @@ Views['/map'] = async root => {
   const phBtn = UI.chip('🖼 Fotos zeigen', false, () => { showPhotos = !showPhotos; phBtn.classList.toggle('on', showPhotos); phBtn.setAttribute('aria-pressed', showPhotos ? 'true' : 'false'); draw(); });
   // Die Karte ist die zweite Ansicht der Tourenliste: oben rechts geht es zurück zur Liste
   root.append(topbar('Karte', { actions: h('a', { class: 'btn sm hbtn', id: 'tolist', href: '#/', html: Ico.svg('list') + '<span>Liste</span>' }) }),
-    h('div', { class: 'maptools' }, yearSel, phBtn, h('button', { class: 'chip', id: 'tooffline', onclick: offline }, '⬇ Offline-Karte')), chipBox, mapEl);
+    h('div', { class: 'maptools' }, yearSel, phBtn, h('button', { class: 'chip', id: 'tooffline', onclick: offline }, '⬇ Offline-Karten')), chipBox, mapEl);
   drawChips();
   const map = MapKit.create(mapEl);
   const g = L.layerGroup().addTo(map);            // Fotos

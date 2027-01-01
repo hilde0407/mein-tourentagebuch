@@ -55,6 +55,7 @@ const ICONS = {
   clock: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M9.5 2.5h5"/>',
   pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   heart: '<path d="M12 20s-7-4.6-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4c0 5-7 9.6-7 9.6z" fill="currentColor" stroke="none"/>',
+  hearto: '<path d="M12 20s-7-4.6-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4c0 5-7 9.6-7 9.6z"/>',
   star: '<path d="M12 3.5l2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8-5.4 2.8 1-6L3.3 9.9l6-.9z" fill="currentColor" stroke="none"/>',
   staro: '<path d="M12 3.5l2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8-5.4 2.8 1-6L3.3 9.9l6-.9z"/>',
   bag: '<rect x="5" y="8" width="14" height="12" rx="2"/><path d="M9 8V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V8"/><path d="M9 12v4M15 12v4"/>',
@@ -118,7 +119,7 @@ const ICONS = {
 const ICON_CHARS = {
   '❚❚': 'pause', '⛰': 'peak', '✏': 'pencil', '✎': 'pencil', '🏷': 'tag', '📖': 'book', '📤': 'share', '📥': 'download', '⬇': 'download', '🔗': 'link',
   '🧭': 'compass', '📷': 'camera', '🎥': 'video', '🔄': 'refresh', '↻': 'replay', '🗑': 'trash', '🏆': 'trophy', '📊': 'chart', '🖼': 'photo', '⚙': 'gear',
-  '💾': 'save', '↩': 'undo', '↶': 'undo', '⏱': 'clock', '📍': 'pin', '📌': 'pin', '♥': 'heart', '★': 'star', '☆': 'staro', '✕': 'close', '●': 'rec', '⏺': 'rec',
+  '💾': 'save', '↩': 'undo', '↶': 'undo', '⏱': 'clock', '📍': 'pin', '📌': 'pin', '♥': 'heart', '♡': 'hearto', '★': 'star', '☆': 'staro', '✕': 'close', '●': 'rec', '⏺': 'rec',
   '■': 'stop', '⏹': 'stop', '▶': 'play', '＋': 'plus', '←': 'back', '‹': 'prev', '›': 'next', '⋮': 'dots', 'ⓘ': 'info', '⬆': 'up',
   '🧳': 'bag', '📁': 'folder', '📂': 'folder', '📄': 'file', '⌚': 'watch', '💡': 'bulb', '🛠': 'wrench', '🚁': 'flight', '🎞': 'film', '✨': 'spark',
   '💻': 'laptop', '🖧': 'server', '☁': 'cloud', '👁': 'eye', '🙈': 'eyeoff', '📅': 'calendar', '🔊': 'speaker', '📡': 'signal', '🔋': 'battery', '🗺': 'map',

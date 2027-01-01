@@ -227,7 +227,7 @@ Views['/rec'] = async root => {
     const routeBox = h('div', { class: 'routebox' }), routeWarn = h('div'), zeilen = UI.list([], { id: 'rec-zeilen' });
     let rr = await RecRoute.ensure(st);      // gemerkte Route wieder in die Hülle laden (nach Neustart, nach dem Beenden einer älteren Aufzeichnung)
     if (rr.restored) toast('Route „' + (rr.sel.name || 'Route') + '“ ist wieder aktiv');
-    let routeS = null, karteTitel = 'Karte vorladen';
+    let routeS = null, karteTitel = 'Offline-Karte';
     /** Länge der gewählten Route (Punkte der Hülle), 0 wenn unbekannt. */
     const routeKm = () => {
       let pts = []; try { pts = (JSON.parse(MTApp.routePoints() || '[]') || []).map(p => Array.isArray(p) ? p : [p.lat, p.lon]); } catch (e) { pts = []; }
@@ -303,11 +303,11 @@ Views['/rec'] = async root => {
       offHint.textContent = (hier === null ? '' : hier ? (v.route ? 'Für die Route ist eine Offline-Karte vorhanden. ' : 'Für deinen Ort ist eine Offline-Karte vorhanden. ') : (v.route ? 'Für die Route fehlt noch eine Offline-Karte. ' : 'Für diesen Ort fehlt noch eine Offline-Karte. '))
         + (da.length ? da.length + (da.length === 1 ? ' Offline-Karte' : ' Offline-Karten') + ' belegen ' + OfflineCalc.mb(l.bytes) + '.' : 'Noch keine Offline-Karte geladen.');
       const wann = Math.max(0, ...passend.map(g => +g.date || 0));
-      karteTitel = hier ? 'Karte geladen' + (wann ? ' (' + F.dshort(wann) + ')' : '') : 'Karte vorladen';
+      karteTitel = hier ? 'Offline-Karte geladen' + (wann ? ' (' + F.dshort(wann) + ')' : '') : 'Offline-Karte';
       drawZeilen();
     };
     function karteBlatt() {
-      karteS = sheet('Karte vorladen', h('div', { id: 'rec-karte-blatt' },
+      karteS = sheet('Offline-Karte', h('div', { id: 'rec-karte-blatt' },
         h('p', { class: 'muted' }, 'Lädt die Wanderkarte für unterwegs ohne Netz – um die gewählte Route, sonst um deinen Ort; vorher siehst du die Größe.'),
         offHint,
         h('div', { class: 'col' }, h('button', { class: 'btn pri', id: 'rec-vorladen', onclick: vorladen }, h('span', { html: Ico.svg('map', 20) }), 'Karte vorladen'),

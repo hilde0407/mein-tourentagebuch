@@ -1,6 +1,6 @@
 # Mein Tourentagebuch – Handbuch
 
-**Für Anwenderinnen und Anwender · Stand: Version 2.77.0**
+**Für Anwenderinnen und Anwender · Stand: Version 2.78.0**
 
 Dieses Handbuch erklärt Schritt für Schritt, wie du mit **Mein Tourentagebuch** arbeitest: Touren aufzeichnen, planen und importieren, ansehen und auswerten, mit Fotos verbinden, Wanderführer abhaken, alles sichern und – wenn du magst – mit der Server-App „Meine Touren“ abgleichen. Es richtet sich an Menschen, die die App benutzen, nicht an Entwickler.
 
@@ -234,11 +234,11 @@ Die Aufzeichnung läuft in einem **Vordergrunddienst**: Sie schreibt auch bei au
 Unter dem Startknopf stehen zwei **Zeilen mit Zustand** und der Abschnitt **Außerdem** (Planen, Letzte Aufzeichnungen, Akku-Einstellungen). Damit passt die Seite fast ganz auf einen Bildschirm:
 
 * **Route: keine gewählt** – oder, sobald eine Route gewählt ist, **Route: Hüttenrunde · 12,3 km**. Ein Tipp öffnet das Blatt **Route mit Ansagen** (nächster Abschnitt).
-* **Karte vorladen** – oder **Karte geladen (12.09.2026)**, wenn für die gewählte Route (sonst für deinen Heimatort bzw. Standort) schon eine Offline-Karte vorliegt; das Datum ist das der neuesten passenden Karte. Ein Tipp öffnet das Blatt **Karte vorladen**: Es lädt die Wanderkarte für unterwegs ohne Netz – um die gewählte Route, sonst um deinen Ort. Ein Hinweis sagt, ob dort schon eine Offline-Karte vorliegt und wie viel Speicher alle Offline-Karten belegen. **Karte vorladen** öffnet die Seite Offline-Karten mit dem passenden Ausschnitt (Größe und Kachelzahl siehst du vor dem Laden, das Laden lässt sich abbrechen), **Offline-Karten verwalten** führt zum Löschen (siehe [Kapitel 11](#k11)).
+* **Offline-Karte** – oder **Offline-Karte geladen (12.09.2026)**, wenn für die gewählte Route (sonst für deinen Heimatort bzw. Standort) schon eine Offline-Karte vorliegt; das Datum ist das der neuesten passenden Karte. Ein Tipp öffnet das Blatt **Karte vorladen**: Es lädt die Wanderkarte für unterwegs ohne Netz – um die gewählte Route, sonst um deinen Ort. Ein Hinweis sagt, ob dort schon eine Offline-Karte vorliegt und wie viel Speicher alle Offline-Karten belegen. **Karte vorladen** öffnet die Seite Offline-Karten mit dem passenden Ausschnitt (Größe und Kachelzahl siehst du vor dem Laden, das Laden lässt sich abbrechen), **Offline-Karten verwalten** führt zum Löschen (siehe [Kapitel 11](#k11)).
 
 ![Aufzeichnen, weiter unten](handbuch/bilder/aufzeichnen-unten.png)
 
-![Blatt „Karte vorladen“](handbuch/bilder/aufzeichnen-karte.png)
+![Blatt „Offline-Karte“](handbuch/bilder/aufzeichnen-karte.png)
 
 ### Route mit Ansagen
 
@@ -340,7 +340,7 @@ Die Frage kommt **höchstens einmal je Fahrt**. Eine neue Fahrt zählt erst, wen
 
 ![Bündel mit „+1 ausgeblendet“ nach einem Filter](handbuch/bilder/touren-weitere.png)
 
-Mit **Lieblingstour** (Stern oben auf der Tourseite) markierst du Touren, die du schnell wiederfinden willst; der Chip **Lieblingstouren** zeigt nur diese.
+Mit **Lieblingstour** (Herz oben auf der Tourseite) markierst du Touren, die du schnell wiederfinden willst; der Chip **Lieblingstouren** zeigt nur diese.
 
 ### Die Tourseite
 
@@ -905,7 +905,7 @@ Dieselbe Wanderung kann an beiden Stellen vorkommen, **ohne dass es dieselbe Auf
 
 Ohne Netz bleibt eine Karte normalerweise leer. Mit **Offline-Karten** lädst du vor der Tour einen Kartenausschnitt auf das Handy. Danach zeigen **Karte**, **Aufzeichnung** und **Tourseite** die Karte auch ohne Netz.
 
-**Wo?** **Mehr → Offline-Karten**, **Einstellungen → Karte und Planung → Offline-Karten** oder auf der Karte **Offline-Karte** (mit dem Symbol Karte und Pfeil nach unten).
+**Wo?** **Mehr → Offline-Karten**, **Einstellungen → Karte und Planung → Offline-Karten** oder auf der Karte **Offline-Karten** (mit dem Symbol Karte und Pfeil nach unten).
 
 ![Offline-Karten](handbuch/bilder/offline.png)
 
@@ -1523,7 +1523,7 @@ Gespeicherte Zugangsdaten und Anmeldungen bleiben auf dem Handy und sind **nicht
 | **Holen** | Daten vom Dienst oder von der Uhr abrufen („Touren holen“) |
 | **Importieren** | Touren aus einer Datei oder einem Dienst übernehmen |
 | **Lieblingsstrecke** | eine der am häufigsten gemachten Strecken (Statistik → Bestwerte); nicht die Lieblingstour |
-| **Lieblingstour** | mit dem Stern markierte Tour |
+| **Lieblingstour** | mit dem Herz markierte Tour |
 | **Mögliche doppelte Tour** | dieselbe Tour mehrfach, von der App nicht sicher als gleich erkannt; du entscheidest |
 | **MTL** | Dateiendung der Sicherung (`.mtl`) |
 | **Mehrfach gelaufen** | die Strecke hast du mindestens zweimal gemacht (Kennzeichen „3×“, Chip in der Tourenliste) |

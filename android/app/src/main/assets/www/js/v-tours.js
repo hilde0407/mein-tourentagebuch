@@ -181,7 +181,7 @@ Views['/'] = async root => {
     if (keep !== true) TourUI.zeilen = TourUI.SCHRITT;      // Suche, Filter oder Auswahl geändert: wieder von vorn
     chips.innerHTML = '';
     const chip = (label, on, fn) => chips.append(UI.chip(label, on, fn));
-    chip('★ Lieblingstouren', F_.fav, () => { F_.fav = !F_.fav; draw(); });      // 2.20.0: „Favoriten“ heißen nur noch die Favoriten-Sportarten
+    chip('♥ Lieblingstouren', F_.fav, () => { F_.fav = !F_.fav; draw(); });      // 2.20.0: „Favoriten“ heißen nur noch die Favoriten-Sportarten
     chips.append(h('a', { class: 'chip', id: 'f-geplant', href: '#/geplant', 'aria-label': 'Geplant – Seite „Planen“ öffnen' }, 'Geplant ›'));      // 2.44.0: kein Filter mehr, sondern der Weg zur Seite „Planen“ (geplante Touren stehen nur dort)
     if (malN.size || F_.mehrfach) chips.append(mehrChip());      // 2.29.0: erscheint, sobald es eine mehrfach gemachte Strecke gibt
     // 2.19.1: dieselbe Auswahl wie auf der Karte (StatGruppen.chipAuswahl): „Alle Sportarten“, Statistik-Gruppen, dann Sportarten mit Touren nach Kategorien, mit Farbpunkt
@@ -294,7 +294,7 @@ Views['/tour'] = async (root, [id, unter]) => {
   // Zurück und Lieblingstour schweben auf der Karte; der Titel steht darunter auf dem Papier.
   // 2.43.0: Das Sammelmenü „⋮“ gibt es nicht mehr – alle Aktionen liegen hinter den drei Knöpfen unter dem Titel: Ansehen, Bearbeiten, Teilen & Export (wie in Meine Touren).
   root.append(h('header', { class: 'top over' }, h('button', { class: 'ico', 'aria-label': 'Zurück', onclick: () => Nav.back() }, '←'), h('span', { class: 'sp' }),
-    h('button', { class: 'ico', 'aria-label': 'Lieblingstour', 'aria-pressed': t.fav ? 'true' : 'false', onclick: async e => { t.fav = !t.fav; await Tours.save(t); fav.textContent = t.fav ? '★' : '☆'; e.currentTarget.setAttribute('aria-pressed', t.fav ? 'true' : 'false'); toast(t.fav ? 'Als Lieblingstour gemerkt' : 'Keine Lieblingstour mehr'); } }, h('span', { id: 'fav' }, t.fav ? '★' : '☆'))), mapEl, body);
+    h('button', { class: 'ico', 'aria-label': 'Lieblingstour', 'aria-pressed': t.fav ? 'true' : 'false', onclick: async e => { t.fav = !t.fav; await Tours.save(t); fav.textContent = t.fav ? '♥' : '♡'; e.currentTarget.setAttribute('aria-pressed', t.fav ? 'true' : 'false'); toast(t.fav ? 'Als Lieblingstour gemerkt' : 'Keine Lieblingstour mehr'); } }, h('span', { id: 'fav' }, t.fav ? '♥' : '♡'))), mapEl, body);
   const fav = $('#fav');
   let buchTreffer = [];      // 2.27.0: Buchtouren, denen diese Tour folgt (höchstens zwei)
   async function rename() { const n = await askText('Name der Tour', 'Name', t.name, 'Speichern'); if (n == null || !n.trim()) return; const r = OrdnerCalc.pruefeTour(n); if (r.fehler) { toastFehler('Umbenennen', r.fehler); return; } t.name = r.name; await Tours.save(t); title.textContent = t.name; }      // 2.25.0: gleiche Prüfung wie auf der Seite „Geplante Touren“ (Länge)

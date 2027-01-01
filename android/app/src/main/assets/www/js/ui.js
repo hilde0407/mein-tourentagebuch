@@ -178,7 +178,7 @@ const UI = {
       opts.mal > 1 ? StreckenUI.kennzeichen(opts.mal, opts.malHid, t.name) : null);      // 2.29.0: „3×“ – Strecke mehrfach gemacht
     return h('a', { class: 'tour', href: '#/tour/' + t.id },
       pv, h('span', { class: 'tb' },
-        h('b', null, t.name, t.fav ? h('span', { class: 'favm', title: 'Lieblingstour', html: Ico.svg('star', 15) }) : null),
+        h('b', null, t.name, t.fav ? h('span', { class: 'favm', title: 'Lieblingstour', html: Ico.svg('heart', 15) }) : null),
         h('small', null, (opts.year ? F.date(t.start) : UI.day(t.start)) + ' · ' + Sports.label(t.sport) + (t.status === 'planned' ? ' · geplant' : '') + (Abgleich.sterne(t) ? ' · ★ ' + Abgleich.sterne(t) : '')),
         opts.stage ? h('small', { class: 'stage' }, opts.stage) : null, k));
   },
